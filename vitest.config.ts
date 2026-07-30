@@ -65,6 +65,7 @@ export default defineConfig({
         'src/background/transport.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
+        'src/sidepanel/persistence.ts',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'

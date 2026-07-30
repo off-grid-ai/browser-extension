@@ -9,7 +9,7 @@
 // done with no deltas, a cancel racing the first token), and those are the cases a render
 // test would never cover.
 
-import type { ChatEvent } from '@shared/messaging/port'
+import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
@@ -35,8 +35,41 @@ export const initialState: ChatState = {
   usedImage: false
 }
 
+/**
+ * The settled turns to replay on the next request.
+ *
+ * Excludes the turn currently streaming (it has no complete content yet) and any turn that
+ * ended in an error with nothing to show. Empty assistant turns are dropped rather than sent
+ * as blank content, which some runtimes reject.
+ */
+export function historyFor(state: ChatState): HistoryTurn[] {
+  const out: HistoryTurn[] = []
+  for (const m of state.messages) {
+    if (m.streaming) {
+      continue
+    }
+    if (m.role === 'assistant' && m.content.length === 0) {
+      // Drop the orphaned user turn that precedes it too: a user turn with no answer
+      // replayed as history reads to the model as a question it already declined.
+      out.pop()
+      continue
+    }
+    out.push({ role: m.role, content: m.content })
+  }
+
+  // Never end on a user turn. Skipping a streaming assistant above leaves its question
+  // dangling, and replaying that alongside the new prompt sends two consecutive user
+  // messages — a sequence some runtimes reject and none handle well.
+  if (out.at(-1)?.role === 'user') {
+    out.pop()
+  }
+
+  return out
+}
+
 export type ChatAction =
   | { type: 'send'; prompt: string }
+  | { type: 'restore'; turns: readonly HistoryTurn[] }
   | { type: 'event'; event: ChatEvent }
   | { type: 'disconnected' }
   | { type: 'clear' }
@@ -60,6 +93,13 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
           { role: 'user', content: action.prompt },
           { role: 'assistant', content: '', streaming: true }
         ]
+      }
+
+    case 'restore':
+      // Restored turns are always settled — nothing was streaming when the panel closed.
+      return {
+        ...initialState,
+        messages: action.turns.map((t) => ({ role: t.role, content: t.content }))
       }
 
     case 'event':

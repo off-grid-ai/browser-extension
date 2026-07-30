@@ -19,10 +19,13 @@ const client = new GatewayClient(fetchTransport)
 // second start on the same port supersedes the first rather than interleaving into it.
 const inFlight = new WeakMap<browser.Runtime.Port, AbortController>()
 
-// Conversation history, per port. Lives here rather than in the panel because the MV3
-// worker outlives a panel repaint but NOT a browser restart — which is the correct
-// lifetime for a chat that should not resurrect itself days later.
-const histories = new WeakMap<browser.Runtime.Port, ChatTurn[]>()
+// NOTE: there is deliberately NO conversation history here.
+//
+// It used to live in a WeakMap keyed by port, and that was a real bug: an MV3 service worker
+// is terminated on idle, so the map was gone by the next message and the model answered
+// every question with no context. The panel replays the transcript on each request instead
+// (see ChatCommand.history). This worker is stateless, which is the only design that
+// survives its own lifecycle.
 
 browser.runtime.onMessage.addListener(async (raw: unknown) => {
   const req = parseRequest(raw)
@@ -75,7 +78,7 @@ browser.runtime.onConnect.addListener((port) => {
     inFlight.get(port)?.abort()
     const controller = new AbortController()
     inFlight.set(port, controller)
-    void run({ port, command, controller, send })
+    void run({ command, controller, send })
   })
 
   port.onDisconnect.addListener(() => {
@@ -83,19 +86,20 @@ browser.runtime.onConnect.addListener((port) => {
     // generating, instead of streaming tokens into a surface nobody is watching.
     inFlight.get(port)?.abort()
     inFlight.delete(port)
-    histories.delete(port)
   })
 })
 
 interface RunContext {
-  readonly port: browser.Runtime.Port
   readonly command: Extract<ReturnType<typeof parseCommand>, { type: 'start' }>
   readonly controller: AbortController
   readonly send: (event: ChatEvent) => void
 }
 
-async function run({ port, command, controller, send }: RunContext): Promise<void> {
-  const history = histories.get(port) ?? []
+async function run({ command, controller, send }: RunContext): Promise<void> {
+  const history: ChatTurn[] = (command.history ?? []).map((t) => ({
+    role: t.role,
+    content: t.content
+  }))
 
   const page =
     command.pageText === undefined
@@ -114,7 +118,6 @@ async function run({ port, command, controller, send }: RunContext): Promise<voi
     ...(page ? { page } : {})
   })
 
-  let assistant = ''
   const stream = client.chat(
     {
       model: command.model,
@@ -124,9 +127,11 @@ async function run({ port, command, controller, send }: RunContext): Promise<voi
     controller.signal
   )
 
+  // No accumulation here: the panel owns the transcript (see ChatCommand.history), so the
+  // worker just relays. Keeping a copy would be a second source of truth that MV3 discards
+  // on idle anyway.
   let next = await stream.next()
   while (!next.done) {
-    assistant += next.value.content
     send({ type: 'delta', content: next.value.content, reasoning: next.value.reasoning })
     next = await stream.next()
   }
@@ -136,20 +141,6 @@ async function run({ port, command, controller, send }: RunContext): Promise<voi
     send({ type: 'error', kind: failure.kind, message: failure.message })
   } else {
     send({ type: 'done' })
-  }
-
-  // Record the turn even on a partial failure: the user can see the partial reply, so a
-  // follow-up question that refers to it must not hit a history where it never existed.
-  if (assistant.length > 0 || !failure) {
-    histories.set(port, [
-      ...history,
-      { role: 'user', content: command.prompt },
-      { role: 'assistant', content: assistant }
-    ])
-  }
-
-  if (inFlight.get(port) === controller) {
-    inFlight.delete(port)
   }
 }
 

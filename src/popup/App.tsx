@@ -95,26 +95,24 @@ export function App() {
   }, [])
 
   return (
-    <main className="flex flex-col gap-4 p-4">
+    <main className="flex flex-col gap-4 bg-background p-4 font-mono">
       <header className="flex items-baseline justify-between">
-        <h1 className="text-sm font-medium tracking-tight">Off Grid AI</h1>
+        <h1 className="text-h2 font-light tracking-tight text-text">Off Grid AI</h1>
         <GatewayBadge state={STATE[probe.status]} />
       </header>
 
-      {probe.status === 'down' ? (
-        <p className="text-xs leading-relaxed text-neutral-400">{probe.error.message}</p>
-      ) : (
-        <p className="text-xs leading-relaxed text-neutral-400">
-          {probe.status === 'up'
+      <p className="text-h3 leading-relaxed text-text-secondary">
+        {probe.status === 'down'
+          ? probe.error.message
+          : probe.status === 'up'
             ? `${probe.models.length} model${probe.models.length === 1 ? '' : 's'} available on this machine.`
             : 'Checking the local gateway.'}
-        </p>
-      )}
+      </p>
 
       <button
         type="button"
         onClick={() => void openPanel()}
-        className="bg-neutral-100 px-2 py-1.5 text-xs font-medium text-neutral-950"
+        className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background hover:bg-primary-light active:scale-95"
       >
         Open chat
       </button>

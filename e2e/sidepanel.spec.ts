@@ -136,6 +136,90 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-page-text-denied.png' })
   })
 
+  test('hides the screenshot control for a text-only model', async () => {
+    // Offering it on a text model was a real footgun: attaching produced a runtime failure
+    // that read as an extension bug. The gateway advertises capability via `kind`.
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+
+    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toHaveCount(0)
+    await expect(page.getByText('No vision model')).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-no-vision-model.png' })
+  })
+
+  test('offers the screenshot control for a vision model', async () => {
+    ;({ context, gateway } = await launch('vision'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-vision')
+
+    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toBeVisible()
+    await expect(page.getByText('No vision model')).toHaveCount(0)
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
+  })
+
+  test('holds context across turns', async () => {
+    // The panel replays the transcript on every request because the MV3 worker is terminated
+    // on idle. Asserted by inspecting what the stub actually received.
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+
+    await send(page, 'first question')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+
+    await send(page, 'second question')
+    await expect(page.getByText('second question')).toBeVisible()
+
+    // The second request must carry the first exchange. Without this the model answers
+    // every turn cold, which is exactly the reported bug.
+    const bodies = gateway?.chatBodies() ?? []
+    expect(bodies).toHaveLength(2)
+    const second = JSON.parse(bodies[1] ?? '{}') as {
+      messages: Array<{ role: string; content: string }>
+    }
+    const roles = second.messages.map((m) => m.role)
+    expect(roles).toEqual(['system', 'user', 'assistant', 'user'])
+    expect(second.messages[1]?.content).toBe('first question')
+    expect(second.messages.at(-1)?.content).toBe('second question')
+  })
+
+  test('restores the conversation after the panel is closed and reopened', async () => {
+    // Closing the panel destroys the React tree. Without persistence every reopen started
+    // from nothing, which is the "no ability to create chats" half that lives in this repo.
+    ;({ context, gateway } = await launch('ok'))
+    const first = await openPanel(context)
+    await expect(first.getByLabel('Model')).toHaveValue('stub-model')
+
+    await send(first, 'remember this')
+    await expect(first.getByText('Hello from the stub')).toBeVisible()
+    await first.close()
+
+    const second = await openPanel(context)
+    await expect(second.getByText('remember this')).toBeVisible()
+    await expect(second.getByText('Hello from the stub')).toBeVisible()
+    await second.screenshot({ path: 'e2e/screenshots/sidepanel-restored.png' })
+  })
+
+  test('New chat clears the transcript and does not resurrect it', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+
+    await send(page, 'first topic')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+
+    await page.getByRole('button', { name: 'New chat' }).click()
+    await expect(page.getByText('first topic')).toHaveCount(0)
+    // The control hides itself once there is nothing to clear.
+    await expect(page.getByRole('button', { name: 'New chat' })).toHaveCount(0)
+
+    // And it must not come back on reopen — clearing has to reach storage, not just state.
+    await page.close()
+    const reopened = await openPanel(context)
+    await expect(reopened.getByText('first topic')).toHaveCount(0)
+  })
+
   test('stop button appears while streaming and cancels', async () => {
     ;({ context, gateway } = await launch('slow'))
     const page = await openPanel(context)

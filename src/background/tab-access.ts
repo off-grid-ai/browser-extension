@@ -47,14 +47,31 @@ export async function extractActiveTabText(): Promise<PageTextResult> {
       return { ok: false, reason: 'Could not read the page.' }
     }
     return value
-  } catch {
-    // The usual cause is no activeTab grant: the user opened the panel without clicking
-    // the toolbar icon for this tab. Name the fix rather than reporting a raw error.
-    return {
-      ok: false,
-      reason: 'No permission for this tab. Click the Off Grid AI toolbar icon on this page first.'
-    }
+  } catch (error) {
+    // Do NOT blame permissions unconditionally. This catch previously reported "no
+    // permission" for every failure, which masked a build defect (content.js emitted as an
+    // ES module, so injection always threw a syntax error) for an entire test cycle — the
+    // message sent the user hunting for a toolbar prompt that was never going to appear.
+    //
+    // Report what actually happened, and only name the permission fix when the browser
+    // actually said it was a permission problem.
+    return { ok: false, reason: describeInjectionFailure(error) }
   }
+}
+
+/** Turn an injection error into something that points at the real cause. */
+function describeInjectionFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+
+  if (/cannot access|permission|host permission/i.test(message)) {
+    return 'No permission for this tab. Click the Off Grid AI toolbar icon on this page first.'
+  }
+  if (/receiving end does not exist|could not establish connection/i.test(message)) {
+    return 'The page did not respond. Reload the tab and try again.'
+  }
+  // Anything else is ours: a bundling problem, a thrown extraction error, a CSP block.
+  // Surfacing the raw message is the point — a generic string would hide the next such bug.
+  return `Could not read the page: ${message}`
 }
 
 export async function capturePage(): Promise<CaptureResult> {

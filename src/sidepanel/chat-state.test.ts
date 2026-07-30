@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialState, reduce, type ChatState } from './chat-state'
+import { historyFor, initialState, reduce, type ChatState } from './chat-state'
 import type { ChatEvent } from '@shared/messaging/port'
 
 // The reducer is tested directly rather than through a render. Every case below is an
@@ -178,5 +178,85 @@ describe('invariants', () => {
     const snapshot = JSON.stringify(before)
     event(before, delta('x'))
     expect(JSON.stringify(before)).toBe(snapshot)
+  })
+})
+
+describe('historyFor', () => {
+  const settled = (s: ChatState) => reduce(s, { type: 'event', event: { type: 'done' } })
+
+  it('is empty for a fresh conversation', () => {
+    expect(historyFor(initialState)).toEqual([])
+  })
+
+  it('replays settled turns in order', () => {
+    // This is the fix for the "treats every message as a single message" bug: the panel
+    // owns the transcript because the MV3 worker is terminated on idle and cannot.
+    let s = settled(event(send(initialState, 'first q'), delta('first a')))
+    s = settled(event(send(s, 'second q'), delta('second a')))
+
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'first q' },
+      { role: 'assistant', content: 'first a' },
+      { role: 'user', content: 'second q' },
+      { role: 'assistant', content: 'second a' }
+    ])
+  })
+
+  it('excludes the turn still streaming', () => {
+    // Its content is incomplete; replaying it would send a half sentence as fact.
+    let s = settled(event(send(initialState, 'q1'), delta('a1')))
+    s = event(send(s, 'q2'), delta('partial'))
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q1' },
+      { role: 'assistant', content: 'a1' }
+    ])
+  })
+
+  it('drops an empty assistant turn AND the question it failed to answer', () => {
+    // A turn that errored before any token would otherwise replay as a question the model
+    // apparently refused, which changes how it answers the next one.
+    let s = settled(event(send(initialState, 'q1'), delta('a1')))
+    s = event(send(s, 'q2'), { type: 'error', kind: 'x', message: 'failed' })
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q1' },
+      { role: 'assistant', content: 'a1' }
+    ])
+  })
+
+  it('keeps a partial answer that errored, since the user can see it', () => {
+    let s = event(send(initialState, 'q'), delta('as far as it got'))
+    s = event(s, { type: 'error', kind: 'stream-interrupted', message: 'dropped' })
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'as far as it got' }
+    ])
+  })
+
+  it('always yields pairs starting with a user turn', () => {
+    let s = initialState
+    for (let i = 0; i < 4; i++) {
+      s = settled(event(send(s, `q${i}`), delta(`a${i}`)))
+    }
+    const h = historyFor(s)
+    expect(h).toHaveLength(8)
+    expect(h.filter((_, i) => i % 2 === 0).every((t) => t.role === 'user')).toBe(true)
+  })
+})
+
+describe('historyFor — never ends on a user turn', () => {
+  it('drops a dangling question when its answer is still streaming', () => {
+    let s = reduce(event(send(initialState, 'q1'), delta('a1')), {
+      type: 'event',
+      event: { type: 'done' }
+    })
+    s = event(send(s, 'q2'), delta('partial'))
+    const h = historyFor(s)
+    expect(h.at(-1)?.role).toBe('assistant')
+    expect(h.map((t) => t.content)).toEqual(['q1', 'a1'])
+  })
+
+  it('yields nothing when the only turn is an unanswered question', () => {
+    const s = send(initialState, 'q')
+    expect(historyFor(s)).toEqual([])
   })
 })

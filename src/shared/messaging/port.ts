@@ -14,12 +14,28 @@ import { MESSAGE_SOURCE } from './contracts'
 /** Port name the panel connects with. The worker rejects any other name. */
 export const CHAT_PORT = 'offgrid-chat'
 
+/** One prior turn, replayed by the UI so the worker does not have to remember it. */
+export interface HistoryTurn {
+  readonly role: 'user' | 'assistant'
+  readonly content: string
+}
+
 /** What the UI asks the worker to do. */
 export type ChatCommand =
   | {
       readonly type: 'start'
       readonly prompt: string
       readonly model: string
+      /**
+       * The conversation so far, sent by the UI on EVERY request.
+       *
+       * The worker used to hold this in a WeakMap keyed by port. That was wrong: an MV3
+       * service worker is terminated on idle, so the map vanished between messages and every
+       * turn arrived with no context — the model was answering each question cold. The panel
+       * is the long-lived context here, so it owns the transcript and replays it. The worker
+       * is stateless by design, which is the only thing that survives worker restarts.
+       */
+      readonly history?: readonly HistoryTurn[]
       /** Extracted text of the current tab, when the user enabled page context. */
       readonly pageText?: string
       /** A screenshot data URI, when the user attached one. */
@@ -75,15 +91,23 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   if (!frame) {
     return null
   }
-
   if (frame.type === 'cancel') {
     return { type: 'cancel' }
   }
-
   if (frame.type !== 'start') {
     return null
   }
+  return parseStart(frame)
+}
 
+/**
+ * Validate a `start` frame.
+ *
+ * Split out of parseCommand because that function tripped the complexity cap once history
+ * validation was added. The cap is a design signal, not an obstacle — one function
+ * dispatching on frame type, another validating the one frame with a payload.
+ */
+function parseStart(frame: Record<string, unknown>): ChatCommand | null {
   // A start with an empty prompt is not a degenerate request to handle gracefully; it is a
   // malformed frame. Rejecting it here keeps the worker from spending a generation on it.
   if (!isNonEmptyString(frame.prompt) || !isNonEmptyString(frame.model)) {
@@ -94,22 +118,61 @@ export function parseCommand(raw: unknown): ChatCommand | null {
     return null
   }
 
-  if (frame.imageDataUrl !== undefined) {
-    // Validated against a strict allowlist rather than a `startsWith('data:image')` check.
-    // The value reaches an HTTP body; a permissive check here would let an arbitrary
-    // string (or an svg+xml payload) through.
-    if (typeof frame.imageDataUrl !== 'string' || !IMAGE_DATA_URL.test(frame.imageDataUrl)) {
+  let history: HistoryTurn[] | undefined
+  if (frame.history !== undefined) {
+    const parsed = parseHistory(frame.history)
+    if (parsed === null) {
       return null
     }
+    history = parsed
+  }
+
+  // Validated against a strict allowlist rather than a `startsWith('data:image')` check.
+  // The value reaches an HTTP body; a permissive check would let an arbitrary string (or an
+  // svg+xml payload) through.
+  if (
+    frame.imageDataUrl !== undefined &&
+    (typeof frame.imageDataUrl !== 'string' || !IMAGE_DATA_URL.test(frame.imageDataUrl))
+  ) {
+    return null
   }
 
   return {
     type: 'start',
     prompt: frame.prompt,
     model: frame.model,
+    ...(history === undefined ? {} : { history }),
     ...(frame.pageText === undefined ? {} : { pageText: frame.pageText }),
     ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl })
   }
+}
+
+/**
+ * Validate a replayed transcript.
+ *
+ * Rebuilt turn by turn rather than cast: this array goes straight into a model request, and
+ * an unvalidated role would let a caller inject a `system` turn that overrides our own
+ * instructions. Only 'user' and 'assistant' are accepted.
+ */
+function parseHistory(raw: unknown): HistoryTurn[] | null {
+  if (!Array.isArray(raw)) {
+    return null
+  }
+  const out: HistoryTurn[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) {
+      return null
+    }
+    const turn = item as { role?: unknown; content?: unknown }
+    if (turn.role !== 'user' && turn.role !== 'assistant') {
+      return null
+    }
+    if (typeof turn.content !== 'string') {
+      return null
+    }
+    out.push({ role: turn.role, content: turn.content })
+  }
+  return out
 }
 
 export function parseEvent(raw: unknown): ChatEvent | null {

@@ -26,9 +26,39 @@ export interface Transport {
   ): Promise<TransportResponse>
 }
 
+/**
+ * What a model can do.
+ *
+ * The gateway returns this as a NON-STANDARD `kind` field on /v1/models (see
+ * desktop `model-server.ts` handleModelsList, which tags entries from
+ * `llm.hasVision()`). It is the only capability signal available, and dropping it was a
+ * real defect: the UI offered screenshot attachment for text-only models, and the request
+ * failed at the runtime instead of being prevented.
+ */
+export type ModelKind = 'chat' | 'vision' | 'image' | 'speech' | 'transcription' | 'unknown'
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set([
+  'chat',
+  'vision',
+  'image',
+  'speech',
+  'transcription'
+])
+
 export interface Model {
   readonly id: string
   readonly ownedBy: string
+  readonly kind: ModelKind
+}
+
+/** Can this model accept an image in a chat request? */
+export function acceptsImages(model: Model | undefined): boolean {
+  return model?.kind === 'vision'
+}
+
+/** Models usable for a chat turn. Image/speech/transcription engines are not. */
+export function isChatCapable(model: Model): boolean {
+  return model.kind === 'chat' || model.kind === 'vision' || model.kind === 'unknown'
 }
 
 export interface ChatMessage {
@@ -110,12 +140,24 @@ export function chatBody(req: ChatRequest): string {
   })
 }
 
-/** Normalize `GET /v1/models`. The gateway returns OpenAI's envelope. */
+/** Normalize `GET /v1/models`. The gateway returns OpenAI's envelope plus `kind`. */
 export function parseModels(body: string): Model[] {
-  const parsed = JSON.parse(body) as { data?: Array<{ id?: unknown; owned_by?: unknown }> }
+  const parsed = JSON.parse(body) as {
+    data?: Array<{ id?: unknown; owned_by?: unknown; kind?: unknown }>
+  }
   return (parsed.data ?? [])
-    .filter((m): m is { id: string; owned_by?: unknown } => typeof m.id === 'string')
-    .map((m) => ({ id: m.id, ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local' }))
+    .filter(
+      (m): m is { id: string; owned_by?: unknown; kind?: unknown } => typeof m.id === 'string'
+    )
+    .map((m) => ({
+      id: m.id,
+      ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local',
+      // 'unknown' rather than defaulting to 'chat': an unrecognized kind means a gateway
+      // newer than this extension, and quietly calling it a chat model would put a
+      // transcription engine in the chat picker.
+      kind:
+        typeof m.kind === 'string' && KNOWN_KINDS.has(m.kind) ? (m.kind as ModelKind) : 'unknown'
+    }))
 }
 
 export class GatewayClient {

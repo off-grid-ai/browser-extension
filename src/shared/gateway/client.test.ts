@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  acceptsImages,
   attachImage,
   chatBody,
+  isChatCapable,
   GatewayClient,
   parseModels,
   type Transport,
@@ -145,8 +147,29 @@ describe('attachImage', () => {
 
 describe('parseModels', () => {
   it('normalizes the OpenAI envelope', () => {
-    const models = parseModels('{"data":[{"id":"qwen3","owned_by":"local"}]}')
-    expect(models).toEqual([{ id: 'qwen3', ownedBy: 'local' }])
+    const models = parseModels('{"data":[{"id":"qwen3","owned_by":"local","kind":"chat"}]}')
+    expect(models).toEqual([{ id: 'qwen3', ownedBy: 'local', kind: 'chat' }])
+  })
+
+  it('captures the vision kind the gateway advertises', () => {
+    // Dropping `kind` was a real defect: the UI offered screenshot attachment on text-only
+    // models and the request failed at the runtime instead of being prevented.
+    const models = parseModels('{"data":[{"id":"gemma-vl","kind":"vision"}]}')
+    expect(models[0]?.kind).toBe('vision')
+  })
+
+  it.each(['chat', 'vision', 'image', 'speech', 'transcription'])('recognizes kind %s', (kind) => {
+    expect(parseModels(`{"data":[{"id":"m","kind":"${kind}"}]}`)[0]?.kind).toBe(kind)
+  })
+
+  it('marks a missing kind unknown rather than assuming chat', () => {
+    expect(parseModels('{"data":[{"id":"m"}]}')[0]?.kind).toBe('unknown')
+  })
+
+  it('marks an unrecognized kind unknown, not chat', () => {
+    // A gateway newer than this extension. Calling it chat would put, say, a future
+    // 'rerank' engine into the chat picker.
+    expect(parseModels('{"data":[{"id":"m","kind":"rerank"}]}')[0]?.kind).toBe('unknown')
   })
 
   it('defaults a missing owner rather than emitting undefined', () => {
@@ -163,10 +186,51 @@ describe('parseModels', () => {
   })
 })
 
+describe('acceptsImages', () => {
+  const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
+
+  it('is true only for vision', () => {
+    expect(acceptsImages(model('vision'))).toBe(true)
+  })
+
+  it.each(['chat', 'image', 'speech', 'transcription', 'unknown'])('is false for %s', (kind) => {
+    expect(acceptsImages(model(kind))).toBe(false)
+  })
+
+  it('is false for no model at all', () => {
+    expect(acceptsImages(undefined)).toBe(false)
+  })
+
+  it('does NOT treat an image-generation model as image-accepting', () => {
+    // The naming trap: kind 'image' means text-to-image OUTPUT, not vision INPUT.
+    expect(acceptsImages(model('image'))).toBe(false)
+  })
+})
+
+describe('isChatCapable', () => {
+  const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
+
+  it.each(['chat', 'vision'])('accepts %s', (kind) => {
+    expect(isChatCapable(model(kind))).toBe(true)
+  })
+
+  it.each(['image', 'speech', 'transcription'])('rejects %s', (kind) => {
+    expect(isChatCapable(model(kind))).toBe(false)
+  })
+
+  it('allows an unknown kind through rather than hiding a usable model', () => {
+    // Erring the other way here would make the picker empty against a newer gateway.
+    expect(isChatCapable(model('unknown'))).toBe(true)
+  })
+})
+
 describe('GatewayClient.probe', () => {
   it('reports the model list when the gateway answers', async () => {
     const client = new GatewayClient(
-      stubTransport(() => ({ ok: true, text: async () => '{"data":[{"id":"qwen3"}]}' }))
+      stubTransport(() => ({
+        ok: true,
+        text: async () => '{"data":[{"id":"qwen3","kind":"chat"}]}'
+      }))
     )
     const result = await client.probe()
     expect(result.reachable).toBe(true)

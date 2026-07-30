@@ -103,9 +103,19 @@ one.
   it. Downscaled and re-encoded to fit the request.
 - **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
   per-request without leaving the browser.
+- **Conversations persist** — the transcript survives closing the panel and restarting the
+  browser, and **New chat** starts a fresh one. Stored locally; see the note below.
 - **Honest failure states** — desktop not running, no model activated, something else on the
   port, stream cut mid-reply. Each says what happened and what to do, and a cut stream keeps
   the text that already arrived.
+
+Screenshot attachment appears **only when the active model can read images** — the gateway
+advertises this via the `kind` field on `/v1/models`, so a text-only model never offers a
+control that would fail.
+
+Chats are stored in the extension, **not** in the desktop app's chat list. The gateway has no
+conversation endpoints; what that would take is written up in
+[docs/GATEWAY_CHATS.md](docs/GATEWAY_CHATS.md).
 
 **Vault autofill is designed but not built.** It needs a native-messaging host on the desktop
 side; the full protocol, threat model, and work breakdown are in
@@ -179,13 +189,20 @@ src/
     chat-state.ts   pure transcript reducer (unit tested)
     useChat.ts      port wiring (a shell)
   ui/             components shared by popup and panel
+  ui/             components shared by popup and panel, plus the design tokens
   shared/
     gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
     messaging/    validated contracts — one-shot requests and the streaming port protocol
-    chat/         prompt shaping, history bounding, untrusted-content delimiting
+    chat/         prompt shaping, history bounding, untrusted-content delimiting, persistence
     extract/      page → text, pure over a Document
     screenshot/   image validation and downscale policy
 ```
+
+Design tokens are **vendored** from `@offgrid/design` into `src/ui/tokens.css`, because this
+repo cannot resolve the desktop workspace package. That file is a copy, not the source of
+truth — re-copy it when the tokens change rather than editing values here. The Tailwind v4
+`@theme` mapping in `src/ui/theme.css` reads the same `--og-rgb-*` channels the desktop v3
+preset does, so the two stay visually identical.
 
 The rule that keeps this testable: **pure logic never imports `browser`/`chrome`.**
 `webextension-polyfill` throws on load outside an extension, so a module that imports it
