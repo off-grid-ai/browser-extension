@@ -52,6 +52,35 @@ group('classify', () => {
   })
 })
 
+group('classify — no vision projector', () => {
+  // The desktop throws 'Active chat model does not support image input (no vision projector)'.
+  // This string is the ONLY reliable vision signal: /v1/models under-reports capability, so
+  // the extension attempts the request and reads this on failure.
+  it.each([
+    'Active chat model does not support image input (no vision projector)',
+    '{"error":"no vision projector"}',
+    'does not support image input',
+    'no mmproj loaded'
+  ])('recognizes %s', (body) => {
+    expect(classify({ status: 400, body }).kind).toBe('no-vision-support')
+  })
+
+  it('is checked BEFORE the generic model checks', () => {
+    // The projector message contains the word "model", so the other ordering would tell a
+    // user who already has a model active to go activate one.
+    const body = 'Active chat model does not support image input (no vision projector)'
+    expect(classify({ status: 400, body }).kind).not.toBe('no-model-active')
+  })
+
+  it('is not retryable, because only changing the model can help', () => {
+    expect(classify({ status: 400, body: 'no vision projector' }).retryable).toBe(false)
+  })
+
+  it('does not fire on an unrelated model error', () => {
+    expect(classify({ status: 409, body: 'no active model' }).kind).toBe('no-model-active')
+  })
+})
+
 group('classifyStreamFailure', () => {
   it('reports a mid-stream transport error as an interrupted stream', () => {
     // NOT gateway-unreachable. The gateway was demonstrably reachable a moment earlier, so
@@ -81,6 +110,7 @@ group('describe', () => {
     'gateway-unreachable',
     'not-the-gateway',
     'no-model-active',
+    'no-vision-support',
     'generation-failed',
     'stream-interrupted',
     'aborted'

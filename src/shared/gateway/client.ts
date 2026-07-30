@@ -51,9 +51,57 @@ export interface Model {
   readonly kind: ModelKind
 }
 
-/** Can this model accept an image in a chat request? */
-export function acceptsImages(model: Model | undefined): boolean {
+/**
+ * A short label for a model id.
+ *
+ * llama-server reports the id as an absolute weights PATH
+ * ('/Users/.../models/gemma-4-E4B-it-Q4_K_M.gguf'), which is unreadable in a 400px picker.
+ * Strip the directory and the .gguf suffix; leave a catalog-style id ('unsloth/gemma-4') as
+ * it is, since that is already the name a user recognizes.
+ */
+export function modelLabel(id: string): string {
+  // Path-ness is decided FIRST, on both separators. Checking for '/' before anything else
+  // silently skipped Windows paths, which use backslashes and would have rendered in full.
+  const looksLikePath =
+    id.startsWith('/') || /^[A-Za-z]:[\\/]/.test(id) || id.includes('\\') || /\.gguf$/i.test(id)
+
+  if (!looksLikePath) {
+    // A catalog id such as 'unsloth/gemma-4-E4B-it-GGUF' — already the recognizable name.
+    return id
+  }
+
+  const leaf = id.split(/[\\/]/).pop() ?? id
+  return leaf.replace(/\.gguf$/i, '')
+}
+
+/**
+ * Does the gateway ADVERTISE vision for this model?
+ *
+ * A positive signal only. When true, vision definitely works. When false it means "the
+ * gateway did not say", NOT "this model cannot see" — see mayAcceptImages.
+ */
+export function advertisesVision(model: Model | undefined): boolean {
   return model?.kind === 'vision'
+}
+
+/**
+ * Should the UI offer image attachment?
+ *
+ * Deliberately permissive, because the gateway's capability reporting is unreliable in the
+ * common case: `tagLlmEntry` in the desktop derives `kind` from a `capabilities` array that
+ * llama-server does not actually send, so a genuinely multimodal model with its mmproj on
+ * disk (gemma-4-E4B, for example) is reported as plain `chat`. Gating strictly on
+ * kind === 'vision' therefore HID the feature from users who had it working.
+ *
+ * So: offer it for anything that can take a chat turn, and rely on the gateway's precise
+ * 'no vision projector' error to explain the failure when the model really cannot see. That
+ * error is classified as `no-vision-support`, which reads as a clear instruction rather than
+ * the raw runtime failure that made this feel broken.
+ *
+ * Revisit if the gateway ever reports capability correctly — a real signal beats a probe.
+ */
+export function mayAcceptImages(model: Model | undefined): boolean {
+  return model !== undefined && isChatCapable(model)
 }
 
 /** Models usable for a chat turn. Image/speech/transcription engines are not. */

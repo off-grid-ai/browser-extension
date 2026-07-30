@@ -136,26 +136,41 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-page-text-denied.png' })
   })
 
-  test('hides the screenshot control for a text-only model', async () => {
-    // Offering it on a text model was a real footgun: attaching produced a runtime failure
-    // that read as an extension bug. The gateway advertises capability via `kind`.
+  test('offers the screenshot control even when the gateway does not advertise vision', async () => {
+    // The gateway UNDER-reports vision: tagLlmEntry derives `kind` from a `capabilities`
+    // array llama-server does not send, so a genuinely multimodal model (gemma-4-E4B with
+    // its mmproj on disk) arrives tagged 'chat'. A strict gate hid the feature from a user
+    // whose setup supported it, which is the reported bug. Offer it; let the gateway's
+    // precise 'no vision projector' error explain a real failure.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-model')
 
-    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toHaveCount(0)
-    await expect(page.getByText('No vision model')).toBeVisible()
-    await page.screenshot({ path: 'e2e/screenshots/sidepanel-no-vision-model.png' })
+    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-screenshot-offered.png' })
   })
 
-  test('offers the screenshot control for a vision model', async () => {
+  test('marks a model the gateway DOES advertise as vision', async () => {
+    // A positive signal is still worth showing when we have one.
     ;({ context, gateway } = await launch('vision'))
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-vision')
 
     await expect(page.getByRole('button', { name: 'Attach screenshot' })).toBeVisible()
-    await expect(page.getByText('No vision model')).toHaveCount(0)
+    await expect(page.getByLabel('Model')).toContainText('vision')
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
+  })
+
+  test('explains clearly when the model really has no vision projector', async () => {
+    // The failure path that replaces the old pre-emptive block: a precise, actionable
+    // message instead of a raw runtime error.
+    ;({ context, gateway } = await launch('no-projector'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+
+    await send(page, 'what is on this screen?')
+    await expect(page.getByText(/cannot read images/i)).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-no-projector.png' })
   })
 
   test('holds context across turns', async () => {

@@ -13,8 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
 import type { CaptureResult, Model, PageTextResult, ProbeResult } from '@shared/messaging/contracts'
-import { acceptsImages, isChatCapable } from '@shared/gateway/client'
+import {
+  advertisesVision,
+  isChatCapable,
+  mayAcceptImages,
+  modelLabel
+} from '@shared/gateway/client'
 import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
+import { Composer } from './Composer'
 import { useChat, type Message } from './useChat'
 
 async function ask<T>(type: 'probe' | 'pageText' | 'capture'): Promise<T | null> {
@@ -39,7 +45,9 @@ export function Panel() {
   const endRef = useRef<HTMLDivElement>(null)
 
   const model = useMemo(() => models.find((m) => m.id === modelId), [models, modelId])
-  const canAttachImage = acceptsImages(model)
+  // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages), so a
+  // strict kind === 'vision' gate hid the feature from models that actually support it.
+  const canAttachImage = mayAcceptImages(model)
 
   useEffect(() => {
     let cancelled = false
@@ -65,12 +73,12 @@ export function Panel() {
     }
   }, [])
 
-  // Drop a staged screenshot if the user switches to a model that cannot read it, rather
-  // than sending an attachment that will be ignored or rejected.
+  // Drop a staged screenshot if the user switches to a model that cannot take one at all
+  // (an image or transcription engine), rather than sending an attachment that must fail.
   useEffect(() => {
     if (!canAttachImage && pending) {
       setPending(null)
-      setNotice(`${modelId} cannot read images. The screenshot was removed.`)
+      setNotice(`${modelLabel(modelId)} cannot take a screenshot. The attachment was removed.`)
     }
   }, [canAttachImage, pending, modelId])
 
@@ -152,8 +160,8 @@ export function Panel() {
             >
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.id}
-                  {m.kind === 'vision' ? ' · vision' : ''}
+                  {modelLabel(m.id)}
+                  {advertisesVision(m) ? ' · vision' : ''}
                 </option>
               ))}
             </select>
@@ -188,90 +196,21 @@ export function Panel() {
         </p>
       )}
 
-      <footer className="border-t border-border p-2.5">
-        <div className="mb-2 flex items-center gap-3 text-label uppercase tracking-wider text-text-muted">
-          <label className="flex cursor-pointer items-center gap-1.5 hover:text-text-secondary">
-            <input
-              type="checkbox"
-              checked={usePage}
-              onChange={(e) => setUsePage(e.target.checked)}
-              className="accent-primary"
-            />
-            Use page
-          </label>
-
-          {/*
-            The screenshot control only exists for a vision model. Showing it otherwise was
-            a footgun: attaching to a text model produced a runtime failure that read as a
-            bug in the extension. The gateway tells us via the `kind` field on /v1/models.
-          */}
-          {canAttachImage ? (
-            <>
-              <button
-                type="button"
-                onClick={() => void attachScreenshot()}
-                className="uppercase tracking-wider hover:text-primary"
-              >
-                {pending ? 'Screenshot ready' : 'Attach screenshot'}
-              </button>
-              {pending && (
-                <button
-                  type="button"
-                  aria-label="Remove screenshot"
-                  onClick={() => setPending(null)}
-                  className="uppercase tracking-wider text-text-disabled hover:text-text-secondary"
-                >
-                  Remove
-                </button>
-              )}
-            </>
-          ) : (
-            models.length > 0 && (
-              <span
-                title="Activate a vision model in Off Grid AI Desktop to ask about screenshots"
-                className="uppercase tracking-wider text-text-disabled"
-              >
-                No vision model
-              </span>
-            )
-          )}
-        </div>
-
-        <div className="flex gap-2">
-          <textarea
-            aria-label="Message"
-            rows={2}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void submit()
-              }
-            }}
-            placeholder="Ask anything"
-            className="flex-1 resize-none rounded-md border border-border bg-background px-2 py-1.5 text-h3 leading-relaxed text-text-secondary placeholder:text-text-disabled focus:border-border-light focus:outline-none"
-          />
-          {chat.busy ? (
-            <button
-              type="button"
-              onClick={chat.cancel}
-              className="h-fit self-end rounded-md border border-border-light px-2.5 py-1 text-label uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
-            >
-              Stop
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void submit()}
-              disabled={!draft.trim() || !modelId}
-              className="h-fit self-end rounded-md bg-primary px-2.5 py-1 text-label uppercase tracking-wider text-background hover:bg-primary-light active:scale-95 disabled:bg-surface-light disabled:text-text-disabled"
-            >
-              Send
-            </button>
-          )}
-        </div>
-      </footer>
+      <Composer
+        draft={draft}
+        onDraftChange={setDraft}
+        onSubmit={() => void submit()}
+        busy={chat.busy}
+        onCancel={chat.cancel}
+        canSend={Boolean(draft.trim()) && Boolean(modelId)}
+        usePage={usePage}
+        onUsePageChange={setUsePage}
+        canAttachImage={canAttachImage}
+        hasPendingImage={pending !== null}
+        onAttachImage={() => void attachScreenshot()}
+        onRemoveImage={() => setPending(null)}
+        modelsLoaded={models.length > 0}
+      />
     </main>
   )
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  acceptsImages,
+  advertisesVision,
   attachImage,
   chatBody,
   isChatCapable,
+  mayAcceptImages,
+  modelLabel,
   GatewayClient,
   parseModels,
   type Transport,
@@ -186,24 +188,83 @@ describe('parseModels', () => {
   })
 })
 
-describe('acceptsImages', () => {
+describe('advertisesVision', () => {
   const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
 
-  it('is true only for vision', () => {
-    expect(acceptsImages(model('vision'))).toBe(true)
+  it('is true only when the gateway says vision', () => {
+    expect(advertisesVision(model('vision'))).toBe(true)
   })
 
   it.each(['chat', 'image', 'speech', 'transcription', 'unknown'])('is false for %s', (kind) => {
-    expect(acceptsImages(model(kind))).toBe(false)
+    expect(advertisesVision(model(kind))).toBe(false)
   })
 
   it('is false for no model at all', () => {
-    expect(acceptsImages(undefined)).toBe(false)
+    expect(advertisesVision(undefined)).toBe(false)
   })
 
-  it('does NOT treat an image-generation model as image-accepting', () => {
+  it('does NOT treat an image-generation model as vision', () => {
     // The naming trap: kind 'image' means text-to-image OUTPUT, not vision INPUT.
-    expect(acceptsImages(model('image'))).toBe(false)
+    expect(advertisesVision(model('image'))).toBe(false)
+  })
+})
+
+describe('mayAcceptImages', () => {
+  const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
+
+  // Deliberately permissive. The gateway under-reports vision: tagLlmEntry derives `kind`
+  // from a `capabilities` array llama-server does not send, so gemma-4-E4B with its mmproj
+  // present on disk is reported as plain 'chat'. A strict kind === 'vision' gate therefore
+  // HID screenshots from a user whose setup supported them, which is the reported bug.
+  it('allows a chat model, because the gateway may simply not have said', () => {
+    expect(mayAcceptImages(model('chat'))).toBe(true)
+  })
+
+  it('allows an advertised vision model', () => {
+    expect(mayAcceptImages(model('vision'))).toBe(true)
+  })
+
+  it('allows an unknown kind', () => {
+    expect(mayAcceptImages(model('unknown'))).toBe(true)
+  })
+
+  it.each(['image', 'speech', 'transcription'])('still refuses %s, which cannot chat', (kind) => {
+    expect(mayAcceptImages(model(kind))).toBe(false)
+  })
+
+  it('is false for no model at all', () => {
+    expect(mayAcceptImages(undefined)).toBe(false)
+  })
+})
+
+describe('modelLabel', () => {
+  it('strips a full weights path down to the filename', () => {
+    // llama-server reports the id as an absolute path, which is unreadable in a 400px picker.
+    expect(
+      modelLabel(
+        '/Users/apple/Library/Application Support/Off Grid AI Desktop/models/gemma-4-E4B-it-Q4_K_M.gguf'
+      )
+    ).toBe('gemma-4-E4B-it-Q4_K_M')
+  })
+
+  it('strips a Windows path', () => {
+    expect(modelLabel('C:\\Users\\me\\models\\qwen3-4B-Q4.gguf')).toBe('qwen3-4B-Q4')
+  })
+
+  it('leaves a catalog id alone, since that is the name users recognize', () => {
+    expect(modelLabel('unsloth/gemma-4-E4B-it-GGUF')).toBe('unsloth/gemma-4-E4B-it-GGUF')
+  })
+
+  it('drops a bare .gguf suffix', () => {
+    expect(modelLabel('kokoro.gguf')).toBe('kokoro')
+  })
+
+  it('leaves a plain id alone', () => {
+    expect(modelLabel('kokoro')).toBe('kokoro')
+  })
+
+  it('handles an empty id without throwing', () => {
+    expect(modelLabel('')).toBe('')
   })
 })
 

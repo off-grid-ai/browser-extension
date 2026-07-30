@@ -12,6 +12,8 @@ export type GatewayFailure =
   | 'not-the-gateway'
   /** Gateway is up but has no model activated for this modality. */
   | 'no-model-active'
+  /** The active model has no vision projector, so it cannot read an image. */
+  | 'no-vision-support'
   /** Gateway accepted the request then failed mid-generation. */
   | 'generation-failed'
   /** The stream was cut before a finish reason arrived. */
@@ -41,6 +43,12 @@ const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> 
   'no-model-active': {
     message: 'No model is active. Open Off Grid AI Desktop and activate a model, then try again.',
     retryable: true
+  },
+  'no-vision-support': {
+    message:
+      'This model cannot read images. Activate a model with a vision projector in Off Grid AI Desktop, or send the question without the screenshot.',
+    // Retrying the identical request cannot help - the model has to change.
+    retryable: false
   },
   'generation-failed': {
     message: 'The model stopped before finishing. Check Off Grid AI Desktop for the reason.',
@@ -91,6 +99,13 @@ export function classify(input: {
     return describe('not-the-gateway')
   }
 
+  // Checked BEFORE the generic model checks: the no-projector message also contains the
+  // word "model", so ordering these the other way round would report "activate a model"
+  // to someone who already has one active.
+  if (mentionsMissingProjector(body)) {
+    return describe('no-vision-support')
+  }
+
   if (status === 404 || status === 409 || mentionsModel(body)) {
     return describe('no-model-active')
   }
@@ -119,6 +134,27 @@ function isAbort(error: unknown): boolean {
     error !== null &&
     'name' in error &&
     (error as { name?: unknown }).name === 'AbortError'
+  )
+}
+
+/**
+ * Detect the desktop's precise no-vision error.
+ *
+ * `llm.ts` throws 'Active chat model does not support image input (no vision projector)'.
+ * That string is the ONLY reliable capability signal available: /v1/models under-reports
+ * vision (tagLlmEntry reads a `capabilities` array llama-server does not send), and no other
+ * endpoint exposes it. So the extension attempts the request and reads this on failure,
+ * rather than pre-blocking on a field that is wrong in the common case.
+ */
+function mentionsMissingProjector(body: string | undefined): boolean {
+  if (!body) {
+    return false
+  }
+  const lower = body.toLowerCase()
+  return (
+    lower.includes('vision projector') ||
+    lower.includes('does not support image input') ||
+    lower.includes('no mmproj')
   )
 }
 

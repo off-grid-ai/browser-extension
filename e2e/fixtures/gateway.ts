@@ -14,6 +14,7 @@ export type Scenario =
   | 'malformed' // one unparseable frame mid-stream
   | 'slow' // holds the stream open, so cancellation is observable
   | 'vision' // advertises a vision-capable model, so the screenshot control appears
+  | 'no-projector' // model is active but has no mmproj, the real no-vision failure
 
 export interface StubGateway {
   readonly port: number
@@ -64,6 +65,17 @@ export async function startStubGateway(
     }
 
     if (req.url?.endsWith('/v1/chat/completions')) {
+      if (scenario === 'no-projector') {
+        // The exact error the desktop throws from llm.ts assertImageInputSupported.
+        res.writeHead(400, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            error: 'Active chat model does not support image input (no vision projector)'
+          })
+        )
+        return
+      }
+
       let raw = ''
       req.on('data', (chunk) => {
         raw += String(chunk)
@@ -109,7 +121,30 @@ export async function startStubGateway(
     res.writeHead(404).end('Not Found')
   })
 
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
+  // Port 7878 is not configurable here: the manifest pins host_permissions to it, so the
+  // stub has to be the thing answering. That makes a bound port a hard conflict, and without
+  // this handler it surfaced as EVERY spec failing with a raw EADDRINUSE — which reads as a
+  // broken suite rather than "something else owns the port".
+  //
+  // The most likely something else is the real Off Grid AI Desktop app: if it is running,
+  // its gateway holds 7878 and the e2e cannot run. The desktop repo hits the same problem and
+  // handles it the same way (see its pre-push hook's port_busy check).
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EADDRINUSE') {
+        reject(
+          new Error(
+            `Port ${port} is already in use, so the stub gateway cannot start. ` +
+              'Quit Off Grid AI Desktop (its gateway binds this port) or kill a stale test ' +
+              `server with: lsof -ti tcp:${port} | xargs kill -9`
+          )
+        )
+        return
+      }
+      reject(error)
+    })
+    server.listen(port, '127.0.0.1', () => resolve())
+  })
 
   return {
     port,
