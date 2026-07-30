@@ -1,0 +1,41 @@
+import { resolve } from 'path'
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+// One build, three entry points — the three MV3 contexts. The manifest is NOT produced
+// here; it comes from scripts/build-manifest.mjs so both browser targets stay in sync
+// from a single source of truth (see CLAUDE.md "Stack").
+//
+// Entry file names are pinned (`[name].js`, no hash) because the manifest references
+// `background.js` and the worker injects `content.js` by literal path. A content-hashed
+// filename would break both on every build.
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': resolve(__dirname, 'src'),
+      '@shared': resolve(__dirname, 'src/shared')
+    }
+  },
+  build: {
+    outDir: 'dist/chrome',
+    emptyOutDir: false, // the manifest is written here by a separate step
+    // MV3 forbids remote code and inline script; keeping sourcemaps external in dev only.
+    sourcemap: mode === 'development' ? 'inline' : false,
+    minify: mode !== 'development',
+    rollupOptions: {
+      input: {
+        background: resolve(__dirname, 'src/background/index.ts'),
+        content: resolve(__dirname, 'src/content/index.ts'),
+        popup: resolve(__dirname, 'src/popup/index.html')
+      },
+      output: {
+        entryFileNames: '[name].js',
+        chunkFileNames: 'chunks/[name].js',
+        assetFileNames: 'assets/[name][extname]'
+      }
+    }
+  },
+  publicDir: 'public'
+}))

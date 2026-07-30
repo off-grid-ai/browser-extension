@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+// Privacy guard — runs on pre-push and in CI.
+//
+// The README makes a specific, checkable claim: this extension can only talk to your own
+// loopback address, and it cannot read pages you have not acted on. That claim is the
+// product. This script turns it into a gate, so a permission regression fails a push
+// instead of shipping.
+//
+// It checks the GENERATED manifests for both targets, not the source, so a bug in the
+// generator is caught too.
+
+import { buildManifest, GATEWAY_ORIGINS, PERMISSIONS } from './manifest.shared.mjs'
+
+const TARGETS = ['chrome', 'firefox']
+
+// Anything that grants standing access to the user's browsing. `activeTab` is the
+// deliberate alternative to all of these — see manifest.shared.mjs.
+const FORBIDDEN_PERMISSIONS = new Set([
+  'tabs',
+  'history',
+  'cookies',
+  'downloads',
+  'webRequest',
+  'webRequestBlocking',
+  'browsingData',
+  'management',
+  'proxy',
+  'debugger',
+  'privacy',
+  'nativeMessaging'
+])
+
+const LOOPBACK = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/\*?$/
+
+const failures = []
+
+function check(target) {
+  const m = buildManifest(target)
+  const at = (msg) => failures.push(`[${target}] ${msg}`)
+
+  // 1. Every host permission must be loopback.
+  for (const host of m.host_permissions ?? []) {
+    if (host === '<all_urls>' || host === '*://*/*') {
+      at(`host_permissions contains "${host}" — the extension must be loopback-only`)
+    } else if (!LOOPBACK.test(host)) {
+      at(`host_permissions contains a non-loopback origin: "${host}"`)
+    }
+  }
+  if (!(m.host_permissions ?? []).length) {
+    at('host_permissions is empty — the gateway origins are required')
+  }
+
+  // 2. No standing-access permissions.
+  for (const perm of m.permissions ?? []) {
+    if (FORBIDDEN_PERMISSIONS.has(perm)) {
+      at(`permission "${perm}" grants standing access — use activeTab instead`)
+    }
+  }
+
+  // 3. No declared content script. Injection is programmatic under activeTab; a declared
+  //    script would need <all_urls> and reintroduce standing page access.
+  for (const cs of m.content_scripts ?? []) {
+    at(
+      `declared content_scripts matching ${JSON.stringify(cs.matches)} — inject via chrome.scripting under activeTab instead`
+    )
+  }
+
+  // 4. No remote code. MV3 forbids it; assert it so a CSP relaxation is a red gate.
+  const csp = m.content_security_policy?.extension_pages ?? ''
+  if (!csp.includes("script-src 'self'")) {
+    at(`content_security_policy.extension_pages must pin script-src to 'self' (got: "${csp}")`)
+  }
+  if (/https?:\/\//.test(csp)) {
+    at(`content_security_policy.extension_pages allows a remote origin: "${csp}"`)
+  }
+
+  // 5. The two targets must agree on permissions. A permission added to one and missed on
+  //    the other is the exact drift this shared-source setup exists to prevent.
+  const declared = JSON.stringify(m.permissions)
+  if (declared !== JSON.stringify(PERMISSIONS)) {
+    at(`permissions drifted from the shared list: ${declared} vs ${JSON.stringify(PERMISSIONS)}`)
+  }
+  const hosts = JSON.stringify(m.host_permissions)
+  if (hosts !== JSON.stringify(GATEWAY_ORIGINS)) {
+    at(`host_permissions drifted from the shared list: ${hosts}`)
+  }
+}
+
+for (const target of TARGETS) {
+  check(target)
+}
+
+if (failures.length) {
+  console.error('Manifest privacy guard FAILED:\n')
+  for (const f of failures) {
+    console.error(`  - ${f}`)
+  }
+  console.error('\nSee CLAUDE.md "Security — the rules that are not negotiable".')
+  process.exit(1)
+}
+
+console.warn(
+  `[verify-manifest] OK — ${TARGETS.join(' + ')}: loopback-only, no standing access, no remote code.`
+)

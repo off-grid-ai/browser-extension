@@ -1,0 +1,110 @@
+# PR + main verification: typecheck, lint, the full vitest suite with the coverage floor,
+# the manifest privacy guard, and dependency boundaries. Mirrors scripts/hooks/pre-push so
+# a green local push is a green CI run.
+#
+# Policy note: unlike the desktop repo, lint is BLOCKING here. Desktop makes it advisory
+# because eslint over its tree (plus a checked-out private submodule) can wedge the job.
+# This tree is small; there is no reason to let a lint regression land.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # backstop: a hung step fails fast instead of running for hours
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Typecheck
+        timeout-minutes: 5
+        run: npm run typecheck
+
+      - name: Lint
+        timeout-minutes: 5
+        run: npm run lint
+
+      - name: Format check
+        timeout-minutes: 3
+        run: npm run format:check
+
+      # Runs the full vitest suite AND enforces the 85% coverage floor
+      # (vitest.config.ts `thresholds`) — the same gate as the pre-push hook, so a coverage
+      # regression fails CI, not just local pushes.
+      - name: Test + coverage thresholds
+        timeout-minutes: 8
+        run: npm run test:coverage
+
+      # Architecture-boundary gate: walks the import graph and fails on a forbidden edge.
+      # The edges that matter here are security boundaries, not style — a content script
+      # importing the gateway client would hand page-influenced code a network handle.
+      # Fast (graph-only), so unlike a slow linter it can BLOCK without wedging CI.
+      - name: Dependency boundaries
+        timeout-minutes: 3
+        run: npm run depcruise
+
+  # The privacy claim in the README, enforced as a gate: host_permissions is loopback-only
+  # and no manifest requests <all_urls>. Its own job so it is legible in the checks list —
+  # when this one goes red, a reviewer should know instantly that it is a permission
+  # regression and not a flaky test.
+  manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build both targets
+        run: npm run build
+      - name: Manifest privacy guard
+        run: node scripts/verify-manifest-permissions.mjs
+      - name: Upload built extensions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-builds
+          path: dist/
+          if-no-files-found: error
+
+  # Playwright e2e on the BUILT extension in a real Chromium, against the stub gateway in
+  # e2e/fixtures (never a real desktop app). This is the one check unit/integration can't
+  # give: does the packaged extension actually load and drive.
+  #
+  # Its own job (parallel to verify) so its runtime doesn't eat verify's budget.
+  #
+  # BLOCKING. It is advisory in the pre-push hook only because a fresh clone lacks the
+  # browser binary — CI installs it, so CI has no such excuse. Do not add
+  # continue-on-error here: desktop's advisory e2e sat green while seven specs failed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      # MV3 extensions need a headed context; xvfb provides the virtual display.
+      - name: E2E (Playwright, xvfb)
+        timeout-minutes: 15
+        run: xvfb-run -a npm run test:e2e
+      - name: Upload e2e screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e/screenshots/
+          if-no-files-found: ignore

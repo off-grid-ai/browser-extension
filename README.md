@@ -1,0 +1,189 @@
+<p align="center">
+  <img src="public/icons/icon-128.png" width="112" alt="Off Grid AI" />
+</p>
+
+<h1 align="center">Off Grid AI — Browser Extension</h1>
+
+<p align="center">
+  <strong>Your on-device models, in every tab. No cloud, no accounts, no API keys.</strong>
+</p>
+
+<p align="center">
+  Summarize, rewrite, translate, and ask questions about the page you're on — answered by a
+  model running on your own machine, through the Off Grid AI Desktop gateway. The page never
+  leaves your device.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="https://github.com/off-grid-ai/desktop">Desktop</a> ·
+  <a href="https://getoffgridai.co">getoffgridai.co</a>
+</p>
+
+<p align="center">
+  <img alt="browser" src="https://img.shields.io/badge/Chrome-MV3-black" />
+  <img alt="browser" src="https://img.shields.io/badge/Firefox-MV3-black" />
+  <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue" />
+  <img alt="local" src="https://img.shields.io/badge/100%25-on--device-34D399" />
+</p>
+
+<p align="center">
+  <img alt="coverage statements 99%" src="https://img.shields.io/badge/coverage%3A%20statements-99%25-34D399" />
+  <img alt="coverage branches 96%" src="https://img.shields.io/badge/branches-96%25-34D399" />
+  <img alt="coverage functions 100%" src="https://img.shields.io/badge/functions-100%25-34D399" />
+  <img alt="coverage lines 99%" src="https://img.shields.io/badge/lines-99%25-34D399" />
+</p>
+
+<!-- Coverage measured by `npm run test:coverage` over the testable surface (90 tests).
+     The floor (85/85/85/85) is enforced on pre-push AND in CI (.github/workflows/ci.yml).
+     Refresh these when the number moves — coverage only ever climbs. -->
+
+<p align="center">
+  <strong><a href="https://github.com/off-grid-ai/desktop">Off Grid AI Desktop</a></strong> — the runtime this extension talks to &nbsp;·&nbsp;
+  <strong><a href="https://github.com/off-grid-ai/mobile">Off Grid AI Mobile</a></strong> — the same on-device AI, on your phone
+</p>
+
+---
+
+## What it is
+
+A browser extension that puts your **local** models one keystroke away from whatever you're
+reading. It runs no inference itself — it is a thin, privacy-preserving client for the
+OpenAI-compatible gateway that [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop)
+already serves at `http://127.0.0.1:7878/v1`.
+
+That split is the point. The desktop app owns the models, the weights, and the hardware
+acceleration; the extension owns the page. Nothing routes through a server we own, there is no
+account, and the only network destination the manifest permits is your own loopback address.
+
+- **Zero model weights in the extension** — the download is under a megabyte.
+- **Every modality the desktop has** — text, vision, and speech arrive for free as the gateway
+  gains them.
+- **Loopback-only by manifest.** `host_permissions` lists `127.0.0.1:7878` and nothing else, so
+  the extension is incapable of talking to a remote server even if it wanted to.
+
+## How it works
+
+```
+┌──────────────┐   selection / page text   ┌──────────────┐   POST /v1/chat/completions
+│  content     │ ────────────────────────► │  background  │ ─────────────────────────────►
+│  script      │                           │  service     │      127.0.0.1:7878
+│  (per tab)   │ ◄──────────────────────── │  worker      │ ◄─────────────────────────────
+└──────────────┘      streamed tokens      └──────────────┘         SSE stream
+                                                  ▲
+                                                  │  runtime messages
+                                           ┌──────────────┐
+                                           │  popup (UI)  │
+                                           └──────────────┘
+```
+
+The **background service worker** is the only component that touches the network. Content
+scripts and the popup reach it over `runtime.sendMessage`, so page context never gets a direct
+handle on the gateway. Streaming responses are parsed from SSE in the worker and relayed as
+message chunks.
+
+**The desktop app must be running.** If the gateway isn't reachable the extension says so and
+links to the download — it does not silently fall back to a hosted model, because there isn't
+one.
+
+## Features
+
+- **Summarize the page** — full article or just your selection, streamed into the popup.
+- **Ask about this page** — a chat grounded in the current tab's extracted text.
+- **Rewrite / translate the selection** — right-click any selection, pick a tone or a language,
+  get the result inline.
+- **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
+  per-request without leaving the browser.
+- **Gateway status** — a live reachability indicator, with the exact reason when it's down
+  (desktop not running, wrong port, no model activated).
+
+## Install
+
+The extension is not yet on the Chrome Web Store or AMO. Load it unpacked:
+
+**Chrome / Edge / Brave / Arc**
+
+```bash
+npm run build:chrome        # → dist/chrome
+```
+
+Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
+`dist/chrome`.
+
+**Firefox**
+
+```bash
+npm run build:firefox       # → dist/firefox
+```
+
+Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select
+`dist/firefox/manifest.json`.
+
+You also need [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest)
+running with at least one model activated. Confirm the gateway is up:
+
+```bash
+curl http://127.0.0.1:7878/v1/models
+```
+
+## Build from source
+
+```bash
+git clone https://github.com/off-grid-ai/browser-extension.git
+cd browser-extension
+npm install
+
+npm run dev              # HMR dev build against dist/chrome
+npm run build            # both targets
+npm run typecheck        # tsc --noEmit
+npm test                 # vitest
+npm run test:coverage    # vitest + the 85% ratchet floor
+npm run test:e2e         # Playwright, loads the built extension in a real browser
+```
+
+Requires Node 20+. `npm install` wires the repo's git hooks (`scripts/hooks`), so pushes run
+typecheck + the coverage gate locally — see [CLAUDE.md](CLAUDE.md).
+
+Stack: TypeScript + React 19 + Tailwind v4 on Vite, MV3 for both targets via
+`webextension-polyfill`. Manifests are generated per target by
+`scripts/build-manifest.mjs` from one source of truth.
+
+## Architecture
+
+```
+src/
+  background/     service worker — the ONLY network caller; message router
+  content/        per-tab script — page text extraction, inline result UI
+  popup/          React UI (gateway status, model picker, chat)
+  shared/
+    gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
+    messaging/    typed, validated runtime-message contracts between contexts
+```
+
+The rule that keeps this testable: **pure logic never imports `browser`/`chrome`.** SSE parsing,
+page extraction, request shaping, and error classification live in `shared/` as plain functions
+with no extension APIs, so they run in vitest in-process. The thin shells that do touch
+`browser.*` are excluded from coverage and covered by the Playwright e2e instead. See
+[CLAUDE.md](CLAUDE.md#testing).
+
+## Privacy
+
+The page content you act on is sent to `127.0.0.1` and nowhere else. There is no telemetry, no
+analytics, no remote config, and no account. `host_permissions` is loopback-only, which is a
+mechanism rather than a promise — you can verify it in `scripts/build-manifest.mjs` and in the
+generated `dist/*/manifest.json`.
+
+The extension requests `activeTab` (page text, only on your action) and `storage` (your settings,
+locally). It does not request `<all_urls>`, history, cookies, or downloads.
+
+## Contributing
+
+Read [CLAUDE.md](CLAUDE.md) first — it is the working standard for this repo (commit
+granularity, the coverage floor, the reuse rule, the abstraction questions). PRs need
+screenshots and test output in the body; the checklist is in
+[.github/pull_request_template.md](.github/pull_request_template.md).
+
+## License
+
+[AGPL-3.0-only](LICENSE). © Off Grid AI / Wednesday Solutions, Inc.

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  // Build/tooling configs only. The .mjs scripts in scripts/ are deliberately NOT
+  // typechecked: verify-manifest-permissions.mjs exists to probe for properties that
+  // should not exist (content_scripts, forbidden permissions), which is precisely what a
+  // structural typechecker refuses to allow. Its correctness is asserted by
+  // integration-tests/manifest.test.ts instead, which runs the real generator. This
+  // mirrors the desktop repo, where scripts/ is outside both tsconfig projects.
+  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+}

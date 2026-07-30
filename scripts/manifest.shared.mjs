@@ -1,0 +1,92 @@
+// Single source of truth for both browser manifests.
+//
+// Chrome and Firefox MV3 differ in exactly three documented places (background form,
+// the gecko settings block, and the action key's popup path resolution). Everything
+// else — permissions above all — is shared, so a permission can never be added to one
+// target and quietly missed on the other.
+//
+// DO NOT hand-edit dist/*/manifest.json. Change it here and rebuild.
+
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const pkg = JSON.parse(readFileSync(resolve(here, '../package.json'), 'utf8'))
+
+// The gateway the desktop app serves. Loopback only — see CLAUDE.md "Security".
+// Both spellings are listed because a user may have either in their settings, and
+// Chrome does not treat them as equivalent for host_permissions.
+export const GATEWAY_ORIGINS = ['http://127.0.0.1:7878/*', 'http://localhost:7878/*']
+
+// Least privilege. Every addition here needs a one-line justification in the PR body.
+//
+//   activeTab    — page text, ONLY for the tab the user just acted on, ONLY at that moment
+//   scripting    — inject the content script programmatically (see below)
+//   storage      — settings (gateway URL, default model), stored locally
+//   contextMenus — the right-click selection actions
+//
+// Deliberately NOT requested: `tabs` (would expose every tab's URL), `<all_urls>` host
+// access, history, cookies, downloads.
+export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
+
+export function buildManifest(target) {
+  if (target !== 'chrome' && target !== 'firefox') {
+    throw new Error(`unknown target: ${target} (expected "chrome" or "firefox")`)
+  }
+
+  const base = {
+    manifest_version: 3,
+    name: 'Off Grid AI',
+    version: pkg.version,
+    description: pkg.description,
+    homepage_url: pkg.homepage,
+    permissions: PERMISSIONS,
+    host_permissions: GATEWAY_ORIGINS,
+    action: {
+      default_title: 'Off Grid AI',
+      default_popup: 'src/popup/index.html'
+    },
+    // NO declarative `content_scripts` block, deliberately. A declared content script
+    // needs a `matches` pattern, and the only pattern that makes a "works on any page"
+    // extension work is `<all_urls>` — which grants standing read access to every site
+    // you visit, whether or not you ever use the extension there.
+    //
+    // Instead the worker injects src/content on demand via chrome.scripting.executeScript
+    // under `activeTab`, which grants access to exactly one tab, at the moment the user
+    // clicks. Same feature, a fraction of the exposure. This is what lets the README say
+    // the extension cannot read pages you have not acted on, as a mechanism rather than
+    // a promise. Do not "simplify" this back into a declared content script.
+    icons: {
+      16: 'icons/icon-16.png',
+      48: 'icons/icon-48.png',
+      128: 'icons/icon-128.png'
+    },
+    // MV3 forbids remote code; state it explicitly so a future CSP relaxation is a
+    // visible diff rather than an inherited default.
+    content_security_policy: {
+      extension_pages: "script-src 'self'; object-src 'self'"
+    }
+  }
+
+  // Difference 1 + 2: background form and the gecko block.
+  // Chrome MV3 requires a service_worker. Firefox MV3 accepts an event page via
+  // background.scripts and rejects service_worker, so the two cannot be merged.
+  if (target === 'chrome') {
+    return {
+      ...base,
+      background: { service_worker: 'background.js', type: 'module' }
+    }
+  }
+
+  return {
+    ...base,
+    background: { scripts: ['background.js'], type: 'module' },
+    browser_specific_settings: {
+      gecko: {
+        id: 'extension@getoffgridai.co',
+        strict_min_version: '128.0'
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/background/index.ts",
+    "src/content/index.ts",
+    "src/popup/main.tsx",
+    "scripts/**/*.mjs",
+    "e2e/**/*.spec.ts",
+    "src/**/*.test.{ts,tsx}"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.mjs"],
+  "ignore": ["**/*.d.ts"],
+  "ignoreDependencies": ["tailwindcss", "@tailwindcss/vite", "@vitejs/plugin-react"]
+}

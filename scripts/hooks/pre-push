@@ -1,0 +1,87 @@
+#!/bin/sh
+# Pre-push gate.
+#
+# Mirrors CI's hard gates so a push can't be red on arrival: typecheck (fast fail), then
+# lint, then the coverage floor in vitest.config.ts, then the manifest privacy guard.
+#
+# The coverage floor is 85% on every metric — the org standard (see CLAUDE.md "Coverage
+# bar"). Unlike desktop, this repo starts AT the standard rather than ratcheting up to it:
+# it is greenfield and mostly pure logic, so there is no legacy shell to excuse a lower
+# number. The floor only ever RISES. Do not lower it to make a push pass.
+#
+# Bypass in a genuine emergency with:  git push --no-verify
+# "The hook is slow" and "the test is annoying" are not emergencies.
+
+echo "[pre-push] typecheck — npm run typecheck"
+if ! npm run --silent typecheck; then
+  echo ""
+  echo "[pre-push] BLOCKED: typecheck failed. Fix the type errors above before pushing."
+  exit 1
+fi
+
+# BLOCKING here, unlike desktop (where lint is advisory in CI because eslint over a huge
+# tree plus a checked-out submodule can wedge the job). This tree is small and eslint runs
+# in seconds, so there is no reason to let a lint regression land.
+echo "[pre-push] lint — npm run lint"
+if ! npm run --silent lint; then
+  echo ""
+  echo "[pre-push] BLOCKED: lint failed. Run 'npm run format' then fix what remains."
+  echo "[pre-push] Do not disable the rule to pass — see CLAUDE.md 'Code hygiene'."
+  exit 1
+fi
+
+echo "[pre-push] coverage gate — npm run test:coverage"
+if ! npm run --silent test:coverage; then
+  echo ""
+  echo "[pre-push] BLOCKED: tests failed, or coverage dropped below the 85% floor"
+  echo "[pre-push] (vitest.config.ts thresholds)."
+  echo "[pre-push] Add tests for the logic you changed. Do NOT lower the floor to pass."
+  echo "[pre-push] If the uncovered code is a browser.* shell, the fix is to extract its"
+  echo "[pre-push] decision into src/shared/** and test that — not to widen the exclude list."
+  exit 1
+fi
+echo "[pre-push] coverage gate passed."
+
+# Privacy guard. The README makes a specific, checkable claim: host_permissions is
+# loopback-only and there is no <all_urls>. That claim is the product. Generate both
+# manifests and assert it before anything leaves the machine — a permission regression is
+# the one defect here that costs user trust rather than a bug report.
+echo "[pre-push] manifest privacy guard — both targets"
+if ! node scripts/verify-manifest-permissions.mjs; then
+  echo ""
+  echo "[pre-push] BLOCKED: a generated manifest requests more than loopback."
+  echo "[pre-push] See CLAUDE.md 'Security — the rules that are not negotiable'."
+  exit 1
+fi
+
+# Full Playwright e2e on the BUILT extension — the one gate the unit/integration suite
+# can't give: does the packaged extension actually load and drive its surfaces in a real
+# browser. Runs against the stub gateway in e2e/fixtures, never a real desktop app.
+#
+# ADVISORY, not blocking — for now, and for ONE stated reason: the suite needs a browser
+# binary (`npx playwright install chromium`) that a fresh clone won't have, so making it
+# blocking would break the first push for every new contributor. It is NOT advisory because
+# the specs are flaky; treat any failure here as a real break until you have proven
+# otherwise. Desktop learned this the hard way — an advisory e2e hid four genuine spec
+# defects on main for days while the job sat green.
+#
+# Graduate to BLOCKING once the browser install is part of `npm install` (a postinstall
+# step) so a clean clone can run it. Skip explicitly with OFFGRID_SKIP_E2E=1.
+if [ "${OFFGRID_SKIP_E2E:-0}" = "1" ]; then
+  echo "[pre-push] e2e gate — skipped (OFFGRID_SKIP_E2E=1); CI still runs it."
+elif ! npx --no-install playwright --version >/dev/null 2>&1; then
+  echo "[pre-push] e2e gate — SKIPPED: playwright browsers not installed."
+  echo "[pre-push] Run 'npx playwright install chromium' to enable it locally. CI runs it."
+else
+  echo "[pre-push] e2e (advisory) — npm run test:e2e"
+  if ! npm run --silent test:e2e; then
+    echo ""
+    echo "[pre-push] WARNING: e2e reported failures (see e2e/screenshots + output above)."
+    echo "[pre-push] NOT blocking the push. Do NOT assume it's environmental — read the"
+    echo "[pre-push] actual failure. CI runs the same suite and will surface it again."
+  else
+    echo "[pre-push] e2e passed."
+  fi
+fi
+
+echo "[pre-push] all gates passed."

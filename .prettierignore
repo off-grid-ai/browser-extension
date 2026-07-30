@@ -1,0 +1,15 @@
+# Build output
+dist/
+coverage/
+node_modules/
+
+# Generated — the source of truth is scripts/manifest.shared.mjs
+dist/*/manifest.json
+
+# Binary / vendored
+public/icons/
+e2e/screenshots/
+*.min.*
+
+# tsconfig files are jsonc (comments); prettier's json parser rejects them
+tsconfig*.json

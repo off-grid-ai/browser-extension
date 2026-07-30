@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output — never commit a built extension
+dist/
+*.zip
+*.xpi
+*.crx
+
+# Test output
+coverage/
+# e2e screenshots ARE tracked — PRs embed them as required evidence (CLAUDE.md
+# "Pull requests"), and the desktop repo tracks its own the same way.
+playwright-report/
+test-results/
+
+# Caches
+.eslintcache
+.vite/
+*.tsbuildinfo
+
+# Local, machine-specific notes (mirrors desktop's local-build.local.md convention)
+*.local.md
+.env
+.env.local
+
+# Editor / OS
+.DS_Store
+.idea/
+*.swp
