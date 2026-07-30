@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  attachImage,
   chatBody,
   GatewayClient,
   parseModels,
@@ -68,6 +69,77 @@ describe('chatBody', () => {
   it('includes temperature when set, including 0', () => {
     const body = JSON.parse(chatBody({ model: 'm', messages: [], temperature: 0 }))
     expect(body.temperature).toBe(0)
+  })
+
+  it('sends plain string content when there is no image', () => {
+    const body = JSON.parse(chatBody({ model: 'm', messages: [{ role: 'user', content: 'hi' }] }))
+    expect(body.messages[0].content).toBe('hi')
+  })
+})
+
+describe('attachImage', () => {
+  const PNG = 'data:image/png;base64,AAAA'
+
+  it('converts the last user message to content parts', () => {
+    const out = attachImage([{ role: 'user', content: 'what is this' }], PNG)
+    expect(out[0]?.content).toEqual([
+      { type: 'text', text: 'what is this' },
+      { type: 'image_url', image_url: { url: PNG } }
+    ])
+  })
+
+  it('puts the text part BEFORE the image', () => {
+    // Vision runtimes follow a leading instruction markedly better than a trailing one.
+    const parts = attachImage([{ role: 'user', content: 'q' }], PNG)[0]?.content
+    expect(Array.isArray(parts) && parts[0]?.type).toBe('text')
+  })
+
+  it('leaves earlier messages as plain strings', () => {
+    const out = attachImage(
+      [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'old' },
+        { role: 'assistant', content: 'reply' },
+        { role: 'user', content: 'new' }
+      ],
+      PNG
+    )
+    expect(out[0]?.content).toBe('sys')
+    expect(out[1]?.content).toBe('old')
+    expect(out[2]?.content).toBe('reply')
+    expect(Array.isArray(out[3]?.content)).toBe(true)
+  })
+
+  it('targets the LAST user message, not the final message', () => {
+    // A trailing assistant prefill is legitimate; the image still belongs to the question.
+    const out = attachImage(
+      [
+        { role: 'user', content: 'question' },
+        { role: 'assistant', content: 'prefill' }
+      ],
+      PNG
+    )
+    expect(Array.isArray(out[0]?.content)).toBe(true)
+    expect(out[1]?.content).toBe('prefill')
+  })
+
+  it('is a no-op when there is no user message to attach to', () => {
+    const out = attachImage([{ role: 'system', content: 'sys' }], PNG)
+    expect(out).toEqual([{ role: 'system', content: 'sys' }])
+  })
+
+  it('does not mutate the message array it was given', () => {
+    const original: Array<{ role: 'user'; content: string }> = [{ role: 'user', content: 'q' }]
+    attachImage(original, PNG)
+    expect(original[0]?.content).toBe('q')
+  })
+
+  it('flows through chatBody', () => {
+    const body = JSON.parse(
+      chatBody({ model: 'm', messages: [{ role: 'user', content: 'q' }], imageDataUrl: PNG })
+    )
+    expect(body.messages[0].content[1].image_url.url).toBe(PNG)
+    expect(body.stream).toBe(true)
   })
 })
 

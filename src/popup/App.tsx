@@ -1,19 +1,58 @@
-// The popup shell.
+// The popup: gateway status and the way into the chat panel.
 //
-// Renders IMMEDIATELY and lets the gateway probe resolve underneath — a popup that shows
-// a spinner before anything is a broken popup (CLAUDE.md, "Design"). The reachability
-// state is the one thing worth showing first, because "desktop app not running" is the
-// single most common reason this extension does nothing.
+// Renders IMMEDIATELY and lets the gateway probe resolve underneath — a popup that shows a
+// spinner before anything is a broken popup (CLAUDE.md, "Design"). The reachability state is
+// the one thing worth showing first, because "desktop app not running" is the single most
+// common reason this extension does nothing.
 
 import { useEffect, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
 import type { ClassifiedError, Model, ProbeResult } from '@shared/messaging/contracts'
+import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
 
 type Probe =
   | { status: 'checking' }
   | { status: 'up'; models: Model[] }
   | { status: 'down'; error: ClassifiedError }
+
+const STATE: Record<Probe['status'], GatewayState> = {
+  checking: 'checking',
+  up: 'up',
+  down: 'down'
+}
+
+/**
+ * Open the chat panel.
+ *
+ * Called directly from the click handler, NOT via a message to the worker: sidePanel.open()
+ * requires a user-gesture context and a runtime round-trip loses it. The same click is also
+ * what confers activeTab for this tab, which is what makes the panel's later page-text and
+ * capture requests work despite Chromium bug 40916430.
+ */
+async function openPanel(): Promise<void> {
+  const chromeApi = (
+    globalThis as unknown as {
+      chrome?: { sidePanel?: { open: (o: { windowId?: number }) => Promise<void> } }
+    }
+  ).chrome
+
+  if (chromeApi?.sidePanel) {
+    const current = await browser.windows.getCurrent()
+    await chromeApi.sidePanel.open({
+      ...(current.id === undefined ? {} : { windowId: current.id })
+    })
+    window.close()
+    return
+  }
+
+  // Firefox: sidebarAction, which has no per-window open — toggling is the expected verb.
+  const sidebar = (
+    globalThis as unknown as { browser?: { sidebarAction?: { toggle: () => Promise<void> } } }
+  ).browser?.sidebarAction
+  await sidebar?.toggle()
+  window.close()
+}
 
 export function App() {
   const [probe, setProbe] = useState<Probe>({ status: 'checking' })
@@ -59,7 +98,7 @@ export function App() {
     <main className="flex flex-col gap-4 p-4">
       <header className="flex items-baseline justify-between">
         <h1 className="text-sm font-medium tracking-tight">Off Grid AI</h1>
-        <GatewayBadge probe={probe} />
+        <GatewayBadge state={STATE[probe.status]} />
       </header>
 
       {probe.status === 'down' ? (
@@ -71,12 +110,14 @@ export function App() {
             : 'Checking the local gateway.'}
         </p>
       )}
+
+      <button
+        type="button"
+        onClick={() => void openPanel()}
+        className="bg-neutral-100 px-2 py-1.5 text-xs font-medium text-neutral-950"
+      >
+        Open chat
+      </button>
     </main>
   )
-}
-
-function GatewayBadge({ probe }: { probe: Probe }) {
-  const label = probe.status === 'up' ? 'Local' : probe.status === 'down' ? 'Offline' : '...'
-  const tone = probe.status === 'up' ? 'text-emerald-400' : 'text-neutral-500'
-  return <span className={`text-[10px] uppercase tracking-wider ${tone}`}>{label}</span>
 }

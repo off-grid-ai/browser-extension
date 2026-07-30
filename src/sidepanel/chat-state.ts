@@ -1,0 +1,147 @@
+// Chat transcript state — the pure half of the side panel.
+//
+// Deliberately in its own module with NO `browser` import. webextension-polyfill throws on
+// load outside an extension context, so a reducer living next to it is untestable in
+// vitest — which is exactly the trap CLAUDE.md's "keep logic pure and extension-free" rule
+// exists to prevent. The hook that owns the port lives in useChat.ts and imports this.
+//
+// The reducer is where every ORDERING question lives (a delta arriving after an error, a
+// done with no deltas, a cancel racing the first token), and those are the cases a render
+// test would never cover.
+
+import type { ChatEvent } from '@shared/messaging/port'
+
+export interface Message {
+  readonly role: 'user' | 'assistant'
+  readonly content: string
+  /** Set when this assistant turn ended in a failure. */
+  readonly error?: string
+  /** True while tokens are still arriving for this turn. */
+  readonly streaming?: boolean
+}
+
+export interface ChatState {
+  readonly messages: readonly Message[]
+  readonly busy: boolean
+  /** What context the worker confirmed it used for the in-flight turn. */
+  readonly usedPageText: boolean
+  readonly usedImage: boolean
+}
+
+export const initialState: ChatState = {
+  messages: [],
+  busy: false,
+  usedPageText: false,
+  usedImage: false
+}
+
+export type ChatAction =
+  | { type: 'send'; prompt: string }
+  | { type: 'event'; event: ChatEvent }
+  | { type: 'disconnected' }
+  | { type: 'clear' }
+
+/**
+ * Fold an action into state.
+ *
+ * Exported and tested directly. The invariant it protects: there is at most one streaming
+ * assistant message, and it is always the last one.
+ */
+export function reduce(state: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case 'send':
+      return {
+        ...state,
+        busy: true,
+        usedPageText: false,
+        usedImage: false,
+        messages: [
+          ...state.messages,
+          { role: 'user', content: action.prompt },
+          { role: 'assistant', content: '', streaming: true }
+        ]
+      }
+
+    case 'event':
+      return applyEvent(state, action.event)
+
+    case 'disconnected':
+      // The worker died or the port closed mid-stream. Close out the open turn so the UI
+      // does not sit on a spinner forever.
+      return {
+        ...state,
+        busy: false,
+        messages: state.messages.map((m) =>
+          m.streaming
+            ? {
+                role: m.role,
+                content: m.content,
+                streaming: false,
+                error: 'The connection to Off Grid AI Desktop dropped.'
+              }
+            : m
+        )
+      }
+
+    case 'clear':
+      return initialState
+
+    default:
+      return state
+  }
+}
+
+function applyEvent(state: ChatState, event: ChatEvent): ChatState {
+  switch (event.type) {
+    case 'accepted':
+      return { ...state, usedPageText: event.usedPageText, usedImage: event.usedImage }
+
+    case 'delta': {
+      if (event.content.length === 0) {
+        // Reasoning-only frames carry no visible content. Appending them would render an
+        // empty repaint per token.
+        return state
+      }
+      return { ...state, messages: appendToStreaming(state.messages, event.content) }
+    }
+
+    case 'done':
+      return { ...state, busy: false, messages: settle(state.messages) }
+
+    case 'error':
+      return {
+        ...state,
+        busy: false,
+        messages: state.messages.map((m) =>
+          m.streaming
+            ? { role: m.role, content: m.content, streaming: false, error: event.message }
+            : m
+        )
+      }
+
+    default:
+      return state
+  }
+}
+
+function appendToStreaming(messages: readonly Message[], content: string): Message[] {
+  const index = messages.findIndex((m) => m.streaming)
+  if (index === -1) {
+    // A delta with no open turn means the worker is streaming a response we did not ask
+    // for, or state was cleared underneath it. Dropping it is correct; inventing a turn
+    // would put text on screen the user never requested.
+    return [...messages]
+  }
+  const next = [...messages]
+  const target = next[index]
+  if (target) {
+    next[index] = { role: target.role, content: target.content + content, streaming: true }
+  }
+  return next
+}
+
+function settle(messages: readonly Message[]): Message[] {
+  return messages.map((m) =>
+    m.streaming ? { role: m.role, content: m.content, streaming: false } : m
+  )
+}

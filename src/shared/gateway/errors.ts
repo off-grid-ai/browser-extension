@@ -101,6 +101,18 @@ export function classify(input: {
   return describe('generation-failed')
 }
 
+/**
+ * Classify a failure that happened AFTER the response was accepted.
+ *
+ * `classify` maps a thrown fetch error to `gateway-unreachable`, which is right for a
+ * request that never connected and wrong once we are mid-stream: the gateway demonstrably
+ * WAS there, so telling the user to start the desktop app sends them to fix something that
+ * is not broken. Once bytes have flowed, a transport error means the stream was cut.
+ */
+export function classifyStreamFailure(error: unknown): ClassifiedError {
+  return describe(isAbort(error) ? 'aborted' : 'stream-interrupted')
+}
+
 function isAbort(error: unknown): boolean {
   return (
     typeof error === 'object' &&

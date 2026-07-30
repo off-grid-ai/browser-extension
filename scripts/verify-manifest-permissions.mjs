@@ -9,7 +9,12 @@
 // It checks the GENERATED manifests for both targets, not the source, so a bug in the
 // generator is caught too.
 
-import { buildManifest, GATEWAY_ORIGINS, PERMISSIONS } from './manifest.shared.mjs'
+import {
+  buildManifest,
+  CHROME_ONLY_PERMISSIONS,
+  GATEWAY_ORIGINS,
+  PERMISSIONS
+} from './manifest.shared.mjs'
 
 const TARGETS = ['chrome', 'firefox']
 
@@ -74,11 +79,31 @@ function check(target) {
     at(`content_security_policy.extension_pages allows a remote origin: "${csp}"`)
   }
 
-  // 5. The two targets must agree on permissions. A permission added to one and missed on
-  //    the other is the exact drift this shared-source setup exists to prevent.
-  const declared = JSON.stringify(m.permissions)
-  if (declared !== JSON.stringify(PERMISSIONS)) {
-    at(`permissions drifted from the shared list: ${declared} vs ${JSON.stringify(PERMISSIONS)}`)
+  // 5. The two targets must agree on permissions, EXCEPT for the documented per-target
+  //    list. A permission added to one target and missed on the other is the exact drift
+  //    this shared-source setup exists to prevent, so the delta is an explicit allowlist
+  //    rather than a free-for-all: anything not in PERMISSIONS or the target's documented
+  //    extras is a failure, even if it is otherwise harmless.
+  const allowed =
+    target === 'chrome' ? [...PERMISSIONS, ...CHROME_ONLY_PERMISSIONS] : [...PERMISSIONS]
+  const declared = m.permissions ?? []
+
+  for (const perm of declared) {
+    if (!allowed.includes(perm)) {
+      at(`permission "${perm}" is not in the documented list for this target`)
+    }
+  }
+  for (const perm of PERMISSIONS) {
+    if (!declared.includes(perm)) {
+      at(`shared permission "${perm}" is missing from this target`)
+    }
+  }
+  if (target === 'firefox') {
+    for (const perm of CHROME_ONLY_PERMISSIONS) {
+      if (declared.includes(perm)) {
+        at(`chrome-only permission "${perm}" leaked into the firefox manifest`)
+      }
+    }
   }
   const hosts = JSON.stringify(m.host_permissions)
   if (hosts !== JSON.stringify(GATEWAY_ORIGINS)) {

@@ -23,21 +23,33 @@ export type ProbeResult =
   | { readonly reachable: true; readonly models: Model[] }
   | { readonly reachable: false; readonly error: ClassifiedError }
 
+// One-shot request/response only. Streaming chat does NOT live here — it needs a
+// long-lived channel, and lives in ./port.ts. Keeping the two apart means neither
+// validator has to reason about the other's frames.
 export type Request =
+  /** Is the gateway up, and what models are installed? */
   | { readonly type: 'probe' }
   | { readonly type: 'listModels' }
-  | {
-      readonly type: 'chat'
-      readonly prompt: string
-      readonly pageText: string
-      readonly model: string
-    }
-  | { readonly type: 'cancel'; readonly requestId: string }
+  /** Extract readable text from the active tab. Requires an activeTab grant. */
+  | { readonly type: 'pageText' }
+  /** Screenshot the visible area of the active tab. Requires an activeTab grant. */
+  | { readonly type: 'capture' }
 
-export type Response =
-  | { readonly type: 'delta'; readonly requestId: string; readonly content: string }
-  | { readonly type: 'done'; readonly requestId: string }
-  | { readonly type: 'error'; readonly requestId: string; readonly message: string }
+/** Result of a `pageText` request. */
+export type PageTextResult =
+  | {
+      readonly ok: true
+      readonly title: string
+      readonly url: string
+      readonly text: string
+      readonly truncated: boolean
+    }
+  | { readonly ok: false; readonly reason: string }
+
+/** Result of a `capture` request. */
+export type CaptureResult =
+  | { readonly ok: true; readonly dataUrl: string; readonly bytes: number }
+  | { readonly ok: false; readonly reason: string }
 
 export interface Envelope<T> {
   readonly source: typeof MESSAGE_SOURCE
@@ -48,7 +60,7 @@ export function envelope<T>(payload: T): Envelope<T> {
   return { source: MESSAGE_SOURCE, payload }
 }
 
-const REQUEST_TYPES = new Set(['probe', 'listModels', 'chat', 'cancel'])
+const REQUEST_TYPES = new Set(['probe', 'listModels', 'pageText', 'capture'])
 
 /**
  * Validate an inbound message. Returns null for anything that is not ours or not
@@ -74,20 +86,8 @@ export function parseRequest(raw: unknown): Request | null {
     return null
   }
 
-  if (type === 'chat') {
-    const p = payload as { prompt?: unknown; pageText?: unknown; model?: unknown }
-    if (
-      typeof p.prompt !== 'string' ||
-      typeof p.pageText !== 'string' ||
-      typeof p.model !== 'string'
-    ) {
-      return null
-    }
-  }
-
-  if (type === 'cancel' && typeof (payload as { requestId?: unknown }).requestId !== 'string') {
-    return null
-  }
-
-  return payload as Request
+  // Every request in this union is a bare tag with no payload fields, so validating the
+  // tag IS the full validation. Returning the narrowed literal rather than casting the
+  // caller's object means no attacker-supplied extra properties ride along into the worker.
+  return { type } as Request
 }

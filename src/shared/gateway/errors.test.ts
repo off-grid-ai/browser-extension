@@ -1,5 +1,10 @@
 import { describe as group, expect, it } from 'vitest'
-import { classify, describe as describeFailure, type GatewayFailure } from './errors'
+import {
+  classify,
+  classifyStreamFailure,
+  describe as describeFailure,
+  type GatewayFailure
+} from './errors'
 
 group('classify', () => {
   it('treats a fetch rejection as the desktop app not running', () => {
@@ -44,6 +49,30 @@ group('classify', () => {
   it('prefers the thrown error over any status that came with it', () => {
     const r = classify({ error: new TypeError('boom'), status: 500 })
     expect(r.kind).toBe('gateway-unreachable')
+  })
+})
+
+group('classifyStreamFailure', () => {
+  it('reports a mid-stream transport error as an interrupted stream', () => {
+    // NOT gateway-unreachable. The gateway was demonstrably reachable a moment earlier, so
+    // telling the user to start the desktop app sends them to fix a working thing. This was
+    // a real defect caught by the truncated-stream e2e.
+    const r = classifyStreamFailure(new TypeError('network error'))
+    expect(r.kind).toBe('stream-interrupted')
+    expect(r.message).not.toMatch(/not running/i)
+  })
+
+  it('still recognizes an abort as an abort', () => {
+    const abort = Object.assign(new Error('stop'), { name: 'AbortError' })
+    expect(classifyStreamFailure(abort).kind).toBe('aborted')
+  })
+
+  it('differs from classify() for the SAME error', () => {
+    // Pins the distinction itself: pre-connect and mid-stream failures are different
+    // diagnoses of the same thrown value, and collapsing them is the bug.
+    const error = new TypeError('Failed to fetch')
+    expect(classify({ error }).kind).toBe('gateway-unreachable')
+    expect(classifyStreamFailure(error).kind).toBe('stream-interrupted')
   })
 })
 

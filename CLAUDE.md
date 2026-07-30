@@ -11,13 +11,16 @@ restated here rather than linked, so this file is self-sufficient. Where the ext
 A **thin client** for the desktop app's OpenAI-compatible gateway (`http://127.0.0.1:7878/v1`).
 It runs no inference. It has no cloud. Its only permitted network destination is loopback.
 
-Three contexts, one rule each:
+Four contexts, one rule each:
 
 - **background service worker** — the ONLY component that touches the network. All gateway calls
   route through here.
-- **content script** — extracts page text and renders inline results. Never calls the gateway
-  directly; it messages the worker.
-- **popup / options** — React UI. Also messages the worker. No `fetch` to the gateway.
+- **content script** — extracts page text. Injected on demand, never declared. Never calls the
+  gateway directly; it messages the worker.
+- **side panel** — the chat surface. Talks to the worker over a long-lived port, because
+  `sendMessage` cannot stream and a port tells the worker when the panel closed.
+- **popup** — gateway status, and the way into the panel. Also the surface that opens it, because
+  `sidePanel.open()` needs a user-gesture context that a message round-trip loses.
 
 Breaking that split is a security regression, not a style preference: a content script runs in a
 context the page can influence, so it must never hold a direct handle to the gateway.
@@ -98,7 +101,10 @@ get a guard. Do not defer tests to "later" or a separate commit. Err toward MORE
   rather than ratcheting up to it: it is greenfield and mostly pure logic, so there is no legacy
   excuse. The floor only rises. **Never lower a threshold to make a push pass.**
 - **Keep logic pure and extension-free so it's testable.** Anything importing `browser`/`chrome`
-  cannot be unit-tested in-process. Pull the decision out: SSE frame parsing, page-text
+  cannot be unit-tested in-process — `webextension-polyfill` throws `This script should only be
+loaded in a browser extension` on load, so vitest cannot even import the module. This bites in
+  a non-obvious place: a pure reducer sitting in the same file as a hook that imports the
+  polyfill is untestable. Split it (`sidepanel/chat-state.ts` vs `sidepanel/useChat.ts`). Pull the decision out: SSE frame parsing, page-text
   extraction, request shaping, error classification, retry/backoff policy, and model-list
   normalization are all plain functions in `src/shared/**` with no extension imports. The shells
   that call `browser.*` stay dumb — wire only, no branching logic — and are excluded from

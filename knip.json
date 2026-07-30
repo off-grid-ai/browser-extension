@@ -4,6 +4,7 @@
     "src/background/index.ts",
     "src/content/index.ts",
     "src/popup/main.tsx",
+    "src/sidepanel/main.tsx",
     "scripts/**/*.mjs",
     "e2e/**/*.spec.ts",
     "src/**/*.test.{ts,tsx}"

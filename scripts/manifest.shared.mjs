@@ -30,6 +30,16 @@ export const GATEWAY_ORIGINS = ['http://127.0.0.1:7878/*', 'http://localhost:787
 // access, history, cookies, downloads.
 export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
 
+// Permissions that exist on ONE target only, because the API itself does. Keeping this
+// list explicit (rather than letting each target build its own permission array) means
+// the guard can still assert "no undocumented delta between targets" — a permission added
+// to Chrome and forgotten on Firefox remains a hard failure. Anything here needs the same
+// justification as PERMISSIONS.
+//
+//   sidePanel — Chrome's chrome.sidePanel API. Firefox has no equivalent permission; it
+//               uses the sidebar_action manifest key instead, which is not permission-gated.
+export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
+
 export function buildManifest(target) {
   if (target !== 'chrome' && target !== 'firefox') {
     throw new Error(`unknown target: ${target} (expected "chrome" or "firefox")`)
@@ -72,16 +82,30 @@ export function buildManifest(target) {
   // Difference 1 + 2: background form and the gecko block.
   // Chrome MV3 requires a service_worker. Firefox MV3 accepts an event page via
   // background.scripts and rejects service_worker, so the two cannot be merged.
+  //
+  // Difference 3: the persistent chat surface. Chrome uses chrome.sidePanel (a permission
+  // plus a `side_panel` key); Firefox uses `sidebar_action`, which is not permission-gated
+  // and takes its own title/icon. Same HTML page on both.
   if (target === 'chrome') {
     return {
       ...base,
-      background: { service_worker: 'background.js', type: 'module' }
+      permissions: [...PERMISSIONS, ...CHROME_ONLY_PERMISSIONS],
+      background: { service_worker: 'background.js', type: 'module' },
+      side_panel: { default_path: 'src/sidepanel/index.html' }
     }
   }
 
   return {
     ...base,
     background: { scripts: ['background.js'], type: 'module' },
+    sidebar_action: {
+      default_title: 'Off Grid AI',
+      default_panel: 'src/sidepanel/index.html',
+      default_icon: {
+        16: 'icons/icon-16.png',
+        48: 'icons/icon-48.png'
+      }
+    },
     browser_specific_settings: {
       gecko: {
         id: 'extension@getoffgridai.co',

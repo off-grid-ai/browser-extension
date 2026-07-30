@@ -29,13 +29,13 @@
 </p>
 
 <p align="center">
-  <img alt="coverage statements 99%" src="https://img.shields.io/badge/coverage%3A%20statements-99%25-34D399" />
-  <img alt="coverage branches 96%" src="https://img.shields.io/badge/branches-96%25-34D399" />
+  <img alt="coverage statements 98%" src="https://img.shields.io/badge/coverage%3A%20statements-98%25-34D399" />
+  <img alt="coverage branches 94%" src="https://img.shields.io/badge/branches-94%25-34D399" />
   <img alt="coverage functions 100%" src="https://img.shields.io/badge/functions-100%25-34D399" />
-  <img alt="coverage lines 99%" src="https://img.shields.io/badge/lines-99%25-34D399" />
+  <img alt="coverage lines 98%" src="https://img.shields.io/badge/lines-98%25-34D399" />
 </p>
 
-<!-- Coverage measured by `npm run test:coverage` over the testable surface (90 tests).
+<!-- Coverage measured by `npm run test:coverage` over the testable surface (242 tests).
      The floor (85/85/85/85) is enforced on pre-push AND in CI (.github/workflows/ci.yml).
      Refresh these when the number moves — coverage only ever climbs. -->
 
@@ -66,22 +66,28 @@ account, and the only network destination the manifest permits is your own loopb
 ## How it works
 
 ```
-┌──────────────┐   selection / page text   ┌──────────────┐   POST /v1/chat/completions
-│  content     │ ────────────────────────► │  background  │ ─────────────────────────────►
-│  script      │                           │  service     │      127.0.0.1:7878
-│  (per tab)   │ ◄──────────────────────── │  worker      │ ◄─────────────────────────────
-└──────────────┘      streamed tokens      └──────────────┘         SSE stream
-                                                  ▲
-                                                  │  runtime messages
-                                           ┌──────────────┐
-                                           │  popup (UI)  │
-                                           └──────────────┘
+┌──────────────┐    page text     ┌──────────────┐   POST /v1/chat/completions
+│  content     │ ───────────────► │  background  │ ─────────────────────────────►
+│  script      │  (injected on    │  service     │      127.0.0.1:7878
+│  (per tab)   │   demand only)   │  worker      │ ◄─────────────────────────────
+└──────────────┘                  └──────────────┘         SSE stream
+                                    ▲        ▲
+                     runtime port    │        │  captureVisibleTab
+                    (streamed) ──────┘        └────── (activeTab only)
+                          │
+                 ┌──────────────┐   ┌──────────────┐
+                 │ side panel   │   │    popup     │
+                 │   (chat)     │   │  (status)    │
+                 └──────────────┘   └──────────────┘
 ```
 
-The **background service worker** is the only component that touches the network. Content
-scripts and the popup reach it over `runtime.sendMessage`, so page context never gets a direct
-handle on the gateway. Streaming responses are parsed from SSE in the worker and relayed as
-message chunks.
+The **background service worker** is the only component that touches the network. The panel,
+the popup, and content scripts reach it over runtime messaging, so page context never gets a
+direct handle on the gateway.
+
+Chat uses a **long-lived port** rather than request/response, for two reasons: `sendMessage`
+cannot deliver tokens as they arrive, and a port tells the worker when the panel closes — so
+closing the panel aborts the generation instead of streaming into nothing.
 
 **The desktop app must be running.** If the gateway isn't reachable the extension says so and
 links to the download — it does not silently fall back to a hosted model, because there isn't
@@ -89,14 +95,21 @@ one.
 
 ## Features
 
-- **Summarize the page** — full article or just your selection, streamed into the popup.
-- **Ask about this page** — a chat grounded in the current tab's extracted text.
-- **Rewrite / translate the selection** — right-click any selection, pick a tone or a language,
-  get the result inline.
+- **Chat in a side panel** — persists across navigation, streams token by token, with Stop to
+  cancel mid-generation. Chrome side panel, Firefox sidebar.
+- **Ask about this page** — tick **Use page** and the current tab's readable text is extracted
+  and sent with your question. Navigation, headers, footers and forms are stripped first.
+- **Ask about a screenshot** — attach a capture of the visible tab and ask a vision model about
+  it. Downscaled and re-encoded to fit the request.
 - **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
   per-request without leaving the browser.
-- **Gateway status** — a live reachability indicator, with the exact reason when it's down
-  (desktop not running, wrong port, no model activated).
+- **Honest failure states** — desktop not running, no model activated, something else on the
+  port, stream cut mid-reply. Each says what happened and what to do, and a cut stream keeps
+  the text that already arrived.
+
+**Vault autofill is designed but not built.** It needs a native-messaging host on the desktop
+side; the full protocol, threat model, and work breakdown are in
+[docs/VAULT_AUTOFILL.md](docs/VAULT_AUTOFILL.md).
 
 ## Install
 
@@ -134,13 +147,17 @@ git clone https://github.com/off-grid-ai/browser-extension.git
 cd browser-extension
 npm install
 
-npm run dev              # HMR dev build against dist/chrome
+npm run dev              # watch build against dist/chrome
 npm run build            # both targets
 npm run typecheck        # tsc --noEmit
 npm test                 # vitest
-npm run test:coverage    # vitest + the 85% ratchet floor
+npm run test:coverage    # vitest + the 85% floor
 npm run test:e2e         # Playwright, loads the built extension in a real browser
+npm run depcruise        # import-graph boundaries
 ```
+
+The e2e needs a browser: `npx playwright install chromium`. It uses the full Chromium build,
+not `chrome-headless-shell`, which does not support MV3 extensions.
 
 Requires Node 20+. `npm install` wires the repo's git hooks (`scripts/hooks`), so pushes run
 typecheck + the coverage gate locally — see [CLAUDE.md](CLAUDE.md).
@@ -153,19 +170,34 @@ Stack: TypeScript + React 19 + Tailwind v4 on Vite, MV3 for both targets via
 
 ```
 src/
-  background/     service worker — the ONLY network caller; message router
-  content/        per-tab script — page text extraction, inline result UI
-  popup/          React UI (gateway status, model picker, chat)
+  background/     service worker — the ONLY network caller
+    transport.ts    the one real Transport: fetch to loopback, streamed
+    tab-access.ts   page text + screenshot capture under activeTab
+  content/        per-tab script, injected on demand — page text extraction
+  popup/          gateway status, and the way into the panel
+  sidepanel/      the chat surface
+    chat-state.ts   pure transcript reducer (unit tested)
+    useChat.ts      port wiring (a shell)
+  ui/             components shared by popup and panel
   shared/
     gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
-    messaging/    typed, validated runtime-message contracts between contexts
+    messaging/    validated contracts — one-shot requests and the streaming port protocol
+    chat/         prompt shaping, history bounding, untrusted-content delimiting
+    extract/      page → text, pure over a Document
+    screenshot/   image validation and downscale policy
 ```
 
-The rule that keeps this testable: **pure logic never imports `browser`/`chrome`.** SSE parsing,
-page extraction, request shaping, and error classification live in `shared/` as plain functions
-with no extension APIs, so they run in vitest in-process. The thin shells that do touch
-`browser.*` are excluded from coverage and covered by the Playwright e2e instead. See
-[CLAUDE.md](CLAUDE.md#testing).
+The rule that keeps this testable: **pure logic never imports `browser`/`chrome`.**
+`webextension-polyfill` throws on load outside an extension, so a module that imports it
+cannot be unit tested at all. SSE parsing, page extraction, prompt shaping, image policy,
+error classification, and the chat reducer are therefore plain functions with no extension
+APIs. The thin shells that do touch `browser.*` are excluded from coverage and covered by the
+Playwright e2e instead. See [CLAUDE.md](CLAUDE.md#testing).
+
+Two boundaries are enforced mechanically rather than by review: nothing outside the worker may
+import the gateway client (eslint `no-restricted-imports` plus a dependency-cruiser rule), and
+the generated manifests are asserted loopback-only on every push
+(`scripts/verify-manifest-permissions.mjs`).
 
 ## Privacy
 

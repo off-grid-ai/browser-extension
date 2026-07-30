@@ -12,6 +12,7 @@ export type Scenario =
   | 'no-model' // gateway up, nothing activated
   | 'truncated' // stream cut before [DONE]
   | 'malformed' // one unparseable frame mid-stream
+  | 'slow' // holds the stream open, so cancellation is observable
 
 export interface StubGateway {
   readonly port: number
@@ -40,15 +41,29 @@ export async function startStubGateway(
 
     if (req.url?.endsWith('/v1/chat/completions')) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+
+      if (scenario === 'slow') {
+        // First token, then hold the connection open indefinitely. Without this there is no
+        // window in which the Stop button exists, so a cancel test would race the stream.
+        res.write(frame('Working'))
+        req.on('close', () => res.destroy())
+        return
+      }
+
       res.write(frame('Hello'))
       if (scenario === 'malformed') {
         res.write('data: {broken\n\n')
       }
-      res.write(frame(' from the stub'))
+      // Flush in the write callback before destroying. Calling res.destroy() straight
+      // after write() discards the buffered bytes, so the client would see an empty
+      // stream instead of the partial reply this scenario exists to produce.
       if (scenario === 'truncated') {
-        res.destroy()
+        res.write(frame(' from the stub'), () => {
+          setTimeout(() => res.destroy(), 50)
+        })
         return
       }
+      res.write(frame(' from the stub'))
       res.write('data: [DONE]\n\n')
       res.end()
       return

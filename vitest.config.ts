@@ -58,6 +58,13 @@ export default defineConfig({
         // MV3 context entry points: register listeners. No logic.
         'src/background/index.ts',
         'src/content/index.ts',
+        // browser.* shells. Their decisions live in shared/ and ARE measured:
+        // transport satisfies the Transport seam (a second impl is in the tests),
+        // tab-access defers to shared/extract + shared/screenshot,
+        // useChat wires a port to the reducer in chat-state.ts.
+        'src/background/transport.ts',
+        'src/background/tab-access.ts',
+        'src/sidepanel/useChat.ts',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'

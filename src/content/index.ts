@@ -1,17 +1,37 @@
 // Content script — injected programmatically by the worker under `activeTab`, never
 // declared in the manifest (see scripts/manifest.shared.mjs for why).
 //
-// A SHELL by design: it extracts text and renders results. It has no network access and
-// must never import src/shared/gateway/** — enforced by eslint (`contextBoundaries`) and
-// by the import graph (.dependency-cruiser.cjs). Excluded from coverage; covered by e2e.
+// A SHELL by design: it extracts text and replies. It has no network access and must never
+// import src/shared/gateway/** — enforced by eslint (`contextBoundaries`) and by the import
+// graph (.dependency-cruiser.cjs). Excluded from coverage; covered by e2e. The extraction
+// rules themselves live in shared/extract/page-text.ts, unit tested against jsdom.
 
 import browser from 'webextension-polyfill'
-import { envelope } from '@shared/messaging/contracts'
+import { extractPage } from '@shared/extract/page-text'
+import { envelope, parseRequest } from '@shared/messaging/contracts'
 
-export function selectionOrNothing(): string {
-  return window.getSelection()?.toString() ?? ''
+// The worker re-injects on every request rather than tracking which tabs are primed, so
+// this guard is what keeps a second injection from stacking a second listener and replying
+// twice to the same message.
+const FLAG = '__offgridContentReady'
+const self_ = globalThis as unknown as Record<string, boolean>
+
+if (!self_[FLAG]) {
+  self_[FLAG] = true
+
+  browser.runtime.onMessage.addListener(async (raw: unknown) => {
+    const req = parseRequest(raw)
+    if (req?.type !== 'pageText') {
+      return undefined
+    }
+
+    const page = extractPage(document)
+    return envelope({
+      ok: true,
+      title: page.title,
+      url: page.url,
+      text: page.text,
+      truncated: page.truncated
+    })
+  })
 }
-
-browser.runtime.onMessage.addListener(async () => {
-  return envelope({ type: 'pageText', text: selectionOrNothing() })
-})

@@ -6,7 +6,7 @@
 // and it is what keeps a future in-browser fallback from requiring a rewrite. Do not
 // build that fallback until it is asked for (CLAUDE.md, question 1: YAGNI).
 
-import { classify, type ClassifiedError } from './errors'
+import { classify, classifyStreamFailure, type ClassifiedError } from './errors'
 import { consumeChunk, type StreamDelta } from './sse'
 
 export const DEFAULT_GATEWAY = 'http://127.0.0.1:7878/v1'
@@ -31,17 +31,80 @@ export interface Model {
   readonly ownedBy: string
 }
 
+export interface ChatMessage {
+  readonly role: 'system' | 'user' | 'assistant'
+  readonly content: string
+}
+
 export interface ChatRequest {
   readonly model: string
-  readonly messages: ReadonlyArray<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  readonly messages: ReadonlyArray<ChatMessage>
   readonly temperature?: number
+  /**
+   * A validated image data URI to attach to the LAST user message.
+   *
+   * Attached at body-shaping time rather than carried through the message list because
+   * multimodality is a wire-format concern: the same conversation is a flat string array
+   * for a text model and an array of content parts for a vision model. Keeping the split
+   * here means prompt.ts stays modality-agnostic and testable as plain strings.
+   */
+  readonly imageDataUrl?: string
+}
+
+/** An OpenAI multimodal content part. */
+type ContentPart =
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+
+type WireMessage = { role: ChatMessage['role']; content: string | ContentPart[] }
+
+/**
+ * Attach an image to the last user message, as content parts.
+ *
+ * Text part first, image second: vision runtimes follow an instruction that precedes the
+ * image markedly better than one that trails it.
+ */
+export function attachImage(
+  messages: ReadonlyArray<ChatMessage>,
+  imageDataUrl: string
+): WireMessage[] {
+  const out: WireMessage[] = messages.map((m) => ({ role: m.role, content: m.content }))
+
+  // Find the last user message rather than assuming it is at the end — a caller could
+  // legitimately append a trailing assistant prefill.
+  let target = -1
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i]?.role === 'user') {
+      target = i
+      break
+    }
+  }
+  if (target === -1) {
+    return out
+  }
+
+  const existing = out[target]
+  if (!existing || typeof existing.content !== 'string') {
+    return out
+  }
+
+  out[target] = {
+    role: existing.role,
+    content: [
+      { type: 'text', text: existing.content },
+      { type: 'image_url', image_url: { url: imageDataUrl } }
+    ]
+  }
+  return out
 }
 
 /** Shape the wire body. Separated so the request contract is testable without a network. */
 export function chatBody(req: ChatRequest): string {
+  const messages =
+    req.imageDataUrl === undefined ? req.messages : attachImage(req.messages, req.imageDataUrl)
+
   return JSON.stringify({
     model: req.model,
-    messages: req.messages,
+    messages,
     stream: true,
     ...(req.temperature === undefined ? {} : { temperature: req.temperature })
   })
@@ -117,7 +180,10 @@ export class GatewayClient {
         }
       }
     } catch (error) {
-      return classify({ error })
+      // Mid-stream, so NOT classify() — see classifyStreamFailure. The gateway was
+      // demonstrably reachable a moment ago; reporting "start the desktop app" here would
+      // send the user to fix something that is not broken.
+      return classifyStreamFailure(error)
     }
 
     return finished ? null : classify({})

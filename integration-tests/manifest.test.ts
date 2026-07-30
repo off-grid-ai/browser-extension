@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — .mjs build script, intentionally untyped and shared with node scripts
-import { buildManifest, GATEWAY_ORIGINS, PERMISSIONS } from '../scripts/manifest.shared.mjs'
+import {
+  buildManifest,
+  CHROME_ONLY_PERMISSIONS,
+  GATEWAY_ORIGINS,
+  PERMISSIONS
+} from '../scripts/manifest.shared.mjs'
 
 // The README's privacy claim, asserted. scripts/verify-manifest-permissions.mjs runs the
 // same checks as a standalone gate on pre-push and in CI; this file makes them part of the
@@ -46,9 +51,21 @@ describe.each(TARGETS)('%s manifest', (target) => {
     expect(csp).not.toMatch(/https?:\/\//)
   })
 
-  it('stays in sync with the shared permission lists', () => {
-    expect(m.permissions).toEqual(PERMISSIONS)
+  it('declares every shared permission and nothing undocumented', () => {
+    const allowed =
+      target === 'chrome' ? [...PERMISSIONS, ...CHROME_ONLY_PERMISSIONS] : [...PERMISSIONS]
+    for (const perm of PERMISSIONS) {
+      expect(m.permissions, `${perm} missing`).toContain(perm)
+    }
+    for (const perm of m.permissions) {
+      expect(allowed, `${perm} is undocumented for ${target}`).toContain(perm)
+    }
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
+  })
+
+  it('exposes the chat surface as the same HTML page on both targets', () => {
+    const panelPath = m.side_panel?.default_path ?? m.sidebar_action?.default_panel
+    expect(panelPath).toBe('src/sidepanel/index.html')
   })
 })
 
@@ -68,14 +85,41 @@ describe('target differences', () => {
     expect(chrome.browser_specific_settings).toBeUndefined()
   })
 
+  it('gives Chrome sidePanel and Firefox sidebar_action for the same page', () => {
+    expect(chrome.permissions).toContain('sidePanel')
+    expect(chrome.side_panel.default_path).toBe('src/sidepanel/index.html')
+    // Firefox has no sidePanel permission — sidebar_action is not permission-gated, and
+    // shipping an unknown permission there produces an install warning.
+    expect(firefox.permissions).not.toContain('sidePanel')
+    expect(firefox.sidebar_action.default_panel).toBe('src/sidepanel/index.html')
+    expect(firefox.side_panel).toBeUndefined()
+    expect(chrome.sidebar_action).toBeUndefined()
+  })
+
   it('differs ONLY in the documented places', () => {
     // If this fails, a change was made to one target and missed on the other — the exact
-    // drift the shared source of truth exists to prevent.
+    // drift the shared source of truth exists to prevent. Every key stripped here is a
+    // difference explained in manifest.shared.mjs; do not add to this list without one.
     const strip = (m: Record<string, unknown>) => {
-      const { background: _b, browser_specific_settings: _g, ...rest } = m
+      const {
+        background: _b,
+        browser_specific_settings: _g,
+        side_panel: _sp,
+        sidebar_action: _sa,
+        permissions: _p,
+        ...rest
+      } = m
       return rest
     }
     expect(strip(chrome)).toEqual(strip(firefox))
+  })
+
+  it('differs in permissions ONLY by the documented chrome-only list', () => {
+    // Stripped from the structural check above, so it gets its own assertion rather than
+    // silently escaping verification.
+    const extra = chrome.permissions.filter((p: string) => !firefox.permissions.includes(p))
+    expect(extra).toEqual(CHROME_ONLY_PERMISSIONS)
+    expect(firefox.permissions.filter((p: string) => !chrome.permissions.includes(p))).toEqual([])
   })
 
   it('rejects an unknown target rather than emitting a silently-wrong manifest', () => {
