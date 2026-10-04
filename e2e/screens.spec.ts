@@ -27,31 +27,32 @@ test.describe('models and settings', () => {
     const cards = screen.getByRole('listitem')
     await expect(cards.first()).toContainText('Stub Model 4B')
     await expect(cards.first()).toContainText('Active')
-    await expect(screen.getByRole('listitem', { name: 'Stub Coder 7B' })).toContainText('Download')
+    // Only what the desktop has: vision and remote models included, nothing to download.
+    await expect(screen.getByRole('listitem', { name: 'Stub Large 27B' })).toContainText('Use')
+    await expect(screen.getByRole('listitem', { name: 'Gemini Flash (demo)' })).toBeVisible()
+    await expect(screen.getByRole('button', { name: /Download/ })).toHaveCount(0)
+    await expect(screen.getByRole('listitem', { name: 'Stub Huge 70B' })).toHaveCount(0)
     await page.screenshot({ path: 'e2e/screenshots/models-text.png' })
 
     await screen.getByRole('tab', { name: 'Voice' }).click()
     await expect(screen.getByRole('listitem', { name: 'Kokoro 82M' })).toContainText('Active')
   })
 
-  test('Models downloads with progress, then uses the new model', async () => {
+  test('Use on an image model sticks, though the desktop reports its file name', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Chat history' }).click()
     await page.getByRole('button', { name: 'Models' }).click()
-    const card = page.getByRole('listitem', { name: 'Stub Coder 7B' })
+    await page.getByRole('tab', { name: 'Image' }).click()
+    const card = page.getByRole('listitem', { name: 'Stub Diffusion' })
 
-    await card.getByRole('button', { name: 'Download' }).click()
-    await expect(card).toContainText('50%')
-    await expect(card).toContainText('2.0 GB of 4.0 GB')
-    await page.screenshot({ path: 'e2e/screenshots/models-downloading.png' })
-
-    await expect(card.getByRole('button', { name: 'Use' })).toBeVisible({ timeout: 10_000 })
     await card.getByRole('button', { name: 'Use' }).click()
     await expect(card).toContainText('Active')
+    await expect(page.getByRole('status')).toHaveCount(0)
     expect(gateway?.management.log).toContain(
-      'POST /v1/models/activate {"id":"stub-coder","kind":"text"}'
+      'POST /v1/models/activate {"id":"stub-image","kind":"image"}'
     )
+    await page.screenshot({ path: 'e2e/screenshots/models-image-active.png' })
   })
 
   test('Models search filters by name and tag', async () => {
@@ -151,7 +152,7 @@ test.describe('models and settings', () => {
       'true'
     )
     // Installed or remote only: a model that is not downloaded is not offered.
-    await expect(menu.getByRole('menuitemradio', { name: /Stub Large/ })).toHaveCount(0)
+    await expect(menu.getByRole('menuitemradio', { name: /Stub Huge/ })).toHaveCount(0)
     await page.screenshot({ path: 'e2e/screenshots/model-picker.png', animations: 'disabled' })
 
     await menu.getByRole('menuitemradio', { name: /Gemini Flash/ }).click()

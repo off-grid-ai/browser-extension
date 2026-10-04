@@ -8,7 +8,7 @@
 import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
-import type { DownloadProgress, ModelInventory } from '../gateway/models'
+import type { ModelInventory } from '../gateway/models'
 import type { LlmSettings, SettingsPatch } from '../gateway/settings'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseToolCall, type AgentAction } from '../agent/tools'
@@ -29,7 +29,6 @@ export type {
   ClassifiedError,
   GatewayResult,
   CatalogKind,
-  DownloadProgress,
   ModelInventory,
   LlmSettings,
   SettingsPatch
@@ -53,11 +52,7 @@ export type Request =
   | { readonly type: 'capture' }
   // Models screen.
   | { readonly type: 'models.inventory' }
-  | { readonly type: 'models.pull'; readonly id: string }
-  | { readonly type: 'models.progress'; readonly id: string }
-  | { readonly type: 'models.cancel'; readonly id: string }
   | { readonly type: 'models.activate'; readonly id: string; readonly kind: CatalogKind }
-  | { readonly type: 'models.delete'; readonly id: string }
   // Settings.
   | { readonly type: 'settings.get' }
   | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
@@ -141,14 +136,7 @@ const BARE_TYPES = new Set([
   'autofill.scan'
 ])
 
-const ID_TYPES = new Set([
-  'models.pull',
-  'models.progress',
-  'models.cancel',
-  'models.delete',
-  'chats.push',
-  'chats.delete'
-])
+const ID_TYPES = new Set(['chats.push', 'chats.delete'])
 
 type Fields = Record<string, unknown>
 
@@ -286,7 +274,6 @@ export function parseRequest(raw: unknown): Request | null {
 export type SpeakResult = GatewayResult<string>
 export type TranscribeResult = GatewayResult<string>
 export type InventoryResult = GatewayResult<ModelInventory>
-export type ProgressResult = GatewayResult<DownloadProgress>
 export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>

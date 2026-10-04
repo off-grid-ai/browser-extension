@@ -6,17 +6,18 @@ import {
   formatBytes,
   KIND_LABEL,
   MODEL_TABS,
+  isActiveModel,
   modelCards,
   ModelsClient,
+  showsOnTab,
   parseActive,
   parseCatalog,
   parseInstalled,
-  parseProgress,
   parseSuccess,
-  progressLine,
   textModelChoices,
   type ActiveModels,
-  type CatalogEntry
+  type CatalogEntry,
+  type CatalogKind
 } from './models'
 
 // Shapes copied from desktop models-manager.ts / catalog-logic.ts. These are the gateway
@@ -125,38 +126,6 @@ describe('parseInstalled / parseActive', () => {
   })
 })
 
-describe('parseProgress', () => {
-  it('reads a live download', () => {
-    const p = parseProgress(
-      JSON.stringify({
-        status: 'downloading',
-        percent: 41.6,
-        downloadedBytes: 1e9,
-        totalBytes: 4e9,
-        bytesPerSecond: 2e7
-      })
-    )
-    expect(p).toEqual({
-      status: 'downloading',
-      percent: 42,
-      downloadedBytes: 1e9,
-      totalBytes: 4e9,
-      bytesPerSecond: 2e7
-    })
-  })
-
-  it('treats an unknown status as idle and clamps percent', () => {
-    expect(parseProgress('{"status":"exploding","percent":140}')).toEqual({
-      status: 'idle',
-      percent: 100
-    })
-  })
-
-  it('keeps a failure reason', () => {
-    expect(parseProgress('{"status":"failed","error":"disk full"}').error).toBe('disk full')
-  })
-})
-
 describe('parseSuccess', () => {
   it('accepts success', () => {
     expect(parseSuccess('{"success":true}')).toBe(true)
@@ -173,7 +142,7 @@ describe('parseSuccess', () => {
 describe('modelCards', () => {
   const catalog = parseCatalog(JSON.stringify(CATALOG))
 
-  it('sorts Active, Installed, Available, Coming soon, keeping catalog order within each', () => {
+  it('offers only installed models, active first, catalog order otherwise', () => {
     const cards = modelCards(
       {
         catalog,
@@ -184,19 +153,42 @@ describe('modelCards', () => {
     )
     expect(cards.map((c) => [c.id, c.state])).toEqual([
       ['qwen-coder', 'active'],
-      ['gemma-4-e4b', 'installed'],
-      ['soon', 'coming-soon']
+      ['gemma-4-e4b', 'installed']
     ])
   })
 
   it('shows only the tab kind', () => {
-    expect(modelCards({ catalog, installed: [], active: NONE }, 'image').map((c) => c.id)).toEqual([
-      'sdxl'
-    ])
+    const input = { catalog, installed: ['sdxl', 'kokoro'], active: NONE }
+    expect(modelCards(input, 'image').map((c) => c.id)).toEqual(['sdxl'])
+  })
+
+  it('follows the desktop tab rule: vision on Text, grounders on Computer use too', () => {
+    const real = parseCatalog(
+      JSON.stringify({
+        models: [
+          { id: 'qwen35', name: 'Qwen 3.5 9B', kind: 'vision' },
+          { id: 'smol', name: 'SmolLM2', kind: 'text' },
+          { id: 'holo', name: 'Holo', kind: 'vision', grounder: true },
+          { id: 'cu', name: 'Decider', kind: 'computer_use' },
+          { id: 'remote', name: 'Gemini', kind: 'vision', remoteServerId: 'openrouter' }
+        ]
+      })
+    )
+    const tab = (k: CatalogKind) =>
+      modelCards(
+        { catalog: real, installed: ['qwen35', 'smol', 'holo', 'cu'], active: NONE },
+        k
+      ).map((c) => c.id)
+    expect(tab('text')).toEqual(['qwen35', 'smol', 'holo', 'remote'])
+    expect(tab('computer_use')).toEqual(['holo', 'cu'])
+    expect(tab('image')).toEqual([])
+    expect(real[0]).toMatchObject({ kind: 'vision', vision: true, grounder: false })
+    expect(real[2]).toMatchObject({ grounder: true })
+    expect(showsOnTab({ kind: 'other', grounder: false }, 'text')).toBe(false)
   })
 
   it('filters by name, org and tag', () => {
-    const input = { catalog, installed: [], active: NONE }
+    const input = { catalog, installed: ['gemma-4-e4b', 'qwen-coder'], active: NONE }
     expect(modelCards(input, 'text', 'google').map((c) => c.id)).toEqual(['gemma-4-e4b'])
     expect(modelCards(input, 'text', 'coding').map((c) => c.id)).toEqual(['qwen-coder'])
     expect(modelCards(input, 'text', 'zzz')).toEqual([])
@@ -207,11 +199,19 @@ describe('modelCards', () => {
     expect(modelCards({ catalog, installed: ['kokoro'], active }, 'voice')[0]?.state).toBe('active')
   })
 
-  it('lists an available model', () => {
-    const only: CatalogEntry[] = catalog.filter((c) => c.id === 'sdxl')
-    expect(modelCards({ catalog: only, installed: [], active: NONE }, 'image')[0]?.state).toBe(
-      'available'
-    )
+  it('marks an image model active when the desktop reports its file name', () => {
+    // The desktop stores the image slot by file name (setActiveModalChoice).
+    const active = parseActive('{"image":"x"}')
+    expect(modelCards({ catalog, installed: ['sdxl'], active }, 'image')[0]?.state).toBe('active')
+    expect(isActiveModel({ id: 'a', files: ['a.gguf'] }, 'a.gguf')).toBe(true)
+    expect(isActiveModel({ id: 'a', files: ['a.gguf'] }, null)).toBe(false)
+    expect(isActiveModel({ id: 'a', files: [] }, 'b')).toBe(false)
+  })
+
+  it('hides what is not installed: downloading stays in the desktop', () => {
+    const only: CatalogEntry[] = catalog.filter((c) => c.id === 'sdxl' || c.id === 'soon')
+    expect(modelCards({ catalog: only, installed: [], active: NONE }, 'image')).toEqual([])
+    expect(modelCards({ catalog: only, installed: [], active: NONE }, 'text')).toEqual([])
   })
 })
 
@@ -224,6 +224,7 @@ describe('textModelChoices', () => {
           { id: 'smol', name: 'SmolLM2', kind: 'text' },
           { id: 'big', name: 'Not installed', kind: 'text' },
           { id: 'gemini', name: 'Gemini Flash', kind: 'text', remoteServerId: 'openrouter' },
+          { id: 'bonsai', name: 'Bonsai 2 27B', kind: 'vision' },
           { id: 'cuda', name: 'Linux CUDA', kind: 'text', remoteServerId: 'linux-box' },
           {
             id: 'soon',
@@ -236,14 +237,14 @@ describe('textModelChoices', () => {
         ]
       })
     ),
-    installed: ['qwen', 'smol'],
+    installed: ['qwen', 'smol', 'bonsai'],
     active: { ...NONE, text: 'smol' }
   }
 
   it('lists installed and remote text models, active first, and nothing else', () => {
     const choices = textModelChoices(inventory)
     expect(choices.current?.id).toBe('smol')
-    expect(choices.onDevice.map((c) => c.id)).toEqual(['smol', 'qwen'])
+    expect(choices.onDevice.map((c) => c.id)).toEqual(['smol', 'qwen', 'bonsai'])
     expect(choices.remote.map((c) => c.id)).toEqual(['gemini', 'cuda'])
   })
 
@@ -258,7 +259,7 @@ describe('textModelChoices', () => {
   })
 })
 
-describe('formatBytes / progressLine', () => {
+describe('formatBytes', () => {
   it.each([
     [0, '-'],
     [640e6, '640 MB'],
@@ -266,20 +267,6 @@ describe('formatBytes / progressLine', () => {
     [3.5e9, '3.5 GB']
   ])('%d -> %s', (n, s) => {
     expect(formatBytes(n)).toBe(s)
-  })
-
-  it('describes a download', () => {
-    expect(
-      progressLine({
-        status: 'downloading',
-        percent: 25,
-        downloadedBytes: 1e9,
-        totalBytes: 4e9,
-        bytesPerSecond: 2e7
-      })
-    ).toBe('1.0 GB of 4.0 GB · 20 MB/s')
-    expect(progressLine({ status: 'queued', percent: 0 })).toBe('Queued')
-    expect(progressLine({ status: 'downloading', percent: 7 })).toBe('7%')
   })
 })
 
@@ -336,35 +323,23 @@ describe('ModelsClient over real HTTP', () => {
     }
   )
 
-  it('pulls, polls, cancels, activates and deletes with the desktop body shapes', async () => {
-    const client = await serve({
-      'POST /v1/models/pull': { status: 202, body: { status: 'started' } },
-      'GET /v1/models/pull/status?id=org%2Fmodel': { body: { status: 'downloading', percent: 5 } },
-      'POST /v1/models/cancel': { body: { cancelled: true } },
-      'POST /v1/models/activate': { body: { success: true } },
-      'POST /v1/models/delete': { body: { success: true, freedFiles: 2 } }
-    })
-    expect((await client.pull('org/model')).ok).toBe(true)
-    const progress = await client.progress('org/model')
-    expect(progress.ok && progress.value.percent).toBe(5)
-    expect((await client.cancel('org/model')).ok).toBe(true)
+  it('activates with the desktop body shape', async () => {
+    const client = await serve({ 'POST /v1/models/activate': { body: { success: true } } })
     expect((await client.activate('kokoro', 'voice')).ok).toBe(true)
-    expect((await client.remove('kokoro')).ok).toBe(true)
     expect(seen.map((s) => [s.method, s.url, s.body])).toEqual([
-      ['POST', '/v1/models/pull', '{"id":"org/model"}'],
-      ['GET', '/v1/models/pull/status?id=org%2Fmodel', ''],
-      ['POST', '/v1/models/cancel', '{"id":"org/model"}'],
-      ['POST', '/v1/models/activate', '{"id":"kokoro","kind":"voice"}'],
-      ['POST', '/v1/models/delete', '{"id":"kokoro"}']
+      ['POST', '/v1/models/activate', '{"id":"kokoro","kind":"voice"}']
     ])
   })
 
   it('surfaces the gateway refusal text', async () => {
     const client = await serve({
-      'POST /v1/models/delete': { status: 400, body: { success: false, error: 'Model is active' } }
+      'POST /v1/models/activate': {
+        status: 400,
+        body: { success: false, error: 'Model is not installed' }
+      }
     })
-    const result = await client.remove('x')
-    expect(!result.ok && result.error.message).toBe('Model is active')
+    const result = await client.activate('x', 'text')
+    expect(!result.ok && result.error.message).toBe('Model is not installed')
   })
 
   it('falls back to a generic message when the error is not JSON', async () => {
@@ -377,7 +352,7 @@ describe('ModelsClient over real HTTP', () => {
       fetchTransport,
       `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
     )
-    const result = await client.cancel('x')
+    const result = await client.activate('x', 'text')
     expect(!result.ok && result.error.message).toBe('The gateway refused the request.')
   })
 })

@@ -17,14 +17,13 @@ export interface ManagementState {
   active: Record<string, string | null>
   settings: Record<string, unknown>
   /** Polls remaining before a pull reports completed. */
-  pulls: Map<string, number>
   /** Request log for assertions: "METHOD /path body". */
   log: string[]
 }
 
 export function createManagementState(): ManagementState {
   return {
-    installed: new Set(['stub-model', 'kokoro']),
+    installed: new Set(['stub-model', 'stub-coder', 'stub-large', 'stub-image', 'kokoro']),
     active: { text: 'stub-model', speech: 'kokoro', image: null, transcription: null },
     settings: {
       temperature: 0.7,
@@ -42,13 +41,12 @@ export function createManagementState(): ManagementState {
       batchSize: 512,
       modelMaxCtx: 32768
     },
-    pulls: new Map(),
     log: []
   }
 }
 
 const CATALOG = {
-  kinds: ['text', 'image', 'voice', 'transcription', 'computer_use'],
+  kinds: ['text', 'vision', 'image', 'computer_use', 'voice', 'transcription'],
   models: [
     {
       id: 'stub-model',
@@ -71,15 +69,25 @@ const CATALOG = {
     {
       id: 'stub-large',
       name: 'Stub Large 27B',
-      kind: 'text',
+      // The desktop's own kind for text models that read images: shown on the Text tab.
+      kind: 'vision',
       org: 'Off Grid',
       params: 27,
       files: [{ name: 'l.gguf', sizeBytes: 16_000_000_000 }]
     },
     {
+      // In the catalog, not downloaded: the panel never offers it.
+      id: 'stub-huge',
+      name: 'Stub Huge 70B',
+      kind: 'text',
+      org: 'Off Grid',
+      params: 70,
+      files: [{ name: 'h.gguf', sizeBytes: 40_000_000_000 }]
+    },
+    {
       id: 'remote-gemini',
       name: 'Gemini Flash (demo)',
-      kind: 'text',
+      kind: 'vision',
       org: 'OpenRouter',
       remoteServerId: 'openrouter',
       tags: ['Vision']
@@ -125,26 +133,11 @@ const ROUTES: Record<string, Route> = {
   'GET /v1/models/catalog': (_b, _s, res) => send(res, 200, CATALOG),
   'GET /v1/models/installed': (_b, s, res) => send(res, 200, { installed: [...s.installed] }),
   'GET /v1/models/active': (_b, s, res) => send(res, 200, s.active),
-  'POST /v1/models/pull': (b, s, res) => {
-    s.pulls.set(JSON.parse(b).id, 2)
-    send(res, 202, { status: 'started' })
-  },
-  'POST /v1/models/cancel': (b, s, res) => {
-    s.pulls.delete(JSON.parse(b).id)
-    send(res, 200, { cancelled: true })
-  },
   'POST /v1/models/activate': (b, s, res) => {
     const { id, kind } = JSON.parse(b) as { id: string; kind: string }
-    s.active[kind === 'voice' ? 'speech' : kind] = id
-    send(res, 200, { success: true })
-  },
-  'POST /v1/models/delete': (b, s, res) => {
-    const { id } = JSON.parse(b) as { id: string }
-    if (Object.values(s.active).includes(id)) {
-      send(res, 400, { success: false, error: 'Switch to another model before deleting' })
-      return
-    }
-    s.installed.delete(id)
+    // The desktop stores the image slot by file name (models-manager setActiveModalChoice).
+    const file = CATALOG.models.find((m) => m.id === id)?.files?.[0]?.name
+    s.active[kind === 'voice' ? 'speech' : kind] = kind === 'image' && file ? file : id
     send(res, 200, { success: true })
   },
   'GET /v1/settings': (_b, s, res) => send(res, 200, s.settings),
@@ -169,27 +162,6 @@ export function handleManagement(
   state: ManagementState
 ): boolean {
   const url = req.url ?? ''
-  if (req.method === 'GET' && url.startsWith('/v1/models/pull/status')) {
-    const id = new URL(url, 'http://x').searchParams.get('id') ?? ''
-    const left = state.pulls.get(id)
-    if (left === undefined) {
-      send(res, 200, { status: 'idle' })
-    } else if (left <= 0) {
-      state.pulls.delete(id)
-      state.installed.add(id)
-      send(res, 200, { status: 'completed', percent: 100 })
-    } else {
-      state.pulls.set(id, left - 1)
-      send(res, 200, {
-        status: 'downloading',
-        percent: 50,
-        downloadedBytes: 2e9,
-        totalBytes: 4e9,
-        bytesPerSecond: 5e7
-      })
-    }
-    return true
-  }
   const route = ROUTES[`${req.method} ${url}`]
   if (!route) {
     return false

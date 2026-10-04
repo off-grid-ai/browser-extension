@@ -1,16 +1,10 @@
-// Model management: browse the catalog, download, activate, delete.
-//
-// The same operations as the Models screen in Off Grid AI Desktop, over the gateway routes
-// that screen's backend already exposes (desktop src/main/model-server.ts, models-manager.ts):
+// The desktop's models, read and switched as a consumer (the same routes and rules as Off
+// Grid AI Mobile's offGridDesktopModels.ts). Downloading and deleting stay in the desktop.
 //
 //   GET  /v1/models/catalog            { kinds, models: CatalogEntry[] }
 //   GET  /v1/models/installed          { installed: id[] }
 //   GET  /v1/models/active             { text, computer_use, image, speech, transcription }
-//   POST /v1/models/pull      { id }   202 { status: 'started' }
-//   GET  /v1/models/pull/status?id=    DownloadProgress | { status: 'idle' }
-//   POST /v1/models/cancel    { id }   { cancelled }
 //   POST /v1/models/activate  { id, kind } { success, error? }
-//   POST /v1/models/delete    { id }   { success, error? }
 //
 // Pure: parsers and the card derivation are tested; the client rides the Transport seam.
 
@@ -36,7 +30,8 @@ const ACTIVE_KEY: Record<CatalogKind, string> = {
 export interface CatalogEntry {
   readonly id: string
   readonly name: string
-  readonly kind: CatalogKind | 'other'
+  /** The desktop's kind. `vision` models are text models that also read images. */
+  readonly kind: CatalogKind | 'vision' | 'other'
   readonly org?: string
   readonly params?: string
   readonly minRamGb?: number
@@ -45,31 +40,26 @@ export interface CatalogEntry {
   readonly comingSoon: boolean
   /** Served by a remote server the desktop is connected to (OpenRouter, another machine). */
   readonly remote: boolean
-  /** The catalog marks vision support with a tag. */
+  /** A vision kind, or the catalog's Vision tag. */
   readonly vision: boolean
+  /** A GUI grounder: also serves the Computer use rail. */
+  readonly grounder: boolean
+  /** File names, which the desktop may report as the active id (see isActiveModel). */
+  readonly files: readonly string[]
   readonly note?: string
 }
 
 export type ActiveModels = Readonly<Record<CatalogKind, string | null>>
-
-export interface DownloadProgress {
-  readonly status: 'idle' | 'queued' | 'downloading' | 'completed' | 'failed' | 'cancelled'
-  readonly percent: number
-  readonly downloadedBytes?: number
-  readonly totalBytes?: number
-  readonly bytesPerSecond?: number
-  readonly error?: string
-}
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const optString = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
 const optNumber = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined
 
+const KINDS: readonly string[] = [...MODEL_TABS, 'vision']
+
 function parseKind(v: unknown): CatalogEntry['kind'] {
-  return typeof v === 'string' && (MODEL_TABS as readonly string[]).includes(v)
-    ? (v as CatalogKind)
-    : 'other'
+  return typeof v === 'string' && KINDS.includes(v) ? (v as CatalogEntry['kind']) : 'other'
 }
 
 function parseEntry(raw: unknown): CatalogEntry | null {
@@ -85,17 +75,23 @@ function parseEntry(raw: unknown): CatalogEntry | null {
   const org = optString(raw.org)
   const minRamGb = optNumber(raw.minRamGb)
   const note = optString(raw.availabilityNote)
+  const kind = parseKind(raw.kind)
   return {
     id: raw.id,
     name: optString(raw.name) ?? raw.id,
-    kind: parseKind(raw.kind),
+    kind,
     tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : [],
     sizeBytes,
     comingSoon: raw.availability === 'coming_soon',
     remote: typeof raw.remoteServerId === 'string' && raw.remoteServerId.length > 0,
     vision:
-      Array.isArray(raw.tags) &&
-      raw.tags.some((t) => typeof t === 'string' && t.toLowerCase() === 'vision'),
+      kind === 'vision' ||
+      (Array.isArray(raw.tags) &&
+        raw.tags.some((t) => typeof t === 'string' && t.toLowerCase() === 'vision')),
+    grounder: raw.grounder === true,
+    files: files.flatMap((f) =>
+      isObject(f) && typeof f.name === 'string' && f.name ? [f.name] : []
+    ),
     ...(org ? { org } : {}),
     ...(params ? { params } : {}),
     ...(minRamGb === undefined ? {} : { minRamGb }),
@@ -126,24 +122,6 @@ export function parseActive(body: string): ActiveModels {
   return out
 }
 
-const STATUSES = new Set(['idle', 'queued', 'downloading', 'completed', 'failed', 'cancelled'])
-
-export function parseProgress(body: string): DownloadProgress {
-  const p = JSON.parse(body) as Record<string, unknown>
-  const status = typeof p.status === 'string' && STATUSES.has(p.status) ? p.status : 'idle'
-  const fields = {
-    downloadedBytes: optNumber(p.downloadedBytes),
-    totalBytes: optNumber(p.totalBytes),
-    bytesPerSecond: optNumber(p.bytesPerSecond),
-    error: optString(p.error)
-  }
-  return {
-    status: status as DownloadProgress['status'],
-    percent: Math.max(0, Math.min(100, Math.round(optNumber(p.percent) ?? 0))),
-    ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
-  }
-}
-
 /** The model routes answer `{ success: false, error }` with a 400 rather than throwing. */
 export function parseSuccess(body: string): true {
   const parsed = JSON.parse(body) as { success?: unknown; error?: unknown }
@@ -151,56 +129,6 @@ export function parseSuccess(body: string): true {
     throw new Error(typeof parsed.error === 'string' ? parsed.error : 'The gateway refused.')
   }
   return true
-}
-
-export type CardState = 'active' | 'installed' | 'available' | 'coming-soon'
-
-export interface ModelCard extends CatalogEntry {
-  readonly state: CardState
-}
-
-const STATE_ORDER: Record<CardState, number> = {
-  active: 0,
-  installed: 1,
-  available: 2,
-  'coming-soon': 3
-}
-
-/**
- * The cards for one tab, sorted the way the desktop sorts them: Active, then Installed, then
- * Available, then Coming soon; catalog order within each. An optional query filters on name,
- * org and tags.
- */
-export function modelCards(
-  input: {
-    catalog: readonly CatalogEntry[]
-    installed: readonly string[]
-    active: ActiveModels
-  },
-  kind: CatalogKind,
-  query = ''
-): ModelCard[] {
-  const installed = new Set(input.installed)
-  const q = query.trim().toLowerCase()
-  return input.catalog
-    .filter((e) => e.kind === kind)
-    .filter(
-      (e) => !q || [e.name, e.org ?? '', ...e.tags].some((field) => field.toLowerCase().includes(q))
-    )
-    .map((e): ModelCard => {
-      const state: CardState =
-        input.active[kind] === e.id
-          ? 'active'
-          : installed.has(e.id)
-            ? 'installed'
-            : e.comingSoon
-              ? 'coming-soon'
-              : 'available'
-      return { ...e, state }
-    })
-    .map((card, index) => ({ card, index }))
-    .sort((a, b) => STATE_ORDER[a.card.state] - STATE_ORDER[b.card.state] || a.index - b.index)
-    .map(({ card }) => card)
 }
 
 /** `1.2 GB`, `640 MB`. Decimal units, matching the desktop's size labels. */
@@ -212,21 +140,6 @@ export function formatBytes(bytes: number): string {
     return `${(bytes / 1e9).toFixed(1)} GB`
   }
   return `${Math.max(1, Math.round(bytes / 1e6))} MB`
-}
-
-/** `"1.2 GB of 4.0 GB · 12 MB/s"`, the line under a download bar. */
-export function progressLine(p: DownloadProgress): string {
-  if (p.status === 'queued') {
-    return 'Queued'
-  }
-  const parts: string[] = []
-  if (p.downloadedBytes !== undefined && p.totalBytes) {
-    parts.push(`${formatBytes(p.downloadedBytes)} of ${formatBytes(p.totalBytes)}`)
-  }
-  if (p.bytesPerSecond) {
-    parts.push(`${formatBytes(p.bytesPerSecond)}/s`)
-  }
-  return parts.join(' · ') || `${p.percent}%`
 }
 
 const REFUSED = (message: string): ClassifiedError => ({
@@ -300,46 +213,9 @@ export class ModelsClient {
     }
   }
 
-  pull(id: string): Promise<GatewayResult<true>> {
-    return this.post('/models/pull', { id }, () => true as const)
-  }
-
-  progress(id: string): Promise<GatewayResult<DownloadProgress>> {
-    return this.get(`/models/pull/status?id=${encodeURIComponent(id)}`, parseProgress)
-  }
-
-  cancel(id: string): Promise<GatewayResult<true>> {
-    return this.post('/models/cancel', { id }, () => true as const)
-  }
-
   activate(id: string, kind: CatalogKind): Promise<GatewayResult<true>> {
     return this.post('/models/activate', { id, kind }, parseSuccess)
   }
-
-  remove(id: string): Promise<GatewayResult<true>> {
-    return this.post('/models/delete', { id }, parseSuccess)
-  }
 }
 
-export interface TextModelChoices {
-  /** The desktop's active text model, if any. */
-  readonly current: ModelCard | null
-  readonly onDevice: readonly ModelCard[]
-  readonly remote: readonly ModelCard[]
-}
-
-/**
- * Every text model the user can switch to from the chat picker: installed on this machine,
- * or served by a remote server the desktop is connected to. Active first in each group.
- */
-export function textModelChoices(input: ModelInventory): TextModelChoices {
-  const cards = modelCards(input, 'text').filter(
-    (c) =>
-      c.state === 'active' || c.state === 'installed' || (c.remote && c.state !== 'coming-soon')
-  )
-  return {
-    current: cards.find((c) => c.state === 'active') ?? null,
-    onDevice: cards.filter((c) => !c.remote),
-    remote: cards.filter((c) => c.remote)
-  }
-}
+export * from './model-cards'

@@ -43,19 +43,22 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type }))).toEqual({ type })
   })
 
-  it.each([
-    'models.pull',
-    'models.progress',
-    'models.cancel',
-    'models.delete',
-    'chats.push',
-    'chats.delete'
-  ])('accepts %s with an id and rejects it without one', (type) => {
-    expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
-    expect(parseRequest(envelope({ type }))).toBeNull()
-    expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
-    expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
-  })
+  it.each(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])(
+    'refuses %s: downloading and deleting models stay in the desktop',
+    (type) => {
+      expect(parseRequest(envelope({ type, id: 'org/m' }))).toBeNull()
+    }
+  )
+
+  it.each(['chats.push', 'chats.delete'])(
+    'accepts %s with an id and rejects it without one',
+    (type) => {
+      expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
+      expect(parseRequest(envelope({ type }))).toBeNull()
+      expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
+      expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
+    }
+  )
 
   it('accepts activate only with a known kind', () => {
     expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'voice' }))).toEqual({
