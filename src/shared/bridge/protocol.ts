@@ -161,8 +161,8 @@ export async function open(key: CryptoKey, aad: string, sealed: Sealed): Promise
   }
 }
 
-export const requestAad = (deviceId: string) => `${deviceId}|request`
-export const responseAad = (deviceId: string, id: string) => `${deviceId}|response|${id}`
+export const requestAad = (deviceId: string): string => `${deviceId}|request`
+export const responseAad = (deviceId: string, id: string): string => `${deviceId}|response|${id}`
 
 // ---- Wire shapes -------------------------------------------------------------------------------
 

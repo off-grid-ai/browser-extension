@@ -74,7 +74,13 @@ const UNAUTHORIZED: BridgeReply = { status: 401, body: { error: 'unauthorized' }
 
 type Handler = (params: Record<string, unknown>, browser: PairedBrowser) => Promise<unknown>
 
-export function createBridgeService(deps: BridgeDeps) {
+export interface BridgeService {
+  info(): Promise<BridgeReply>
+  pair(raw: unknown): Promise<BridgeReply>
+  rpc(raw: unknown): Promise<BridgeReply>
+}
+
+export function createBridgeService(deps: BridgeDeps): BridgeService {
   const replay = new ReplayGuard()
   const sessionKeys = new Map<string, Promise<CryptoKey>>()
   let pairing = false
@@ -95,7 +101,7 @@ export function createBridgeService(deps: BridgeDeps) {
     return derived
   }
 
-  const requireFeature = (feature: keyof BridgeFeatures) => {
+  const requireFeature = (feature: keyof BridgeFeatures): void => {
     if (!deps.data.features()[feature]) {
       throw new Error(feature === 'vault' ? 'pro_required' : `${feature}_unavailable`)
     }
@@ -214,5 +220,3 @@ export function createBridgeService(deps: BridgeDeps) {
     }
   }
 }
-
-export type BridgeService = ReturnType<typeof createBridgeService>
