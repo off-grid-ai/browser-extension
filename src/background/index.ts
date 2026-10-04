@@ -6,14 +6,10 @@
 // file is allowed to own is browser-API sequencing, because that is all it does.
 
 import browser from 'webextension-polyfill'
-import { GatewayClient } from '@shared/gateway/client'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
-import { fetchTransport } from './transport'
-import { capturePage, extractActiveTabText } from './tab-access'
-
-const client = new GatewayClient(fetchTransport)
+import { gateway as client, handleRequest } from './requests'
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.
@@ -33,19 +29,7 @@ browser.runtime.onMessage.addListener(async (raw: unknown) => {
     return undefined
   }
 
-  if (req.type === 'probe' || req.type === 'listModels') {
-    return envelope(await client.probe())
-  }
-
-  if (req.type === 'pageText') {
-    return envelope(await extractActiveTabText())
-  }
-
-  if (req.type === 'capture') {
-    return envelope(await capturePage())
-  }
-
-  return undefined
+  return envelope(await handleRequest(req))
 })
 
 browser.runtime.onConnect.addListener((port) => {

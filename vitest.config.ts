@@ -63,6 +63,7 @@ export default defineConfig({
         // tab-access defers to shared/extract + shared/screenshot,
         // useChat wires a port to the reducer in chat-state.ts.
         'src/background/transport.ts',
+        'src/background/requests.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',

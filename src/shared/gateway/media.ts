@@ -12,17 +12,11 @@
 import { classify, type ClassifiedError } from './errors'
 import { DEFAULT_GATEWAY, type Transport } from './client'
 import { call, type CallInit, type GatewayResult } from './call'
+import { AUDIO_DATA_URL, MAX_SPEECH_CHARS } from '../capabilities'
 
-/** Recording formats the desktop's ffmpeg decoder accepts. */
-const AUDIO_DATA_URL =
-  /^data:audio\/(webm|ogg|mp4|wav)(;codecs=[\w.,-]+)?;base64,([A-Za-z0-9+/]+=*)$/
+export { isAudioDataUrl, MAX_SPEECH_CHARS } from '../capabilities'
 
-export const MAX_SPEECH_CHARS = 4000
 export const MAX_IMAGE_PROMPT_CHARS = 1000
-
-export function isAudioDataUrl(value: string): boolean {
-  return AUDIO_DATA_URL.test(value)
-}
 
 /** Decode base64 into bytes. atob exists in workers, pages and Node 16+. */
 export function base64ToBytes(b64: string): Uint8Array {

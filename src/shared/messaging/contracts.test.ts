@@ -36,6 +36,95 @@ describe('parseRequest', () => {
   })
 })
 
+describe('parseRequest — requests with fields', () => {
+  const WEBM = `data:audio/webm;base64,${btoa('x')}`
+
+  it.each(['models.inventory', 'settings.get', 'voices'])('accepts bare %s', (type) => {
+    expect(parseRequest(envelope({ type }))).toEqual({ type })
+  })
+
+  it.each(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])(
+    'accepts %s with an id and rejects it without one',
+    (type) => {
+      expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
+      expect(parseRequest(envelope({ type }))).toBeNull()
+      expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
+      expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
+    }
+  )
+
+  it('accepts activate only with a known kind', () => {
+    expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'voice' }))).toEqual({
+      type: 'models.activate',
+      id: 'k',
+      kind: 'voice'
+    })
+    expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'speech' }))).toBeNull()
+  })
+
+  it('keeps only known, correctly typed settings fields', () => {
+    const parsed = parseRequest(
+      envelope({
+        type: 'settings.update',
+        patch: { temperature: 0.4, flashAttn: 'yes', topK: 20, admin: true, systemPrompt: 'hi' }
+      })
+    )
+    expect(parsed).toEqual({
+      type: 'settings.update',
+      patch: { temperature: 0.4, topK: 20, systemPrompt: 'hi' }
+    })
+  })
+
+  it.each([undefined, null, 'x', [1]])('rejects a settings patch of %j', (patch) => {
+    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toBeNull()
+  })
+
+  it('ignores inherited keys in a patch', () => {
+    const patch = Object.create({ temperature: 1 }) as object
+    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toEqual({
+      type: 'settings.update',
+      patch: {}
+    })
+  })
+
+  it('accepts a recording and rejects anything else', () => {
+    expect(parseRequest(envelope({ type: 'transcribe', audio: WEBM }))).toEqual({
+      type: 'transcribe',
+      audio: WEBM
+    })
+    expect(
+      parseRequest(envelope({ type: 'transcribe', audio: 'data:image/png;base64,AA' }))
+    ).toBeNull()
+  })
+
+  it('accepts speech text with an optional voice', () => {
+    expect(parseRequest(envelope({ type: 'speak', text: 'hi' }))).toEqual({
+      type: 'speak',
+      text: 'hi'
+    })
+    expect(parseRequest(envelope({ type: 'speak', text: 'hi', voice: 'af_heart' }))).toEqual({
+      type: 'speak',
+      text: 'hi',
+      voice: 'af_heart'
+    })
+  })
+
+  it.each([
+    { text: '' },
+    { text: '   ' },
+    { text: 3 },
+    { text: 'x'.repeat(20_000) },
+    { text: 'hi', voice: 5 }
+  ])('rejects speech %j', (fields) => {
+    expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
+  })
+
+  it('does not treat Object.prototype names as request types', () => {
+    expect(parseRequest(envelope({ type: 'toString' }))).toBeNull()
+    expect(parseRequest(envelope({ type: 'constructor' }))).toBeNull()
+  })
+})
+
 describe('envelope', () => {
   it('stamps the source so the other side can filter foreign traffic', () => {
     expect(envelope({ type: 'probe' }).source).toBe(MESSAGE_SOURCE)

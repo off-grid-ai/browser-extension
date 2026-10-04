@@ -7,6 +7,10 @@
 
 import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
+import type { GatewayResult } from '../gateway/call'
+import type { DownloadProgress, ModelInventory } from '../gateway/models'
+import type { LlmSettings, SettingsPatch } from '../gateway/settings'
+import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
 
@@ -16,7 +20,16 @@ export const MESSAGE_SOURCE = 'offgrid' as const
 // the honest fix rather than an exemption. The popup's dependency really is "the message
 // contract", not "the gateway client" — it just happens to need the shapes the worker
 // sends back.
-export type { Model, ClassifiedError }
+export type {
+  Model,
+  ClassifiedError,
+  GatewayResult,
+  CatalogKind,
+  DownloadProgress,
+  ModelInventory,
+  LlmSettings,
+  SettingsPatch
+}
 
 /** What the worker returns for a `probe` request. */
 export type ProbeResult =
@@ -34,6 +47,20 @@ export type Request =
   | { readonly type: 'pageText' }
   /** Screenshot the visible area of the active tab. Requires an activeTab grant. */
   | { readonly type: 'capture' }
+  // Models screen.
+  | { readonly type: 'models.inventory' }
+  | { readonly type: 'models.pull'; readonly id: string }
+  | { readonly type: 'models.progress'; readonly id: string }
+  | { readonly type: 'models.cancel'; readonly id: string }
+  | { readonly type: 'models.activate'; readonly id: string; readonly kind: CatalogKind }
+  | { readonly type: 'models.delete'; readonly id: string }
+  // Settings.
+  | { readonly type: 'settings.get' }
+  | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
+  | { readonly type: 'voices' }
+  // Voice in, voice out.
+  | { readonly type: 'transcribe'; readonly audio: string }
+  | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
 
 /** Result of a `pageText` request. */
 export type PageTextResult =
@@ -60,7 +87,77 @@ export function envelope<T>(payload: T): Envelope<T> {
   return { source: MESSAGE_SOURCE, payload }
 }
 
-const REQUEST_TYPES = new Set(['probe', 'listModels', 'pageText', 'capture'])
+const BARE_TYPES = new Set([
+  'probe',
+  'listModels',
+  'pageText',
+  'capture',
+  'models.inventory',
+  'settings.get',
+  'voices'
+])
+
+const ID_TYPES = new Set(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])
+
+type Fields = Record<string, unknown>
+
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
+
+/** Settings fields a patch may carry, and the primitive type each must be. */
+const PATCH_FIELDS: Record<string, 'number' | 'string' | 'boolean'> = {
+  temperature: 'number',
+  topP: 'number',
+  topK: 'number',
+  minP: 'number',
+  repeatPenalty: 'number',
+  gpuLayers: 'number',
+  threads: 'number',
+  batchSize: 'number',
+  ctxSize: 'number',
+  maxTokens: 'number',
+  systemPrompt: 'string',
+  kvCacheType: 'string',
+  flashAttn: 'boolean'
+}
+
+function parsePatch(raw: unknown): SettingsPatch | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  const out: Fields = {}
+  for (const [key, value] of Object.entries(raw as Fields)) {
+    // Own known keys only; the gateway client clamps values on top of this.
+    if (Object.hasOwn(PATCH_FIELDS, key) && typeof value === PATCH_FIELDS[key]) {
+      out[key] = value
+    }
+  }
+  return out as SettingsPatch
+}
+
+/** Validators for the requests that carry fields. Each rebuilds the value it accepts. */
+const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
+  'models.activate': (p) =>
+    isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
+      ? { type: 'models.activate', id: p.id, kind: p.kind as CatalogKind }
+      : null,
+  'settings.update': (p) => {
+    const patch = parsePatch(p.patch)
+    return patch ? { type: 'settings.update', patch } : null
+  },
+  transcribe: (p) =>
+    typeof p.audio === 'string' && isAudioDataUrl(p.audio)
+      ? { type: 'transcribe', audio: p.audio }
+      : null,
+  speak: (p) => {
+    if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > MAX_SPEECH_CHARS * 4) {
+      return null
+    }
+    if (p.voice !== undefined && !isId(p.voice)) {
+      return null
+    }
+    return { type: 'speak', text: p.text, ...(isId(p.voice) ? { voice: p.voice } : {}) }
+  }
+}
 
 /**
  * Validate an inbound message. Returns null for anything that is not ours or not
@@ -81,13 +178,27 @@ export function parseRequest(raw: unknown): Request | null {
     return null
   }
 
-  const type = (payload as { type?: unknown }).type
-  if (typeof type !== 'string' || !REQUEST_TYPES.has(type)) {
+  const p = payload as Fields
+  const type = p.type
+  if (typeof type !== 'string') {
     return null
   }
-
-  // Every request in this union is a bare tag with no payload fields, so validating the
-  // tag IS the full validation. Returning the narrowed literal rather than casting the
-  // caller's object means no attacker-supplied extra properties ride along into the worker.
-  return { type } as Request
+  // Returning a value rebuilt from verified fields rather than the caller's object means no
+  // attacker-supplied extra properties ride along into the worker.
+  if (BARE_TYPES.has(type)) {
+    return { type } as Request
+  }
+  if (ID_TYPES.has(type)) {
+    return isId(p.id) ? ({ type, id: p.id } as Request) : null
+  }
+  return Object.hasOwn(WITH_FIELDS, type) ? (WITH_FIELDS[type]?.(p) ?? null) : null
 }
+
+/** Typed replies for the requests above, so the UI does not re-declare them. */
+export type SpeakResult = GatewayResult<string>
+export type TranscribeResult = GatewayResult<string>
+export type InventoryResult = GatewayResult<ModelInventory>
+export type ProgressResult = GatewayResult<DownloadProgress>
+export type SettingsResult = GatewayResult<LlmSettings>
+export type VoicesResult = GatewayResult<string[]>
+export type ActionResult = GatewayResult<true>

@@ -1,0 +1,40 @@
+// One-shot request routing for the worker: each validated Request maps to exactly one
+// client call. A shell — no decisions, excluded from coverage. The validation is
+// shared/messaging/contracts.ts and the behaviour is the shared/gateway clients, both tested.
+
+import type { Request } from '@shared/messaging/contracts'
+import { GatewayClient } from '@shared/gateway/client'
+import { MediaClient } from '@shared/gateway/media'
+import { ModelsClient } from '@shared/gateway/models'
+import { SettingsClient } from '@shared/gateway/settings'
+import { fetchTransport } from './transport'
+import { capturePage, extractActiveTabText } from './tab-access'
+
+export const gateway = new GatewayClient(fetchTransport)
+export const media = new MediaClient(fetchTransport)
+const models = new ModelsClient(fetchTransport)
+const settings = new SettingsClient(fetchTransport)
+
+type Handler<T extends Request['type']> = (req: Extract<Request, { type: T }>) => Promise<unknown>
+
+const HANDLERS: { [T in Request['type']]: Handler<T> } = {
+  probe: () => gateway.probe(),
+  listModels: () => gateway.probe(),
+  pageText: () => extractActiveTabText(),
+  capture: () => capturePage(),
+  'models.inventory': () => models.inventory(),
+  'models.pull': (r) => models.pull(r.id),
+  'models.progress': (r) => models.progress(r.id),
+  'models.cancel': (r) => models.cancel(r.id),
+  'models.activate': (r) => models.activate(r.id, r.kind),
+  'models.delete': (r) => models.remove(r.id),
+  'settings.get': () => settings.get(),
+  'settings.update': (r) => settings.update(r.patch),
+  voices: () => settings.voices(),
+  transcribe: (r) => media.transcribe(r.audio),
+  speak: (r) => media.speak(r.text, r.voice)
+}
+
+export function handleRequest(req: Request): Promise<unknown> {
+  return (HANDLERS[req.type] as Handler<typeof req.type>)(req as never)
+}

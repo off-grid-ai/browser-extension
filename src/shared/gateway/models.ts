@@ -17,18 +17,9 @@
 import { call, jsonPost, type GatewayResult } from './call'
 import { DEFAULT_GATEWAY, type Transport } from './client'
 import type { ClassifiedError } from './errors'
+import { MODEL_TABS, type CatalogKind } from '../capabilities'
 
-/** Catalog kinds, in the order the desktop's tabs show them. */
-export const MODEL_TABS = ['text', 'image', 'computer_use', 'voice', 'transcription'] as const
-export type CatalogKind = (typeof MODEL_TABS)[number]
-
-export const KIND_LABEL: Record<CatalogKind, string> = {
-  text: 'Text',
-  image: 'Image',
-  computer_use: 'Computer Use',
-  voice: 'Voice',
-  transcription: 'Transcription'
-}
+export { KIND_LABEL, MODEL_TABS, type CatalogKind } from '../capabilities'
 
 /**
  * /v1/models/active names the voice slot `speech`, while the catalog calls the kind `voice`.
