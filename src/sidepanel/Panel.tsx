@@ -165,6 +165,7 @@ export function Panel() {
                   ...(regenerateMode ? { mode: regenerateMode } : {})
                 })
               }
+              onVersion={chat.showVersion}
               onResend={(text) => void submit({ text, withPage: 'auto' })}
               onEdit={(text) => setPrefill({ text, at: Date.now() })}
               speechFor={(message, key) =>

@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import type { ChatEvent } from '@shared/messaging/port'
+import { historyFor, initialState, reduce, transcriptFor, type ChatState } from './chat-state'
+
+const ev = (event: ChatEvent, at?: number) => ({
+  type: 'event' as const,
+  event,
+  ...(at === undefined ? {} : { at })
+})
+
+function answered(prompt: string, answer: string): ChatState {
+  let s = reduce(initialState, { type: 'send', prompt, at: 0 })
+  s = reduce(s, ev({ type: 'delta', content: answer, reasoning: '' }))
+  return reduce(s, ev({ type: 'done' }, 10))
+}
+
+function regenerate(s: ChatState, answer: string): ChatState {
+  let next = reduce(s, { type: 'again', at: 20 })
+  next = reduce(next, ev({ type: 'delta', content: answer, reasoning: '' }))
+  return reduce(next, ev({ type: 'done' }, 30))
+}
+
+describe('answer versions', () => {
+  it('keeps the earlier answer when regenerating and shows the new one', () => {
+    const s = regenerate(answered('Hi', 'First'), 'Second')
+    const last = s.messages.at(-1)
+    expect(s.messages).toHaveLength(2)
+    expect(last).toMatchObject({ content: 'Second', variantIndex: 1, generationMs: 10 })
+    expect(last?.variants?.map((v) => v.content)).toEqual(['First', 'Second'])
+    expect(last?.variants?.[0]).not.toHaveProperty('variants')
+  })
+
+  it('streams the new version without losing the old ones', () => {
+    const s = reduce(answered('Hi', 'First'), { type: 'again', at: 20 })
+    expect(s.busy).toBe(true)
+    expect(s.messages.at(-1)).toMatchObject({ content: '', streaming: true, variantIndex: 1 })
+    expect(s.messages.at(-1)?.variants).toHaveLength(1)
+  })
+
+  it('steps between versions; the shown one is what the model and the save see', () => {
+    let s = regenerate(regenerate(answered('Hi', 'First'), 'Second'), 'Third')
+    expect(s.messages.at(-1)?.variants).toHaveLength(3)
+    s = reduce(s, { type: 'show', index: 1, version: 0 })
+    expect(s.messages.at(-1)).toMatchObject({ content: 'First', variantIndex: 0 })
+    expect(historyFor(s).at(-1)?.content).toBe('First')
+    expect(transcriptFor(s).at(-1)?.content).toBe('First')
+    // Regenerating from an older version still keeps all three.
+    s = regenerate(s, 'Fourth')
+    expect(s.messages.at(-1)?.variants?.map((v) => v.content)).toEqual([
+      'First',
+      'Second',
+      'Third',
+      'Fourth'
+    ])
+  })
+
+  it('records a version that failed, so its error can be seen again', () => {
+    let s = reduce(answered('Hi', 'First'), { type: 'again', at: 20 })
+    s = reduce(s, ev({ type: 'error', kind: 'network', message: 'Lost it' }))
+    expect(s.messages.at(-1)?.variants?.at(-1)).toMatchObject({ error: 'Lost it' })
+    s = reduce(reduce(answered('Hi', 'First'), { type: 'again' }), { type: 'disconnected' })
+    expect(s.messages.at(-1)?.variants).toHaveLength(2)
+  })
+
+  it('ignores a switch while busy, out of range, or on an answer with one version', () => {
+    const one = answered('Hi', 'First')
+    expect(reduce(one, { type: 'show', index: 1, version: 0 })).toEqual(one)
+    const two = regenerate(one, 'Second')
+    expect(reduce(two, { type: 'show', index: 1, version: 5 })).toEqual(two)
+    const busy = reduce(two, { type: 'send', prompt: 'next' })
+    expect(reduce(busy, { type: 'show', index: 1, version: 0 })).toEqual(busy)
+    expect(reduce(busy, { type: 'again' })).toEqual(busy)
+    expect(reduce(initialState, { type: 'again' })).toEqual(initialState)
+  })
+})

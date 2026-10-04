@@ -16,6 +16,8 @@ export interface TranscriptProps {
   readonly messages: readonly Message[]
   readonly busy: boolean
   readonly onRegenerate: () => void
+  /** Show another version of the answer at `index`. */
+  readonly onVersion?: (index: number, version: number) => void
   /** Send a prompt again as a new message. */
   readonly onResend?: (text: string) => void
   /** Put a prompt back in the composer. */
@@ -46,6 +48,7 @@ export function Transcript(props: TranscriptProps) {
             message={message}
             handlers={{
               ...(i === lastAssistant && !props.busy ? { onRegenerate: props.onRegenerate } : {}),
+              ...versions(props, i),
               ...speech(props, message, i)
             }}
           />
@@ -53,6 +56,11 @@ export function Transcript(props: TranscriptProps) {
       )}
     </ul>
   )
+}
+
+function versions(props: TranscriptProps, i: number) {
+  const show = props.onVersion
+  return show && !props.busy ? { onVersion: (v: number) => show(i, v) } : {}
 }
 
 function speech(props: TranscriptProps, message: Message, i: number) {

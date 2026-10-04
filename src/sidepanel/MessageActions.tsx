@@ -20,8 +20,10 @@ import type { Message } from './useChat'
 import { Menu, type MenuItem } from './Menu'
 
 export interface MessageActionHandlers {
-  /** Ask again: the last answer is replaced. Absent when it cannot be (busy, older turn). */
+  /** Ask again; the current answer stays as an earlier version. Absent when busy or older. */
   readonly onRegenerate?: () => void
+  /** Show another version of a regenerated answer. Absent while busy. */
+  readonly onVersion?: (version: number) => void
   /** Send this prompt again as a new message. */
   readonly onResend?: (text: string) => void
   /** Put this prompt back in the composer. */
@@ -92,6 +94,7 @@ export function MessageActions(props: {
   const end = message.role === 'user' ? 'justify-end' : ''
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${end}`}>
+      <Versions message={message} onVersion={props.handlers.onVersion} />
       {menu.length > 0 && (
         <span className="relative">
           <button
@@ -143,5 +146,40 @@ export function MessageActions(props: {
         </p>
       )}
     </div>
+  )
+}
+
+/** ‹ 2/3 ›: step through the versions of a regenerated answer, as the desktop does. */
+function Versions(props: { message: Message; onVersion: ((v: number) => void) | undefined }) {
+  const { variants, variantIndex = 0 } = props.message
+  if (!variants || variants.length <= 1) {
+    return null
+  }
+  const go = props.onVersion
+  const step = 'transition-colors hover:text-primary disabled:opacity-30'
+  return (
+    <span className="flex items-center gap-1 text-[11px] tabular-nums text-text-muted">
+      <button
+        type="button"
+        aria-label="Previous answer"
+        disabled={!go || variantIndex <= 0}
+        onClick={() => go?.(variantIndex - 1)}
+        className={step}
+      >
+        ‹
+      </button>
+      <span>
+        {variantIndex + 1}/{variants.length}
+      </span>
+      <button
+        type="button"
+        aria-label="Next answer"
+        disabled={!go || variantIndex >= variants.length - 1}
+        onClick={() => go?.(variantIndex + 1)}
+        className={step}
+      >
+        ›
+      </button>
+    </span>
   )
 }

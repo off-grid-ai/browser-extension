@@ -40,6 +40,8 @@ export interface UseChat extends ChatState {
   readonly origins: ChatOrigins
   send(prompt: string, options: SendOptions): void
   regenerate(options: SendOptions): void
+  /** Show another version of a regenerated answer. */
+  showVersion(index: number, version: number): void
   cancel(): void
   newChat(): void
   openChat(id: string): void
@@ -137,16 +139,17 @@ export function useChat(): UseChat {
     }
   }, [state, chatId])
 
+  // `base` is the conversation the model sees (history is computed BEFORE this turn is
+  // appended; the worker keeps no state); `next` is what the panel shows once it is sent.
   const post = useCallback(
-    (prompt: string, options: SendOptions, base: ChatState) => {
+    (prompt: string, options: SendOptions, turn: { base: ChatState; next: ChatState }) => {
       const port = portRef.current ?? connect()
-      // History is computed BEFORE this turn is appended; the worker keeps no state.
-      const history = historyFor(base)
+      const history = historyFor(turn.base)
       if (chatIdRef.current === null) {
         setChatId(crypto.randomUUID())
       }
       dirtyRef.current = true
-      setState(reduce(base, { type: 'send', prompt, at: Date.now() }))
+      setState(turn.next)
       port.postMessage(portFrame({ type: 'start', prompt, history, ...options }))
     },
     [connect]
@@ -156,7 +159,11 @@ export function useChat(): UseChat {
     (prompt, options) => {
       const trimmed = prompt.trim()
       if (trimmed) {
-        post(trimmed, options, stateRef.current)
+        const base = stateRef.current
+        post(trimmed, options, {
+          base,
+          next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
+        })
       }
     },
     [post]
@@ -164,13 +171,23 @@ export function useChat(): UseChat {
 
   const regenerate = useCallback<UseChat['regenerate']>(
     (options) => {
-      const prompt = lastPrompt(stateRef.current)
-      if (prompt && !stateRef.current.busy) {
-        post(prompt, options, reduce(stateRef.current, { type: 'retract' }))
+      const current = stateRef.current
+      const prompt = lastPrompt(current)
+      if (prompt && !current.busy) {
+        // The current answer stays as an earlier version (‹ 1/2 ›), not in the history.
+        post(prompt, options, {
+          base: reduce(current, { type: 'retract' }),
+          next: reduce(current, { type: 'again', at: Date.now() })
+        })
       }
     },
     [post]
   )
+
+  const showVersion = useCallback((index: number, version: number) => {
+    dirtyRef.current = true
+    setState((s) => reduce(s, { type: 'show', index, version }))
+  }, [])
 
   const cancel = useCallback(() => {
     portRef.current?.postMessage(portFrame({ type: 'cancel' }))
@@ -218,6 +235,7 @@ export function useChat(): UseChat {
     origins,
     send,
     regenerate,
+    showVersion,
     cancel,
     newChat,
     openChat,

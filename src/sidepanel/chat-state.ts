@@ -12,6 +12,7 @@
 import type { GenerationMetrics } from '@shared/gateway/sse'
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
+import { nextVersion, settleVersions, showVersion } from './chat-variants'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
@@ -34,6 +35,9 @@ export interface Message {
   readonly generationMs?: number
   /** On a finished assistant turn: what the server reported (Generation details). */
   readonly metrics?: GenerationMetrics
+  /** On a regenerated answer: every version, and which is shown (chat-variants.ts). */
+  readonly variants?: readonly Message[]
+  readonly variantIndex?: number
 }
 
 export interface AgentStep {
@@ -59,60 +63,7 @@ export const initialState: ChatState = {
   usedImage: false
 }
 
-/** What the model is told about a generated-image turn in place of the image. */
-export const IMAGE_PLACEHOLDER = '[Generated an image for the request above.]'
-
-/**
- * Settled turns, in order, with failed exchanges removed.
- *
- * Excludes the turn currently streaming (it has no complete content yet) and any turn that
- * ended in an error with nothing to show. Empty assistant turns are dropped rather than sent
- * as blank content, which some runtimes reject.
- *
- * `keepImages` decides who the list is for: the MODEL never sees pixels, so a generated-image
- * turn becomes a text placeholder; STORAGE keeps the image so a reopened chat shows it.
- */
-function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
-  const out: PersistedTurn[] = []
-  for (const m of state.messages) {
-    if (m.streaming) {
-      continue
-    }
-    if (m.role === 'assistant' && m.content.length === 0) {
-      if (m.image) {
-        out.push(
-          keepImages
-            ? { role: 'assistant', content: '', image: m.image }
-            : { role: 'assistant', content: IMAGE_PLACEHOLDER }
-        )
-        continue
-      }
-      // Drop the orphaned user turn that precedes it too: a user turn with no answer
-      // replayed as history reads to the model as a question it already declined.
-      out.pop()
-      continue
-    }
-    out.push({ role: m.role, content: m.content })
-  }
-
-  // Never end on a user turn. Skipping a streaming assistant above leaves its question
-  // dangling, and replaying that alongside the new prompt sends two consecutive user
-  // messages — a sequence some runtimes reject and none handle well.
-  if (out.at(-1)?.role === 'user') {
-    out.pop()
-  }
-  return out
-}
-
-/** The settled turns to replay to the model on the next request. */
-export function historyFor(state: ChatState): HistoryTurn[] {
-  return settledTurns(state, false)
-}
-
-/** The settled transcript to store, generated images included. */
-export function transcriptFor(state: ChatState): PersistedTurn[] {
-  return settledTurns(state, true)
-}
+export { historyFor, IMAGE_PLACEHOLDER, transcriptFor } from './chat-history'
 
 export type ChatAction =
   | { type: 'send'; prompt: string; at?: number }
@@ -122,6 +73,10 @@ export type ChatAction =
   | { type: 'clear' }
   /** Drop the last exchange (question and answer), so it can be asked again. */
   | { type: 'retract' }
+  /** Ask the last question again, keeping the current answer as an earlier version. */
+  | { type: 'again'; at?: number }
+  /** Show another version of the answer at `index`. */
+  | { type: 'show'; index: number; version: number }
 
 /**
  * Fold an action into state.
@@ -155,8 +110,10 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         }))
       }
 
-    case 'event':
-      return applyEvent(state, action.event, action.at)
+    case 'event': {
+      const next = applyEvent(state, action.event, action.at)
+      return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
+    }
 
     case 'disconnected':
       // The worker died or the port closed mid-stream. Close out the open turn so the UI
@@ -164,10 +121,12 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         busy: false,
-        messages: state.messages.map((m) =>
-          m.streaming
-            ? { ...m, streaming: false, error: 'The connection to Off Grid AI Desktop dropped.' }
-            : m
+        messages: settleVersions(
+          state.messages.map((m) =>
+            m.streaming
+              ? { ...m, streaming: false, error: 'The connection to Off Grid AI Desktop dropped.' }
+              : m
+          )
         )
       }
 
@@ -177,8 +136,28 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case 'retract':
       return state.busy ? state : { ...state, messages: dropLastExchange(state.messages) }
 
+    case 'again':
+      return again(state, action.at)
+
+    case 'show':
+      return state.busy ? state : { ...state, messages: showVersion(state.messages, action) }
+
     default:
       return state
+  }
+}
+
+function again(state: ChatState, at: number | undefined): ChatState {
+  const last = state.messages.at(-1)
+  if (state.busy || last?.role !== 'assistant') {
+    return state
+  }
+  return {
+    ...state,
+    busy: true,
+    usedPageText: false,
+    usedImage: false,
+    messages: [...state.messages.slice(0, -1), nextVersion(last, at)]
   }
 }
 

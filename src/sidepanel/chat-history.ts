@@ -1,0 +1,61 @@
+// The settled transcript, two ways: what the model is told (historyFor) and what is saved
+// (transcriptFor). Pure; chat-state.ts re-exports both.
+
+import type { HistoryTurn } from '@shared/messaging/port'
+import type { PersistedTurn } from '@shared/chat/persisted'
+import type { ChatState } from './chat-state'
+
+/** What the model is told about a generated-image turn in place of the image. */
+export const IMAGE_PLACEHOLDER = '[Generated an image for the request above.]'
+
+/**
+ * Settled turns, in order, with failed exchanges removed.
+ *
+ * Excludes the turn currently streaming (it has no complete content yet) and any turn that
+ * ended in an error with nothing to show. Empty assistant turns are dropped rather than sent
+ * as blank content, which some runtimes reject.
+ *
+ * `keepImages` decides who the list is for: the MODEL never sees pixels, so a generated-image
+ * turn becomes a text placeholder; STORAGE keeps the image so a reopened chat shows it.
+ */
+function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
+  const out: PersistedTurn[] = []
+  for (const m of state.messages) {
+    if (m.streaming) {
+      continue
+    }
+    if (m.role === 'assistant' && m.content.length === 0) {
+      if (m.image) {
+        out.push(
+          keepImages
+            ? { role: 'assistant', content: '', image: m.image }
+            : { role: 'assistant', content: IMAGE_PLACEHOLDER }
+        )
+        continue
+      }
+      // Drop the orphaned user turn that precedes it too: a user turn with no answer
+      // replayed as history reads to the model as a question it already declined.
+      out.pop()
+      continue
+    }
+    out.push({ role: m.role, content: m.content })
+  }
+
+  // Never end on a user turn. Skipping a streaming assistant above leaves its question
+  // dangling, and replaying that alongside the new prompt sends two consecutive user
+  // messages — a sequence some runtimes reject and none handle well.
+  if (out.at(-1)?.role === 'user') {
+    out.pop()
+  }
+  return out
+}
+
+/** The settled turns to replay to the model on the next request. */
+export function historyFor(state: ChatState): HistoryTurn[] {
+  return settledTurns(state, false)
+}
+
+/** The settled transcript to store, generated images included. */
+export function transcriptFor(state: ChatState): PersistedTurn[] {
+  return settledTurns(state, true)
+}
