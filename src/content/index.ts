@@ -14,7 +14,7 @@ import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
-import { startInlineVault } from './inline'
+import { inlineTarget, startInlineVault } from './inline'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
@@ -32,8 +32,13 @@ const HANDLERS = {
   'agent.act': (req: Of<'agent.act'>) => performAction(document, req.action),
   'page.call': (req: Of<'page.call'>) => runPageTool(document, req),
   'autofill.fill': (req: Of<'autofill.fill'>) => {
-    const options = { trigger: 'user-action' as const, isTrusted: req.isTrusted }
-    return fillItem(document, req.item, req.totp ? { ...options, totp: req.totp } : options)
+    const within = req.inField ? inlineTarget() : null
+    return fillItem(document, req.item, {
+      trigger: 'user-action',
+      isTrusted: req.isTrusted,
+      ...(req.totp ? { totp: req.totp } : {}),
+      ...(within ? { within } : {})
+    })
   },
   'autofill.newPassword': (req: Of<'autofill.newPassword'>) =>
     fillNewPassword(document, req.password, { trigger: 'user-action', isTrusted: req.isTrusted }),

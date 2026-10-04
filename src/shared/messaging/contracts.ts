@@ -97,6 +97,8 @@ export type Request =
       readonly item: VaultItem
       readonly totp?: string
       readonly isTrusted: boolean
+      /** Picked from the in-field list: fill only the focused field's form. */
+      readonly inField?: true
     }
   | {
       readonly type: 'autofill.newPassword'
@@ -243,7 +245,13 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       return null
     }
     const totp = typeof p.totp === 'string' && /^\d{6,8}$/.test(p.totp) ? p.totp : undefined
-    return { type: 'autofill.fill', item, isTrusted: p.isTrusted, ...(totp ? { totp } : {}) }
+    return {
+      type: 'autofill.fill',
+      item,
+      isTrusted: p.isTrusted,
+      ...(totp ? { totp } : {}),
+      ...(p.inField === true ? { inField: true as const } : {})
+    }
   },
   'autofill.newPassword': (p) =>
     isSecret(p.password) && typeof p.isTrusted === 'boolean'

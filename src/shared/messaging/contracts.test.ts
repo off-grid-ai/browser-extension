@@ -253,6 +253,13 @@ describe('parseRequest — requests with fields', () => {
       parseRequest(envelope({ type: 'autofill.fill', item: { kind: 'login' }, isTrusted: true }))
     ).toBeNull()
     expect(parseRequest(envelope({ type: 'autofill.fill', item }))).toBeNull()
+    // Only a literal true marks an in-field pick; anything else is dropped, not passed on.
+    expect(
+      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, inField: true }))
+    ).toMatchObject({ inField: true })
+    expect(
+      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, inField: 'yes' }))
+    ).not.toHaveProperty('inField')
   })
 
   it.each(['vault.site', 'autofill.scan', 'desktop.state', 'desktop.pair', 'chats.pull'])(

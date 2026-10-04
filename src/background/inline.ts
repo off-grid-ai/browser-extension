@@ -48,7 +48,7 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   }
   const reply = (await browser.tabs.sendMessage(
     frame.tabId,
-    envelope({ type: 'autofill.fill', isTrusted, ...values }),
+    envelope({ type: 'autofill.fill', isTrusted, inField: true, ...values }),
     { frameId: frame.frameId }
   )) as { payload?: { ok: boolean; filled?: number; reason?: string } } | undefined
   const r = reply?.payload

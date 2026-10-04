@@ -200,3 +200,36 @@ describe('scanForms', () => {
     expect(scanForms(document)).toEqual(['login'])
   })
 })
+
+describe('which form gets the login (Bitwarden #30, #31)', () => {
+  it('a sign-in beats a sign-up with as many fillable fields', () => {
+    page(`
+      <form id="up"><input id="u1" name="username"><input id="p1" type="password" name="new-password" autocomplete="new-password"></form>
+      <form id="in"><input id="u2" name="username"><input id="p2" type="password" name="password"></form>`)
+    const r = fillItem(document, login, user)
+    expect(r).toMatchObject({ ok: true, formKind: 'login' })
+    expect(value('#u2')).toBe(login.username)
+    expect(value('#u1')).toBe('')
+  })
+
+  it("a pick from the in-field list fills only the focused field's form", () => {
+    page(`
+      <form><input id="a" name="username"><input id="ap" type="password" name="password"></form>
+      <form><input id="b" name="username"><input id="bp" type="password" name="password"></form>`)
+    const within = document.querySelector('#b') as Element
+    expect(fillItem(document, login, { ...user, within })).toMatchObject({ ok: true, filled: 2 })
+    expect(value('#b')).toBe(login.username)
+    expect(value('#a')).toBe('')
+  })
+
+  it('a field outside every form finds no form to fill', () => {
+    page(
+      `<form><input name="username"><input type="password" name="password"></form><p id="x"></p>`
+    )
+    const within = document.querySelector('#x') as Element
+    expect(fillItem(document, login, { ...user, within })).toEqual({
+      ok: false,
+      reason: 'no_matching_form'
+    })
+  })
+})

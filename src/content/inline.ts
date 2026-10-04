@@ -34,6 +34,10 @@ async function ask<T>(payload: unknown): Promise<T | null> {
   }
 }
 
+/** The sign-in field the in-field list was last opened for. */
+let lastField: HTMLInputElement | null = null
+export const inlineTarget = (): HTMLInputElement | null => lastField
+
 export function startInlineVault(): void {
   let fields = new Set<HTMLInputElement>()
   let active: HTMLInputElement | null = null
@@ -118,6 +122,7 @@ export function startInlineVault(): void {
         return
       }
       active = target
+      lastField = target
       void matches().then((m) => {
         const useful = m?.state === 'ready' ? m.accounts.length > 0 : m?.state === 'locked'
         void render(Boolean(useful) && !dismissed)

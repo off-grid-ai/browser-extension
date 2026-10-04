@@ -32,6 +32,8 @@ export interface FillOptions {
   readonly totp?: string
   /** Injected so tests can supply geometry jsdom does not have. */
   readonly snapshot?: (el: FillableElement) => FieldSnapshot
+  /** From the in-field list: fill only the form holding this field (Bitwarden #31). */
+  readonly within?: Element
 }
 
 export type FillOutcome =
@@ -49,7 +51,19 @@ function plan(form: DetectedForm, value: (role: FieldRole) => string | null): Pl
 }
 
 type Checked = Planned & { readonly snap: FieldSnapshot }
-type Choice = { form: DetectedForm; fields: Checked[] } | { reason: RefusalReason } | null
+type Candidate = { form: DetectedForm; fields: Checked[] }
+type Choice = Candidate | { reason: RefusalReason } | null
+
+/** More usable fields wins; on a tie a sign-in beats a sign-up (Bitwarden #30). */
+function beats(a: Candidate, b: Candidate | null): boolean {
+  if (b === null || a.fields.length !== b.fields.length) {
+    return a.fields.length > (b?.fields.length ?? 0)
+  }
+  return a.form.kind === 'login' && b.form.kind !== 'login'
+}
+
+const holds = (form: DetectedForm, el: Element): boolean =>
+  form.fields.some((f) => f.el === el) || (form.form?.contains(el) ?? false)
 
 /**
  * The form with the most fields this item can fill that the person can see and type in.
@@ -61,11 +75,13 @@ type Choice = { form: DetectedForm; fields: Checked[] } | { reason: RefusalReaso
 function choose(
   doc: Document,
   value: (role: FieldRole) => string | null,
-  snap: (el: FillableElement) => FieldSnapshot
+  how: { snap: (el: FillableElement) => FieldSnapshot; within: Element | undefined }
 ): Choice {
-  let best: { form: DetectedForm; fields: Checked[] } | null = null
+  const { snap, within } = how
+  let best: Candidate | null = null
   let refused: RefusalReason | null = null
-  for (const form of detectForms(doc.body ?? doc)) {
+  const forms = detectForms(doc.body ?? doc)
+  for (const form of within ? forms.filter((f) => holds(f, within)) : forms) {
     const fields: Checked[] = []
     for (const p of plan(form, value)) {
       const s = snap(p.field.el)
@@ -76,7 +92,7 @@ function choose(
         refused ??= verdict.reason
       }
     }
-    if (fields.length > (best?.fields.length ?? 0)) {
+    if (fields.length > 0 && beats({ form, fields }, best)) {
       best = { form, fields }
     }
   }
@@ -117,10 +133,10 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
 /** Fill a saved item (login, card, identity) into the best matching form. */
 export function fillItem(doc: Document, item: VaultItem, options: FillOptions): FillOutcome {
   const extras = options.totp ? { totp: options.totp } : {}
-  const snap = options.snapshot ?? snapshotField
+  const how = { snap: options.snapshot ?? snapshotField, within: options.within }
   return fillChoice(
     doc,
-    choose(doc, (role) => valueForRole(item, role, extras), snap),
+    choose(doc, (role) => valueForRole(item, role, extras), how),
     options
   )
 }
@@ -136,9 +152,9 @@ export function fillNewPassword(
   password: string,
   options: FillOptions
 ): FillOutcome {
-  const snap = options.snapshot ?? snapshotField
+  const how = { snap: options.snapshot ?? snapshotField, within: options.within }
   const value = (role: FieldRole) => (NEW_PASSWORD_ROLES.has(role) ? password : null)
-  return fillChoice(doc, choose(doc, value, snap), options)
+  return fillChoice(doc, choose(doc, value, how), options)
 }
 
 /** What fillable forms the page has, for the panel's "on this page" line. No values read. */

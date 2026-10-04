@@ -46,8 +46,8 @@ Status: **done** here, **todo**, or **decide** (a product call).
 | #   | Behaviour                                                                                | Bitwarden                       | Test page              | Status         |
 | --- | ---------------------------------------------------------------------------------------- | ------------------------------- | ---------------------- | -------------- |
 | 29  | Username is the nearest username-like field before the password; a username keyword wins | `autofill.service.ts:2980`      | phone, email, password | partly         |
-| 30  | Sign-in fields win over sign-up fields on the same page                                  | `autofill.service.ts:1181,2944` | both forms on one page | todo           |
-| 31  | From the in-field list, fill only the focused field's form                               | `autofill.service.ts:503,1194`  | two login forms        | todo           |
+| 30  | Sign-in fields win over sign-up fields on the same page                                  | `autofill.service.ts:1181,2944` | both forms on one page | done           |
+| 31  | From the in-field list, fill only the focused field's form                               | `autofill.service.ts:503,1194`  | two login forms        | done           |
 | 32  | Username-only step                                                                       | `autofill.service.ts:1355`      | email and Next only    | done           |
 | 33  | Password-only step                                                                       | `autofill.service.ts:1290`      | just a password field  | done           |
 | 35  | Three password fields with two outside the form: treat as one change-password form       | `autofill.service.ts:368`       | broken markup          | todo           |
