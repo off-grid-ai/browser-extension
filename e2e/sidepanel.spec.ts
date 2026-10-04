@@ -70,6 +70,31 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
   })
 
+  test('every chat carries the desktop Text settings: budget, Max output, sampling, prompt', async () => {
+    // The desktop's gateway forwards requests as sent; its own chat sends these, so must we.
+    ;({ context, gateway } = await launch('ok'))
+    Object.assign(gateway!.management.settings, {
+      reasoningBudget: 512,
+      maxTokens: 1024,
+      temperature: 0.3,
+      systemPrompt: 'Answer in French.'
+    })
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Say hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    const body = JSON.parse(gateway!.chatBodies().at(-1) ?? '{}') as Record<string, unknown> & {
+      messages: { role: string; content: string }[]
+    }
+    expect(body).toMatchObject({
+      reasoning_budget_tokens: 512,
+      max_tokens: 1024,
+      temperature: 0.3,
+      top_k: 40
+    })
+    expect(body.messages[0]?.content).toContain('Answer in French.')
+  })
+
   test('renders the user turn immediately, before any token arrives', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)

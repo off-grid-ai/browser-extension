@@ -69,6 +69,17 @@ describe('chatBody', () => {
     expect(body.stream).toBe(true)
   })
 
+  it('carries the desktop Text settings onto the request', () => {
+    const body = JSON.parse(
+      chatBody({
+        model: 'm',
+        messages: [],
+        options: { max_tokens: 1024, reasoning_budget_tokens: 512, top_k: 40 }
+      })
+    )
+    expect(body).toMatchObject({ max_tokens: 1024, reasoning_budget_tokens: 512, top_k: 40 })
+  })
+
   it('omits temperature entirely when unset rather than sending undefined', () => {
     const body = JSON.parse(chatBody({ model: 'm', messages: [] }))
     expect('temperature' in body).toBe(false)

@@ -18,7 +18,7 @@ import { capturePage, extractActiveTabText } from './tab-access'
 export const gateway = new GatewayClient(fetchTransport)
 export const media = new MediaClient(fetchTransport)
 const models = new ModelsClient(fetchTransport)
-const settings = new SettingsClient(fetchTransport)
+export const settings = new SettingsClient(fetchTransport)
 
 type Handler<T extends Request['type']> = (req: Extract<Request, { type: T }>) => Promise<unknown>
 

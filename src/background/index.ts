@@ -12,7 +12,8 @@ import { isExtensionPage, isPageFrame } from '@shared/messaging/sender'
 import { parseInlineRequest } from '@shared/inline/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
-import { gateway as client, handleRequest, media } from './requests'
+import { requestOptions } from '@shared/gateway/text-settings'
+import { gateway as client, handleRequest, media, settings } from './requests'
 import { reencode } from './tab-access'
 import { runAgentMode } from './agent'
 import { registerShortcuts } from './shortcuts'
@@ -149,16 +150,22 @@ async function runChat({ command, controller, send }: RunContext): Promise<void>
     usedImage: command.imageDataUrl !== undefined
   })
 
+  // The desktop's Text settings, read per request so a change there applies to the next
+  // message. Unreachable settings fall back to the model's defaults, never block the chat.
+  const read = await settings.get().catch(() => null)
+  const llm = read?.ok ? read.value : null
   const messages = buildMessages({
     prompt: command.prompt,
     history,
-    ...(page ? { page } : {})
+    ...(page ? { page } : {}),
+    ...(llm?.systemPrompt ? { userSystemPrompt: llm.systemPrompt } : {})
   })
 
   const stream = client.chat(
     {
       model: command.model,
       messages,
+      ...(llm ? { options: requestOptions(llm, undefined) } : {}),
       ...(command.imageDataUrl === undefined ? {} : { imageDataUrl: command.imageDataUrl })
     },
     controller.signal

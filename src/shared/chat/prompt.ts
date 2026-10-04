@@ -82,10 +82,14 @@ export function buildMessages(input: {
   history?: readonly ChatTurn[]
   page?: PageContext
   maxTurns?: number
+  /** The desktop's System prompt setting, added after the panel's own instructions. */
+  userSystemPrompt?: string
 }): GatewayMessage[] {
   const { prompt, history = [], page, maxTurns } = input
+  const custom = input.userSystemPrompt?.trim()
+  const system = custom ? `${SYSTEM_PROMPT}\n\n${custom}` : SYSTEM_PROMPT
 
-  const messages: GatewayMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }]
+  const messages: GatewayMessage[] = [{ role: 'system', content: system }]
 
   for (const turn of boundHistory(history, maxTurns)) {
     messages.push({ role: turn.role, content: turn.content })

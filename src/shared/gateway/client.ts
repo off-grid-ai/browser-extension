@@ -138,6 +138,8 @@ export interface ChatRequest {
   readonly imageDataUrl?: string
   /** Ask the desktop to turn the model's thinking on or off. Omitted = the model's default. */
   readonly thinking?: boolean
+  /** The desktop's Text settings as request fields (settings.ts requestOptions). */
+  readonly options?: Readonly<Record<string, number>>
 }
 
 /** An OpenAI multimodal content part. */
@@ -197,6 +199,7 @@ export function chatBody(req: ChatRequest): string {
     stream: true,
     // Token counts for the answer's Generation details, on a final frame.
     stream_options: { include_usage: true },
+    ...req.options,
     ...(req.temperature === undefined ? {} : { temperature: req.temperature }),
     // The desktop decides HOW to switch thinking for the loaded model; a client only says
     // WHETHER (desktop chat-payload.ts requestedThinking/applyThinkingPayload).

@@ -7,17 +7,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LlmSettings, SettingsPatch, SettingsResult } from '@shared/messaging/contracts'
 import {
   contextOptions,
-  draftModelOptions,
   KV_CACHE_TYPES,
   MAX_OUTPUT_TOKENS,
   NUMERIC_SETTINGS,
-  patchReloads,
+  patchReloads
+} from '@shared/gateway/settings'
+import {
+  draftModelOptions,
   reasoningBudgetLabel,
   reasoningBudgetOptions,
   speculativeChange,
   speculativeOptions,
   withBudgetFit
-} from '@shared/gateway/settings'
+} from '@shared/gateway/text-settings'
 import { rpc } from './rpc'
 import { Row, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
 
