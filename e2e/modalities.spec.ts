@@ -49,10 +49,11 @@ test.describe('modalities', () => {
     // Read aloud lives in the answer's "..." menu, as on the desktop.
     await page.getByRole('button', { name: 'Message actions' }).last().click()
     await page.getByRole('menuitem', { name: 'Read aloud' }).click()
-    await page.getByRole('button', { name: 'Message actions' }).last().click()
-    await expect(page.getByRole('menuitem', { name: 'Stop' })).toBeVisible()
-    const speech = gateway?.management.log.find((l) => l.startsWith('POST /v1/audio/speech'))
-    expect(speech).toContain('"input":"Hello from the stub"')
+    // The stub's clip is a fraction of a second, so "Stop" may already be gone by the time the
+    // menu reopens on a fast machine. What matters is the request the desktop received.
+    const speech = () =>
+      gateway?.management.log.find((l) => l.startsWith('POST /v1/audio/speech')) ?? ''
+    await expect.poll(speech).toContain('"input":"Hello from the stub"')
     await page.screenshot({ path: 'e2e/screenshots/chat-read-aloud.png' })
   })
 
