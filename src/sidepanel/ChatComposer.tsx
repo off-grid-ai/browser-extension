@@ -25,6 +25,8 @@ export interface ChatComposerProps {
   readonly enterToSend: boolean
   readonly onNotice: NoticeSink
   readonly submit: (request: SubmitRequest) => Promise<boolean>
+  /** Text to put in the composer (a message's Edit); a new `at` applies it again. */
+  readonly prefill?: { readonly text: string; readonly at: number } | null
 }
 
 export function ChatComposer(props: ChatComposerProps) {
@@ -37,6 +39,11 @@ export function ChatComposer(props: ChatComposerProps) {
   const special = mode !== 'chat'
   const toggleMode = (next: ChatMode) => setMode((m) => (m === next ? 'chat' : next))
   const { onNotice, features } = props
+  useEffect(() => {
+    if (props.prefill) {
+      setDraft(props.prefill.text)
+    }
+  }, [props.prefill])
   // Permissive for vision on purpose: the gateway under-reports it (see mayAcceptImages).
   const canAttachImage = features.vision !== 'no'
 

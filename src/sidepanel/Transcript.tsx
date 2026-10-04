@@ -4,30 +4,24 @@
 // Presentational. Markdown goes through react-markdown, which renders no raw HTML by
 // default: a model echoing a page's <script> must come out as text, never as markup.
 
-import { useState, type ReactNode } from 'react'
-import {
-  ArrowClockwise,
-  Browser,
-  Camera,
-  Check,
-  CheckCircle,
-  Copy,
-  DownloadSimple,
-  XCircle
-} from '@phosphor-icons/react'
+import { Browser, Camera, CheckCircle, DownloadSimple, XCircle } from '@phosphor-icons/react'
 import type { AgentStep } from './chat-state'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
 import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
-import { IconButton } from './IconButton'
+import { MessageActions, type MessageActionHandlers } from './MessageActions'
 
 export interface TranscriptProps {
   readonly messages: readonly Message[]
   readonly busy: boolean
   readonly onRegenerate: () => void
-  /** Extra per-answer actions (read aloud), supplied by the panel. */
-  readonly renderActions?: (message: Message, key: string) => ReactNode
+  /** Send a prompt again as a new message. */
+  readonly onResend?: (text: string) => void
+  /** Put a prompt back in the composer. */
+  readonly onEdit?: (text: string) => void
+  /** Read-aloud for one answer, keyed per chat so it does not leak across chats. */
+  readonly speechFor?: (message: Message, key: string) => MessageActionHandlers['speech']
   /** Distinguishes messages across chats, so per-message state (speaking) does not leak. */
   readonly chatKey?: string
 }
@@ -38,14 +32,22 @@ export function Transcript(props: TranscriptProps) {
     <ul className="flex flex-col gap-5">
       {props.messages.map((message, i) =>
         message.role === 'user' ? (
-          <UserTurn key={i} message={message} />
+          <UserTurn
+            key={i}
+            message={message}
+            handlers={{
+              ...(props.onResend && !props.busy ? { onResend: props.onResend } : {}),
+              ...(props.onEdit ? { onEdit: props.onEdit } : {})
+            }}
+          />
         ) : (
           <AssistantTurn
             key={i}
             message={message}
-            canRegenerate={i === lastAssistant && !props.busy}
-            onRegenerate={props.onRegenerate}
-            extra={props.renderActions?.(message, `${props.chatKey ?? ''}:${i}`)}
+            handlers={{
+              ...(i === lastAssistant && !props.busy ? { onRegenerate: props.onRegenerate } : {}),
+              ...speech(props, message, i)
+            }}
           />
         )
       )}
@@ -53,7 +55,14 @@ export function Transcript(props: TranscriptProps) {
   )
 }
 
-function UserTurn({ message }: { message: Message }) {
+function speech(props: TranscriptProps, message: Message, i: number) {
+  const control = message.content
+    ? props.speechFor?.(message, `${props.chatKey ?? ''}:${i}`)
+    : undefined
+  return control ? { speech: control } : {}
+}
+
+function UserTurn({ message, handlers }: { message: Message; handlers: MessageActionHandlers }) {
   return (
     <li className="flex flex-col items-end gap-1">
       {message.context && (message.context.page || message.context.image) && (
@@ -76,16 +85,12 @@ function UserTurn({ message }: { message: Message }) {
       >
         {message.content}
       </div>
+      <MessageActions message={message} handlers={handlers} />
     </li>
   )
 }
 
-function AssistantTurn(props: {
-  message: Message
-  canRegenerate: boolean
-  onRegenerate: () => void
-  extra: ReactNode
-}) {
+function AssistantTurn(props: { message: Message; handlers: MessageActionHandlers }) {
   const { message } = props
   const settled = !message.streaming && (message.content.length > 0 || Boolean(message.image))
   return (
@@ -100,17 +105,7 @@ function AssistantTurn(props: {
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
       {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
-      {settled && (
-        <div className="-ml-1.5 flex items-center">
-          {message.content && <CopyButton text={message.content} />}
-          {props.extra}
-          {props.canRegenerate && (
-            <IconButton label="Regenerate" onClick={props.onRegenerate}>
-              <ArrowClockwise size={15} />
-            </IconButton>
-          )}
-        </div>
-      )}
+      {settled && <MessageActions message={message} handlers={props.handlers} />}
     </li>
   )
 }
@@ -166,22 +161,5 @@ function GeneratedImage({ src }: { src: string }) {
         <DownloadSimple size={14} />
       </a>
     </figure>
-  )
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <IconButton
-      label={copied ? 'Copied' : 'Copy'}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1500)
-        })
-      }}
-    >
-      {copied ? <Check size={15} /> : <Copy size={15} />}
-    </IconButton>
   )
 }

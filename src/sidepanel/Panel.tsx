@@ -6,7 +6,6 @@
 // shared/gateway/client.ts. This file only composes the surfaces.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
@@ -15,7 +14,6 @@ import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
 import { PanelNavContext } from './PanelNav'
 import { HistoryDrawer } from './HistoryDrawer'
-import { IconButton } from './IconButton'
 import { ModelsScreen } from './ModelsScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { Transcript } from './Transcript'
@@ -30,7 +28,6 @@ import { usePrefs } from './usePrefs'
 import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { useSubmit } from './useSubmit'
-import { Spinner } from './ui'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
@@ -38,6 +35,8 @@ type View = 'chat' | 'models' | 'settings' | 'vault'
 
 export function Panel() {
   const [historyOpen, setHistoryOpen] = useState(false)
+  // Edit puts a sent prompt back in the composer; `at` makes the same text re-apply.
+  const [prefill, setPrefill] = useState<{ text: string; at: number } | null>(null)
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   const [prefs, setPrefs] = usePrefs()
@@ -166,15 +165,15 @@ export function Panel() {
                   ...(regenerateMode ? { mode: regenerateMode } : {})
                 })
               }
-              renderActions={(message, key) =>
-                message.content &&
-                gateway.features.speech && (
-                  <SpeakButton
-                    speaking={speech.speaking === key}
-                    loading={speech.loading && speech.speaking === key}
-                    onClick={() => speech.toggle(key, message.content)}
-                  />
-                )
+              onResend={(text) => void submit({ text, withPage: false })}
+              onEdit={(text) => setPrefill({ text, at: Date.now() })}
+              speechFor={(message, key) =>
+                gateway.features.speech
+                  ? {
+                      speaking: speech.speaking === key,
+                      toggle: () => speech.toggle(key, message.content)
+                    }
+                  : undefined
               }
             />
           )}
@@ -200,6 +199,7 @@ export function Panel() {
             setView('models')
           }}
           enterToSend={prefs.enterToSend}
+          prefill={prefill}
           onNotice={setNotice}
           submit={submit}
         />
@@ -222,21 +222,6 @@ function useAutoRead(
     }
     wasBusy.current = chat.busy
   }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
-}
-
-function SpeakButton(props: { speaking: boolean; loading: boolean; onClick: () => void }) {
-  if (props.loading) {
-    return (
-      <span className="grid h-8 w-8 place-items-center">
-        <Spinner />
-      </span>
-    )
-  }
-  return (
-    <IconButton label={props.speaking ? 'Stop reading' : 'Read aloud'} onClick={props.onClick}>
-      {props.speaking ? <SpeakerSlash size={15} /> : <SpeakerHigh size={15} />}
-    </IconButton>
-  )
 }
 
 /** The full-panel screens over the chat: vault, models, settings. */
