@@ -36,6 +36,15 @@ test.describe('models and settings', () => {
 
     await screen.getByRole('tab', { name: 'Voice' }).click()
     await expect(screen.getByRole('listitem', { name: 'Kokoro 82M' })).toContainText('Active')
+
+    // Computer Use, as in the desktop's Models screen: its installed models, and switching.
+    await screen.getByRole('tab', { name: 'Computer Use' }).click()
+    await expect(screen.getByRole('listitem', { name: 'Stub Grounder 7B' })).toContainText('Active')
+    const decider = screen.getByRole('listitem', { name: 'Stub Decider 2B' })
+    await decider.getByRole('button', { name: 'Use' }).click()
+    await expect(decider).toContainText('Active')
+    expect(gateway?.management.log).toContainEqual(expect.stringContaining('"kind":"computer_use"'))
+    await page.screenshot({ path: 'e2e/screenshots/models-computer-use.png' })
   })
 
   test('Use on an image model sticks, though the desktop reports its file name', async () => {

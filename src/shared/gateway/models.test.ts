@@ -54,6 +54,7 @@ const CATALOG = {
 const NONE: ActiveModels = {
   text: null,
   image: null,
+  computer_use: null,
   voice: null,
   transcription: null
 }
@@ -105,11 +106,14 @@ describe('parseInstalled / parseActive', () => {
   })
 
   it('maps the gateway speech slot onto the voice tab', () => {
-    const active = parseActive('{"text":"gemma","speech":"kokoro","image":null,"transcription":""}')
+    const active = parseActive(
+      '{"text":"gemma","speech":"kokoro","image":null,"computer_use":"ui-tars","transcription":""}'
+    )
     expect(active).toEqual({
       text: 'gemma',
       voice: 'kokoro',
       image: null,
+      computer_use: 'ui-tars',
       transcription: null
     })
   })
@@ -177,8 +181,10 @@ describe('modelCards', () => {
       ).map((c) => c.id)
     expect(tab('text')).toEqual(['qwen35', 'smol', 'chat', 'remote'])
     expect(tab('image')).toEqual([])
+    // Computer use models get their own tab, as in the desktop's Models screen.
+    expect(tab('computer_use')).toEqual(['cu'])
     expect(real[0]).toMatchObject({ kind: 'vision', vision: true })
-    expect(real[3]).toMatchObject({ kind: 'other' })
+    expect(real[3]).toMatchObject({ kind: 'computer_use' })
     expect(showsOnTab({ kind: 'other' }, 'text')).toBe(false)
   })
 

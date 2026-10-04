@@ -22,6 +22,7 @@ export { KIND_LABEL, MODEL_TABS, type CatalogKind } from '../capabilities'
 const ACTIVE_KEY: Record<CatalogKind, string> = {
   text: 'text',
   image: 'image',
+  computer_use: 'computer_use',
   voice: 'speech',
   transcription: 'transcription'
 }

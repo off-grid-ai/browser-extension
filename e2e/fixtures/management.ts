@@ -29,10 +29,18 @@ export function createManagementState(): ManagementState {
       'stub-coder',
       'stub-large',
       'stub-image',
+      'stub-grounder',
+      'stub-decider',
       'kokoro',
       'remote-gemini'
     ]),
-    active: { text: 'stub-model', speech: 'kokoro', image: null, transcription: null },
+    active: {
+      text: 'stub-model',
+      speech: 'kokoro',
+      image: null,
+      computer_use: 'stub-grounder',
+      transcription: null
+    },
     settings: {
       temperature: 0.7,
       topP: 0.95,
@@ -111,6 +119,19 @@ const CATALOG = {
       name: 'Stub Diffusion',
       kind: 'image',
       files: [{ name: 'i.gguf', sizeBytes: 3_000_000_000 }]
+    },
+    {
+      id: 'stub-grounder',
+      name: 'Stub Grounder 7B',
+      kind: 'computer_use',
+      files: [{ name: 'g.gguf', sizeBytes: 4_000_000_000 }]
+    },
+    {
+      id: 'stub-decider',
+      name: 'Stub Decider 2B',
+      kind: 'computer_use',
+      tags: ['Decision'],
+      files: [{ name: 'd.gguf', sizeBytes: 1_500_000_000 }]
     },
     {
       id: 'kokoro',
