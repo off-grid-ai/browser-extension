@@ -212,7 +212,10 @@ The attack:
    we have a desktop app — most password managers do not.
 2. **Never fill an invisible field.** Before filling, verify the target: non-zero
    `getBoundingClientRect()`, `opacity > 0.5`, not `display: none`/`visibility: hidden`, not
-   covered at its own centre point (`document.elementFromPoint`), inside the viewport.
+   covered at its own centre point (`document.elementFromPoint`), inside the viewport. A
+   field that fails is skipped and never written; the visible fields of the same form are
+   still filled, and the fill is refused when none is left. Two-step sign ins need this:
+   Google's email step carries a clipped helper password box that must get nothing.
 3. **Require a trusted event.** Gate filling on `event.isTrusted`. A synthetic click must
    never fill.
 4. **Never fill cross-origin iframes.** Only same-origin, or same eTLD+1 at most.

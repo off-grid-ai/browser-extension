@@ -1,8 +1,11 @@
 // Filling a page: choose the form, pick the values, pass the safety gate, then write.
 //
-// Pure over a Document (jsdom-tested); the content script hands it `document`. Nothing is
-// written unless canFill() passes for EVERY field in the set: one hidden field refuses the
-// whole fill, because a decoy plus a hidden field is the clickjacking attack.
+// Pure over a Document (jsdom-tested); the content script hands it `document`. A value only
+// ever goes into a field the person can see and type in: a field that is hidden, clipped,
+// covered or disabled is dropped from the set and never written. So a decoy form's hidden
+// password box gets nothing, and a two-step sign in's hidden helper box (Google's email
+// step has one) does not block filling the email. The page-level rules of canFill() still
+// gate the whole fill.
 
 import type { VaultItem } from '../vault/types'
 import { setInputValue } from '../dom/input'
@@ -15,7 +18,13 @@ import {
 } from './fields'
 import type { FieldRole } from './field-roles'
 import { valueForRole } from './fill-values'
-import { canFill, type FieldSnapshot, type FillTrigger, type RefusalReason } from './safety'
+import {
+  canFill,
+  canFillField,
+  type FieldSnapshot,
+  type FillTrigger,
+  type RefusalReason
+} from './safety'
 
 export interface FillOptions {
   readonly trigger: FillTrigger
@@ -63,6 +72,12 @@ function write(
 ): FillOutcome {
   const snap = options.snapshot ?? snapshotField
   const url = doc.location?.href ?? ''
+  const checked = best.planned.map((p) => ({ p, s: snap(p.field.el) }))
+  const shown = checked.filter((c) => canFillField(c.s).ok)
+  const first = checked[0] ? canFillField(checked[0].s) : null
+  if (!shown.length && first && !first.ok) {
+    return { ok: false, reason: first.reason }
+  }
   const verdict = canFill({
     trigger: options.trigger,
     isTrusted: options.isTrusted,
@@ -70,15 +85,15 @@ function write(
     frameUrl: url,
     formAction: formAction(best.form.form),
     alreadyFilled: false,
-    fields: best.planned.map((p) => snap(p.field.el))
+    fields: shown.map((c) => c.s)
   })
   if (!verdict.ok) {
     return { ok: false, reason: verdict.reason }
   }
-  for (const p of best.planned) {
+  for (const { p } of shown) {
     setInputValue(p.field.el, p.value)
   }
-  return { ok: true, filled: best.planned.length, formKind: best.form.kind }
+  return { ok: true, filled: shown.length, formKind: best.form.kind }
 }
 
 /** Fill a saved item (login, card, identity) into the best matching form. */

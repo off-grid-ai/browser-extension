@@ -198,8 +198,9 @@ export function formActionVerdict(frameUrl: string, formAction: string | null): 
 
 /**
  * The gate. Rules run cheapest-first; the first failure wins and is reported by name.
- * Every field in the set must pass: one hidden field means the whole fill is refused,
- * because a decoy-plus-hidden-field form is the attack.
+ * Every field in the set must pass. fill.ts drops the fields that would fail (hidden,
+ * covered, disabled) before calling this, so they are never written; this still refuses
+ * any set that reaches it with one.
  */
 export function canFill(attempt: FillAttempt): Verdict {
   const gates: readonly (() => Verdict)[] = [

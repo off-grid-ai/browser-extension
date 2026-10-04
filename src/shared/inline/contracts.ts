@@ -49,16 +49,20 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
   return null
 }
 
-/** Filter accounts by what the user has typed, as LastPass does ("type to filter"). */
+/**
+ * The accounts the in-field list shows: those matching what is in the field, or all of them
+ * when nothing matches (a field prefilled with another address must not empty the list,
+ * which is how LastPass behaves too).
+ */
 export function filterAccounts(
   accounts: readonly InlineAccount[],
   typed: string
 ): readonly InlineAccount[] {
   const q = typed.trim().toLowerCase()
-  if (!q) {
-    return accounts
-  }
-  return accounts.filter(
-    (a) => a.username.toLowerCase().includes(q) || a.title.toLowerCase().includes(q)
-  )
+  const hits = q
+    ? accounts.filter(
+        (a) => a.username.toLowerCase().includes(q) || a.title.toLowerCase().includes(q)
+      )
+    : accounts
+  return hits.length ? hits : accounts
 }

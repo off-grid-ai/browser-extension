@@ -55,7 +55,9 @@ export async function messageActiveTab<T>(
   }
   try {
     await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })
-    const reply = await browser.tabs.sendMessage(tab.id, envelope(request))
+    // The top frame only: the script was injected there, and with all-sites access every
+    // frame also listens, so an unaddressed message is answered by whichever frame is first.
+    const reply = await browser.tabs.sendMessage(tab.id, envelope(request), { frameId: 0 })
     const value = (reply as { payload?: T } | undefined)?.payload
     return value === undefined
       ? { ok: false, reason: 'The page did not answer.' }

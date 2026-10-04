@@ -45,4 +45,8 @@ describe('filterAccounts', () => {
     expect(filterAccounts(accounts, '  ')).toBe(accounts)
     expect(filterAccounts(accounts, 'GOOGLE')).toHaveLength(2)
   })
+
+  it('shows every account when the field holds an address none of them match', () => {
+    expect(filterAccounts(accounts, 'someone@else.test')).toBe(accounts)
+  })
 })

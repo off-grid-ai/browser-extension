@@ -8,6 +8,7 @@ import { launch, pageWithPanel } from './fixtures/extension'
 
 const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
+const STEP = 'http://127.0.0.1:7878/pages/signin-step.html'
 
 test.describe('vault and desktop link', () => {
   let context: BrowserContext
@@ -41,6 +42,29 @@ test.describe('vault and desktop link', () => {
     await expect(page.getByLabel('Username')).not.toHaveValue('')
     await expect(page.getByLabel('Password')).not.toHaveValue('')
     await page.screenshot({ path: 'e2e/screenshots/vault-filled-page.png' })
+  })
+
+  test('fills the email step of a two-step sign in, never the hidden password box', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, STEP)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    const site = panel.getByRole('region', { name: 'On this site' })
+    await site
+      .getByRole('button', { name: /^Fill / })
+      .first()
+      .click()
+    await expect(panel.getByRole('region', { name: 'Vault' }).getByRole('status')).toHaveText(
+      /Filled 1 field\./
+    )
+    await expect(page.getByLabel('Email or phone')).not.toHaveValue('someone@elsewhere.test')
+    expect(await page.locator('[name=hiddenPassword]').inputValue()).toBe('')
+
+    // The in-field list still offers the site's logins although the field held another address.
+    await page.getByLabel('Email or phone').fill('someone@elsewhere.test')
+    await page.getByLabel('Email or phone').click()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: 'e2e/screenshots/inline-vault-other-address.png' })
   })
 
   test('fills from the key icon inside the sign-in field, LastPass-style', async () => {

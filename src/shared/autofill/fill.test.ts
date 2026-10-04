@@ -86,17 +86,45 @@ describe('fillItem', () => {
   })
 
   // Clickjacking negatives: each must leave every field EMPTY.
-  it('refuses the whole fill when one field is hidden', () => {
+  it('never writes a hidden field: the decoy password box stays empty', () => {
     page(
-      `<form><input autocomplete="username" name="u"><input type="password" data-test="hidden"></form>`
+      `<form><input autocomplete="username" name="u"><input type="password" name="p" data-test="hidden"></form>`
+    )
+    expect(fillItem(document, login, user)).toEqual({ ok: true, filled: 1, formKind: 'login' })
+    expect(value('[name=u]')).toBe('demo@offgrid.test')
+    expect(value('[name=p]')).toBe('')
+  })
+
+  it("fills Google's email step, skipping its hidden helper password box", () => {
+    page(`<form action="" method="post">
+      <input type="email" autocomplete="username webauthn" name="identifier" id="identifierId">
+      <input type="password" name="hiddenPassword" tabindex="-1" aria-hidden="true" data-test="hidden">
+    </form>`)
+    expect(fillItem(document, login, user)).toMatchObject({ ok: true, filled: 1 })
+    expect(value('#identifierId')).toBe('demo@offgrid.test')
+    expect(value('[name=hiddenPassword]')).toBe('')
+  })
+
+  it('refuses when every field it could fill is hidden', () => {
+    page(
+      `<form><input autocomplete="username" name="u" data-test="hidden"><input type="password" data-test="hidden"></form>`
     )
     expect(fillItem(document, login, user)).toEqual({ ok: false, reason: 'field_zero_size' })
     expect(value('[name=u]')).toBe('')
   })
 
-  it('refuses when a field is covered by an overlay', () => {
+  it('never writes a field something is drawn over', () => {
     page(
-      `<form><input autocomplete="username" data-test="covered" name="u"><input type="password"></form>`
+      `<form><input autocomplete="username" data-test="covered" name="u"><input type="password" name="p"></form>`
+    )
+    expect(fillItem(document, login, user)).toMatchObject({ ok: true, filled: 1 })
+    expect(value('[name=u]')).toBe('')
+    expect(value('[name=p]')).toBe('correct-horse-battery')
+  })
+
+  it('refuses when every field is covered', () => {
+    page(
+      `<form><input autocomplete="username" data-test="covered" name="u"><input type="password" data-test="covered"></form>`
     )
     expect(fillItem(document, login, user)).toEqual({ ok: false, reason: 'field_covered' })
     expect(value('[name=u]')).toBe('')
