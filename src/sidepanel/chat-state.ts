@@ -9,52 +9,12 @@
 // done with no deltas, a cancel racing the first token), and those are the cases a render
 // test would never cover.
 
-import type { GenerationMetrics } from '@shared/gateway/sse'
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
 import { nextVersion, settleVersions, showVersion } from './chat-variants'
+import type { AgentStep, ChatState, Message } from './chat-types'
 
-export interface Message {
-  readonly role: 'user' | 'assistant'
-  readonly content: string
-  /** Set when this assistant turn ended in a failure. */
-  readonly error?: string
-  /** True while tokens are still arriving for this turn. */
-  readonly streaming?: boolean
-  /** On an assistant turn: the model's reasoning, shown collapsed under "Thought process". */
-  readonly reasoning?: string
-  /** On an assistant turn: the agent's steps, in order. */
-  readonly steps?: readonly AgentStep[]
-  /** On an assistant turn: a generated image. */
-  readonly image?: string
-  /** On a user turn: the context the worker confirmed it sent with it. */
-  readonly context?: { readonly page: boolean; readonly image: boolean }
-  /** When the turn was sent or started, epoch ms. Absent on restored turns. */
-  readonly createdAt?: number
-  /** On a finished assistant turn: how long it took. */
-  readonly generationMs?: number
-  /** On a finished assistant turn: what the server reported (Generation details). */
-  readonly metrics?: GenerationMetrics
-  /** On a regenerated answer: every version, and which is shown (chat-variants.ts). */
-  readonly variants?: readonly Message[]
-  readonly variantIndex?: number
-}
-
-export interface AgentStep {
-  readonly id: string
-  readonly label: string
-  readonly status: 'running' | 'done' | 'failed'
-  readonly summary?: string
-  readonly ms?: number
-}
-
-export interface ChatState {
-  readonly messages: readonly Message[]
-  readonly busy: boolean
-  /** What context the worker confirmed it used for the in-flight turn. */
-  readonly usedPageText: boolean
-  readonly usedImage: boolean
-}
+export type { AgentStep, ChatState, Message } from './chat-types'
 
 export const initialState: ChatState = {
   messages: [],

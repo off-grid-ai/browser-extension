@@ -5,7 +5,7 @@
 // `variantIndex` says which one is shown; while a new version streams, its index is one past
 // the end until it settles. Pure: chat-state.ts calls these from the reducer.
 
-import type { Message } from './chat-state'
+import type { Message } from './chat-types'
 
 /** A version, without the bookkeeping that belongs to the message. */
 function strip(m: Message): Message {

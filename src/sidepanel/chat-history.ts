@@ -3,7 +3,7 @@
 
 import type { HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import type { ChatState } from './chat-state'
+import type { ChatState } from './chat-types'
 
 /** What the model is told about a generated-image turn in place of the image. */
 export const IMAGE_PLACEHOLDER = '[Generated an image for the request above.]'
