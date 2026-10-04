@@ -78,7 +78,8 @@ async function linked(driver = recordingDriver()) {
     pingMs: 60_000
   })
   ws.fire('open')
-  await tick()
+  // Sealing the hello is WebCrypto work: wait for the frame, not for a fixed delay.
+  await vi.waitFor(() => expect(ws.sent.length).toBeGreaterThan(0))
   const hello = parseHello(await open(key, helloAad(DEVICE), JSON.parse(ws.sent[0]!)), Date.now())
   const desktopNonce = newNonce()
   ws.fire(
@@ -95,8 +96,8 @@ async function linked(driver = recordingDriver()) {
   let seen = 1
   const command = async (id: number, op: string, args: Record<string, unknown>) => {
     ws.fire('message', await desk.seal({ id, op, args }))
-    await tick()
-    await tick()
+    // Each command gets exactly one reply.
+    await vi.waitFor(() => expect(ws.sent.length).toBeGreaterThan(seen))
     const replies = []
     while (seen < ws.sent.length) replies.push(parseUpstream(await desk.open(ws.sent[seen++]!)))
     return replies
@@ -153,8 +154,9 @@ describe('connectBrowserSocket', () => {
     await command(1, 'tab.create', { url: 'https://a.test/' })
     socket.emit({ event: 'cdp.event', tabId: 101, data: { method: 'Page.loadEventFired' } })
     socket.emit({ event: 'cdp.event', tabId: 7, data: { method: 'Page.loadEventFired' } })
+    await vi.waitFor(() => expect(ws.sent.length).toBeGreaterThanOrEqual(3))
     await tick()
-    expect(ws.sent).toHaveLength(3) // hello, the create reply, one event
+    expect(ws.sent).toHaveLength(3) // hello, the create reply, one event (not tab 7's)
     ws.close()
     await socket.closed
     expect(driver.log).toContain('detach 101')
@@ -181,7 +183,7 @@ describe('connectBrowserSocket', () => {
       now: Date.now
     })
     ws.fire('open')
-    await tick()
+    await vi.waitFor(() => expect(ws.sent.length).toBeGreaterThan(0))
     ws.fire(
       'message',
       JSON.stringify(await seal(key, readyAad(DEVICE, newNonce()), { nonce: newNonce() }))
