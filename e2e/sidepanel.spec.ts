@@ -1,7 +1,6 @@
-import { test, expect, chromium, type BrowserContext, type Page } from '@playwright/test'
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { startStubGateway, type Scenario, type StubGateway } from './fixtures/gateway'
+import { test, expect, type BrowserContext } from '@playwright/test'
+import type { StubGateway } from './fixtures/gateway'
+import { launch, openPanel, send } from './fixtures/extension'
 
 // Drives the side panel page from the BUILT extension against the stub gateway. This is the
 // one check the unit suite cannot give: the real worker, the real port, the real manifest.
@@ -9,39 +8,6 @@ import { startStubGateway, type Scenario, type StubGateway } from './fixtures/ga
 // The panel HTML is opened directly as an extension page rather than through Chrome's side
 // panel chrome. Playwright cannot click browser UI, and what matters here is the panel's
 // own behaviour: does it connect a port, stream deltas, and render failures.
-
-const here = dirname(fileURLToPath(import.meta.url))
-const EXTENSION_PATH = resolve(here, '../dist/chrome')
-
-async function launch(scenario: Scenario | null) {
-  const gateway = scenario ? await startStubGateway(scenario) : null
-  const context = await chromium.launchPersistentContext('', {
-    // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
-    channel: 'chromium',
-    // Opt-in override for environments whose preinstalled Chromium differs from the pinned
-    // Playwright build (e.g. cloud containers). Unset everywhere else.
-    ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
-    args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
-  })
-  return { context, gateway }
-}
-
-async function openPanel(context: BrowserContext): Promise<Page> {
-  let [worker] = context.serviceWorkers()
-  if (!worker) {
-    worker = await context.waitForEvent('serviceworker')
-  }
-  const id = new URL(worker.url()).host
-  const page = await context.newPage()
-  await page.setViewportSize({ width: 400, height: 700 })
-  await page.goto(`chrome-extension://${id}/src/sidepanel/index.html`)
-  return page
-}
-
-async function send(page: Page, text: string) {
-  await page.getByLabel('Message').fill(text)
-  await page.getByRole('button', { name: 'Send' }).click()
-}
 
 test.describe('side panel chat', () => {
   let context: BrowserContext

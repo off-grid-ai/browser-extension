@@ -6,6 +6,7 @@
 // path leaves the four messages a user is most likely to see completely unverified.
 
 import { createServer, type Server } from 'node:http'
+import { createManagementState, handleManagement, type ManagementState } from './management'
 
 export type Scenario =
   | 'ok'
@@ -27,6 +28,8 @@ export interface StubGateway {
    * first exchange is invisible from the UI.
    */
   chatBodies(): string[]
+  /** Model, settings and media routes: state plus a request log. */
+  readonly management: ManagementState
   close(): Promise<void>
 }
 
@@ -38,8 +41,12 @@ export async function startStubGateway(
   port = 7878
 ): Promise<StubGateway> {
   const chatBodies: string[] = []
+  const management = createManagementState()
 
   const server: Server = createServer((req, res) => {
+    if (scenario !== 'no-model' && handleManagement(req, res, management)) {
+      return
+    }
     if (req.url?.endsWith('/v1/models')) {
       if (scenario === 'no-model') {
         res.writeHead(409, { 'content-type': 'application/json' })
@@ -150,6 +157,7 @@ export async function startStubGateway(
     port,
     url: `http://127.0.0.1:${port}/v1`,
     chatBodies: () => [...chatBodies],
+    management,
     close: () =>
       new Promise<void>((resolve) => {
         // closeAllConnections() before close(): the `slow` scenario deliberately leaves a

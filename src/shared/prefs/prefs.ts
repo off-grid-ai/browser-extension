@@ -1,0 +1,42 @@
+// Extension-local preferences. Only things the desktop has no setting for live here (how
+// the PANEL behaves); model settings are the desktop's and are read and written over the
+// gateway, never copied.
+
+export const PREFS_KEY = 'offgrid.prefs.v1'
+
+export interface Prefs {
+  /** Kokoro voice id for read-aloud. Undefined = the desktop's default. */
+  readonly voice?: string
+  /** Speak each answer when it finishes. */
+  readonly autoRead: boolean
+  /** Playback speed for read-aloud. */
+  readonly speechRate: number
+  /** Send on Enter (Shift+Enter for a newline) vs. Ctrl/Cmd+Enter. */
+  readonly enterToSend: boolean
+}
+
+export const DEFAULT_PREFS: Prefs = { autoRead: false, speechRate: 1, enterToSend: true }
+
+export const SPEECH_RATES = [0.75, 1, 1.25, 1.5] as const
+
+/** Validate stored prefs field by field; anything malformed falls back to its default. */
+export function parsePrefs(raw: unknown): Prefs {
+  if (typeof raw !== 'object' || raw === null) {
+    return DEFAULT_PREFS
+  }
+  const r = raw as Record<string, unknown>
+  const voice = typeof r.voice === 'string' && r.voice ? r.voice : undefined
+  return {
+    autoRead: typeof r.autoRead === 'boolean' ? r.autoRead : DEFAULT_PREFS.autoRead,
+    speechRate: (SPEECH_RATES as readonly unknown[]).includes(r.speechRate)
+      ? (r.speechRate as number)
+      : DEFAULT_PREFS.speechRate,
+    enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
+    ...(voice ? { voice } : {})
+  }
+}
+
+/** Apply a change, dropping `voice` when it is cleared rather than storing an empty one. */
+export function updatePrefs(prefs: Prefs, change: Partial<Prefs>): Prefs {
+  return parsePrefs({ ...prefs, ...change })
+}

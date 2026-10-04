@@ -9,7 +9,7 @@ import browser from 'webextension-polyfill'
 import { CHAT_PORT, parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, initialState, lastPrompt, reduce, type ChatState } from './chat-state'
-import { loadLibrary, removeChat, saveChat } from './library-store'
+import { loadLibrary, removeAllChats, removeChat, saveChat } from './library-store'
 
 export type { Message } from './chat-state'
 
@@ -27,6 +27,7 @@ export interface UseChat extends ChatState {
   newChat(): void
   openChat(id: string): void
   deleteChat(id: string): void
+  deleteAllChats(): void
 }
 
 export function useChat(): UseChat {
@@ -167,5 +168,21 @@ export function useChat(): UseChat {
     [newChat]
   )
 
-  return { ...state, chatId, library, send, regenerate, cancel, newChat, openChat, deleteChat }
+  const deleteAllChats = useCallback(() => {
+    newChat()
+    void removeAllChats().then(setLibrary)
+  }, [newChat])
+
+  return {
+    ...state,
+    chatId,
+    library,
+    send,
+    regenerate,
+    cancel,
+    newChat,
+    openChat,
+    deleteChat,
+    deleteAllChats
+  }
 }

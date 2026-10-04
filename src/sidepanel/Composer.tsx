@@ -23,6 +23,8 @@ export interface ComposerProps {
   readonly onAttachImage: () => void
   readonly onRemoveImage: () => void
   readonly placeholder?: string
+  /** True: Enter sends, Shift+Enter newlines. False: Ctrl/Cmd+Enter sends. */
+  readonly enterToSend?: boolean
   /** Extra + menu entries (image generation, agent mode), supplied by the panel. */
   readonly menuItems?: readonly MenuItem[]
   /** Chips for active modes, rendered beside the context chips. */
@@ -82,7 +84,8 @@ export function Composer(props: ComposerProps) {
           onChange={(e) => props.onDraftChange(e.target.value)}
           onKeyDown={(e) => {
             // Enter sends, Shift+Enter newlines — the convention every chat surface uses.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            const chord = props.enterToSend === false ? e.metaKey || e.ctrlKey : !e.shiftKey
+            if (e.key === 'Enter' && chord && !e.nativeEvent.isComposing) {
               e.preventDefault()
               props.onSubmit()
             }

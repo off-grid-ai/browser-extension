@@ -56,3 +56,7 @@ export function saveChat(id: string, turns: readonly PersistedTurn[]): Promise<C
 export function removeChat(id: string): Promise<ChatLibrary> {
   return mutate((library) => deleteChat(library, id))
 }
+
+export function removeAllChats(): Promise<ChatLibrary> {
+  return mutate(() => EMPTY_LIBRARY)
+}

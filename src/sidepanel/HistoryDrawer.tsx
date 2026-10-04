@@ -3,7 +3,8 @@
 // The grouping and the search are shared/chat/library.ts (tested); this only renders them.
 
 import { useMemo, useState } from 'react'
-import { MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
+import { Cube, GearSix, MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
+import type { ReactNode } from 'react'
 import { groupByRecency, searchChats, type ChatLibrary } from '@shared/chat/library'
 import { IconButton } from './IconButton'
 
@@ -14,6 +15,8 @@ export interface HistoryDrawerProps {
   readonly onDelete: (id: string) => void
   readonly onNewChat: () => void
   readonly onClose: () => void
+  /** Footer destinations (Models, Settings, Vault), ChatGPT's sidebar footer. */
+  readonly onNavigate: (view: 'models' | 'settings') => void
 }
 
 interface Row {
@@ -85,6 +88,18 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
             </section>
           ))}
         </div>
+        <div className="border-t border-border p-1">
+          <FooterLink
+            icon={<Cube size={16} />}
+            label="Models"
+            onClick={() => props.onNavigate('models')}
+          />
+          <FooterLink
+            icon={<GearSix size={16} />}
+            label="Settings"
+            onClick={() => props.onNavigate('settings')}
+          />
+        </div>
       </nav>
       {/* The scrim closes the drawer, the same as tapping outside ChatGPT's. */}
       <button
@@ -129,5 +144,18 @@ function HistoryRow(props: {
         <Trash size={14} />
       </button>
     </li>
+  )
+}
+
+function FooterLink(props: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
+    >
+      <span className="text-text-muted">{props.icon}</span>
+      {props.label}
+    </button>
   )
 }

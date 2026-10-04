@@ -19,6 +19,9 @@ import type { GatewayState } from '@/ui/GatewayBadge'
 import { Composer } from './Composer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
+import { ModelsScreen } from './ModelsScreen'
+import { SettingsScreen } from './SettingsScreen'
+import { usePrefs } from './usePrefs'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
 import { useChat } from './useChat'
@@ -43,6 +46,8 @@ export function Panel() {
   const [notice, setNotice] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [view, setView] = useState<'chat' | 'models' | 'settings'>('chat')
+  const [prefs, setPrefs] = usePrefs()
 
   const chat = useChat()
   const endRef = useRef<HTMLDivElement>(null)
@@ -51,10 +56,12 @@ export function Panel() {
   // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages).
   const canAttachImage = mayAcceptImages(model)
 
-  useEffect(() => {
-    let cancelled = false
+  const probe = useCallback((isCancelled: () => boolean = () => false) => {
     void ask<ProbeResult>('probe').then((result) => {
-      if (cancelled || !result) {
+      if (isCancelled()) {
+        return
+      }
+      if (!result) {
         setGateway('down')
         return
       }
@@ -63,16 +70,23 @@ export function Panel() {
         // Only models that can take a chat turn.
         const usable = result.models.filter(isChatCapable)
         setModels(usable)
-        setModelId((current) => current || (usable[0]?.id ?? ''))
+        setModelId((current) =>
+          usable.some((m) => m.id === current) ? current : (usable[0]?.id ?? '')
+        )
       } else {
         setGateway('down')
         setNotice(result.error.message)
       }
     })
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    probe(() => cancelled)
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [probe])
 
   useEffect(() => {
     if (!canAttachImage && pending) {
@@ -154,7 +168,21 @@ export function Panel() {
         onOpenHistory={() => setHistoryOpen(true)}
         onNewChat={startNew}
         canStartNew={chat.messages.length > 0}
+        onOpenSettings={() => setView('settings')}
       />
+
+      {view === 'models' && (
+        <ModelsScreen onBack={() => setView('chat')} onChanged={() => probe()} />
+      )}
+      {view === 'settings' && (
+        <SettingsScreen
+          onBack={() => setView('chat')}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          chatCount={chat.library.chats.length}
+          onDeleteAllChats={chat.deleteAllChats}
+        />
+      )}
 
       {historyOpen && (
         <HistoryDrawer
@@ -168,6 +196,10 @@ export function Panel() {
           onDelete={chat.deleteChat}
           onNewChat={startNew}
           onClose={() => setHistoryOpen(false)}
+          onNavigate={(next) => {
+            setHistoryOpen(false)
+            setView(next)
+          }}
         />
       )}
 
@@ -204,6 +236,7 @@ export function Panel() {
         pendingImage={pending}
         onAttachImage={() => void attachScreenshot()}
         onRemoveImage={() => setPending(null)}
+        enterToSend={prefs.enterToSend}
       />
     </main>
   )

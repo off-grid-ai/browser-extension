@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_PREFS, parsePrefs, updatePrefs } from './prefs'
+
+describe('parsePrefs', () => {
+  it.each([undefined, null, 'x', 3])('defaults for %j', (raw) => {
+    expect(parsePrefs(raw)).toEqual(DEFAULT_PREFS)
+  })
+
+  it('keeps valid fields', () => {
+    expect(
+      parsePrefs({ voice: 'af_heart', autoRead: true, speechRate: 1.25, enterToSend: false })
+    ).toEqual({
+      voice: 'af_heart',
+      autoRead: true,
+      speechRate: 1.25,
+      enterToSend: false
+    })
+  })
+
+  it('falls back per field on bad values', () => {
+    expect(parsePrefs({ voice: '', autoRead: 'yes', speechRate: 9, enterToSend: 1 })).toEqual(
+      DEFAULT_PREFS
+    )
+  })
+})
+
+describe('updatePrefs', () => {
+  it('merges a change', () => {
+    expect(updatePrefs(DEFAULT_PREFS, { autoRead: true }).autoRead).toBe(true)
+  })
+
+  it('clears a voice', () => {
+    const withVoice = updatePrefs(DEFAULT_PREFS, { voice: 'af_heart' })
+    expect('voice' in updatePrefs(withVoice, { voice: '' })).toBe(false)
+  })
+})
