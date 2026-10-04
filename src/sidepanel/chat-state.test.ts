@@ -356,3 +356,28 @@ describe('generated images', () => {
     expect(event(initialState, { type: 'image', dataUrl: PNG }).messages).toEqual([])
   })
 })
+
+describe('agent steps', () => {
+  it('appends new steps and updates a step by id', () => {
+    let s = send(initialState, 'do it')
+    s = event(s, { type: 'step', id: 'a', label: 'Reading the page', status: 'running' })
+    s = event(s, { type: 'step', id: 'a', label: 'Reading the page', status: 'done' })
+    s = event(s, { type: 'step', id: 'b', label: 'Clicking "Buy"', status: 'running' })
+    expect(s.messages.at(-1)?.steps).toEqual([
+      { id: 'a', label: 'Reading the page', status: 'done' },
+      { id: 'b', label: 'Clicking "Buy"', status: 'running' }
+    ])
+  })
+
+  it('keeps steps when the answer streams in and settles', () => {
+    let s = event(send(initialState), { type: 'step', id: 'a', label: 'x', status: 'done' })
+    s = event(event(s, delta('Done.')), { type: 'done' })
+    expect(s.messages.at(-1)).toMatchObject({ content: 'Done.', steps: [{ id: 'a' }] })
+  })
+
+  it('ignores a step with no open turn', () => {
+    expect(
+      event(initialState, { type: 'step', id: 'a', label: 'x', status: 'done' }).messages
+    ).toEqual([])
+  })
+})

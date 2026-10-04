@@ -19,10 +19,18 @@ export interface Message {
   readonly error?: string
   /** True while tokens are still arriving for this turn. */
   readonly streaming?: boolean
+  /** On an assistant turn: the agent's steps, in order. */
+  readonly steps?: readonly AgentStep[]
   /** On an assistant turn: a generated image. */
   readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */
   readonly context?: { readonly page: boolean; readonly image: boolean }
+}
+
+export interface AgentStep {
+  readonly id: string
+  readonly label: string
+  readonly status: 'running' | 'done' | 'failed'
 }
 
 export interface ChatState {
@@ -207,6 +215,14 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     case 'done':
       return { ...state, busy: false, messages: settle(state.messages) }
 
+    case 'step':
+      return {
+        ...state,
+        messages: state.messages.map((m) =>
+          m.streaming ? { ...m, steps: upsertStep(m.steps, event) } : m
+        )
+      }
+
     case 'image':
       return {
         ...state,
@@ -225,6 +241,14 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     default:
       return state
   }
+}
+
+function upsertStep(steps: readonly AgentStep[] | undefined, step: AgentStep): AgentStep[] {
+  const next = { id: step.id, label: step.label, status: step.status }
+  const list = steps ?? []
+  return list.some((s) => s.id === step.id)
+    ? list.map((s) => (s.id === step.id ? next : s))
+    : [...list, next]
 }
 
 function tagLastUser(

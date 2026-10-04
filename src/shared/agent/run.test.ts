@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest'
+import type { GatewayResult } from '../gateway/call'
+import { OUT_OF_STEPS, type AgentMessage, type Completion } from './loop'
+import { runAgent, type AgentDeps, type StepEvent, type ToolOutcome } from './run'
+import type { AgentAction } from './tools'
+
+// A scripted model: each call returns the next completion. The loop under test is the real
+// one; only the model and the tab are fakes, because they are the true boundaries.
+function harness(
+  script: Array<GatewayResult<Completion>>,
+  tool: (a: AgentAction) => Promise<ToolOutcome> = async () => ({ ok: true, output: 'ok' })
+) {
+  const seen: AgentMessage[][] = []
+  const steps: StepEvent[] = []
+  const actions: AgentAction[] = []
+  let abort = false
+  const deps: AgentDeps = {
+    complete: async (messages) => {
+      seen.push([...messages])
+      return script.shift() ?? { ok: true, value: { content: 'fallback', toolCalls: [] } }
+    },
+    run: async (a) => {
+      actions.push(a)
+      return tool(a)
+    },
+    step: (e) => steps.push(e),
+    aborted: () => abort
+  }
+  return { deps, seen, steps, actions, stop: () => (abort = true) }
+}
+
+const say = (content: string): GatewayResult<Completion> => ({
+  ok: true,
+  value: { content, toolCalls: [] }
+})
+const call = (name: string, args: unknown, id = 'c'): GatewayResult<Completion> => ({
+  ok: true,
+  value: { content: '', toolCalls: [{ id, name, arguments: JSON.stringify(args) }] }
+})
+
+describe('runAgent', () => {
+  it('answers directly when no tool is needed', async () => {
+    const h = harness([say('Hi there.')])
+    expect(await runAgent(h.deps, { task: 'hello', history: [] })).toEqual({
+      ok: true,
+      answer: 'Hi there.'
+    })
+    expect(h.seen[0]?.map((m) => m.role)).toEqual(['system', 'user'])
+  })
+
+  it('runs tools, feeds results back, and returns the final answer', async () => {
+    const h = harness(
+      [call('read_page', {}, 'a'), call('click', { id: 2 }, 'b'), say('Added to cart.')],
+      async (a) =>
+        a.tool === 'read_page'
+          ? { ok: true, output: 'page text', untrusted: true }
+          : { ok: true, output: 'Clicked', label: 'Clicking "Add to cart"' }
+    )
+    const result = await runAgent(h.deps, {
+      task: 'add it',
+      history: [{ role: 'user', content: 'earlier' }]
+    })
+    expect(result).toEqual({ ok: true, answer: 'Added to cart.' })
+    expect(h.actions).toEqual([{ tool: 'read_page' }, { tool: 'click', id: 2 }])
+    const last = h.seen.at(-1) ?? []
+    expect(last.map((m) => m.role)).toEqual([
+      'system',
+      'user',
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+      'tool'
+    ])
+    expect(last[4]).toMatchObject({
+      role: 'tool',
+      tool_call_id: 'a',
+      content: '<page-content>\npage text\n</page-content>'
+    })
+    expect(last[6]).toMatchObject({ role: 'tool', tool_call_id: 'b', content: 'Clicked' })
+    expect(h.steps).toEqual([
+      { id: 'step-1', label: 'Reading the page', status: 'running' },
+      { id: 'step-1', label: 'Reading the page', status: 'done' },
+      { id: 'step-2', label: 'Clicking element 2', status: 'running' },
+      { id: 'step-2', label: 'Clicking "Add to cart"', status: 'done' }
+    ])
+  })
+
+  it('reports an invalid tool call to the model instead of running it', async () => {
+    const h = harness([call('navigate', { url: 'javascript:alert(1)' }), say('Sorry.')])
+    await runAgent(h.deps, { task: 'x', history: [] })
+    expect(h.actions).toEqual([])
+    expect(h.seen[1]?.at(-1)).toMatchObject({
+      role: 'tool',
+      content: 'Error: navigate needs an http(s) URL.'
+    })
+    expect(h.steps[0]?.status).toBe('failed')
+  })
+
+  it('turns a thrown tool into an error result and keeps going', async () => {
+    const h = harness([call('click', { id: 1 }), say('Could not.')], async () => {
+      throw new Error('tab closed')
+    })
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: true,
+      answer: 'Could not.'
+    })
+    expect(h.seen[1]?.at(-1)).toMatchObject({ content: 'Error: tab closed' })
+    expect(h.steps.at(-1)?.status).toBe('failed')
+  })
+
+  it('stringifies a non-Error throw', async () => {
+    const h = harness([call('click', { id: 1 }), say('ok')], async () => {
+      throw 'nope'
+    })
+    await runAgent(h.deps, { task: 'x', history: [] })
+    expect(h.seen[1]?.at(-1)).toMatchObject({ content: 'Error: nope' })
+  })
+
+  it('stops at the step budget', async () => {
+    const h = harness(Array.from({ length: 10 }, () => call('scroll', { direction: 'down' })))
+    expect(await runAgent(h.deps, { task: 'x', history: [], maxSteps: 3 })).toEqual({
+      ok: true,
+      answer: OUT_OF_STEPS
+    })
+    expect(h.actions).toHaveLength(3)
+  })
+
+  it('surfaces a gateway failure', async () => {
+    const h = harness([
+      { ok: false, error: { kind: 'no-model-active', message: 'No model', retryable: true } }
+    ])
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: false,
+      kind: 'no-model-active',
+      message: 'No model'
+    })
+  })
+
+  it('stops before the next model call once aborted', async () => {
+    const h = harness([call('read_page', {}), say('never')])
+    h.deps.run = async () => {
+      h.stop()
+      return { ok: true, output: '' }
+    }
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toMatchObject({
+      ok: false,
+      kind: 'aborted'
+    })
+    expect(h.seen).toHaveLength(1)
+  })
+
+  it('stops between tool calls once aborted', async () => {
+    const h = harness([
+      {
+        ok: true,
+        value: {
+          content: '',
+          toolCalls: [
+            { id: 'a', name: 'read_page', arguments: '{}' },
+            { id: 'b', name: 'go_back', arguments: '{}' }
+          ]
+        }
+      }
+    ])
+    h.deps.run = async (a) => {
+      h.actions.push(a)
+      h.stop()
+      return { ok: true, output: '' }
+    }
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toMatchObject({ kind: 'aborted' })
+    expect(h.actions).toEqual([{ tool: 'read_page' }])
+  })
+
+  it('says Done when the model ends with empty text', async () => {
+    const h = harness([say('')])
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: true,
+      answer: 'Done.'
+    })
+  })
+})

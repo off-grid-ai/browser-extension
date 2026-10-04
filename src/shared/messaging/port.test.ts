@@ -137,8 +137,41 @@ describe('parseCommand — image mode', () => {
     expect('mode' in (parseCommand(start({ mode: 'chat' })) as object)).toBe(false)
   })
 
-  it.each(['agent', 3, null])('rejects mode %j', (mode) => {
+  it('carries agent mode', () => {
+    expect(parseCommand(start({ mode: 'agent' }))).toMatchObject({ mode: 'agent' })
+  })
+
+  it.each(['web', 3, null])('rejects mode %j', (mode) => {
     expect(parseCommand(start({ mode }))).toBeNull()
+  })
+})
+
+describe('parseEvent — agent steps', () => {
+  it('parses a step', () => {
+    expect(
+      parseEvent(portFrame({ type: 'step', id: 's1', label: 'Reading', status: 'running' }))
+    ).toEqual({
+      type: 'step',
+      id: 's1',
+      label: 'Reading',
+      status: 'running'
+    })
+  })
+
+  it('caps a long label', () => {
+    const e = parseEvent(
+      portFrame({ type: 'step', id: 's', label: 'x'.repeat(500), status: 'done' })
+    )
+    expect(e?.type === 'step' && e.label.length).toBe(200)
+  })
+
+  it.each([
+    { id: '', label: 'x', status: 'done' },
+    { id: 's', label: '', status: 'done' },
+    { id: 's', label: 'x', status: 'exploded' },
+    { id: 's', label: 'x', status: 3 }
+  ])('rejects %j', (fields) => {
+    expect(parseEvent(portFrame({ type: 'step', ...fields }))).toBeNull()
   })
 })
 

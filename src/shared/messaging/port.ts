@@ -45,12 +45,20 @@ export type ChatCommand =
     }
   | { readonly type: 'cancel' }
 
-export type ChatMode = 'chat' | 'image'
+/** chat: a reply. image: generate a picture. agent: operate the current tab with tools. */
+export type ChatMode = 'chat' | 'image' | 'agent'
 
 /** What the worker streams back. */
 export type ChatEvent =
   | { readonly type: 'delta'; readonly content: string; readonly reasoning: string }
   | { readonly type: 'done' }
+  /** An agent step started or finished (mode 'agent'); same id updates the same step. */
+  | {
+      readonly type: 'step'
+      readonly id: string
+      readonly label: string
+      readonly status: 'running' | 'done' | 'failed'
+    }
   /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
   | { readonly type: 'image'; readonly dataUrl: string }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
@@ -142,9 +150,11 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     ...(history === undefined ? {} : { history }),
     ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
     ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl as string }),
-    ...(frame.mode === 'image' ? { mode: 'image' as const } : {})
+    ...(frame.mode === 'image' || frame.mode === 'agent' ? { mode: frame.mode } : {})
   }
 }
+
+const MODES = new Set(['chat', 'image', 'agent'])
 
 /** The scalar optional fields of a start frame: page text, attached image, mode. */
 function optionalFieldsValid(frame: Record<string, unknown>): boolean {
@@ -160,7 +170,7 @@ function optionalFieldsValid(frame: Record<string, unknown>): boolean {
   ) {
     return false
   }
-  return frame.mode === undefined || frame.mode === 'chat' || frame.mode === 'image'
+  return frame.mode === undefined || MODES.has(frame.mode as string)
 }
 
 /**
@@ -205,6 +215,8 @@ export function parseEvent(raw: unknown): ChatEvent | null {
       return { type: 'delta', content: frame.content, reasoning: frame.reasoning }
     case 'done':
       return { type: 'done' }
+    case 'step':
+      return parseStep(frame)
     case 'image':
       return typeof frame.dataUrl === 'string' && IMAGE_DATA_URL.test(frame.dataUrl)
         ? { type: 'image', dataUrl: frame.dataUrl }
@@ -222,5 +234,22 @@ export function parseEvent(raw: unknown): ChatEvent | null {
       }
     default:
       return null
+  }
+}
+
+const STEP_STATUS = new Set(['running', 'done', 'failed'])
+
+function parseStep(frame: Record<string, unknown>): ChatEvent | null {
+  if (!isNonEmptyString(frame.id) || !isNonEmptyString(frame.label)) {
+    return null
+  }
+  if (typeof frame.status !== 'string' || !STEP_STATUS.has(frame.status)) {
+    return null
+  }
+  return {
+    type: 'step',
+    id: frame.id,
+    label: frame.label.slice(0, 200),
+    status: frame.status as 'running' | 'done' | 'failed'
   }
 }
