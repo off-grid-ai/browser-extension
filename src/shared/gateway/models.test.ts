@@ -14,6 +14,7 @@ import {
   parseProgress,
   parseSuccess,
   progressLine,
+  textModelChoices,
   type ActiveModels,
   type CatalogEntry
 } from './models'
@@ -211,6 +212,49 @@ describe('modelCards', () => {
     expect(modelCards({ catalog: only, installed: [], active: NONE }, 'image')[0]?.state).toBe(
       'available'
     )
+  })
+})
+
+describe('textModelChoices', () => {
+  const inventory = {
+    catalog: parseCatalog(
+      JSON.stringify({
+        models: [
+          { id: 'qwen', name: 'Qwen 3.5 9B', kind: 'text', tags: ['Vision'] },
+          { id: 'smol', name: 'SmolLM2', kind: 'text' },
+          { id: 'big', name: 'Not installed', kind: 'text' },
+          { id: 'gemini', name: 'Gemini Flash', kind: 'text', remoteServerId: 'openrouter' },
+          { id: 'cuda', name: 'Linux CUDA', kind: 'text', remoteServerId: 'linux-box' },
+          {
+            id: 'soon',
+            name: 'Soon',
+            kind: 'text',
+            remoteServerId: 'x',
+            availability: 'coming_soon'
+          },
+          { id: 'sdxl', name: 'Image', kind: 'image' }
+        ]
+      })
+    ),
+    installed: ['qwen', 'smol'],
+    active: { ...NONE, text: 'smol' }
+  }
+
+  it('lists installed and remote text models, active first, and nothing else', () => {
+    const choices = textModelChoices(inventory)
+    expect(choices.current?.id).toBe('smol')
+    expect(choices.onDevice.map((c) => c.id)).toEqual(['smol', 'qwen'])
+    expect(choices.remote.map((c) => c.id)).toEqual(['gemini', 'cuda'])
+  })
+
+  it('reads remote and vision from the catalog', () => {
+    const [qwen, , , gemini] = inventory.catalog
+    expect(qwen).toMatchObject({ remote: false, vision: true })
+    expect(gemini).toMatchObject({ remote: true, vision: false })
+  })
+
+  it('has no current model when none is active', () => {
+    expect(textModelChoices({ ...inventory, active: NONE }).current).toBeNull()
   })
 })
 

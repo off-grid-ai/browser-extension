@@ -3,7 +3,14 @@
 // tool probe is shared/agent/probe.ts.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Model, ProbeResult, ToolProbeResult } from '@shared/messaging/contracts'
+import type {
+  ActionResult,
+  InventoryResult,
+  Model,
+  ProbeResult,
+  ToolProbeResult
+} from '@shared/messaging/contracts'
+import { textModelChoices, type TextModelChoices } from '@shared/gateway/models'
 import { isChatCapable } from '@shared/gateway/client'
 import { featuresFrom, type Features } from '@shared/features'
 import type { GatewayState } from '@/ui/GatewayBadge'
@@ -21,6 +28,12 @@ export interface GatewayInfo {
   readonly problem: string | null
   /** Re-check, e.g. after the active model changed on the Models screen. */
   refresh(): void
+  /** Every text model the user can switch to: on this device and remote. */
+  readonly choices: TextModelChoices | null
+  /** The catalog id being switched to, while the desktop loads it. */
+  readonly switching: string | null
+  /** Make a model the desktop's active text model, like "Use" on OGAD's Models screen. */
+  switchTo(id: string): Promise<string | null>
 }
 
 export function useGateway(): GatewayInfo {
@@ -29,6 +42,13 @@ export function useGateway(): GatewayInfo {
   const [modelId, setModelId] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [toolSupport, setToolSupport] = useState<Record<string, ToolProbeResult>>({})
+  const [choices, setChoices] = useState<TextModelChoices | null>(null)
+  const [switching, setSwitching] = useState<string | null>(null)
+
+  const loadChoices = useCallback(async () => {
+    const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
+    setChoices(inventory?.ok ? textModelChoices(inventory.value) : null)
+  }, [])
 
   const probe = useCallback((isCancelled: () => boolean = () => false) => {
     void rpc<ProbeResult>({ type: 'probe' }).then((result) => {
@@ -53,10 +73,35 @@ export function useGateway(): GatewayInfo {
   useEffect(() => {
     let cancelled = false
     probe(() => cancelled)
+    void loadChoices()
     return () => {
       cancelled = true
     }
-  }, [probe])
+  }, [probe, loadChoices])
+
+  const switchTo = useCallback(
+    async (id: string): Promise<string | null> => {
+      setSwitching(id)
+      const result = await rpc<ActionResult>({ type: 'models.activate', id, kind: 'text' })
+      if (!result?.ok) {
+        setSwitching(null)
+        return result?.error.message ?? 'Could not switch models.'
+      }
+      // The desktop reloads the runtime; re-read until the new model is the active one.
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, i === 0 ? 300 : 1000))
+        const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
+        if (inventory?.ok && inventory.value.active.text === id) {
+          setChoices(textModelChoices(inventory.value))
+          break
+        }
+      }
+      probe()
+      setSwitching(null)
+      return null
+    },
+    [probe]
+  )
 
   // Ask the chosen model once whether it calls tools (cached by the worker per model).
   useEffect(() => {
@@ -82,6 +127,12 @@ export function useGateway(): GatewayInfo {
     setModelId,
     features,
     problem,
-    refresh: () => probe()
+    refresh: () => {
+      probe()
+      void loadChoices()
+    },
+    choices,
+    switching,
+    switchTo
   }
 }

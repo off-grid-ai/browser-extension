@@ -77,6 +77,14 @@ const CATALOG = {
       files: [{ name: 'l.gguf', sizeBytes: 16_000_000_000 }]
     },
     {
+      id: 'remote-gemini',
+      name: 'Gemini Flash (demo)',
+      kind: 'text',
+      org: 'OpenRouter',
+      remoteServerId: 'openrouter',
+      tags: ['Vision']
+    },
+    {
       id: 'stub-image',
       name: 'Stub Diffusion',
       kind: 'image',

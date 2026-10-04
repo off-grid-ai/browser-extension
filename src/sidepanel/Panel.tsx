@@ -78,6 +78,9 @@ export function Panel() {
     useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit])
   )
 
+  const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
+  const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
+
   const lastAnswer = chat.messages.at(-1)
   const regenerateMode = lastAnswer?.image ? 'image' : lastAnswer?.steps?.length ? 'agent' : null
 
@@ -85,10 +88,21 @@ export function Panel() {
     <main className="relative flex h-full flex-col bg-background font-mono text-text">
       <Header
         gateway={gateway.state}
-        models={gateway.models}
-        modelId={gateway.modelId}
-        onModelChange={gateway.setModelId}
-        label={pickerLabel}
+        model={
+          gateway.modelId
+            ? {
+                label: currentLabel,
+                choices: gateway.choices,
+                switching: gateway.switching,
+                onPick: (id) =>
+                  void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
+                onManage: () => {
+                  setModelsTab('text')
+                  setView('models')
+                }
+              }
+            : null
+        }
         onOpenHistory={() => setHistoryOpen(true)}
         onNewChat={startNew}
         canStartNew={chat.messages.length > 0}

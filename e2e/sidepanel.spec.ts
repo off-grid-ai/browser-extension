@@ -23,7 +23,7 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
 
     // The model picker populates from GET /v1/models, which proves the probe round-tripped.
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
     await expect(page.getByText('Local')).toBeVisible()
 
     await send(page, 'Say hello')
@@ -39,7 +39,7 @@ test.describe('side panel chat', () => {
   test('renders the user turn immediately, before any token arrives', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'a question')
     // The prompt must be on screen as its own turn — not swallowed until the reply lands.
@@ -51,7 +51,7 @@ test.describe('side panel chat', () => {
     // why it stopped, rather than being left with a truncated answer that looks complete.
     ;({ context, gateway } = await launch('truncated'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'Say hello')
 
@@ -67,7 +67,7 @@ test.describe('side panel chat', () => {
     // consumeChunk unit test pins, verified here end to end through the real worker.
     ;({ context, gateway } = await launch('malformed'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'Say hello')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
@@ -99,7 +99,7 @@ test.describe('side panel chat', () => {
     // that it explains itself instead of silently sending a context-free question.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Add' }).click()
     await page.getByRole('menuitemcheckbox', { name: 'Use page' }).click()
@@ -118,7 +118,7 @@ test.describe('side panel chat', () => {
     // precise 'no vision projector' error explain a real failure.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
@@ -129,9 +129,9 @@ test.describe('side panel chat', () => {
     // A positive signal is still worth showing when we have one.
     ;({ context, gateway } = await launch('vision'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-vision')
+    await expect(page.getByRole('button', { name: /^Model: stub-vision/ })).toBeVisible()
 
-    await expect(page.getByLabel('Model')).toContainText('vision')
+    await expect(page.getByRole('button', { name: /^Model: / })).toContainText('vision')
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
@@ -142,7 +142,7 @@ test.describe('side panel chat', () => {
     // message instead of a raw runtime error.
     ;({ context, gateway } = await launch('no-projector'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'what is on this screen?')
     await expect(page.getByText(/cannot read images/i)).toBeVisible()
@@ -154,7 +154,7 @@ test.describe('side panel chat', () => {
     // on idle. Asserted by inspecting what the stub actually received.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'first question')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
@@ -180,7 +180,7 @@ test.describe('side panel chat', () => {
     // from nothing, which is the "no ability to create chats" half that lives in this repo.
     ;({ context, gateway } = await launch('ok'))
     const first = await openPanel(context)
-    await expect(first.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(first.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(first, 'remember this')
     await expect(first.getByText('Hello from the stub')).toBeVisible()
@@ -195,7 +195,7 @@ test.describe('side panel chat', () => {
   test('New chat starts fresh and keeps the old chat in history', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'first topic')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
@@ -225,7 +225,7 @@ test.describe('side panel chat', () => {
   test('searches and deletes saved chats', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'lisbon itinerary')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
@@ -259,7 +259,7 @@ test.describe('side panel chat', () => {
   test('starter cards send a page question from an empty chat', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-empty.png' })
 
     // The panel is an extension page, so page text is unavailable and the starter must
@@ -271,7 +271,7 @@ test.describe('side panel chat', () => {
   test('stop button appears while streaming and cancels', async () => {
     ;({ context, gateway } = await launch('slow'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'Say hello')
 

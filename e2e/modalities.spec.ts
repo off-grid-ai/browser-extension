@@ -17,7 +17,7 @@ test.describe('modalities', () => {
   test('Create image generates a picture into the chat and keeps it on reopen', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Add' }).click()
     await page.getByRole('menuitemcheckbox', { name: 'Create image' }).click()
@@ -53,7 +53,7 @@ test.describe('modalities', () => {
   test('Voice input records, transcribes on the desktop, and fills the composer', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Voice input' }).click()
     const stop = page.getByRole('button', { name: 'Stop recording' })
@@ -83,7 +83,7 @@ test.describe('capabilities from the gateway', () => {
   test('a text-only desktop hides voice, read aloud, and offers image and agent as installs', async () => {
     ;({ context, gateway } = await launch('chat-only'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'Say hello')
     await expect(page.getByText('Hello from the stub')).toBeVisible()

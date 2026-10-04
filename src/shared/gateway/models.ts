@@ -43,6 +43,10 @@ export interface CatalogEntry {
   readonly tags: readonly string[]
   readonly sizeBytes: number
   readonly comingSoon: boolean
+  /** Served by a remote server the desktop is connected to (OpenRouter, another machine). */
+  readonly remote: boolean
+  /** The catalog marks vision support with a tag. */
+  readonly vision: boolean
   readonly note?: string
 }
 
@@ -88,6 +92,10 @@ function parseEntry(raw: unknown): CatalogEntry | null {
     tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : [],
     sizeBytes,
     comingSoon: raw.availability === 'coming_soon',
+    remote: typeof raw.remoteServerId === 'string' && raw.remoteServerId.length > 0,
+    vision:
+      Array.isArray(raw.tags) &&
+      raw.tags.some((t) => typeof t === 'string' && t.toLowerCase() === 'vision'),
     ...(org ? { org } : {}),
     ...(params ? { params } : {}),
     ...(minRamGb === undefined ? {} : { minRamGb }),
@@ -310,5 +318,28 @@ export class ModelsClient {
 
   remove(id: string): Promise<GatewayResult<true>> {
     return this.post('/models/delete', { id }, parseSuccess)
+  }
+}
+
+export interface TextModelChoices {
+  /** The desktop's active text model, if any. */
+  readonly current: ModelCard | null
+  readonly onDevice: readonly ModelCard[]
+  readonly remote: readonly ModelCard[]
+}
+
+/**
+ * Every text model the user can switch to from the chat picker: installed on this machine,
+ * or served by a remote server the desktop is connected to. Active first in each group.
+ */
+export function textModelChoices(input: ModelInventory): TextModelChoices {
+  const cards = modelCards(input, 'text').filter(
+    (c) =>
+      c.state === 'active' || c.state === 'installed' || (c.remote && c.state !== 'coming-soon')
+  )
+  return {
+    current: cards.find((c) => c.state === 'active') ?? null,
+    onDevice: cards.filter((c) => !c.remote),
+    remote: cards.filter((c) => c.remote)
   }
 }

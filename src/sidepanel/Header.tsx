@@ -5,16 +5,14 @@
 
 import { ClockCounterClockwise, GearSix, Key, NotePencil, X } from '@phosphor-icons/react'
 import { closePanel } from './closePanel'
-import type { Model } from '@shared/messaging/contracts'
 import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
 import { IconButton } from './IconButton'
+import { ModelMenu, type ModelMenuProps } from './ModelMenu'
 
 export interface HeaderProps {
   readonly gateway: GatewayState
-  readonly models: readonly Model[]
-  readonly modelId: string
-  readonly onModelChange: (id: string) => void
-  readonly label: (model: Model) => string
+  /** The model picker, or null before the gateway has answered. */
+  readonly model: ModelMenuProps | null
   readonly onOpenHistory: () => void
   readonly onNewChat: () => void
   readonly canStartNew: boolean
@@ -30,19 +28,8 @@ export function Header(props: HeaderProps) {
       </IconButton>
 
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        {props.models.length > 0 ? (
-          <select
-            aria-label="Model"
-            value={props.modelId}
-            onChange={(e) => props.onModelChange(e.target.value)}
-            className="min-w-0 max-w-full truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-h3 text-text hover:border-border-light focus:border-border-light focus:outline-none"
-          >
-            {props.models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {props.label(m)}
-              </option>
-            ))}
-          </select>
+        {props.model ? (
+          <ModelMenu {...props.model} />
         ) : (
           <span className="px-1.5 text-h3 font-light text-text">Off Grid AI</span>
         )}

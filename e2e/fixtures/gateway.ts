@@ -50,6 +50,10 @@ export async function startStubGateway(
 ): Promise<StubGateway> {
   const chatBodies: string[] = []
   const management = createManagementState()
+  if (scenario === 'vision') {
+    // The runtime's model is not in the catalog: the picker falls back to its id.
+    management.active.text = 'stub-vision'
+  }
 
   const server: Server = createServer((req, res) => {
     if (scenario !== 'no-model' && handleManagement(req, res, management)) {
@@ -104,7 +108,8 @@ export async function startStubGateway(
       // voices) and transcription picks, each listed only when installed. `chat-only` is a
       // desktop with just a text model.
       const llm = {
-        id: scenario === 'vision' ? 'stub-vision' : 'stub-model',
+        // Follows the desktop's active pick, so switching in the picker is observable.
+        id: scenario === 'vision' ? 'stub-vision' : (management.active.text ?? 'stub-model'),
         owned_by: 'local',
         kind: scenario === 'vision' ? 'vision' : 'chat'
       }

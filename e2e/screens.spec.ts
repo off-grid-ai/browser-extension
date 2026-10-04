@@ -18,7 +18,7 @@ test.describe('models and settings', () => {
   test('Models lists cards Active first and switches the active model', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Chat history' }).click()
     await page.getByRole('button', { name: 'Models' }).click()
@@ -110,5 +110,29 @@ test.describe('models and settings', () => {
     page.once('dialog', (d) => void d.accept())
     await page.getByRole('button', { name: 'Delete all' }).click()
     await expect(page.getByText('0 saved in this browser', { exact: false })).toBeVisible()
+  })
+  test('the picker lists every installed and remote model and switches the desktop', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    const picker = page.getByRole('button', { name: /^Model: / })
+    await expect(picker).toHaveAccessibleName('Model: Stub Model 4B')
+    await picker.click()
+
+    const menu = page.getByRole('menu', { name: 'Models' })
+    await expect(menu.getByText('On this device')).toBeVisible()
+    await expect(menu.getByText('Remote')).toBeVisible()
+    await expect(menu.getByRole('menuitemradio', { name: /Stub Model 4B/ })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    // Installed or remote only: a model that is not downloaded is not offered.
+    await expect(menu.getByRole('menuitemradio', { name: /Stub Large/ })).toHaveCount(0)
+    await page.screenshot({ path: 'e2e/screenshots/model-picker.png', animations: 'disabled' })
+
+    await menu.getByRole('menuitemradio', { name: /Gemini Flash/ }).click()
+    await expect(picker).toHaveAccessibleName('Model: Gemini Flash (demo)')
+    expect(gateway?.management.log).toContain(
+      'POST /v1/models/activate {"id":"remote-gemini","kind":"text"}'
+    )
   })
 })
