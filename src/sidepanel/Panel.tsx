@@ -6,164 +6,78 @@
 // shared/gateway/client.ts. This file only composes the surfaces.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import browser from 'webextension-polyfill'
-import { envelope } from '@shared/messaging/contracts'
-import type { CaptureResult, Model, PageTextResult, ProbeResult } from '@shared/messaging/contracts'
-import {
-  advertisesVision,
-  isChatCapable,
-  mayAcceptImages,
-  modelLabel
-} from '@shared/gateway/client'
-import type { GatewayState } from '@/ui/GatewayBadge'
-import { Composer } from './Composer'
+import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
+import type { Model } from '@shared/messaging/contracts'
+import { advertisesVision, mayAcceptImages, modelLabel } from '@shared/gateway/client'
+import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
+import { HistoryDrawer } from './HistoryDrawer'
+import { IconButton } from './IconButton'
 import { ModelsScreen } from './ModelsScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { usePrefs } from './usePrefs'
-import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
-import { useChat } from './useChat'
-
-async function ask<T>(type: 'probe' | 'pageText' | 'capture'): Promise<T | null> {
-  try {
-    const reply = await browser.runtime.sendMessage(envelope({ type }))
-    return ((reply as { payload?: T } | undefined)?.payload ?? null) as T | null
-  } catch {
-    return null
-  }
-}
+import { useChat, type Message } from './useChat'
+import { useGateway } from './useGateway'
+import { usePrefs } from './usePrefs'
+import { useSpeech } from './useSpeech'
+import { useSubmit } from './useSubmit'
+import { Spinner } from './ui'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
-export function Panel() {
-  const [gateway, setGateway] = useState<GatewayState>('checking')
-  const [models, setModels] = useState<Model[]>([])
-  const [modelId, setModelId] = useState('')
-  const [usePage, setUsePage] = useState(false)
-  const [pending, setPending] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [view, setView] = useState<'chat' | 'models' | 'settings'>('chat')
-  const [prefs, setPrefs] = usePrefs()
+type View = 'chat' | 'models' | 'settings'
 
+export function Panel() {
+  const [notice, setNotice] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [view, setView] = useState<View>('chat')
+  const [prefs, setPrefs] = usePrefs()
+  const gateway = useGateway()
   const chat = useChat()
+  const speech = useSpeech(prefs)
+  const submit = useSubmit(chat, gateway.modelId, setNotice)
   const endRef = useRef<HTMLDivElement>(null)
 
-  const model = useMemo(() => models.find((m) => m.id === modelId), [models, modelId])
-  // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages).
-  const canAttachImage = mayAcceptImages(model)
-
-  const probe = useCallback((isCancelled: () => boolean = () => false) => {
-    void ask<ProbeResult>('probe').then((result) => {
-      if (isCancelled()) {
-        return
-      }
-      if (!result) {
-        setGateway('down')
-        return
-      }
-      if (result.reachable) {
-        setGateway('up')
-        // Only models that can take a chat turn.
-        const usable = result.models.filter(isChatCapable)
-        setModels(usable)
-        setModelId((current) =>
-          usable.some((m) => m.id === current) ? current : (usable[0]?.id ?? '')
-        )
-      } else {
-        setGateway('down')
-        setNotice(result.error.message)
-      }
-    })
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    probe(() => cancelled)
-    return () => {
-      cancelled = true
-    }
-  }, [probe])
-
-  useEffect(() => {
-    if (!canAttachImage && pending) {
-      setPending(null)
-      setNotice(`${modelLabel(modelId)} cannot take a screenshot. The attachment was removed.`)
-    }
-  }, [canAttachImage, pending, modelId])
+  const model = useMemo(
+    () => gateway.models.find((m) => m.id === gateway.modelId),
+    [gateway.models, gateway.modelId]
+  )
 
   // Follow the stream, and jump to the end when a chat is opened.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [chat.messages, chat.chatId])
 
-  const attachScreenshot = useCallback(async () => {
-    setNotice(null)
-    const result = await ask<CaptureResult>('capture')
-    if (!result?.ok) {
-      setNotice(result?.reason ?? 'Could not capture this tab.')
-      return
+  useEffect(() => {
+    if (speech.error) {
+      setNotice(speech.error)
     }
-    setPending(result.dataUrl)
-  }, [])
+  }, [speech.error])
 
-  /** Page text for this turn, or undefined. Throws a user-facing reason on failure. */
-  const readPage = useCallback(async (): Promise<string> => {
-    const result = await ask<PageTextResult>('pageText')
-    if (!result?.ok) {
-      // Say so rather than silently sending a context-free question — the user asked about
-      // the page and would otherwise read the answer as being about it.
-      throw new Error(result?.reason ?? 'Could not read this page.')
-    }
-    return result.text
-  }, [])
-
-  const submit = useCallback(
-    async (text: string, withPage: boolean) => {
-      if (!text.trim() || chat.busy || !modelId) {
-        return
-      }
-      setNotice(null)
-      let pageText: string | undefined
-      try {
-        pageText = withPage ? await readPage() : undefined
-      } catch (error) {
-        setNotice((error as Error).message)
-        return
-      }
-      chat.send(text, {
-        model: modelId,
-        ...(pageText === undefined ? {} : { pageText }),
-        ...(pending === null ? {} : { imageDataUrl: pending })
-      })
-      setDraft('')
-      setPending(null)
-    },
-    [chat, modelId, pending, readPage]
-  )
-
-  const onStarter = useCallback(
-    (starter: Starter) => void submit(starter.prompt, starter.usesPage || usePage),
-    [submit, usePage]
-  )
+  useAutoRead(chat, prefs.autoRead, speech.toggle)
 
   const startNew = useCallback(() => {
     chat.newChat()
+    speech.stop()
     setNotice(null)
-    setPending(null)
     setHistoryOpen(false)
-  }, [chat])
+  }, [chat, speech])
+
+  const onStarter = useCallback(
+    (starter: Starter) => void submit({ text: starter.prompt, withPage: starter.usesPage }),
+    [submit]
+  )
+
+  const lastAnswerIsImage = Boolean(chat.messages.at(-1)?.image)
 
   return (
     <main className="relative flex h-full flex-col bg-background font-mono text-text">
       <Header
-        gateway={gateway}
-        models={models}
-        modelId={modelId}
-        onModelChange={setModelId}
+        gateway={gateway.state}
+        models={gateway.models}
+        modelId={gateway.modelId}
+        onModelChange={gateway.setModelId}
         label={pickerLabel}
         onOpenHistory={() => setHistoryOpen(true)}
         onNewChat={startNew}
@@ -172,7 +86,7 @@ export function Panel() {
       />
 
       {view === 'models' && (
-        <ModelsScreen onBack={() => setView('chat')} onChanged={() => probe()} />
+        <ModelsScreen onBack={() => setView('chat')} onChanged={gateway.refresh} />
       )}
       {view === 'settings' && (
         <SettingsScreen
@@ -190,6 +104,7 @@ export function Panel() {
           activeId={chat.chatId}
           onOpen={(id) => {
             chat.openChat(id)
+            speech.stop()
             setNotice(null)
             setHistoryOpen(false)
           }}
@@ -205,39 +120,82 @@ export function Panel() {
 
       <div className="flex-1 overflow-y-auto px-3 py-3">
         {chat.messages.length === 0 ? (
-          gateway !== 'down' && <EmptyState disabled={!modelId} onStarter={onStarter} />
+          gateway.state !== 'down' && (
+            <EmptyState disabled={!gateway.modelId} onStarter={onStarter} />
+          )
         ) : (
           <Transcript
             messages={chat.messages}
             busy={chat.busy}
-            onRegenerate={() => chat.regenerate({ model: modelId })}
+            chatKey={chat.chatId ?? ''}
+            onRegenerate={() =>
+              chat.regenerate({
+                model: gateway.modelId,
+                ...(lastAnswerIsImage ? { mode: 'image' as const } : {})
+              })
+            }
+            renderActions={(message, key) =>
+              message.content && (
+                <SpeakButton
+                  speaking={speech.speaking === key}
+                  loading={speech.loading && speech.speaking === key}
+                  onClick={() => speech.toggle(key, message.content)}
+                />
+              )
+            }
           />
         )}
         <div ref={endRef} />
       </div>
 
       {/* Rendered whenever there is a notice, including before the first message. */}
-      {notice && (
+      {(notice ?? gateway.problem) && (
         <p role="status" className="px-4 pb-1 text-meta leading-relaxed text-text-secondary">
-          {notice}
+          {notice ?? gateway.problem}
         </p>
       )}
 
-      <Composer
-        draft={draft}
-        onDraftChange={setDraft}
-        onSubmit={() => void submit(draft, usePage)}
+      <ChatComposer
         busy={chat.busy}
         onCancel={chat.cancel}
-        canSend={Boolean(draft.trim()) && Boolean(modelId)}
-        usePage={usePage}
-        onUsePageChange={setUsePage}
-        canAttachImage={canAttachImage}
-        pendingImage={pending}
-        onAttachImage={() => void attachScreenshot()}
-        onRemoveImage={() => setPending(null)}
+        canSend={Boolean(gateway.modelId)}
+        // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages).
+        canAttachImage={mayAcceptImages(model)}
         enterToSend={prefs.enterToSend}
+        onNotice={setNotice}
+        submit={submit}
       />
     </main>
+  )
+}
+
+/** Speak each answer as it finishes, when the user turned that on. */
+function useAutoRead(
+  chat: { busy: boolean; messages: readonly Message[]; chatId: string | null },
+  enabled: boolean,
+  speak: (key: string, text: string) => void
+) {
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    const last = chat.messages.at(-1)
+    if (enabled && wasBusy.current && !chat.busy && last?.role === 'assistant' && last.content) {
+      speak(`${chat.chatId ?? ''}:${chat.messages.length - 1}`, last.content)
+    }
+    wasBusy.current = chat.busy
+  }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
+}
+
+function SpeakButton(props: { speaking: boolean; loading: boolean; onClick: () => void }) {
+  if (props.loading) {
+    return (
+      <span className="grid h-8 w-8 place-items-center">
+        <Spinner />
+      </span>
+    )
+  }
+  return (
+    <IconButton label={props.speaking ? 'Stop reading' : 'Read aloud'} onClick={props.onClick}>
+      {props.speaking ? <SpeakerSlash size={15} /> : <SpeakerHigh size={15} />}
+    </IconButton>
   )
 }

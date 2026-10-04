@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowClockwise, Browser, Camera, Check, Copy } from '@phosphor-icons/react'
+import { ArrowClockwise, Browser, Camera, Check, Copy, DownloadSimple } from '@phosphor-icons/react'
 import type { Message } from './useChat'
 import { IconButton } from './IconButton'
 
@@ -16,7 +16,9 @@ export interface TranscriptProps {
   readonly busy: boolean
   readonly onRegenerate: () => void
   /** Extra per-answer actions (read aloud), supplied by the panel. */
-  readonly renderActions?: (message: Message) => ReactNode
+  readonly renderActions?: (message: Message, key: string) => ReactNode
+  /** Distinguishes messages across chats, so per-message state (speaking) does not leak. */
+  readonly chatKey?: string
 }
 
 export function Transcript(props: TranscriptProps) {
@@ -32,7 +34,7 @@ export function Transcript(props: TranscriptProps) {
             message={message}
             canRegenerate={i === lastAssistant && !props.busy}
             onRegenerate={props.onRegenerate}
-            extra={props.renderActions?.(message)}
+            extra={props.renderActions?.(message, `${props.chatKey ?? ''}:${i}`)}
           />
         )
       )}
@@ -74,24 +76,24 @@ function AssistantTurn(props: {
   extra: ReactNode
 }) {
   const { message } = props
-  const settled = !message.streaming && message.content.length > 0
+  const settled = !message.streaming && (message.content.length > 0 || Boolean(message.image))
   return (
     <li className="flex flex-col gap-1" aria-label="Off Grid">
+      {message.image && <GeneratedImage src={message.image} />}
       <div className="og-md text-h3 leading-relaxed text-text-secondary">
         {message.content ? (
           <Markdown remarkPlugins={[remarkGfm]} components={{ a: ExternalLink }}>
             {message.content}
           </Markdown>
         ) : (
-          message.streaming && (
-            <span className="og-pulse inline-block h-3 w-3 rounded-full bg-text" />
-          )
+          message.streaming &&
+          !message.image && <span className="og-pulse inline-block h-3 w-3 rounded-full bg-text" />
         )}
       </div>
       {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
       {settled && (
         <div className="-ml-1.5 flex items-center">
-          <CopyButton text={message.content} />
+          {message.content && <CopyButton text={message.content} />}
           {props.extra}
           {props.canRegenerate && (
             <IconButton label="Regenerate" onClick={props.onRegenerate}>
@@ -101,6 +103,23 @@ function AssistantTurn(props: {
         </div>
       )}
     </li>
+  )
+}
+
+function GeneratedImage({ src }: { src: string }) {
+  return (
+    <figure className="group relative w-fit overflow-hidden rounded-xl border border-border-light">
+      <img src={src} alt="Generated image" className="block max-h-80 max-w-full" />
+      <a
+        href={src}
+        download="off-grid-image.jpg"
+        aria-label="Download image"
+        title="Download image"
+        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-text opacity-0 group-hover:opacity-100 focus:opacity-100"
+      >
+        <DownloadSimple size={14} />
+      </a>
+    </figure>
   )
 }
 

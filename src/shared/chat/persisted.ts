@@ -18,7 +18,15 @@ export const CONVERSATION_KEY = 'offgrid.conversation.v1'
 export interface PersistedTurn {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  /** A generated image on an assistant turn. Kept for display, never sent to the model. */
+  readonly image?: string
 }
+
+/** Stored images: JPEG or PNG data URIs only, the same allowlist the port uses. */
+const STORED_IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/
+
+/** Largest stored image. The worker re-encodes generated images well under this. */
+export const MAX_STORED_IMAGE_CHARS = 1_500_000
 
 /**
  * Cap on stored turns.
@@ -58,14 +66,21 @@ export function fromPersisted(raw: unknown): PersistedTurn[] | null {
     if (typeof item !== 'object' || item === null) {
       return null
     }
-    const turn = item as { role?: unknown; content?: unknown }
+    const turn = item as { role?: unknown; content?: unknown; image?: unknown }
     if (turn.role !== 'user' && turn.role !== 'assistant') {
       return null
     }
     if (typeof turn.content !== 'string') {
       return null
     }
-    out.push({ role: turn.role, content: turn.content })
+    out.push({ role: turn.role, content: turn.content, ...storedImage(turn.image) })
   }
   return out
+}
+
+/** Keep a stored image only if it is a valid, bounded data URI; drop it otherwise. */
+function storedImage(raw: unknown): { image?: string } {
+  return typeof raw === 'string' && raw.length <= MAX_STORED_IMAGE_CHARS && STORED_IMAGE.test(raw)
+    ? { image: raw }
+    : {}
 }

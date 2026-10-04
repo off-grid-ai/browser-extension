@@ -10,6 +10,7 @@
 // test would never cover.
 
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
+import type { PersistedTurn } from '@shared/chat/persisted'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
@@ -18,6 +19,8 @@ export interface Message {
   readonly error?: string
   /** True while tokens are still arriving for this turn. */
   readonly streaming?: boolean
+  /** On an assistant turn: a generated image. */
+  readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */
   readonly context?: { readonly page: boolean; readonly image: boolean }
 }
@@ -37,20 +40,34 @@ export const initialState: ChatState = {
   usedImage: false
 }
 
+/** What the model is told about a generated-image turn in place of the image. */
+export const IMAGE_PLACEHOLDER = '[Generated an image for the request above.]'
+
 /**
- * The settled turns to replay on the next request.
+ * Settled turns, in order, with failed exchanges removed.
  *
  * Excludes the turn currently streaming (it has no complete content yet) and any turn that
  * ended in an error with nothing to show. Empty assistant turns are dropped rather than sent
  * as blank content, which some runtimes reject.
+ *
+ * `keepImages` decides who the list is for: the MODEL never sees pixels, so a generated-image
+ * turn becomes a text placeholder; STORAGE keeps the image so a reopened chat shows it.
  */
-export function historyFor(state: ChatState): HistoryTurn[] {
-  const out: HistoryTurn[] = []
+function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
+  const out: PersistedTurn[] = []
   for (const m of state.messages) {
     if (m.streaming) {
       continue
     }
     if (m.role === 'assistant' && m.content.length === 0) {
+      if (m.image) {
+        out.push(
+          keepImages
+            ? { role: 'assistant', content: '', image: m.image }
+            : { role: 'assistant', content: IMAGE_PLACEHOLDER }
+        )
+        continue
+      }
       // Drop the orphaned user turn that precedes it too: a user turn with no answer
       // replayed as history reads to the model as a question it already declined.
       out.pop()
@@ -65,13 +82,22 @@ export function historyFor(state: ChatState): HistoryTurn[] {
   if (out.at(-1)?.role === 'user') {
     out.pop()
   }
-
   return out
+}
+
+/** The settled turns to replay to the model on the next request. */
+export function historyFor(state: ChatState): HistoryTurn[] {
+  return settledTurns(state, false)
+}
+
+/** The settled transcript to store, generated images included. */
+export function transcriptFor(state: ChatState): PersistedTurn[] {
+  return settledTurns(state, true)
 }
 
 export type ChatAction =
   | { type: 'send'; prompt: string }
-  | { type: 'restore'; turns: readonly HistoryTurn[] }
+  | { type: 'restore'; turns: readonly (HistoryTurn | PersistedTurn)[] }
   | { type: 'event'; event: ChatEvent }
   | { type: 'disconnected' }
   | { type: 'clear' }
@@ -103,7 +129,11 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       // Restored turns are always settled — nothing was streaming when the panel closed.
       return {
         ...initialState,
-        messages: action.turns.map((t) => ({ role: t.role, content: t.content }))
+        messages: action.turns.map((t) => ({
+          role: t.role,
+          content: t.content,
+          ...((t as PersistedTurn).image ? { image: (t as PersistedTurn).image as string } : {})
+        }))
       }
 
     case 'event':
@@ -117,12 +147,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         busy: false,
         messages: state.messages.map((m) =>
           m.streaming
-            ? {
-                role: m.role,
-                content: m.content,
-                streaming: false,
-                error: 'The connection to Off Grid AI Desktop dropped.'
-              }
+            ? { ...m, streaming: false, error: 'The connection to Off Grid AI Desktop dropped.' }
             : m
         )
       }
@@ -182,14 +207,18 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     case 'done':
       return { ...state, busy: false, messages: settle(state.messages) }
 
+    case 'image':
+      return {
+        ...state,
+        messages: state.messages.map((m) => (m.streaming ? { ...m, image: event.dataUrl } : m))
+      }
+
     case 'error':
       return {
         ...state,
         busy: false,
         messages: state.messages.map((m) =>
-          m.streaming
-            ? { role: m.role, content: m.content, streaming: false, error: event.message }
-            : m
+          m.streaming ? { ...m, streaming: false, error: event.message } : m
         )
       }
 
@@ -224,13 +253,11 @@ function appendToStreaming(messages: readonly Message[], content: string): Messa
   const next = [...messages]
   const target = next[index]
   if (target) {
-    next[index] = { role: target.role, content: target.content + content, streaming: true }
+    next[index] = { ...target, content: target.content + content, streaming: true }
   }
   return next
 }
 
 function settle(messages: readonly Message[]): Message[] {
-  return messages.map((m) =>
-    m.streaming ? { role: m.role, content: m.content, streaming: false } : m
-  )
+  return messages.map((m) => (m.streaming ? { ...m, streaming: false } : m))
 }

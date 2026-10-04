@@ -18,7 +18,15 @@ export async function launch(
     // Opt-in override for environments whose preinstalled Chromium differs from the pinned
     // Playwright build (e.g. cloud containers). Unset everywhere else.
     ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
-    args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
+    args: [
+      `--disable-extensions-except=${EXTENSION_PATH}`,
+      `--load-extension=${EXTENSION_PATH}`,
+      // A synthetic microphone that auto-grants, so voice input runs without a real device
+      // or a permission prompt Playwright cannot click.
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required'
+    ]
   })
   return { context, gateway }
 }

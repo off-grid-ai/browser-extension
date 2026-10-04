@@ -62,7 +62,7 @@ function trimTurns(turns: readonly PersistedTurn[]): PersistedTurn[] {
 }
 
 function chatChars(chat: StoredChat): number {
-  return chat.turns.reduce((n, t) => n + t.content.length, 0)
+  return chat.turns.reduce((n, t) => n + t.content.length + (t.image?.length ?? 0), 0)
 }
 
 /** Drop the oldest chats until the library fits both caps. Input must be newest first. */

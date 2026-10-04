@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { historyFor, initialState, lastPrompt, reduce, type ChatState } from './chat-state'
+import {
+  historyFor,
+  IMAGE_PLACEHOLDER,
+  initialState,
+  lastPrompt,
+  reduce,
+  transcriptFor,
+  type ChatState
+} from './chat-state'
 import type { ChatEvent } from '@shared/messaging/port'
 
 // The reducer is tested directly rather than through a render. Every case below is an
@@ -300,5 +308,51 @@ describe('historyFor — never ends on a user turn', () => {
   it('yields nothing when the only turn is an unanswered question', () => {
     const s = send(initialState, 'q')
     expect(historyFor(s)).toEqual([])
+  })
+})
+
+describe('generated images', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+  const drawn = () =>
+    event(event(send(initialState, 'a fox'), { type: 'image', dataUrl: PNG }), { type: 'done' })
+
+  it('attaches the image to the open answer and settles it', () => {
+    const s = drawn()
+    expect(s.messages.at(-1)).toEqual({
+      role: 'assistant',
+      content: '',
+      streaming: false,
+      image: PNG
+    })
+    expect(s.busy).toBe(false)
+  })
+
+  it('tells the model a placeholder, never the pixels', () => {
+    expect(historyFor(drawn())).toEqual([
+      { role: 'user', content: 'a fox' },
+      { role: 'assistant', content: IMAGE_PLACEHOLDER }
+    ])
+  })
+
+  it('stores the image so a reopened chat shows it', () => {
+    expect(transcriptFor(drawn())).toEqual([
+      { role: 'user', content: 'a fox' },
+      { role: 'assistant', content: '', image: PNG }
+    ])
+  })
+
+  it('restores an image turn', () => {
+    const s = reduce(initialState, { type: 'restore', turns: transcriptFor(drawn()) })
+    expect(s.messages[1]?.image).toBe(PNG)
+  })
+
+  it('keeps the image through a later error on the same turn', () => {
+    let s = event(send(initialState, 'a fox'), { type: 'image', dataUrl: PNG })
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    expect(s.messages.at(-1)?.image).toBe(PNG)
+  })
+
+  it('ignores an image with no open turn', () => {
+    expect(event(initialState, { type: 'image', dataUrl: PNG }).messages).toEqual([])
   })
 })

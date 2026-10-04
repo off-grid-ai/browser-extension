@@ -1,0 +1,72 @@
+import { test, expect, type BrowserContext } from '@playwright/test'
+import type { StubGateway } from './fixtures/gateway'
+import { launch, openPanel, send } from './fixtures/extension'
+
+// Voice in, voice out, and image generation: each one round-trips through the worker to the
+// stub gateway, which logs what it received.
+
+test.describe('modalities', () => {
+  let context: BrowserContext
+  let gateway: StubGateway | null
+
+  test.afterEach(async () => {
+    await context?.close()
+    await gateway?.close()
+  })
+
+  test('Create image generates a picture into the chat and keeps it on reopen', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+
+    await page.getByRole('button', { name: 'Add' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Create image' }).click()
+    await expect(page.getByLabel('Message')).toHaveAttribute('placeholder', 'Describe an image')
+    await send(page, 'a lighthouse at dusk')
+
+    const image = page.getByRole('img', { name: 'Generated image' })
+    await expect(image).toBeVisible()
+    await expect(image).toHaveAttribute('src', /^data:image\/(jpeg|png);base64,/)
+    await expect(page.getByRole('link', { name: 'Download image' })).toHaveCount(1)
+    expect(gateway?.management.log.some((l) => l.startsWith('POST /v1/images/generations'))).toBe(
+      true
+    )
+    await page.screenshot({ path: 'e2e/screenshots/chat-image.png' })
+
+    await page.reload()
+    await expect(page.getByRole('img', { name: 'Generated image' })).toBeVisible()
+  })
+
+  test('Read aloud asks the desktop voice for speech', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await send(page, 'Say hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Read aloud' }).click()
+    await expect(page.getByRole('button', { name: 'Stop reading' })).toBeVisible()
+    const speech = gateway?.management.log.find((l) => l.startsWith('POST /v1/audio/speech'))
+    expect(speech).toContain('"input":"Hello from the stub"')
+    await page.screenshot({ path: 'e2e/screenshots/chat-read-aloud.png' })
+  })
+
+  test('Voice input records, transcribes on the desktop, and fills the composer', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+
+    await page.getByRole('button', { name: 'Voice input' }).click()
+    const stop = page.getByRole('button', { name: 'Stop recording' })
+    await expect(stop).toBeVisible()
+    await expect(page.getByLabel('Message')).toHaveAttribute('placeholder', 'Listening...')
+    await page.screenshot({ path: 'e2e/screenshots/chat-recording.png' })
+    await page.waitForTimeout(600)
+    await stop.click()
+
+    await expect(page.getByLabel('Message')).toHaveValue('what is on this page')
+    const upload = gateway?.management.log.find((l) =>
+      l.startsWith('POST /v1/audio/transcriptions')
+    )
+    expect(upload).toBeTruthy()
+  })
+})

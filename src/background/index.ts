@@ -9,7 +9,8 @@ import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
-import { gateway as client, handleRequest } from './requests'
+import { gateway as client, handleRequest, media } from './requests'
+import { reencode } from './tab-access'
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.
@@ -79,7 +80,32 @@ interface RunContext {
   readonly send: (event: ChatEvent) => void
 }
 
-async function run({ command, controller, send }: RunContext): Promise<void> {
+/**
+ * Generate an image for the open turn.
+ *
+ * Re-encoded to JPEG before it reaches the panel: a diffusion PNG is 1-2 MB, and the panel
+ * stores it with the chat. The JPEG is a fraction of that at no visible cost.
+ */
+async function runImage({ command, controller, send }: RunContext): Promise<void> {
+  send({ type: 'accepted', usedPageText: false, usedImage: false })
+  const result = await media.generateImage(command.prompt, controller.signal)
+  if (!result.ok) {
+    send({ type: 'error', kind: result.error.kind, message: result.error.message })
+    return
+  }
+  const jpeg = await reencode(result.value, 1, 0.88)
+  send({ type: 'image', dataUrl: jpeg ?? result.value })
+  send({ type: 'done' })
+}
+
+async function run(context: RunContext): Promise<void> {
+  if (context.command.mode === 'image') {
+    return runImage(context)
+  }
+  return runChat(context)
+}
+
+async function runChat({ command, controller, send }: RunContext): Promise<void> {
   const history: ChatTurn[] = (command.history ?? []).map((t) => ({
     role: t.role,
     content: t.content

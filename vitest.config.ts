@@ -69,6 +69,11 @@ export default defineConfig({
         'src/sidepanel/library-store.ts',
         'src/sidepanel/rpc.ts',
         'src/sidepanel/usePrefs.ts',
+        'src/sidepanel/useSpeech.ts',
+        'src/sidepanel/useRecorder.ts',
+        'src/sidepanel/useGateway.ts',
+        'src/sidepanel/useSubmit.ts',
+        'src/permissions/**',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'

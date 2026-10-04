@@ -8,7 +8,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { CHAT_PORT, parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
-import { historyFor, initialState, lastPrompt, reduce, type ChatState } from './chat-state'
+import {
+  historyFor,
+  initialState,
+  lastPrompt,
+  reduce,
+  transcriptFor,
+  type ChatState
+} from './chat-state'
 import { loadLibrary, removeAllChats, removeChat, saveChat } from './library-store'
 
 export type { Message } from './chat-state'
@@ -95,7 +102,7 @@ export function useChat(): UseChat {
   useEffect(() => {
     if (!state.busy && dirtyRef.current && state.messages.length > 0 && chatId) {
       dirtyRef.current = false
-      void saveChat(chatId, historyFor(state)).then(setLibrary)
+      void saveChat(chatId, transcriptFor(state)).then(setLibrary)
     }
   }, [state, chatId])
 

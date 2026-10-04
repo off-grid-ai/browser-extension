@@ -124,7 +124,11 @@ export async function capturePage(): Promise<CaptureResult> {
  * OffscreenCanvas because an MV3 service worker has no DOM — `document.createElement`
  * is not available here, which is the trap in every tutorial that assumes a background page.
  */
-async function reencode(dataUrl: string, scale: number, quality: number): Promise<string | null> {
+export async function reencode(
+  dataUrl: string,
+  scale: number,
+  quality: number
+): Promise<string | null> {
   try {
     const blob = await (await fetch(dataUrl)).blob()
     const bitmap = await createImageBitmap(blob)

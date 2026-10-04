@@ -262,3 +262,19 @@ describe('searchChats', () => {
     expect(searchChats(long, 'needle')[0]?.snippet.startsWith('...')).toBe(true)
   })
 })
+
+describe('images count toward the budget', () => {
+  it('evicts older chats when images fill the library', () => {
+    const img = `data:image/jpeg;base64,${'A'.repeat(1_000_000)}`
+    let lib: ChatLibrary = EMPTY_LIBRARY
+    for (let i = 0; i < 5; i++) {
+      lib = upsertChat(
+        lib,
+        { id: String(i), turns: [u('draw'), { role: 'assistant', content: '', image: img }] },
+        i
+      )
+    }
+    expect(lib.chats.length).toBeLessThan(5)
+    expect(lib.chats[0]?.id).toBe('4')
+  })
+})

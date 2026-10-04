@@ -128,6 +128,36 @@ describe('parseCommand — history', () => {
   })
 })
 
+describe('parseCommand — image mode', () => {
+  it('carries image mode', () => {
+    expect(parseCommand(start({ mode: 'image' }))).toMatchObject({ mode: 'image' })
+  })
+
+  it('treats chat mode as the default and omits it', () => {
+    expect('mode' in (parseCommand(start({ mode: 'chat' })) as object)).toBe(false)
+  })
+
+  it.each(['agent', 3, null])('rejects mode %j', (mode) => {
+    expect(parseCommand(start({ mode }))).toBeNull()
+  })
+})
+
+describe('parseEvent — image', () => {
+  it('parses a generated image', () => {
+    expect(parseEvent(portFrame({ type: 'image', dataUrl: PNG }))).toEqual({
+      type: 'image',
+      dataUrl: PNG
+    })
+  })
+
+  it.each(['data:image/svg+xml;base64,PHN2Zz4=', 'https://x/a.png', 3])(
+    'rejects image %j',
+    (dataUrl) => {
+      expect(parseEvent(portFrame({ type: 'image', dataUrl }))).toBeNull()
+    }
+  )
+})
+
 describe('parseEvent', () => {
   it('parses a delta', () => {
     expect(parseEvent(portFrame({ type: 'delta', content: 'hi', reasoning: '' }))).toEqual({

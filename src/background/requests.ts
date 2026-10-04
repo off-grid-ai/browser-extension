@@ -4,7 +4,7 @@
 
 import type { Request } from '@shared/messaging/contracts'
 import { GatewayClient } from '@shared/gateway/client'
-import { MediaClient } from '@shared/gateway/media'
+import { MediaClient, speakableText } from '@shared/gateway/media'
 import { ModelsClient } from '@shared/gateway/models'
 import { SettingsClient } from '@shared/gateway/settings'
 import { fetchTransport } from './transport'
@@ -32,7 +32,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'settings.update': (r) => settings.update(r.patch),
   voices: () => settings.voices(),
   transcribe: (r) => media.transcribe(r.audio),
-  speak: (r) => media.speak(r.text, r.voice)
+  // Answers are markdown; strip it here, once, so no caller can forget.
+  speak: (r) => media.speak(speakableText(r.text), r.voice)
 }
 
 export function handleRequest(req: Request): Promise<unknown> {

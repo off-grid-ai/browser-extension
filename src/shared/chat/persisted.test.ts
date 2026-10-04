@@ -47,3 +47,25 @@ describe('fromPersisted', () => {
     expect(fromPersisted({ version: 99, turns: [{ role: 'user', content: 'q' }] })).toBeNull()
   })
 })
+
+describe('fromPersisted — images', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('keeps a valid stored image on its turn', () => {
+    const out = fromPersisted({
+      version: 1,
+      turns: [{ role: 'assistant', content: '', image: PNG }]
+    })
+    expect(out).toEqual([{ role: 'assistant', content: '', image: PNG }])
+  })
+
+  it.each([
+    'data:image/svg+xml;base64,PHN2Zz4=',
+    'https://x/a.png',
+    3,
+    `data:image/png;base64,${'A'.repeat(1_600_000)}`
+  ])('drops an unsafe or oversized image but keeps the turn: %#', (image) => {
+    const out = fromPersisted({ version: 1, turns: [{ role: 'assistant', content: 'x', image }] })
+    expect(out).toEqual([{ role: 'assistant', content: 'x' }])
+  })
+})

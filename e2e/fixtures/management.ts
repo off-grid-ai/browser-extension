@@ -6,9 +6,10 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-// A 1x1 PNG and a short silent WAV, so media responses are real decodable files.
-export const PNG_B64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+import { syntheticPng } from './png'
+
+// A synthetic PNG and a short silent WAV, so media responses are real decodable files.
+export const PNG_B64 = syntheticPng()
 const WAV_B64 = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='
 
 export interface ManagementState {

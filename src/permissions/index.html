@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Off Grid AI - Microphone</title>
+    <link rel="stylesheet" href="../sidepanel/index.css" />
+  </head>
+  <body class="grid min-h-screen place-items-center bg-background p-6 font-mono text-text">
+    <main class="flex max-w-sm flex-col gap-3">
+      <h1 class="text-h2 font-light">Microphone for voice input</h1>
+      <p class="text-h3 leading-relaxed text-text-secondary">
+        The side panel cannot show the browser's permission prompt, so it is asked here once. Audio
+        is sent to Off Grid AI Desktop on 127.0.0.1 for transcription and nowhere else.
+      </p>
+      <button
+        id="allow"
+        type="button"
+        class="w-fit rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background"
+      >
+        Allow microphone
+      </button>
+      <p id="status" role="status" class="text-meta text-text-muted"></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -40,13 +40,19 @@ export type ChatCommand =
       readonly pageText?: string
       /** A screenshot data URI, when the user attached one. */
       readonly imageDataUrl?: string
+      /** 'image' generates a picture from the prompt instead of a chat reply. */
+      readonly mode?: ChatMode
     }
   | { readonly type: 'cancel' }
+
+export type ChatMode = 'chat' | 'image'
 
 /** What the worker streams back. */
 export type ChatEvent =
   | { readonly type: 'delta'; readonly content: string; readonly reasoning: string }
   | { readonly type: 'done' }
+  /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
+  | { readonly type: 'image'; readonly dataUrl: string }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
   /** Emitted once before the first delta, so the UI can show what was actually sent. */
   | {
@@ -106,6 +112,8 @@ export function parseCommand(raw: unknown): ChatCommand | null {
  * Split out of parseCommand because that function tripped the complexity cap once history
  * validation was added. The cap is a design signal, not an obstacle — one function
  * dispatching on frame type, another validating the one frame with a payload.
+ *
+ * optionalFieldsValid narrows the optional fields; the casts in the return restate that.
  */
 function parseStart(frame: Record<string, unknown>): ChatCommand | null {
   // A start with an empty prompt is not a degenerate request to handle gracefully; it is a
@@ -114,7 +122,7 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     return null
   }
 
-  if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
+  if (!optionalFieldsValid(frame)) {
     return null
   }
 
@@ -127,6 +135,22 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     history = parsed
   }
 
+  return {
+    type: 'start',
+    prompt: frame.prompt,
+    model: frame.model,
+    ...(history === undefined ? {} : { history }),
+    ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
+    ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl as string }),
+    ...(frame.mode === 'image' ? { mode: 'image' as const } : {})
+  }
+}
+
+/** The scalar optional fields of a start frame: page text, attached image, mode. */
+function optionalFieldsValid(frame: Record<string, unknown>): boolean {
+  if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
+    return false
+  }
   // Validated against a strict allowlist rather than a `startsWith('data:image')` check.
   // The value reaches an HTTP body; a permissive check would let an arbitrary string (or an
   // svg+xml payload) through.
@@ -134,17 +158,9 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     frame.imageDataUrl !== undefined &&
     (typeof frame.imageDataUrl !== 'string' || !IMAGE_DATA_URL.test(frame.imageDataUrl))
   ) {
-    return null
+    return false
   }
-
-  return {
-    type: 'start',
-    prompt: frame.prompt,
-    model: frame.model,
-    ...(history === undefined ? {} : { history }),
-    ...(frame.pageText === undefined ? {} : { pageText: frame.pageText }),
-    ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl })
-  }
+  return frame.mode === undefined || frame.mode === 'chat' || frame.mode === 'image'
 }
 
 /**
@@ -189,6 +205,10 @@ export function parseEvent(raw: unknown): ChatEvent | null {
       return { type: 'delta', content: frame.content, reasoning: frame.reasoning }
     case 'done':
       return { type: 'done' }
+    case 'image':
+      return typeof frame.dataUrl === 'string' && IMAGE_DATA_URL.test(frame.dataUrl)
+        ? { type: 'image', dataUrl: frame.dataUrl }
+        : null
     case 'error':
       if (!isNonEmptyString(frame.kind) || !isNonEmptyString(frame.message)) {
         return null

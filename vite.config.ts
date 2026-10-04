@@ -30,7 +30,8 @@ export default defineConfig(({ mode }) => ({
         // NOTE: the content script is NOT built here. It needs a single-file IIFE with no
         // imports, which code-splitting cannot produce — see vite.content.config.ts.
         popup: resolve(__dirname, 'src/popup/index.html'),
-        sidepanel: resolve(__dirname, 'src/sidepanel/index.html')
+        sidepanel: resolve(__dirname, 'src/sidepanel/index.html'),
+        permissions: resolve(__dirname, 'src/permissions/index.html')
       },
       output: {
         entryFileNames: '[name].js',
