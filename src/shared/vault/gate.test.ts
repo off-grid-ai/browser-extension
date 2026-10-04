@@ -6,9 +6,12 @@ describe('vaultGate', () => {
     expect(vaultGate({ id: 'a', type: 'status', state: 'locked' })).toBe('locked')
   })
 
-  it.each(['pro_required', 'not_paired', 'desktop_unavailable'])('names a %s denial', (reason) => {
-    expect(vaultGate({ id: 'a', type: 'denied', reason })).toBe(reason)
-  })
+  it.each(['pro_required', 'not_paired', 'desktop_unavailable', 'vault_unavailable'])(
+    'names a %s denial',
+    (reason) => {
+      expect(vaultGate({ id: 'a', type: 'denied', reason })).toBe(reason)
+    }
+  )
 
   it('anything else is unreachable', () => {
     expect(vaultGate(null)).toBe('unreachable')

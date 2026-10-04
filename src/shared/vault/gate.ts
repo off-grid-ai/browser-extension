@@ -3,7 +3,10 @@
 
 import type { VaultResponse, VaultState } from './types'
 
-export type VaultGate = VaultState | 'pro_required' | 'desktop_unavailable' | 'unreachable'
+const GATED = new Set(['desktop_unavailable', 'vault_unavailable'])
+
+export type VaultGate =
+  VaultState | 'pro_required' | 'vault_unavailable' | 'desktop_unavailable' | 'unreachable'
 
 export function vaultGate(res: VaultResponse | null): VaultGate {
   if (res?.type === 'status') {
@@ -12,8 +15,8 @@ export function vaultGate(res: VaultResponse | null): VaultGate {
   if (res?.type === 'denied' && (res.reason === 'pro_required' || res.reason === 'not_paired')) {
     return res.reason
   }
-  if (res?.type === 'denied' && res.reason === 'desktop_unavailable') {
-    return 'desktop_unavailable'
+  if (res?.type === 'denied' && GATED.has(res.reason)) {
+    return res.reason as VaultGate
   }
   return 'unreachable'
 }

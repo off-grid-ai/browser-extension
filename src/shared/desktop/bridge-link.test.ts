@@ -185,6 +185,16 @@ describe('BridgeLink against the real bridge service', () => {
     })
   })
 
+  it('a Pro desktop that cannot answer for the vault yet asks for an update, not an upgrade', async () => {
+    const w = await paired({ ...PRO, vault: false, tools: false })
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'denied',
+      reason: 'vault_unavailable'
+    })
+    expect((await w.link.runTool('mail_send', {})).output).toMatch(/Update it/)
+  })
+
   it('works with Pro: vault and native tools reach the desktop', async () => {
     const w = await paired(PRO)
     expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({

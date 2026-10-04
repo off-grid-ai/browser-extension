@@ -12,6 +12,8 @@ const COPY: Partial<Record<VaultGate, string>> = {
     'Your vault lives in Off Grid AI Desktop. Open it on this computer to use it here.',
   pro_required:
     'The vault is part of Off Grid AI Pro. Upgrade in Off Grid AI Desktop and it opens here too, with autofill and the password generator.',
+  vault_unavailable:
+    'This version of Off Grid AI Desktop cannot open the vault for the browser yet. Update it to the latest version, restart it, and the vault opens here.',
   not_initialized: 'Set up your vault in Off Grid AI Desktop first. It then opens here.'
 }
 

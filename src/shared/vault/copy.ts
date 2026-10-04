@@ -11,7 +11,8 @@ const DENIED_COPY: Record<string, string> = {
   unsupported_kind:
     'Your Off Grid AI Desktop vault keeps passwords and notes. Cards and addresses are not supported there yet.',
   pro_required: 'The vault is part of Off Grid AI Pro.',
-  desktop_unavailable: 'Open Off Grid AI Desktop to use your vault.'
+  desktop_unavailable: 'Open Off Grid AI Desktop to use your vault.',
+  vault_unavailable: 'Update Off Grid AI Desktop to use your vault here.'
 }
 
 /** A refusal or error, in words. `fallback` covers anything the desktop did not explain. */

@@ -57,7 +57,9 @@ class Unauthorized extends Error {}
 
 /** The desktop answers with short codes; these are what a person (or the model) reads. */
 const ERROR_COPY: Record<string, string> = {
-  tools_unavailable: 'This tool needs Off Grid AI Pro on the desktop.',
+  pro_required: 'This tool needs Off Grid AI Pro on the desktop.',
+  tools_unavailable:
+    'Off Grid AI Desktop has no tools for the browser yet. Update it to the latest version.',
   connectors_unavailable: 'No connectors are set up in Off Grid AI Desktop.',
   chats_unavailable: 'Chat sync is off in Off Grid AI Desktop.'
 }
@@ -256,8 +258,8 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
             : { id: request.id, type: 'denied', reason: 'not_paired' }
         }
         const message = error instanceof Error ? error.message : 'failed'
-        return message === 'pro_required'
-          ? { id: request.id, type: 'denied', reason: 'pro_required' }
+        return message === 'pro_required' || message === 'vault_unavailable'
+          ? { id: request.id, type: 'denied', reason: message }
           : { id: request.id, type: 'error', message }
       }
     },
