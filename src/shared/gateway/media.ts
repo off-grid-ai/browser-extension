@@ -11,8 +11,7 @@
 
 import { classify, type ClassifiedError } from './errors'
 import { DEFAULT_GATEWAY, type Transport } from './client'
-
-export type MediaResult<T> = { ok: true; value: T } | { ok: false; error: ClassifiedError }
+import { call, type CallInit, type GatewayResult } from './call'
 
 /** Recording formats the desktop's ffmpeg decoder accepts. */
 const AUDIO_DATA_URL =
@@ -147,53 +146,43 @@ export class MediaClient {
     private readonly baseUrl: string = DEFAULT_GATEWAY
   ) {}
 
-  private async call<T>(
+  private post<T>(
     path: string,
-    init: { body: string | Uint8Array; headers: Record<string, string>; signal?: AbortSignal },
+    init: Omit<CallInit, 'method'>,
     parse: (body: string) => T
-  ): Promise<MediaResult<T>> {
-    try {
-      const res = await this.transport.request(`${this.baseUrl}${path}`, {
-        method: 'POST',
-        ...init
-      })
-      const body = await res.text()
-      if (!res.ok) {
-        return {
-          ok: false,
-          error: res.status === 501 ? NO_IMAGE_MODEL : classify({ status: res.status, body })
-        }
-      }
-      return { ok: true, value: parse(body) }
-    } catch (error) {
-      return { ok: false, error: classify({ error }) }
-    }
+  ): Promise<GatewayResult<T>> {
+    return call(this.transport, {
+      url: `${this.baseUrl}${path}`,
+      init: { method: 'POST', ...init },
+      parse,
+      onFailure: (status, body) => (status === 501 ? NO_IMAGE_MODEL : classify({ status, body }))
+    })
   }
 
-  transcribe(audioDataUrl: string): Promise<MediaResult<string>> {
+  transcribe(audioDataUrl: string): Promise<GatewayResult<string>> {
     let multipart: { contentType: string; body: Uint8Array }
     try {
       multipart = multipartBody(audioFile(audioDataUrl), `offgrid${Date.now().toString(36)}`)
     } catch {
       return Promise.resolve({ ok: false, error: BAD_RECORDING })
     }
-    return this.call(
+    return this.post(
       '/audio/transcriptions',
       { body: multipart.body, headers: { 'content-type': multipart.contentType } },
       parseTranscription
     )
   }
 
-  speak(text: string, voice?: string): Promise<MediaResult<string>> {
-    return this.call(
+  speak(text: string, voice?: string): Promise<GatewayResult<string>> {
+    return this.post(
       '/audio/speech',
       { body: speechBody(text, voice), headers: { 'content-type': 'application/json' } },
       parseSpeech
     )
   }
 
-  generateImage(prompt: string, signal?: AbortSignal): Promise<MediaResult<string>> {
-    return this.call(
+  generateImage(prompt: string, signal?: AbortSignal): Promise<GatewayResult<string>> {
+    return this.post(
       '/images/generations',
       {
         body: imageBody(prompt),
