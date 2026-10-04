@@ -9,7 +9,8 @@ import {
   parseHello,
   parseReady,
   parseUpstream,
-  readyAad
+  readyAad,
+  type SealedChannel
 } from './socket'
 
 async function sharedKey(): Promise<CryptoKey> {
@@ -18,7 +19,11 @@ async function sharedKey(): Promise<CryptoKey> {
   return deriveSessionKey(a.privateKey, b.publicKey, 'device000001')
 }
 
-async function pair() {
+async function pair(): Promise<{
+  key: CryptoKey
+  browser: SealedChannel
+  desktop: SealedChannel
+}> {
   const key = await sharedKey()
   const link = linkName(newNonce(), newNonce())
   const deviceId = 'device000001'
