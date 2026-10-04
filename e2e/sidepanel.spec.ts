@@ -18,6 +18,14 @@ test.describe('side panel chat', () => {
     await gateway?.close()
   })
 
+  test('the toolbar icon opens the panel, with no popup in between', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    await openPanel(context)
+    const [worker] = context.serviceWorkers()
+    const behavior = await worker?.evaluate(() => chrome.sidePanel.getPanelBehavior())
+    expect(behavior).toEqual({ openPanelOnActionClick: true })
+  })
+
   test('streams a reply from the gateway', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)

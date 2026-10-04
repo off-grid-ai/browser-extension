@@ -1,4 +1,4 @@
-// Turning a failure into something the popup can actually act on.
+// Turning a failure into something the panel can actually act on.
 //
 // "Request failed" is a useless message when there are four genuinely different causes
 // with four different fixes. The user's next step depends entirely on which one it is, so

@@ -75,14 +75,14 @@ account, and the only network destination the manifest permits is your own loopb
                      runtime port    │        │  captureVisibleTab
                     (streamed) ──────┘        └────── (activeTab only)
                           │
-                 ┌──────────────┐   ┌──────────────┐
-                 │ side panel   │   │    popup     │
-                 │   (chat)     │   │  (status)    │
-                 └──────────────┘   └──────────────┘
+                 ┌──────────────┐
+                 │ side panel   │  <- opened by the toolbar icon
+                 │   (chat)     │
+                 └──────────────┘
 ```
 
-The **background service worker** is the only component that touches the network. The panel,
-the popup, and content scripts reach it over runtime messaging, so page context never gets a
+The **background service worker** is the only component that touches the network. The panel
+and content scripts reach it over runtime messaging, so page context never gets a
 direct handle on the gateway.
 
 Chat uses a **long-lived port** rather than request/response, for two reasons: `sendMessage`
@@ -184,12 +184,10 @@ src/
     transport.ts    the one real Transport: fetch to loopback, streamed
     tab-access.ts   page text + screenshot capture under activeTab
   content/        per-tab script, injected on demand — page text extraction
-  popup/          gateway status, and the way into the panel
   sidepanel/      the chat surface
     chat-state.ts   pure transcript reducer (unit tested)
     useChat.ts      port wiring (a shell)
-  ui/             components shared by popup and panel
-  ui/             components shared by popup and panel, plus the design tokens
+  ui/             shared components, plus the design tokens
   shared/
     gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
     messaging/    validated contracts — one-shot requests and the streaming port protocol

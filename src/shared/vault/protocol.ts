@@ -34,7 +34,7 @@ export const MAX_HOST_MESSAGE_BYTES = 1024 * 1024
 
 const VAULT_STATES: readonly VaultState[] = ['locked', 'unlocked', 'not_initialized', 'not_paired']
 const TOTP_CODE = /^\d{6,8}$/
-/** Six lowercase words joined by '-', shown in both the desktop window and the popup. */
+/** Six lowercase words joined by '-', shown in both the desktop window and the panel. */
 export const PAIRING_CODE = /^[a-z]+(?:-[a-z]+){5}$/
 
 /**

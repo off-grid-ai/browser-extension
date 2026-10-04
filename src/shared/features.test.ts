@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseModels } from './gateway/client'
-import { featuresFrom, NO_FEATURES, readySummary } from './features'
+import { featuresFrom, NO_FEATURES } from './features'
 
 // The body desktop model-server.ts handleModelsList returns when everything is installed:
 // the LLM (tagged from llama-server capabilities), then the active image, speech (with its
@@ -79,23 +79,5 @@ describe('featuresFrom', () => {
 
   it('offers nothing for an empty list', () => {
     expect(featuresFrom([])).toEqual(NO_FEATURES)
-  })
-})
-
-describe('readySummary', () => {
-  it('lists what is ready', () => {
-    expect(readySummary(featuresFrom(parseModels(FULL)))).toBe(
-      'Ready on this machine: chat, screenshots, agent, images, read aloud, voice input.'
-    )
-  })
-
-  it('leaves out maybes', () => {
-    expect(readySummary(featuresFrom(parseModels('{"data":[{"id":"q","kind":"chat"}]}')))).toBe(
-      'Ready on this machine: chat.'
-    )
-  })
-
-  it('says when nothing is active', () => {
-    expect(readySummary(NO_FEATURES)).toBe('No models are active. Open Models to install one.')
   })
 })

@@ -76,6 +76,10 @@ describe.each(TARGETS)('%s manifest', (target) => {
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
   })
 
+  it('has no popup: the toolbar icon opens the chat panel', () => {
+    expect(m.action).toEqual({ default_title: 'Off Grid AI' })
+  })
+
   it('exposes the chat surface as the same HTML page on both targets', () => {
     const panelPath = m.side_panel?.default_path ?? m.sidebar_action?.default_panel
     expect(panelPath).toBe('src/sidepanel/index.html')

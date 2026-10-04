@@ -1,7 +1,7 @@
 // Single source of truth for both browser manifests.
 //
 // Chrome and Firefox MV3 differ in exactly three documented places (background form,
-// the gecko settings block, and the action key's popup path resolution). Everything
+// the gecko settings block, and the chat surface key). Everything
 // else — permissions above all — is shared, so a permission can never be added to one
 // target and quietly missed on the other.
 //
@@ -79,9 +79,9 @@ export function buildManifest(target) {
     permissions: PERMISSIONS,
     host_permissions: GATEWAY_ORIGINS,
     optional_host_permissions: OPTIONAL_HOST_PERMISSIONS,
+    // No popup: clicking the icon opens the chat panel (src/background/action.ts).
     action: {
-      default_title: 'Off Grid AI',
-      default_popup: 'src/popup/index.html'
+      default_title: 'Off Grid AI'
     },
     // NO declarative `content_scripts` block, deliberately. A declared content script
     // needs a `matches` pattern, and the only pattern that makes a "works on any page"

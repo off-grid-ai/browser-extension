@@ -1,5 +1,5 @@
 // The Off Grid AI mark: the same chip logo as the desktop app and the toolbar icon.
-// Shared by the popup and the panel.
+// Used by the panel.
 
 export function Mark({ size = 24 }: { size?: number }) {
   return (

@@ -29,7 +29,6 @@ export default defineConfig(({ mode }) => ({
         background: resolve(__dirname, 'src/background/index.ts'),
         // NOTE: the content script is NOT built here. It needs a single-file IIFE with no
         // imports, which code-splitting cannot produce — see vite.content.config.ts.
-        popup: resolve(__dirname, 'src/popup/index.html'),
         sidepanel: resolve(__dirname, 'src/sidepanel/index.html'),
         permissions: resolve(__dirname, 'src/permissions/index.html')
       },

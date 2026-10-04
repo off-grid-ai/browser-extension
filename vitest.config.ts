@@ -70,6 +70,7 @@ export default defineConfig({
         'src/background/vault.ts',
         'src/background/chats.ts',
         'src/background/shortcuts.ts',
+        'src/background/action.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',

@@ -62,18 +62,3 @@ export function featuresFrom(models: readonly Model[], chatModelId?: string): Fe
     transcription: models.some((m) => m.kind === 'transcription')
   }
 }
-
-/** One line for the popup: what is ready on this machine, in plain words. */
-export function readySummary(f: Features): string {
-  const parts = [
-    f.chat && 'chat',
-    f.vision === 'yes' && 'screenshots',
-    f.tools === 'yes' && 'agent',
-    f.imageGeneration && 'images',
-    f.speech && 'read aloud',
-    f.transcription && 'voice input'
-  ].filter((p): p is string => Boolean(p))
-  return parts.length
-    ? `Ready on this machine: ${parts.join(', ')}.`
-    : 'No models are active. Open Models to install one.'
-}

@@ -14,8 +14,10 @@ import { gateway as client, handleRequest, media } from './requests'
 import { reencode } from './tab-access'
 import { runAgentMode } from './agent'
 import { registerShortcuts } from './shortcuts'
+import { registerToolbarClick } from './action'
 
 registerShortcuts()
+registerToolbarClick()
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.
@@ -166,14 +168,3 @@ async function runChat({ command, controller, send }: RunContext): Promise<void>
     send({ type: 'done' })
   }
 }
-
-// NOTE on opening the panel: there is deliberately no action.onClicked handler here.
-// The manifest sets action.default_popup, and a popup takes precedence — onClicked never
-// fires when one is declared, so a handler here would be dead code that looks live.
-//
-// The panel is opened from the popup instead (src/popup/App.tsx), calling sidePanel.open()
-// directly inside the click handler. That is not a stylistic choice: sidePanel.open()
-// requires a user-gesture context, and a runtime.sendMessage round-trip through this worker
-// loses it. The same click also confers activeTab for the tab, which is what makes the
-// panel's later page-text and capture requests work despite Chromium bug 40916430
-// (activeTab does not reliably confer from inside a side panel).
