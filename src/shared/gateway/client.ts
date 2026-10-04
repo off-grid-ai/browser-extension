@@ -22,7 +22,12 @@ export interface TransportResponse {
 export interface Transport {
   request(
     url: string,
-    init: { method: string; body?: string; signal?: AbortSignal }
+    init: {
+      method: string
+      body?: string | Uint8Array
+      headers?: Record<string, string>
+      signal?: AbortSignal
+    }
   ): Promise<TransportResponse>
 }
 

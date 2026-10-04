@@ -27,7 +27,11 @@ function stubTransport(
 ): Transport {
   return {
     async request(url, init) {
-      const spec = handler(url, init)
+      // The chat client only ever sends string bodies; bytes belong to the media client.
+      const spec = handler(url, {
+        method: init.method,
+        ...(typeof init.body === 'string' ? { body: init.body } : {})
+      })
       if (spec.throws) {
         throw spec.throws
       }

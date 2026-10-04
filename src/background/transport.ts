@@ -9,7 +9,12 @@ import type { Transport } from '@shared/gateway/client'
 
 export const fetchTransport: Transport = {
   async request(url, init) {
-    const res = await fetch(url, init)
+    // Uint8Array is a valid BodyInit at runtime; the DOM lib's generic ArrayBufferLike
+    // parameter is what trips the type, not the value.
+    const res = await fetch(url, {
+      ...init,
+      body: init.body as BodyInit | undefined
+    } as RequestInit)
     return {
       ok: res.ok,
       status: res.status,
