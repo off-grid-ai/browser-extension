@@ -69,6 +69,25 @@ test.describe('vault and desktop link', () => {
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-other-address.png' })
   })
 
+  test('the key icon list fills the password step of a two-step sign in', async () => {
+    // The panel's Fill works here; picking the same login from the in-field list must too.
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, STEP_TWO)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('region', { name: 'On this site' })).toBeVisible()
+    const password = page.getByLabel('Enter your password')
+    await password.click()
+    const box = await password.boundingBox()
+    if (!box) {
+      throw new Error('no field box')
+    }
+    await page.waitForTimeout(400)
+    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await expect(password).not.toHaveValue('')
+    expect(await page.locator('[name=hiddenPassword]').inputValue()).toBe('')
+  })
+
   test('fills the password step of a two-step sign in', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { page, panel } = await pageWithPanel(context, STEP_TWO)
