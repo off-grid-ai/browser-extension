@@ -13,6 +13,7 @@ import type { CatalogKind } from '@shared/capabilities'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
+import { PanelNavContext } from './PanelNav'
 import { HistoryDrawer } from './HistoryDrawer'
 import { IconButton } from './IconButton'
 import { ModelsScreen } from './ModelsScreen'
@@ -84,113 +85,126 @@ export function Panel() {
   const lastAnswer = chat.messages.at(-1)
   const regenerateMode = lastAnswer?.image ? 'image' : lastAnswer?.steps?.length ? 'agent' : null
 
-  return (
-    <main className="relative flex h-full flex-col bg-background font-mono text-text">
-      <Header
-        model={
-          gateway.modelId
-            ? {
-                label: currentLabel,
-                choices: gateway.choices,
-                switching: gateway.switching,
-                onPick: (id) =>
-                  void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
-                onManage: () => {
-                  setModelsTab('text')
-                  setView('models')
-                }
+  const chatHeader = () => (
+    <Header
+      model={
+        gateway.modelId
+          ? {
+              label: currentLabel,
+              choices: gateway.choices,
+              switching: gateway.switching,
+              onPick: (id) =>
+                void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
+              onManage: () => {
+                setModelsTab('text')
+                setView('models')
               }
-            : null
-        }
-        onOpenHistory={() => setHistoryOpen(true)}
-        onNewChat={startNew}
-        canStartNew={chat.messages.length > 0}
-        onOpenSettings={() => setView('settings')}
-        onOpenVault={() => setView('vault')}
-      />
-      <Overlay
-        view={view}
-        onBack={() => setView('chat')}
-        modelsTab={modelsTab}
-        onModelsChanged={gateway.refresh}
-        prefs={prefs}
-        onPrefs={setPrefs}
-        chat={chat}
-      />
+            }
+          : null
+      }
+      onOpenHistory={() => setHistoryOpen(true)}
+      onNewChat={startNew}
+      canStartNew={chat.messages.length > 0}
+    />
+  )
 
-      {historyOpen && (
-        <HistoryDrawer
-          library={chat.library}
-          activeId={chat.chatId}
-          origins={chat.origins}
-          onOpen={(id) => {
-            chat.openChat(id)
-            speech.stop()
-            setNotice(null)
-            setHistoryOpen(false)
-          }}
-          onDelete={chat.deleteChat}
-          onNewChat={startNew}
-          onClose={() => setHistoryOpen(false)}
-          onNavigate={(next) => {
-            setHistoryOpen(false)
-            setView(next)
-          }}
+  return (
+    <PanelNavContext.Provider
+      value={{
+        current: view,
+        openVault: () => setView('vault'),
+        openSettings: () => setView('settings')
+      }}
+    >
+      <main className="relative flex h-full flex-col bg-background font-mono text-text">
+        {/* A secondary screen covers the chat and carries its own nav (PanelNav). */}
+        {view === 'chat' && chatHeader()}
+        <Overlay
+          view={view}
+          onBack={() => setView('chat')}
+          modelsTab={modelsTab}
+          onModelsChanged={gateway.refresh}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          chat={chat}
         />
-      )}
 
-      <div className="flex-1 overflow-y-auto px-3 py-3">
-        {chat.messages.length === 0 ? (
-          gateway.state !== 'down' && (
-            <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
-          )
-        ) : (
-          <Transcript
-            messages={chat.messages}
-            busy={chat.busy}
-            chatKey={chat.chatId ?? ''}
-            onRegenerate={() =>
-              chat.regenerate({
-                model: gateway.modelId,
-                ...(regenerateMode ? { mode: regenerateMode } : {})
-              })
-            }
-            renderActions={(message, key) =>
-              message.content &&
-              gateway.features.speech && (
-                <SpeakButton
-                  speaking={speech.speaking === key}
-                  loading={speech.loading && speech.speaking === key}
-                  onClick={() => speech.toggle(key, message.content)}
-                />
-              )
-            }
+        {historyOpen && (
+          <HistoryDrawer
+            library={chat.library}
+            activeId={chat.chatId}
+            origins={chat.origins}
+            onOpen={(id) => {
+              chat.openChat(id)
+              speech.stop()
+              setNotice(null)
+              setHistoryOpen(false)
+            }}
+            onDelete={chat.deleteChat}
+            onNewChat={startNew}
+            onClose={() => setHistoryOpen(false)}
+            onNavigate={(next) => {
+              setHistoryOpen(false)
+              setView(next)
+            }}
           />
         )}
-        <div ref={endRef} />
-      </div>
 
-      {/* Rendered whenever there is a notice, including before the first message. */}
-      {notice ? (
-        <Banner notice={notice} onDismiss={() => setNotice(null)} />
-      ) : (
-        gateway.problem && <Banner notice={{ text: gateway.problem }} onDismiss={gateway.refresh} />
-      )}
+        <div className="flex-1 overflow-y-auto px-3 py-3">
+          {chat.messages.length === 0 ? (
+            gateway.state !== 'down' && (
+              <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
+            )
+          ) : (
+            <Transcript
+              messages={chat.messages}
+              busy={chat.busy}
+              chatKey={chat.chatId ?? ''}
+              onRegenerate={() =>
+                chat.regenerate({
+                  model: gateway.modelId,
+                  ...(regenerateMode ? { mode: regenerateMode } : {})
+                })
+              }
+              renderActions={(message, key) =>
+                message.content &&
+                gateway.features.speech && (
+                  <SpeakButton
+                    speaking={speech.speaking === key}
+                    loading={speech.loading && speech.speaking === key}
+                    onClick={() => speech.toggle(key, message.content)}
+                  />
+                )
+              }
+            />
+          )}
+          <div ref={endRef} />
+        </div>
 
-      <ChatComposer
-        busy={chat.busy}
-        onCancel={chat.cancel}
-        canSend={Boolean(gateway.modelId)}
-        features={gateway.features}
-        onOpenModels={(kind) => {
-          setModelsTab(kind)
-          setView('models')
-        }}
-        enterToSend={prefs.enterToSend}
-        onNotice={setNotice}
-        submit={submit}
-      />
-    </main>
+        {/* Rendered whenever there is a notice, including before the first message. */}
+        {notice ? (
+          <Banner notice={notice} onDismiss={() => setNotice(null)} />
+        ) : (
+          gateway.problem && (
+            <Banner notice={{ text: gateway.problem }} onDismiss={gateway.refresh} />
+          )
+        )}
+
+        <ChatComposer
+          busy={chat.busy}
+          onCancel={chat.cancel}
+          canSend={Boolean(gateway.modelId)}
+          features={gateway.features}
+          onOpenModels={(kind) => {
+            setModelsTab(kind)
+            setView('models')
+          }}
+          enterToSend={prefs.enterToSend}
+          onNotice={setNotice}
+          submit={submit}
+        />
+      </main>
+    </PanelNavContext.Provider>
   )
 }
 

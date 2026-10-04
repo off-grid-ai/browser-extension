@@ -83,4 +83,23 @@ test.describe('agent mode', () => {
     await closed
     expect(panel.isClosed()).toBe(true)
   })
+
+  test('vault, settings and close stay on every screen', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    const vault = panel.getByRole('region', { name: 'Vault' })
+    await expect(vault.getByRole('button', { name: 'Vault', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await panel.screenshot({ path: 'e2e/screenshots/nav-on-vault.png', animations: 'disabled' })
+    // Straight from the vault to settings, no Back first.
+    await vault.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = panel.getByRole('region', { name: 'Settings' })
+    await expect(settings).toBeVisible()
+    const closed = panel.waitForEvent('close')
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await closed
+  })
 })

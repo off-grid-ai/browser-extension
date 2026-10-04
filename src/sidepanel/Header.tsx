@@ -3,10 +3,10 @@
 // Laid out the way ChatGPT's extension does it — history on the left, the model as the title,
 // new chat on the right — so the surface is familiar the moment it opens. Presentational only.
 
-import { ClockCounterClockwise, GearSix, Key, NotePencil, X } from '@phosphor-icons/react'
-import { closePanel } from './closePanel'
+import { ClockCounterClockwise, NotePencil } from '@phosphor-icons/react'
 import { IconButton } from './IconButton'
 import { ModelMenu, type ModelMenuProps } from './ModelMenu'
+import { PanelNav } from './PanelNav'
 
 export interface HeaderProps {
   /** The model picker, or null before the gateway has answered. */
@@ -14,8 +14,6 @@ export interface HeaderProps {
   readonly onOpenHistory: () => void
   readonly onNewChat: () => void
   readonly canStartNew: boolean
-  readonly onOpenSettings: () => void
-  readonly onOpenVault: () => void
 }
 
 export function Header(props: HeaderProps) {
@@ -33,20 +31,12 @@ export function Header(props: HeaderProps) {
         )}
       </div>
 
-      <IconButton label="Vault" onClick={props.onOpenVault}>
-        <Key size={18} />
-      </IconButton>
-      <IconButton label="Settings" onClick={props.onOpenSettings}>
-        <GearSix size={18} />
-      </IconButton>
       {props.canStartNew && (
         <IconButton label="New chat" onClick={props.onNewChat}>
           <NotePencil size={18} />
         </IconButton>
       )}
-      <IconButton label="Close" onClick={closePanel}>
-        <X size={18} />
-      </IconButton>
+      <PanelNav />
     </header>
   )
 }

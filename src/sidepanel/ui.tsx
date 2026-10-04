@@ -6,6 +6,7 @@
 
 import type { ReactNode } from 'react'
 import { ArrowLeft } from '@phosphor-icons/react'
+import { PanelNav } from './PanelNav'
 
 export function Screen(props: {
   readonly title: string
@@ -28,6 +29,7 @@ export function Screen(props: {
         </button>
         <h1 className="flex-1 text-h3 text-text">{props.title}</h1>
         {props.actions}
+        <PanelNav />
       </header>
       <div className="flex-1 overflow-y-auto">{props.children}</div>
     </section>
