@@ -136,6 +136,14 @@ describe('parseRequest — requests with fields', () => {
     }
   )
 
+  it('accepts a tool probe for a model id', () => {
+    expect(parseRequest(envelope({ type: 'tools.probe', model: 'qwen' }))).toEqual({
+      type: 'tools.probe',
+      model: 'qwen'
+    })
+    expect(parseRequest(envelope({ type: 'tools.probe' }))).toBeNull()
+  })
+
   it('does not treat Object.prototype names as request types', () => {
     expect(parseRequest(envelope({ type: 'toString' }))).toBeNull()
     expect(parseRequest(envelope({ type: 'constructor' }))).toBeNull()

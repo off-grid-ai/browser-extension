@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { probeBody, readProbe } from './probe'
+
+const reply = (message: unknown) => JSON.stringify({ choices: [{ message }] })
+
+describe('probeBody', () => {
+  it('forces one tiny tool call', () => {
+    const body = JSON.parse(probeBody('qwen'))
+    expect(body).toMatchObject({
+      model: 'qwen',
+      tool_choice: 'required',
+      max_tokens: 16,
+      stream: false
+    })
+    expect(body.tools[0].function.name).toBe('ping')
+  })
+})
+
+describe('readProbe', () => {
+  it('is yes when the model calls the tool natively', () => {
+    const body = reply({
+      content: null,
+      tool_calls: [{ id: 'a', function: { name: 'ping', arguments: '{}' } }]
+    })
+    expect(readProbe(200, body)).toBe('yes')
+  })
+
+  it('is yes for a JSON tool call written as text', () => {
+    expect(readProbe(200, reply({ content: '{"tool":"ping","args":{}}' }))).toBe('yes')
+  })
+
+  it('is no when the model answers in prose', () => {
+    expect(readProbe(200, reply({ content: 'Pong!' }))).toBe('no')
+  })
+
+  it.each([
+    [500, '{"error":{"message":"tools param requires --jinja flag"}}'],
+    [400, '{"error":"chat template does not support tool calls"}']
+  ])('is no when the runtime refuses tools (%d)', (status, body) => {
+    expect(readProbe(status, body)).toBe('no')
+  })
+
+  it.each([
+    [409, '{"error":"no active model"}'],
+    [503, 'loading'],
+    [200, 'not json'],
+    [200, '{"choices":[]}']
+  ])('is unknown for failures that say nothing about tools (%d %s)', (status, body) => {
+    expect(readProbe(status, body)).toBe('unknown')
+  })
+})

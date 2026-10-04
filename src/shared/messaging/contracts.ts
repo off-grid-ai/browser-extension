@@ -62,6 +62,8 @@ export type Request =
   // Agent hands, worker -> content script only.
   | { readonly type: 'agent.snapshot' }
   | { readonly type: 'agent.act'; readonly action: AgentAction }
+  /** Does this chat model call tools? Probed once per model and cached. */
+  | { readonly type: 'tools.probe'; readonly model: string }
   // Voice in, voice out.
   | { readonly type: 'transcribe'; readonly audio: string }
   | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
@@ -159,6 +161,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     const parsed = parseToolCall(action.tool, action)
     return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
   },
+  'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
     typeof p.audio === 'string' && isAudioDataUrl(p.audio)
       ? { type: 'transcribe', audio: p.audio }
@@ -217,3 +220,4 @@ export type ProgressResult = GatewayResult<DownloadProgress>
 export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>
+export type ToolProbeResult = 'yes' | 'no' | 'unknown'

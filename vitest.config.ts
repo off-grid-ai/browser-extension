@@ -65,6 +65,7 @@ export default defineConfig({
         'src/background/transport.ts',
         'src/background/requests.ts',
         'src/background/agent.ts',
+        'src/background/tool-support.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',

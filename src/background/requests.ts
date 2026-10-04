@@ -8,6 +8,7 @@ import { MediaClient, speakableText } from '@shared/gateway/media'
 import { ModelsClient } from '@shared/gateway/models'
 import { SettingsClient } from '@shared/gateway/settings'
 import { fetchTransport } from './transport'
+import { probeToolSupport } from './tool-support'
 import { capturePage, extractActiveTabText } from './tab-access'
 
 export const gateway = new GatewayClient(fetchTransport)
@@ -31,6 +32,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'settings.get': () => settings.get(),
   'settings.update': (r) => settings.update(r.patch),
   voices: () => settings.voices(),
+  'tools.probe': (r) => probeToolSupport(r.model),
   transcribe: (r) => media.transcribe(r.audio),
   // Answers are markdown; strip it here, once, so no caller can forget.
   // Content-script-only requests: the worker never acts on them, whoever sends them.

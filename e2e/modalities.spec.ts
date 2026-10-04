@@ -70,3 +70,48 @@ test.describe('modalities', () => {
     expect(upload).toBeTruthy()
   })
 })
+
+test.describe('capabilities from the gateway', () => {
+  let context: BrowserContext
+  let gateway: StubGateway | null
+
+  test.afterEach(async () => {
+    await context?.close()
+    await gateway?.close()
+  })
+
+  test('a text-only desktop hides voice, read aloud, and offers image and agent as installs', async () => {
+    ;({ context, gateway } = await launch('chat-only'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model', { exact: true })).toHaveValue('stub-model')
+
+    await send(page, 'Say hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    // No transcription model: no mic. No speech model: no read aloud.
+    await expect(page.getByRole('button', { name: 'Voice input' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Read aloud' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Add' }).click()
+    await expect(
+      page.getByRole('menuitem', { name: /Create image\s*Install an image model/ })
+    ).toBeVisible()
+    // The probe got prose back, so the model cannot call tools.
+    await expect(
+      page.getByRole('menuitem', { name: /Agent\s*This model cannot call tools/ })
+    ).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/capabilities-text-only.png' })
+
+    // Choosing the unavailable image item takes the user to install one.
+    await page.getByRole('menuitem', { name: /Create image/ }).click()
+    await expect(page.getByRole('tab', { name: 'Image', selected: true })).toBeVisible()
+  })
+
+  test('a full desktop offers every control', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: 'Voice input' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add' }).click()
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Create image' })).toBeVisible()
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Agent' })).toBeVisible()
+  })
+})

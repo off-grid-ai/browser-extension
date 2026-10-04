@@ -56,7 +56,9 @@ test.describe('popup', () => {
 
     await expect(page.getByRole('heading', { name: 'Off Grid AI' })).toBeVisible()
     await expect(page.getByText('Local')).toBeVisible()
-    await expect(page.getByText(/1 model available/)).toBeVisible()
+    await expect(
+      page.getByText('Ready on this machine: chat, images, read aloud, voice input.')
+    ).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/popup-gateway-up.png' })
   })
 

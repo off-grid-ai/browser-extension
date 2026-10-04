@@ -5,10 +5,11 @@
 // shared/chat/library.ts, request shaping to shared/chat/prompt.ts, model capability to
 // shared/gateway/client.ts. This file only composes the surfaces.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import type { Model } from '@shared/messaging/contracts'
-import { advertisesVision, mayAcceptImages, modelLabel } from '@shared/gateway/client'
+import { advertisesVision, modelLabel } from '@shared/gateway/client'
+import type { CatalogKind } from '@shared/capabilities'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
@@ -32,17 +33,13 @@ export function Panel() {
   const [notice, setNotice] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [view, setView] = useState<View>('chat')
+  const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway()
   const chat = useChat()
   const speech = useSpeech(prefs)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
   const endRef = useRef<HTMLDivElement>(null)
-
-  const model = useMemo(
-    () => gateway.models.find((m) => m.id === gateway.modelId),
-    [gateway.models, gateway.modelId]
-  )
 
   // Follow the stream, and jump to the end when a chat is opened.
   useEffect(() => {
@@ -87,7 +84,11 @@ export function Panel() {
       />
 
       {view === 'models' && (
-        <ModelsScreen onBack={() => setView('chat')} onChanged={gateway.refresh} />
+        <ModelsScreen
+          initialTab={modelsTab}
+          onBack={() => setView('chat')}
+          onChanged={gateway.refresh}
+        />
       )}
       {view === 'settings' && (
         <SettingsScreen
@@ -136,7 +137,8 @@ export function Panel() {
               })
             }
             renderActions={(message, key) =>
-              message.content && (
+              message.content &&
+              gateway.features.speech && (
                 <SpeakButton
                   speaking={speech.speaking === key}
                   loading={speech.loading && speech.speaking === key}
@@ -160,8 +162,11 @@ export function Panel() {
         busy={chat.busy}
         onCancel={chat.cancel}
         canSend={Boolean(gateway.modelId)}
-        // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages).
-        canAttachImage={mayAcceptImages(model)}
+        features={gateway.features}
+        onOpenModels={(kind) => {
+          setModelsTab(kind)
+          setView('models')
+        }}
         enterToSend={prefs.enterToSend}
         onNotice={setNotice}
         submit={submit}

@@ -5,6 +5,7 @@
 // the one thing worth showing first, because "desktop app not running" is the single most
 // common reason this extension does nothing.
 
+import { featuresFrom, readySummary } from '@shared/features'
 import { useEffect, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
@@ -105,7 +106,7 @@ export function App() {
         {probe.status === 'down'
           ? probe.error.message
           : probe.status === 'up'
-            ? `${probe.models.length} model${probe.models.length === 1 ? '' : 's'} available on this machine.`
+            ? readySummary(featuresFrom(probe.models))
             : 'Checking the local gateway.'}
       </p>
 

@@ -4,6 +4,7 @@
 import { call, type GatewayResult } from './call'
 import { DEFAULT_GATEWAY, type Transport } from './client'
 import { agentBody, parseCompletion, type AgentMessage, type Completion } from '../agent/loop'
+import { probeBody, readProbe, type ToolSupport } from '../agent/probe'
 
 export class AgentGateway {
   constructor(
@@ -26,5 +27,19 @@ export class AgentGateway {
       },
       parse: parseCompletion
     })
+  }
+
+  /** Ask the model once whether it calls tools. Never throws. */
+  async probeTools(model: string): Promise<ToolSupport> {
+    try {
+      const res = await this.transport.request(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        body: probeBody(model),
+        headers: { 'content-type': 'application/json' }
+      })
+      return readProbe(res.status, await res.text())
+    } catch {
+      return 'unknown'
+    }
   }
 }

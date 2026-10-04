@@ -23,6 +23,7 @@ export type Scenario =
   | 'vision' // advertises a vision-capable model, so the screenshot control appears
   | 'no-projector' // model is active but has no mmproj, the real no-vision failure
   | 'agent' // non-streaming tool-call completions that drive a scripted agent run
+  | 'chat-only' // only a text model, which answers a tool probe in prose: media and agent hide
 
 export interface StubGateway {
   readonly port: number
@@ -61,6 +62,24 @@ export async function startStubGateway(
       res.end(readFileSync(resolve(PAGES, page)))
       return
     }
+    if (scenario === 'chat-only' && req.url?.endsWith('/v1/chat/completions')) {
+      // Answer the tool probe the way a model without a tool template does: in prose.
+      let raw = ''
+      req.on('data', (c) => (raw += String(c)))
+      req.on('end', () => {
+        if (raw.includes('"tool_choice":"required"')) {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(
+            JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Pong.' } }] })
+          )
+          return
+        }
+        chatBodies.push(raw)
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.end(`${frame('Hello from the stub')}data: [DONE]\n\n`)
+      })
+      return
+    }
     if (scenario === 'agent' && req.url?.endsWith('/v1/chat/completions')) {
       let raw = ''
       req.on('data', (c) => (raw += String(c)))
@@ -81,17 +100,23 @@ export async function startStubGateway(
       // `kind` is a non-standard field the real gateway sets from llm.hasVision(). The
       // extension gates the screenshot control on it, so the stub must speak it too —
       // otherwise the vision path is untested against the actual contract.
-      res.end(
-        JSON.stringify({
-          data: [
-            {
-              id: scenario === 'vision' ? 'stub-vision' : 'stub-model',
-              owned_by: 'local',
-              kind: scenario === 'vision' ? 'vision' : 'chat'
-            }
-          ]
-        })
-      )
+      // Shaped like desktop handleModelsList: the LLM, then the active image, speech (with
+      // voices) and transcription picks, each listed only when installed. `chat-only` is a
+      // desktop with just a text model.
+      const llm = {
+        id: scenario === 'vision' ? 'stub-vision' : 'stub-model',
+        owned_by: 'local',
+        kind: scenario === 'vision' ? 'vision' : 'chat'
+      }
+      const media =
+        scenario === 'chat-only'
+          ? []
+          : [
+              { id: 'stub-image', object: 'model', kind: 'image' },
+              { id: 'kokoro', object: 'model', kind: 'speech', voices: ['af_heart', 'bm_george'] },
+              { id: 'ggml-base.bin', object: 'model', kind: 'transcription' }
+            ]
+      res.end(JSON.stringify({ data: [llm, ...media] }))
       return
     }
 
@@ -180,7 +205,8 @@ export async function startStubGateway(
   return {
     port,
     url: `http://127.0.0.1:${port}/v1`,
-    chatBodies: () => [...chatBodies],
+    // Tool-support probes are excluded: specs assert on the conversation requests.
+    chatBodies: () => chatBodies.filter((b) => !b.includes('"tool_choice":"required"')),
     management,
     close: () =>
       new Promise<void>((resolve) => {

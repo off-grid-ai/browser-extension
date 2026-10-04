@@ -54,6 +54,10 @@ export interface Model {
   readonly id: string
   readonly ownedBy: string
   readonly kind: ModelKind
+  /** What the runtime says the model can do (e.g. 'vision', 'tools'), when it says. */
+  readonly capabilities?: readonly string[]
+  /** Voices a speech model offers. */
+  readonly voices?: readonly string[]
 }
 
 /**
@@ -194,23 +198,28 @@ export function chatBody(req: ChatRequest): string {
 }
 
 /** Normalize `GET /v1/models`. The gateway returns OpenAI's envelope plus `kind`. */
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []
+
 export function parseModels(body: string): Model[] {
-  const parsed = JSON.parse(body) as {
-    data?: Array<{ id?: unknown; owned_by?: unknown; kind?: unknown }>
-  }
+  const parsed = JSON.parse(body) as { data?: Array<Record<string, unknown>> }
   return (parsed.data ?? [])
-    .filter(
-      (m): m is { id: string; owned_by?: unknown; kind?: unknown } => typeof m.id === 'string'
-    )
-    .map((m) => ({
-      id: m.id,
-      ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local',
-      // 'unknown' rather than defaulting to 'chat': an unrecognized kind means a gateway
-      // newer than this extension, and quietly calling it a chat model would put a
-      // transcription engine in the chat picker.
-      kind:
-        typeof m.kind === 'string' && KNOWN_KINDS.has(m.kind) ? (m.kind as ModelKind) : 'unknown'
-    }))
+    .filter((m): m is Record<string, unknown> & { id: string } => typeof m.id === 'string')
+    .map((m) => {
+      const capabilities = strings(m.capabilities)
+      const voices = strings(m.voices)
+      return {
+        id: m.id,
+        ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local',
+        // 'unknown' rather than defaulting to 'chat': an unrecognized kind means a gateway
+        // newer than this extension, and quietly calling it a chat model would put a
+        // transcription engine in the chat picker.
+        kind:
+          typeof m.kind === 'string' && KNOWN_KINDS.has(m.kind) ? (m.kind as ModelKind) : 'unknown',
+        ...(capabilities.length ? { capabilities } : {}),
+        ...(voices.length ? { voices } : {})
+      }
+    })
 }
 
 export class GatewayClient {

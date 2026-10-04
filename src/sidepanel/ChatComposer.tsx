@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CursorClick, ImageSquare, Microphone, Stop as StopIcon } from '@phosphor-icons/react'
 import type { ChatMode } from '@shared/messaging/port'
+import type { CatalogKind } from '@shared/capabilities'
+import type { Features } from '@shared/features'
 import type { CaptureResult } from '@shared/messaging/contracts'
 import { Chip, Composer } from './Composer'
 import { IconButton } from './IconButton'
@@ -16,7 +18,9 @@ export interface ChatComposerProps {
   readonly busy: boolean
   readonly onCancel: () => void
   readonly canSend: boolean
-  readonly canAttachImage: boolean
+  readonly features: Features
+  /** Open the Models screen on a tab, for a feature that needs a model installed. */
+  readonly onOpenModels: (kind: CatalogKind) => void
   readonly enterToSend: boolean
   readonly onNotice: (notice: string | null) => void
   readonly submit: (request: SubmitRequest) => Promise<boolean>
@@ -31,7 +35,19 @@ export function ChatComposer(props: ChatComposerProps) {
   const agentMode = mode === 'agent'
   const special = mode !== 'chat'
   const toggleMode = (next: ChatMode) => setMode((m) => (m === next ? 'chat' : next))
-  const { onNotice } = props
+  const { onNotice, features } = props
+  // Permissive for vision on purpose: the gateway under-reports it (see mayAcceptImages).
+  const canAttachImage = features.vision !== 'no'
+
+  // Leave a mode the current models cannot serve (e.g. switched to a model without tools).
+  useEffect(() => {
+    if (
+      (mode === 'image' && !features.imageGeneration) ||
+      (mode === 'agent' && features.tools === 'no')
+    ) {
+      setMode('chat')
+    }
+  }, [mode, features.imageGeneration, features.tools])
 
   const recorder = useRecorder(
     useCallback((text: string) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text)), [])
@@ -44,11 +60,11 @@ export function ChatComposer(props: ChatComposerProps) {
 
   // Drop a staged screenshot if the model switched to one that cannot take it at all.
   useEffect(() => {
-    if (!props.canAttachImage && pending) {
+    if (!canAttachImage && pending) {
       setPending(null)
       onNotice('This model cannot take a screenshot. The attachment was removed.')
     }
-  }, [props.canAttachImage, pending, onNotice])
+  }, [canAttachImage, pending, onNotice])
 
   const attachScreenshot = useCallback(async () => {
     onNotice(null)
@@ -84,7 +100,7 @@ export function ChatComposer(props: ChatComposerProps) {
       canSend={Boolean(draft.trim()) && props.canSend}
       usePage={usePage && !special}
       onUsePageChange={setUsePage}
-      canAttachImage={props.canAttachImage && !special}
+      canAttachImage={canAttachImage && !special}
       pendingImage={special ? null : pending}
       onAttachImage={() => void attachScreenshot()}
       onRemoveImage={() => setPending(null)}
@@ -99,18 +115,34 @@ export function ChatComposer(props: ChatComposerProps) {
               : 'Ask anything'
       }
       menuItems={[
-        {
-          label: 'Create image',
-          icon: <ImageSquare size={16} />,
-          checked: imageMode,
-          onSelect: () => toggleMode('image')
-        },
-        {
-          label: 'Agent',
-          icon: <CursorClick size={16} />,
-          checked: agentMode,
-          onSelect: () => toggleMode('agent')
-        }
+        features.imageGeneration
+          ? {
+              label: 'Create image',
+              icon: <ImageSquare size={16} />,
+              checked: imageMode,
+              onSelect: () => toggleMode('image')
+            }
+          : {
+              label: 'Create image',
+              icon: <ImageSquare size={16} />,
+              unavailable: true,
+              hint: 'Install an image model',
+              onSelect: () => props.onOpenModels('image')
+            },
+        features.tools === 'no'
+          ? {
+              label: 'Agent',
+              icon: <CursorClick size={16} />,
+              unavailable: true,
+              hint: 'This model cannot call tools',
+              onSelect: () => props.onOpenModels('text')
+            }
+          : {
+              label: 'Agent',
+              icon: <CursorClick size={16} />,
+              checked: agentMode,
+              onSelect: () => toggleMode('agent')
+            }
       ]}
       chips={
         <>
@@ -123,7 +155,9 @@ export function ChatComposer(props: ChatComposerProps) {
         </>
       }
       trailing={
-        <MicButton state={recorder.state} onStart={recorder.start} onStop={recorder.stop} />
+        features.transcription && (
+          <MicButton state={recorder.state} onStart={recorder.start} onStop={recorder.stop} />
+        )
       }
     />
   )

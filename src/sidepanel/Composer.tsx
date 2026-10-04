@@ -38,6 +38,10 @@ export interface MenuItem {
   readonly icon: ReactNode
   readonly onSelect: () => void
   readonly checked?: boolean
+  /** Shown under the label; with `unavailable`, says what to install or change. */
+  readonly hint?: string
+  /** Offered but not usable yet: selecting it runs onSelect (e.g. open Models) instead. */
+  readonly unavailable?: boolean
 }
 
 export function Composer(props: ComposerProps) {
@@ -146,16 +150,23 @@ function ComposerMenu(props: { items: readonly MenuItem[]; onClose: () => void }
           <li key={item.label}>
             <button
               type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-              aria-checked={item.checked}
+              role={
+                item.checked === undefined || item.unavailable ? 'menuitem' : 'menuitemcheckbox'
+              }
+              aria-checked={item.unavailable ? undefined : item.checked}
               onClick={() => {
                 item.onSelect()
                 props.onClose()
               }}
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
             >
-              <span className="text-text-muted">{item.icon}</span>
-              <span className="flex-1">{item.label}</span>
+              <span className={item.unavailable ? 'text-text-disabled' : 'text-text-muted'}>
+                {item.icon}
+              </span>
+              <span className="flex flex-1 flex-col">
+                <span className={item.unavailable ? 'text-text-muted' : ''}>{item.label}</span>
+                {item.hint && <span className="text-meta text-text-muted">{item.hint}</span>}
+              </span>
               {item.checked && <span className="text-primary">On</span>}
             </button>
           </li>

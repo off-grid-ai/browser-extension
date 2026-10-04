@@ -56,4 +56,20 @@ describe('AgentGateway over real HTTP', () => {
     const result = await gw.complete('m', [])
     expect(!result.ok && result.error.kind).toBe('no-model-active')
   })
+  it('probes tool support: yes for a tool call, no for prose', async () => {
+    const yes = await serve(200, {
+      choices: [{ message: { tool_calls: [{ function: { name: 'ping', arguments: '{}' } }] } }]
+    })
+    expect(await yes.probeTools('m')).toBe('yes')
+  })
+
+  it('probes tool support: no when the runtime refuses tools', async () => {
+    const no = await serve(500, { error: { message: 'tools param requires --jinja flag' } })
+    expect(await no.probeTools('m')).toBe('no')
+  })
+
+  it('probes tool support: unknown when the gateway is down', async () => {
+    const down = new AgentGateway(fetchTransport, 'http://127.0.0.1:1/v1')
+    expect(await down.probeTools('m')).toBe('unknown')
+  })
 })

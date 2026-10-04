@@ -28,8 +28,9 @@ const isInFlight = (p: DownloadProgress) => p.status === 'queued' || p.status ==
 export function ModelsScreen(props: {
   readonly onBack: () => void
   readonly onChanged: () => void
+  readonly initialTab?: CatalogKind
 }) {
-  const [tab, setTab] = useState<CatalogKind>('text')
+  const [tab, setTab] = useState<CatalogKind>(props.initialTab ?? 'text')
   const [query, setQuery] = useState('')
   const [inventory, setInventory] = useState<ModelInventory | null>(null)
   const [error, setError] = useState<string | null>(null)
