@@ -1,5 +1,5 @@
 // Settings, laid out like Off Grid AI Desktop's: its tabs (Text, Image, Voice, Transcription,
-// Tasks, Tools, Connectors), then Desktop (the link) and General (this panel).
+// Remote, Tasks, Tools, Connectors), then Desktop (the link) and General (this panel).
 //
 //   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
@@ -30,6 +30,7 @@ import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { DesktopSettings } from './DesktopPairing'
 import { TasksSettings } from './TasksSettings'
+import { RemoteSettings } from './RemoteSettings'
 import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
 import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
 import { PillTabs, Row, Screen, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
@@ -40,6 +41,7 @@ type Tab =
   | 'image'
   | 'voice'
   | 'transcription'
+  | 'remote'
   | 'tasks'
   | 'tools'
   | 'connectors'
@@ -50,6 +52,7 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'image', label: 'Image' },
   { id: 'voice', label: 'Voice' },
   { id: 'transcription', label: 'Transcription' },
+  { id: 'remote', label: 'Remote' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'tools', label: 'Tools' },
   { id: 'connectors', label: 'Connectors' },
@@ -85,6 +88,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'image' && <ImageSettings />}
         {tab === 'transcription' && <TranscriptionSettings />}
+        {tab === 'remote' && <RemoteSettings />}
         {tab === 'tasks' && <TasksSettings />}
         {tab === 'tools' && <ToolsSettings />}
         {tab === 'connectors' && <ConnectorsSettings />}

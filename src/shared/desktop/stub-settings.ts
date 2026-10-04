@@ -15,13 +15,24 @@ function initial(): SettingsBySection {
     checkpointInterval: 8
   }
   return {
+    remote: {
+      active: false,
+      activeServerId: null,
+      servers: [
+        { id: 'demo-lab', name: 'Lab server (demo)', host: 'lab.example.test', model: 'Qwen 32B' }
+      ]
+    },
     tasks: {
-      web: { ...task, browserTarget: 'in_app' },
+      grounding: 'demo-grounder',
+      groundingChoices: [{ id: 'demo-grounder', label: 'UI-TARS 7B (demo)' }],
+      decisionChoices: [{ id: 'demo-decider', label: 'Decider 2B (demo)' }],
+      web: { ...task, browserTarget: 'in_app', decisionModelId: '' },
       computer: {
         ...task,
         modelStrategy: 'text_plus_specialist',
         showPictureInPicture: false,
-        enabledRails: ['vision']
+        enabledRails: ['vision'],
+        decisionModelId: ''
       }
     },
     tools: {
@@ -102,8 +113,17 @@ export function createStubSettings(): StubSettings {
     write(section, patch) {
       if (section === 'tasks') {
         s.tasks = {
+          ...s.tasks,
+          ...(typeof patch.grounding === 'string' ? { grounding: patch.grounding } : {}),
           web: merge(s.tasks.web, patch.web),
           computer: merge(s.tasks.computer, patch.computer)
+        }
+      } else if (section === 'remote') {
+        s.remote = {
+          ...s.remote,
+          active: patch.off !== true && (typeof patch.use === 'string' || s.remote.active),
+          activeServerId:
+            patch.off === true ? null : ((patch.use as string) ?? s.remote.activeServerId)
         }
       } else if (section === 'tools') {
         s.tools = applyTools(s.tools, patch)

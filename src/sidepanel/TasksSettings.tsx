@@ -2,7 +2,7 @@
 // plus this browser's switch for running its web tasks here. The values are the desktop's,
 // read and written over the paired link; the choices are shared/desktop/settings-options.ts.
 
-import type { TaskOptions, TasksSettings as Tasks } from '@shared/bridge/settings'
+import type { ModelChoice, TaskOptions, TasksSettings as Tasks } from '@shared/bridge/settings'
 import {
   BROWSER_OPTIONS,
   CHECKPOINT_OPTIONS,
@@ -16,10 +16,13 @@ import { DesktopSection } from './DesktopSection'
 import { useDesktopSettings } from './useDesktopSettings'
 import { Row, SectionLabel, Select, Toggle } from './ui'
 
+const DECISION_STRATEGIES = new Set(['decision_plus_specialist', 'decision_plus_reasoning'])
+
 function TaskRows(props: {
   readonly name: string
-  readonly value: TaskOptions
-  readonly onChange: (patch: Partial<TaskOptions>) => void
+  readonly value: TaskOptions & { readonly decisionModelId: string }
+  readonly decisionChoices: readonly ModelChoice[]
+  readonly onChange: (patch: Record<string, unknown>) => void
 }) {
   const { name, value, onChange } = props
   return (
@@ -32,6 +35,19 @@ function TaskRows(props: {
           onChange={(modelStrategy) => onChange({ modelStrategy })}
         />
       </Row>
+      {DECISION_STRATEGIES.has(value.modelStrategy) && (
+        <Row label="Decision model">
+          <Select
+            label={`${name} decision model`}
+            value={value.decisionModelId}
+            options={[
+              { value: '', label: 'Default Decider model' },
+              ...props.decisionChoices.map((c) => ({ value: c.id, label: c.label }))
+            ]}
+            onChange={(decisionModelId) => onChange({ decisionModelId })}
+          />
+        </Row>
+      )}
       <Row label="Task context">
         <Select
           label={`${name} task context`}
@@ -106,6 +122,27 @@ export function TasksSettings() {
         <>
           <SectionLabel>This browser</SectionLabel>
           <BrowserTasksRow desktopWants={tasks.web.browserTarget === 'default_browser'} />
+          <SectionLabel>Models</SectionLabel>
+          <Row
+            label="Grounding specialist"
+            hint={
+              tasks.groundingChoices.length
+                ? 'Web Use and Computer Use share this model'
+                : 'Install a Computer Use model in Models first'
+            }
+          >
+            {tasks.groundingChoices.length > 0 && (
+              <Select
+                label="Grounding specialist model"
+                value={tasks.grounding}
+                options={[
+                  ...(tasks.grounding ? [] : [{ value: '', label: 'Choose model' }]),
+                  ...tasks.groundingChoices.map((c) => ({ value: c.id, label: c.label }))
+                ]}
+                onChange={(grounding) => grounding && settings.change({ grounding })}
+              />
+            )}
+          </Row>
           <SectionLabel>Web Use</SectionLabel>
           <Row label="Browser" hint="Default browser runs web tasks in a tab of this browser">
             <Select
@@ -115,7 +152,12 @@ export function TasksSettings() {
               onChange={(browserTarget) => settings.change({ web: { browserTarget } })}
             />
           </Row>
-          <TaskRows name="Web Use" value={tasks.web} onChange={(web) => settings.change({ web })} />
+          <TaskRows
+            name="Web Use"
+            decisionChoices={tasks.decisionChoices}
+            value={tasks.web}
+            onChange={(web) => settings.change({ web })}
+          />
           <SectionLabel>Computer Use</SectionLabel>
           <Row label="Picture in Picture">
             <Toggle
@@ -132,6 +174,7 @@ export function TasksSettings() {
           />
           <TaskRows
             name="Computer Use"
+            decisionChoices={tasks.decisionChoices}
             value={tasks.computer}
             onChange={(computer) => settings.change({ computer })}
           />

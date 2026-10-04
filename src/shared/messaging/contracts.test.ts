@@ -58,7 +58,7 @@ describe('parseRequest — requests with fields', () => {
       )
     ).toEqual({ type: 'desktop.settings.set', section: 'voice', patch: { voice: 'af_heart' } })
     for (const bad of [
-      { type: 'desktop.settings.get', section: 'remote' },
+      { type: 'desktop.settings.get', section: 'secrets' },
       { type: 'desktop.settings.set', section: 'voice', patch: { voice: 'a b' } },
       { type: 'desktop.settings.set', section: 'voice' }
     ]) {

@@ -77,7 +77,24 @@ describe('parseSettingsPatch', () => {
 
   it('names the sections it serves', () => {
     expect(SETTINGS_SECTIONS.every(isSettingsSection)).toBe(true)
-    expect(isSettingsSection('remote')).toBe(false)
+    expect(isSettingsSection('remote')).toBe(true)
+    expect(isSettingsSection('secrets')).toBe(false)
     expect(isSettingsSection('text')).toBe(false)
+  })
+
+  it('switches the remote server by id, or off, and nothing else', () => {
+    expect(parseSettingsPatch('remote', { use: 'lab-1' })).toEqual({ use: 'lab-1' })
+    expect(parseSettingsPatch('remote', { off: true })).toEqual({ off: true })
+    expect(parseSettingsPatch('remote', { off: false })).toBeNull()
+    expect(parseSettingsPatch('remote', { use: 'a b' })).toBeNull()
+    expect(parseSettingsPatch('remote', { endpoint: 'https://evil.test' })).toBeNull()
+  })
+
+  it('takes model picks for tasks as ids, with an empty decision model meaning the default', () => {
+    expect(
+      parseSettingsPatch('tasks', { grounding: 'ui-tars', web: { decisionModelId: '' } })
+    ).toEqual({ grounding: 'ui-tars', web: { decisionModelId: '' } })
+    expect(parseSettingsPatch('tasks', { grounding: '' })).toBeNull()
+    expect(parseSettingsPatch('tasks', { computer: { decisionModelId: 'a b' } })).toBeNull()
   })
 })

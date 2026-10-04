@@ -207,7 +207,7 @@ describe('sealed rpc', () => {
     })
     expect(JSON.stringify(set.body)).not.toContain('groundingModelId')
     for (const params of [
-      { section: 'remote' },
+      { section: 'secrets' },
       { section: 'tasks', patch: { web: { browserTarget: 'nowhere' } } },
       { section: 'image', patch: 'size=1024' }
     ]) {
