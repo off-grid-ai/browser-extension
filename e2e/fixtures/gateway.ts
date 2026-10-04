@@ -11,6 +11,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createManagementState, handleManagement, type ManagementState } from './management'
 import { agentReply } from './agent-script'
+import { createStubDesktopBridge, type StubDesktopBridge } from './desktop-bridge'
 
 const PAGES = resolve(dirname(fileURLToPath(import.meta.url)), 'pages')
 
@@ -39,6 +40,8 @@ export interface StubGateway {
   chatBodies(): string[]
   /** Model, settings and media routes: state plus a request log. */
   readonly management: ManagementState
+  /** The desktop's extension bridge: real pairing and sealed calls over demo data. */
+  readonly desktop: StubDesktopBridge
   close(): Promise<void>
 }
 
@@ -51,12 +54,16 @@ export async function startStubGateway(
 ): Promise<StubGateway> {
   const chatBodies: string[] = []
   const management = createManagementState()
+  const desktop = await createStubDesktopBridge()
   if (scenario === 'vision') {
     // The runtime's model is not in the catalog: the picker falls back to its id.
     management.active.text = 'stub-vision'
   }
 
   const server: Server = createServer((req, res) => {
+    if (desktop.handle(req, res)) {
+      return
+    }
     if (scenario !== 'no-model' && handleManagement(req, res, management)) {
       return
     }
@@ -222,6 +229,7 @@ export async function startStubGateway(
     // Tool-support probes are excluded: specs assert on the conversation requests.
     chatBodies: () => chatBodies.filter((b) => !b.includes('"tool_choice":"required"')),
     management,
+    desktop,
     close: () =>
       new Promise<void>((resolve) => {
         // closeAllConnections() before close(): the `slow` scenario deliberately leaves a

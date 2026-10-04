@@ -80,6 +80,7 @@ test.describe('vault and desktop link', () => {
     const { page, panel } = await pageWithPanel(context, SIGNUP)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
     await panel.getByRole('button', { name: 'Vault tools' }).click()
     await panel.getByRole('menuitem', { name: 'Password generator' }).click()
 
@@ -99,6 +100,7 @@ test.describe('vault and desktop link', () => {
     const { panel } = await pageWithPanel(context, LOGIN)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
     await panel.getByRole('button', { name: 'Vault tools' }).click()
     await panel.getByRole('menuitem', { name: 'Security check' }).click()
     await expect(panel.getByLabel('Security score')).toBeVisible()
@@ -111,7 +113,7 @@ test.describe('vault and desktop link', () => {
     const { panel } = await pageWithPanel(context, LOGIN)
     await panel.getByRole('button', { name: 'Settings' }).click()
     await panel.getByRole('tab', { name: 'Desktop' }).click()
-    await panel.getByRole('button', { name: 'Pair', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/settings-desktop.png' })
 

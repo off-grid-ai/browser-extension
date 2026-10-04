@@ -61,7 +61,8 @@ test.describe('agent mode', () => {
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
     await panel.getByRole('button', { name: 'Settings' }).click()
     await panel.getByRole('tab', { name: 'Desktop' }).click()
-    await panel.getByRole('button', { name: 'Pair', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'Back' }).click()
 
     await panel.getByRole('button', { name: 'Add' }).click()
