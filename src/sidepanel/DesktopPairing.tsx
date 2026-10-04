@@ -9,7 +9,6 @@ import { Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkState } from '@shared/desktop/link'
 import { featureRows } from '@shared/desktop/summary'
 import type { Prefs } from '@shared/prefs/prefs'
-import { BrowserTasksRow } from './BrowserTasksRow'
 import { rpc } from './rpc'
 import { Row, Spinner, Toggle } from './ui'
 
@@ -161,9 +160,6 @@ export function DesktopSettings(props: {
             </li>
           ))}
         </ul>
-      )}
-      {state.paired && state.mode === 'sync' && (
-        <BrowserTasksRow desktopWants={state.features?.browserTasks === true} />
       )}
       <p className="pt-3 text-meta leading-relaxed text-text-muted">
         The link is end-to-end encrypted with a key that never leaves this browser, over loopback

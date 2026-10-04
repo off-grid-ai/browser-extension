@@ -15,6 +15,7 @@ async function pairWithTasks(panel: Page): Promise<void> {
   await panel.getByRole('tab', { name: 'Desktop' }).click()
   await panel.getByRole('button', { name: 'Pair with desktop' }).click()
   await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
+  await panel.getByRole('tab', { name: 'Tasks' }).click()
 }
 
 test.describe('web tasks in this browser', () => {
@@ -24,6 +25,21 @@ test.describe('web tasks in this browser', () => {
   test.afterEach(async () => {
     await context?.close()
     await gateway?.close()
+  })
+
+  test('Settings > Tasks asks to pair first, then holds the switch', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    gateway!.desktop.features = { ...PRO, browserTasks: true }
+    const panel = await openPanel(context)
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await panel.getByRole('tab', { name: 'Tasks' }).click()
+    await expect(
+      panel.getByText(/Pair with Off Grid AI Desktop in Settings > Desktop/)
+    ).toBeVisible()
+    await pairWithTasks(panel)
+    await expect(
+      panel.getByRole('switch', { name: 'Let Off Grid AI tasks use this browser' })
+    ).toBeVisible()
   })
 
   test('the desktop opens a tab of its own and drives it with Playwright tools, from the page', async () => {

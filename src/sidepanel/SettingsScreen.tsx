@@ -3,6 +3,8 @@
 //   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
 //   Voice    read-aloud voice and speed (voice list from /v1/audio/voices).
+//   Tasks    letting the desktop's web tasks run in this browser.
+//   Desktop  the private link to Off Grid AI Desktop.
 //   General  panel behaviour and local data.
 //
 // Ranges, clamping and "does this restart the model" are shared/gateway/settings.ts (tested).
@@ -24,12 +26,14 @@ import {
 import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { DesktopSettings } from './DesktopPairing'
+import { TasksSettings } from './TasksSettings'
 import { PillTabs, Row, Screen, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
 
-type Tab = 'text' | 'voice' | 'desktop' | 'general'
+type Tab = 'text' | 'voice' | 'tasks' | 'desktop' | 'general'
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'text', label: 'Text' },
   { id: 'voice', label: 'Voice' },
+  { id: 'tasks', label: 'Tasks' },
   { id: 'desktop', label: 'Desktop' },
   { id: 'general', label: 'General' }
 ]
@@ -60,6 +64,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       <div className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'tasks' && <TasksSettings />}
         {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'general' && <GeneralSettings {...props} />}
       </div>
