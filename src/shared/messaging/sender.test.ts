@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { isExtensionPage } from './sender'
+import { isExtensionPage, isPageFrame } from './sender'
 
 const ID = 'abcdefghijklmnop'
 const BASE = `chrome-extension://${ID}/`
 
 describe('isExtensionPage', () => {
-  it('accepts our panel and popup', () => {
+  it('accepts our panel and other extension pages', () => {
     expect(isExtensionPage({ id: ID, url: `${BASE}sidepanel.html` }, ID, BASE)).toBe(true)
     expect(isExtensionPage({ id: ID, url: `${BASE}popup.html` }, ID, BASE)).toBe(true)
   })
@@ -22,5 +22,18 @@ describe('isExtensionPage', () => {
     expect(isExtensionPage({ id: 'other', url: `${BASE}x.html` }, ID, BASE)).toBe(false)
     expect(isExtensionPage({ id: ID }, ID, BASE)).toBe(false)
     expect(isExtensionPage({ id: ID, url: 'https://evil.test/' }, ID, BASE)).toBe(false)
+  })
+})
+
+describe('isPageFrame', () => {
+  it('accepts a web page frame in a tab, from our own content script', () => {
+    expect(isPageFrame({ id: ID, url: 'https://github.com/login', tab: {} }, ID)).toBe(true)
+  })
+
+  it('refuses our own pages, another extension, a missing tab, and non-web urls', () => {
+    expect(isPageFrame({ id: ID, url: `${BASE}sidepanel.html` }, ID)).toBe(false)
+    expect(isPageFrame({ id: 'other', url: 'https://a.test/', tab: {} }, ID)).toBe(false)
+    expect(isPageFrame({ id: ID, url: 'https://a.test/' }, ID)).toBe(false)
+    expect(isPageFrame({ id: ID, url: 'file:///etc/passwd', tab: {} }, ID)).toBe(false)
   })
 })

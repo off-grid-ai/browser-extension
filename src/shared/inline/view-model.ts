@@ -1,0 +1,67 @@
+// What the in-field dropdown says, and where the icon sits. Pure, so the wording and the
+// geometry are tested without a page.
+
+import type { InlineMatches } from './contracts'
+
+export interface Rect {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+export const ICON = 20
+const INSET = 8
+
+/** The icon sits inside the field's right edge, vertically centred. Null if the field is too small. */
+export function iconRect(field: Rect): Rect | null {
+  if (field.width < ICON * 3 || field.height < ICON - 4) {
+    return null
+  }
+  return {
+    left: field.left + field.width - ICON - INSET,
+    top: field.top + (field.height - ICON) / 2,
+    width: ICON,
+    height: ICON
+  }
+}
+
+/** The list opens under the field, or above it when there is no room below. */
+export function listRect(field: Rect, viewportHeight: number, listHeight: number): Rect {
+  const below = field.top + field.height + 4
+  const top = below + listHeight > viewportHeight ? Math.max(4, field.top - listHeight - 4) : below
+  return { left: field.left, top, width: Math.max(field.width, 280), height: listHeight }
+}
+
+export interface Notice {
+  readonly text: string
+  /** The one action, when there is one. */
+  readonly action?: 'unlock'
+}
+
+/** What to say when there are no accounts to list. Null means stay quiet. */
+export function noticeFor(m: InlineMatches): Notice | null {
+  switch (m.state) {
+    case 'ready':
+      return m.accounts.length
+        ? null
+        : { text: `No saved logins for ${m.site || 'this site'} in your Off Grid AI vault.` }
+    case 'locked':
+      return { text: 'Your Off Grid AI vault is locked.', action: 'unlock' }
+    case 'not_paired':
+      return { text: 'Pair this browser with Off Grid AI Desktop in the Off Grid AI panel.' }
+    case 'not_initialized':
+      return { text: 'Set up your vault in Off Grid AI Desktop to save logins here.' }
+    case 'pro_required':
+      return { text: 'Autofill from your vault is part of Off Grid AI Pro.' }
+    case 'vault_unavailable':
+      return { text: 'Update Off Grid AI Desktop to fill from your vault here.' }
+    default:
+      return { text: 'Open Off Grid AI Desktop to fill from your vault.' }
+  }
+}
+
+/** The list heading, LastPass-style. */
+export function headingFor(count: number): string {
+  return count > 1 ? `${count} saved logins. Type to filter` : 'Saved login'
+}
