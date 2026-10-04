@@ -102,6 +102,21 @@ test.describe('vault and desktop link', () => {
     await panel.screenshot({ path: 'e2e/screenshots/vault-item.png' })
   })
 
+  test('a fill the desktop refuses stays on the item and says why', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('tab', { name: 'Passwords' }).click()
+    await panel.getByRole('button', { name: /GitHub/ }).click()
+    await panel.getByRole('button', { name: 'Fill on this page' }).click()
+
+    await expect(panel.getByRole('status')).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Fill on this page' })).toBeVisible()
+    await expect(page.getByLabel('Password')).toHaveValue('')
+    await panel.screenshot({ path: 'e2e/screenshots/vault-fill-refused.png' })
+  })
+
   test('adds a login with a generated password', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
@@ -112,7 +127,14 @@ test.describe('vault and desktop link', () => {
     await panel.getByLabel('Name', { exact: true }).fill('New demo account')
     await panel.getByLabel('Website').fill('https://new.example.test')
     await panel.getByLabel('Username', { exact: true }).fill('sam@offgrid.test')
+    // The password box is masked, with an eye; generating shows what was made.
+    await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
+    await expect(panel.getByLabel('Authenticator key')).toHaveCount(0)
+    await expect(panel.getByLabel('Folder')).toHaveCount(0)
     await panel.getByRole('button', { name: 'Generate password' }).click()
+    await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+    await panel.getByRole('button', { name: 'Hide Password' }).click()
+    await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
     await expect(panel.getByLabel(/^Strength:/)).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/vault-new-login.png' })
     await panel.getByRole('button', { name: 'Save' }).click()

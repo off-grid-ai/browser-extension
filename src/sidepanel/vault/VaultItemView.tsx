@@ -2,7 +2,7 @@
 // or a blank form for a new item. Field rules are shared/vault/edit.ts.
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Copy, Eye, EyeSlash, PencilSimple, Sparkle, Star, Trash } from '@phosphor-icons/react'
+import { Copy, Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
 import {
   applyField,
   emptyItem,
@@ -25,7 +25,8 @@ export interface VaultItemViewProps {
   readonly uuid?: string
   readonly kind?: EntryKind
   readonly canFill: boolean
-  readonly onFill: (uuid: string, e: MouseEvent) => void
+  /** Resolves to why nothing was filled, or null when it filled. */
+  readonly onFill: (uuid: string, e: MouseEvent) => Promise<string | null>
   readonly onBack: () => void
 }
 
@@ -110,7 +111,7 @@ export function VaultItemView(props: VaultItemViewProps) {
           editing={editing}
           {...(props.uuid ? { uuid: props.uuid } : {})}
           canFill={props.canFill}
-          onFill={props.onFill}
+          onFill={(uuid, e) => void props.onFill(uuid, e).then(setError)}
           onChange={setItem}
           onSave={() => void save()}
           error={error}
@@ -163,6 +164,7 @@ function EditField(props: {
 }) {
   const { spec, item } = props
   const value = fieldText(item, spec.key)
+  const [shown, setShown] = useState(false)
   const set = (text: string) => props.onChange(applyField(item, spec.key, text))
   const input =
     'w-full rounded-md border border-border-light bg-background px-2 py-1.5 text-h3 text-text placeholder:text-text-disabled focus:border-primary focus:outline-none'
@@ -181,6 +183,7 @@ function EditField(props: {
         <span className="flex items-center gap-1">
           <input
             aria-label={spec.label}
+            type={spec.secret && !shown ? 'password' : 'text'}
             value={value}
             inputMode={spec.numeric ? 'numeric' : undefined}
             placeholder={spec.placeholder}
@@ -188,8 +191,22 @@ function EditField(props: {
             className={input}
             autoComplete="off"
           />
+          {spec.secret && (
+            <IconButton
+              label={shown ? `Hide ${spec.label}` : `Show ${spec.label}`}
+              onClick={() => setShown((v) => !v)}
+            >
+              {shown ? <EyeSlash size={14} /> : <Eye size={14} />}
+            </IconButton>
+          )}
           {spec.generate && (
-            <IconButton label="Generate password" onClick={() => set(generate(DEFAULT_SPEC))}>
+            <IconButton
+              label="Generate password"
+              onClick={() => {
+                set(generate(DEFAULT_SPEC))
+                setShown(true)
+              }}
+            >
               <Sparkle size={14} />
             </IconButton>
           )}
@@ -291,15 +308,6 @@ function ItemBody(props: {
           >
             Save
           </button>
-          <label className="flex items-center gap-1.5 text-meta text-text-muted">
-            <input
-              type="checkbox"
-              className="accent-primary"
-              checked={props.item.favorite === true}
-              onChange={(e) => props.onChange({ ...props.item, favorite: e.target.checked })}
-            />
-            <Star size={12} /> Favorite
-          </label>
         </div>
       )}
       {props.error && (

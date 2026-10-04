@@ -138,10 +138,11 @@ chats and tools before the desktop half ships. It is off by default and labelled
 | (not exposed)  | `key`, `file`  | Never listed or returned                          |
 
 The desktop is the authority on fills. It answers only while unlocked. It reveals a password
-only to an https page (http only on loopback) whose host matches the entry exactly; `www.`
-is the one allowed difference. That is stricter than the extension's own same-site offer, on
-purpose. Unlock requests bring the desktop forward on its vault screen. The vault stores no
-TOTP secrets yet, so `generateTotp` is refused.
+only to an https page (http only on loopback) on the entry's registrable domain, so a
+`google.com` login fills on `accounts.google.com`. The Public Suffix List (`tldts`, private
+suffixes on) keeps `a.github.io` and `b.github.io` apart; IPs and loopback match exactly.
+This is the same rule as the extension's own offer. Unlock requests bring the desktop forward on its vault screen. The vault stores no
+TOTP secrets or folders yet, so the editor does not offer them and `generateTotp` is refused.
 
 Open item: confirm Firefox sends `Origin: moz-extension://...` on the worker's POST to the
 pair route. If it does not, pairing from Firefox is refused (safe, but it needs the origin

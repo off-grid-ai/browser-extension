@@ -16,6 +16,19 @@ describe('FIELDS', () => {
     })
     expect(FIELDS.card.find((f) => f.key === 'cvv')?.secret).toBe(true)
   })
+
+  it('offers only what the desktop vault stores: no authenticator key, folder', () => {
+    const keys = Object.values(FIELDS).flatMap((fields) => fields.map((f) => f.key))
+    expect(keys).not.toContain('totpSecret')
+    expect(keys).not.toContain('folder')
+    expect(FIELDS.login.map((f) => f.key)).toEqual([
+      'title',
+      'urls',
+      'username',
+      'password',
+      'notes'
+    ])
+  })
 })
 
 describe('emptyItem / fieldText / applyField', () => {

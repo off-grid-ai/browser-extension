@@ -22,19 +22,11 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'urls', label: 'Website', placeholder: 'https://example.com' },
     { key: 'username', label: 'Username' },
     { key: 'password', label: 'Password', secret: true, generate: true },
-    {
-      key: 'totpSecret',
-      label: 'Authenticator key',
-      secret: true,
-      placeholder: 'Base32 or otpauth://'
-    },
-    { key: 'notes', label: 'Notes', multiline: true },
-    { key: 'folder', label: 'Folder' }
+    { key: 'notes', label: 'Notes', multiline: true }
   ],
   note: [
     { key: 'title', label: 'Name' },
-    { key: 'body', label: 'Note', multiline: true, secret: true },
-    { key: 'folder', label: 'Folder' }
+    { key: 'body', label: 'Note', multiline: true, secret: true }
   ],
   card: [
     { key: 'title', label: 'Name' },
@@ -42,8 +34,7 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'number', label: 'Number', secret: true },
     { key: 'expMonth', label: 'Expiry month', numeric: true, placeholder: 'MM' },
     { key: 'expYear', label: 'Expiry year', numeric: true, placeholder: 'YYYY' },
-    { key: 'cvv', label: 'Security code', secret: true },
-    { key: 'folder', label: 'Folder' }
+    { key: 'cvv', label: 'Security code', secret: true }
   ],
   identity: [
     { key: 'title', label: 'Name' },
@@ -56,8 +47,7 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'city', label: 'City' },
     { key: 'region', label: 'State or region' },
     { key: 'postalCode', label: 'Postal code' },
-    { key: 'country', label: 'Country' },
-    { key: 'folder', label: 'Folder' }
+    { key: 'country', label: 'Country' }
   ]
 }
 

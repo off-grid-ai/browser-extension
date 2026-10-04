@@ -36,7 +36,8 @@ export interface VaultHandle {
   refresh(): Promise<void>
   unlock(): Promise<void>
   lock(): Promise<void>
-  fill(uuid: string, isTrusted: boolean): Promise<void>
+  /** Fills, reports the outcome in `notice`, and returns it. */
+  fill(uuid: string, isTrusted: boolean): Promise<{ ok: boolean; text: string }>
 }
 
 export function useVault(filter: { kind?: EntryKind; query: string }): VaultHandle {
@@ -86,11 +87,11 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
 
   const fill = useCallback(async (uuid: string, isTrusted: boolean) => {
     const result = await rpc<FillResult>({ type: 'vault.fill', uuid, isTrusted })
-    setNotice(
-      result?.ok
-        ? `Filled ${result.filled} field${result.filled === 1 ? '' : 's'}.`
-        : (result?.reason ?? 'Not filled.')
-    )
+    const outcome = result?.ok
+      ? { ok: true, text: `Filled ${result.filled} field${result.filled === 1 ? '' : 's'}.` }
+      : { ok: false, text: result?.reason ?? 'Not filled.' }
+    setNotice(outcome.text)
+    return outcome
   }, [])
 
   return { state, items, site, matches, notice, setNotice, refresh, unlock, lock, fill }

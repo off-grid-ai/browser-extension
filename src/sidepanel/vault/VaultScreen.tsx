@@ -69,7 +69,13 @@ export function VaultScreen(props: { readonly onBack: () => void }) {
       <VaultItemView
         {...(sub.view === 'item' ? { uuid: sub.uuid } : { kind: sub.kind })}
         canFill={vault.site.origin !== null}
-        onFill={(uuid, e) => void vault.fill(uuid, e.isTrusted).then(back)}
+        onFill={async (uuid, e) => {
+          const outcome = await vault.fill(uuid, e.isTrusted)
+          if (outcome.ok) {
+            back()
+          }
+          return outcome.ok ? null : outcome.text
+        }}
         onBack={back}
       />
     )
