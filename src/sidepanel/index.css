@@ -1,4 +1,5 @@
 @import '../ui/theme.css';
+@import '../ui/motion.css';
 
 /*
  * Markdown in answers. Scoped to .og-md so nothing leaks to the rest of the panel.
@@ -73,20 +74,4 @@
 .og-md td {
   border: 1px solid rgb(var(--og-rgb-border-light));
   padding: 0.3em 0.5em;
-}
-
-/* The "thinking" dot before the first token, ChatGPT's cue that a reply is coming. */
-@keyframes og-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(0.8);
-  }
-}
-.og-pulse {
-  animation: og-pulse 1.2s ease-in-out infinite;
 }

@@ -21,6 +21,10 @@ import { Transcript } from './Transcript'
 import { VaultScreen } from './vault/VaultScreen'
 import { useChat, type Message } from './useChat'
 import { useGateway } from './useGateway'
+import { useSiteAccess } from './useSiteAccess'
+import { useNotice } from './useNotice'
+import { Banner } from './Banner'
+import { usePendingPrompt } from './usePendingPrompt'
 import { usePrefs } from './usePrefs'
 import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
@@ -32,12 +36,13 @@ const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' 
 type View = 'chat' | 'models' | 'settings' | 'vault'
 
 export function Panel() {
-  const [notice, setNotice] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway()
+  const access = useSiteAccess()
+  const [notice, setNotice] = useNotice(access)
   const chat = useChat()
   const speech = useSpeech(prefs)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
@@ -52,7 +57,7 @@ export function Panel() {
     if (speech.error) {
       setNotice(speech.error)
     }
-  }, [speech.error])
+  }, [speech.error, setNotice])
 
   useAutoRead(chat, prefs.autoRead, speech.toggle)
 
@@ -61,11 +66,16 @@ export function Panel() {
     speech.stop()
     setNotice(null)
     setHistoryOpen(false)
-  }, [chat, speech])
+  }, [chat, speech, setNotice])
 
   const onStarter = useCallback(
     (starter: Starter) => void submit({ text: starter.prompt, withPage: starter.usesPage }),
     [submit]
+  )
+
+  usePendingPrompt(
+    Boolean(gateway.modelId) && !chat.busy,
+    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit])
   )
 
   const lastAnswer = chat.messages.at(-1)
@@ -119,7 +129,7 @@ export function Panel() {
       <div className="flex-1 overflow-y-auto px-3 py-3">
         {chat.messages.length === 0 ? (
           gateway.state !== 'down' && (
-            <EmptyState disabled={!gateway.modelId} onStarter={onStarter} />
+            <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
           )
         ) : (
           <Transcript
@@ -148,10 +158,10 @@ export function Panel() {
       </div>
 
       {/* Rendered whenever there is a notice, including before the first message. */}
-      {(notice ?? gateway.problem) && (
-        <p role="status" className="px-4 pb-1 text-meta leading-relaxed text-text-secondary">
-          {notice ?? gateway.problem}
-        </p>
+      {notice ? (
+        <Banner notice={notice} onDismiss={() => setNotice(null)} />
+      ) : (
+        gateway.problem && <Banner notice={{ text: gateway.problem }} onDismiss={gateway.refresh} />
       )}
 
       <ChatComposer

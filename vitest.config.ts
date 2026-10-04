@@ -69,6 +69,7 @@ export default defineConfig({
         'src/background/desktop.ts',
         'src/background/vault.ts',
         'src/background/chats.ts',
+        'src/background/shortcuts.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',
@@ -78,6 +79,9 @@ export default defineConfig({
         'src/sidepanel/useRecorder.ts',
         'src/sidepanel/useGateway.ts',
         'src/sidepanel/useSubmit.ts',
+        'src/sidepanel/useSiteAccess.ts',
+        'src/sidepanel/useNotice.ts',
+        'src/sidepanel/usePendingPrompt.ts',
         'src/permissions/**',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.

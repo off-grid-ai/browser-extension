@@ -1,0 +1,217 @@
+/*
+ * Motion. One system, used everywhere: an expo-out ease, three durations, and a handful of
+ * named entrances. Every state change animates; prefers-reduced-motion turns all of it off
+ * (ui/theme.css).
+ */
+:root {
+  --og-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --og-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --og-fast: 120ms;
+  --og-base: 200ms;
+  --og-slow: 320ms;
+}
+
+@keyframes og-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes og-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes og-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes og-push {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes og-drawer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes og-check {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes og-shimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+@keyframes og-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes og-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+@keyframes og-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--og-rgb-primary) / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(var(--og-rgb-primary) / 0);
+  }
+}
+
+.og-rise {
+  animation: og-rise var(--og-base) var(--og-ease) both;
+}
+.og-fade {
+  animation: og-fade var(--og-base) var(--og-ease) both;
+}
+.og-pop {
+  animation: og-pop var(--og-base) var(--og-ease) both;
+  transform-origin: bottom left;
+}
+.og-push {
+  animation: og-push var(--og-slow) var(--og-ease) both;
+}
+.og-drawer {
+  animation: og-drawer var(--og-slow) var(--og-ease) both;
+}
+.og-check {
+  animation: og-check var(--og-slow) var(--og-ease) both;
+}
+.og-glow {
+  animation: og-glow 2.4s var(--og-ease-in-out) infinite;
+}
+
+/* Pressable: a quick scale on press. On every button-like control. */
+.og-press {
+  transition:
+    transform var(--og-fast) var(--og-ease),
+    background-color var(--og-base) var(--og-ease),
+    color var(--og-base) var(--og-ease),
+    border-color var(--og-base) var(--og-ease),
+    opacity var(--og-base) var(--og-ease);
+}
+.og-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Lift on hover for cards. */
+.og-lift {
+  transition:
+    transform var(--og-base) var(--og-ease),
+    border-color var(--og-base) var(--og-ease),
+    background-color var(--og-base) var(--og-ease);
+}
+.og-lift:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* Staggered children: each item rises a beat after the previous. */
+.og-stagger > * {
+  animation: og-rise var(--og-slow) var(--og-ease) both;
+}
+.og-stagger > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.og-stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.og-stagger > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.og-stagger > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.og-stagger > *:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+/* Skeleton rows while something loads, instead of a spinner and a sentence. */
+.og-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(
+      90deg,
+      rgb(var(--og-rgb-surface-light)) 0%,
+      rgb(var(--og-rgb-surface-hover)) 50%,
+      rgb(var(--og-rgb-surface-light)) 100%
+    )
+    0 0 / 400px 100%;
+  animation: og-shimmer 1.2s linear infinite;
+}
+
+/* The streaming caret after the last token, and the dot before the first. */
+.og-caret::after {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: rgb(var(--og-rgb-primary));
+  animation: og-blink 1s steps(2, start) infinite;
+}
+.og-pulse {
+  animation: og-breathe 1.2s var(--og-ease-in-out) infinite;
+}
+
+/* Focus: a soft ring, not the browser's hard outline. */
+.og-focus-ring:focus-within {
+  border-color: rgb(var(--og-rgb-border-focus) / 0.6);
+  box-shadow: 0 0 0 3px rgb(var(--og-rgb-primary) / 0.12);
+}
+
+/* Thin, quiet scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--og-rgb-surface-hover)) transparent;
+}

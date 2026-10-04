@@ -13,6 +13,7 @@ import { rpc } from './rpc'
 import type { SubmitRequest } from './useSubmit'
 import { useRecorder } from './useRecorder'
 import { Spinner } from './ui'
+import type { NoticeSink } from './Banner'
 
 export interface ChatComposerProps {
   readonly busy: boolean
@@ -22,7 +23,7 @@ export interface ChatComposerProps {
   /** Open the Models screen on a tab, for a feature that needs a model installed. */
   readonly onOpenModels: (kind: CatalogKind) => void
   readonly enterToSend: boolean
-  readonly onNotice: (notice: string | null) => void
+  readonly onNotice: NoticeSink
   readonly submit: (request: SubmitRequest) => Promise<boolean>
 }
 
@@ -73,7 +74,12 @@ export function ChatComposer(props: ChatComposerProps) {
       setPending(result.dataUrl)
       setMode('chat')
     } else {
-      onNotice(result?.reason ?? 'Could not capture this tab.')
+      const text = result?.reason ?? 'Could not capture this tab.'
+      onNotice(
+        result && !result.ok && result.needsAccess
+          ? { text, needsAccess: true, retry: () => void attachScreenshot() }
+          : text
+      )
     }
   }, [onNotice])
 

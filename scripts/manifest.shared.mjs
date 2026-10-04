@@ -40,6 +40,31 @@ export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
 //               uses the sidebar_action manifest key instead, which is not permission-gated.
 export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
 
+// Site access the user can grant at runtime, never at install. Requested from a click in the
+// panel ("Allow on this site" or "Allow on all sites") and revocable in Settings. Nothing is
+// granted by installing the extension: host_permissions stays loopback-only.
+//
+//   <all_urls> (optional) — read the page and act on it without clicking the toolbar icon
+//               on every tab, and show the vault's in-field icons and save prompts.
+//               permissions.request() can ask for a single origin out of it, which is what
+//               "Allow on this site" does.
+export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
+
+export const COMMANDS = {
+  'open-panel': {
+    suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
+    description: 'Open Off Grid AI'
+  },
+  'fill-login': {
+    suggested_key: { default: 'Ctrl+Shift+L', mac: 'Command+Shift+L' },
+    description: 'Fill the saved login for this site'
+  },
+  'generate-password': {
+    suggested_key: { default: 'Ctrl+Shift+9', mac: 'Command+Shift+9' },
+    description: 'Generate a password and fill it into this sign-up form'
+  }
+}
+
 export function buildManifest(target) {
   if (target !== 'chrome' && target !== 'firefox') {
     throw new Error(`unknown target: ${target} (expected "chrome" or "firefox")`)
@@ -53,6 +78,7 @@ export function buildManifest(target) {
     homepage_url: pkg.homepage,
     permissions: PERMISSIONS,
     host_permissions: GATEWAY_ORIGINS,
+    optional_host_permissions: OPTIONAL_HOST_PERMISSIONS,
     action: {
       default_title: 'Off Grid AI',
       default_popup: 'src/popup/index.html'
@@ -67,6 +93,10 @@ export function buildManifest(target) {
     // clicks. Same feature, a fraction of the exposure. This is what lets the README say
     // the extension cannot read pages you have not acted on, as a mechanism rather than
     // a promise. Do not "simplify" this back into a declared content script.
+    // Keyboard shortcuts, the LastPass/Bitwarden set. Rebindable at chrome://extensions/shortcuts.
+    // Chrome allows four suggested keys; these are three. A shortcut press is a user gesture,
+    // which is what lets the worker open the panel and treat a fill as user-initiated.
+    commands: COMMANDS,
     icons: {
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',

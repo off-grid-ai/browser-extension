@@ -12,6 +12,9 @@ import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
 import { gateway as client, handleRequest, media } from './requests'
 import { reencode } from './tab-access'
 import { runAgentMode } from './agent'
+import { registerShortcuts } from './shortcuts'
+
+registerShortcuts()
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.

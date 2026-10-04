@@ -27,8 +27,21 @@ describe.each(TARGETS)('%s manifest', (target) => {
     }
   })
 
-  it('never requests <all_urls>', () => {
-    expect(JSON.stringify(m)).not.toContain('<all_urls>')
+  it('never requests <all_urls> at install', () => {
+    expect(m.host_permissions).not.toContain('<all_urls>')
+    expect(JSON.stringify(m.permissions)).not.toContain('<all_urls>')
+    expect(m.content_scripts).toBeUndefined()
+  })
+
+  it('declares the fill and panel shortcuts', () => {
+    expect(Object.keys(m.commands)).toEqual(['open-panel', 'fill-login', 'generate-password'])
+    for (const cmd of Object.values(m.commands) as Array<{ suggested_key: { default: string } }>) {
+      expect(cmd.suggested_key.default).toMatch(/^Ctrl\+Shift\+/)
+    }
+  })
+
+  it('offers site access only as an optional, runtime grant', () => {
+    expect(m.optional_host_permissions).toEqual(['<all_urls>'])
   })
 
   it('declares no content script — injection is programmatic under activeTab', () => {

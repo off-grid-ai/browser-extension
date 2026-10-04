@@ -13,6 +13,7 @@ import {
   buildManifest,
   CHROME_ONLY_PERMISSIONS,
   GATEWAY_ORIGINS,
+  OPTIONAL_HOST_PERMISSIONS,
   PERMISSIONS
 } from './manifest.shared.mjs'
 
@@ -103,6 +104,17 @@ function check(target) {
       if (declared.includes(perm)) {
         at(`chrome-only permission "${perm}" leaked into the firefox manifest`)
       }
+    }
+  }
+  // Site access may only ever be OPTIONAL: asked for at runtime from a click, revocable.
+  // Anything optional must be exactly the documented list.
+  const optional = JSON.stringify(m.optional_host_permissions ?? [])
+  if (optional !== JSON.stringify(OPTIONAL_HOST_PERMISSIONS)) {
+    at(`optional_host_permissions drifted from the documented list: ${optional}`)
+  }
+  for (const perm of m.optional_permissions ?? []) {
+    if (FORBIDDEN_PERMISSIONS.has(perm)) {
+      at(`optional permission "${perm}" grants standing access`)
     }
   }
   const hosts = JSON.stringify(m.host_permissions)

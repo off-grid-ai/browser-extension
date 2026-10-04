@@ -6,6 +6,7 @@ import type { PageTextResult } from '@shared/messaging/contracts'
 import type { ChatMode } from '@shared/messaging/port'
 import { rpc } from './rpc'
 import type { UseChat } from './useChat'
+import type { NoticeInput, NoticeSink } from './Banner'
 
 export interface SubmitRequest {
   readonly text: string
@@ -17,10 +18,10 @@ export interface SubmitRequest {
 export function useSubmit(
   chat: UseChat,
   modelId: string,
-  onNotice: (notice: string | null) => void
+  onNotice: NoticeSink
 ): (request: SubmitRequest) => Promise<boolean> {
-  return useCallback(
-    async (request) => {
+  const submit = useCallback(
+    async (request: SubmitRequest): Promise<boolean> => {
       if (!request.text.trim() || chat.busy || !modelId) {
         return false
       }
@@ -31,7 +32,7 @@ export function useSubmit(
         if (!result?.ok) {
           // Say so rather than silently sending a context-free question — the user asked
           // about the page and would otherwise read the answer as being about it.
-          onNotice(result?.reason ?? 'Could not read this page.')
+          onNotice(pageFailure(result, () => void submit(request)))
           return false
         }
         pageText = result.text
@@ -46,4 +47,11 @@ export function useSubmit(
     },
     [chat, modelId, onNotice]
   )
+  return submit
+}
+
+/** A page-read failure as a notice: a one-click grant when access is the fix. */
+function pageFailure(result: PageTextResult | null, retry: () => void): NoticeInput {
+  const text = result && !result.ok ? result.reason : 'Could not read this page.'
+  return result && !result.ok && result.needsAccess ? { text, needsAccess: true, retry } : text
 }

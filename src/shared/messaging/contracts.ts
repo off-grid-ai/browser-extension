@@ -109,12 +109,12 @@ export type PageTextResult =
       readonly text: string
       readonly truncated: boolean
     }
-  | { readonly ok: false; readonly reason: string }
+  | { readonly ok: false; readonly reason: string; readonly needsAccess?: true }
 
 /** Result of a `capture` request. */
 export type CaptureResult =
   | { readonly ok: true; readonly dataUrl: string; readonly bytes: number }
-  | { readonly ok: false; readonly reason: string }
+  | { readonly ok: false; readonly reason: string; readonly needsAccess?: true }
 
 export interface Envelope<T> {
   readonly source: typeof MESSAGE_SOURCE

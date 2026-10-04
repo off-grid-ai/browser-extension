@@ -10,8 +10,7 @@ import { parseDataUrl, planResize } from '@shared/screenshot/encode'
 import { envelope } from '@shared/messaging/contracts'
 import type { CaptureResult, PageTextResult, Request } from '@shared/messaging/contracts'
 
-/** Pages no extension can script or capture, on any browser. */
-const RESTRICTED = /^(chrome|edge|about|moz-extension|chrome-extension|view-source|devtools):/
+import { browserPageFailure, classifyTabFailure, isBrowserPage } from '@shared/access/tab-failure'
 
 /**
  * The tab the user is looking at.
@@ -44,13 +43,15 @@ async function activeTab(): Promise<browser.Tabs.Tab | null> {
  */
 export async function messageActiveTab<T>(
   request: Request
-): Promise<{ ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string }> {
+): Promise<
+  { ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string; needsAccess?: true }
+> {
   const tab = await activeTab()
   if (!tab?.id) {
     return { ok: false, reason: 'No active tab.' }
   }
-  if (tab.url && RESTRICTED.test(tab.url)) {
-    return { ok: false, reason: 'This is a browser page, which extensions cannot read.' }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
   }
   try {
     await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })
@@ -60,7 +61,7 @@ export async function messageActiveTab<T>(
       ? { ok: false, reason: 'The page did not answer.' }
       : { ok: true, value, tab }
   } catch (error) {
-    return { ok: false, reason: describeInjectionFailure(error) }
+    return failure(tab.url, error)
   }
 }
 
@@ -108,8 +109,8 @@ export async function extractActiveTabText(): Promise<PageTextResult> {
   if (!tab?.id) {
     return { ok: false, reason: 'No active tab.' }
   }
-  if (tab.url && RESTRICTED.test(tab.url)) {
-    return { ok: false, reason: 'This is a browser page, which extensions cannot read.' }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
   }
 
   try {
@@ -140,23 +141,19 @@ export async function extractActiveTabText(): Promise<PageTextResult> {
     //
     // Report what actually happened, and only name the permission fix when the browser
     // actually said it was a permission problem.
-    return { ok: false, reason: describeInjectionFailure(error) }
+    return failure(tab.url, error)
   }
 }
 
-/** Turn an injection error into something that points at the real cause. */
-function describeInjectionFailure(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-
-  if (/cannot access|permission|host permission/i.test(message)) {
-    return 'No permission for this tab. Click the Off Grid AI toolbar icon on this page first.'
-  }
-  if (/receiving end does not exist|could not establish connection/i.test(message)) {
-    return 'The page did not respond. Reload the tab and try again.'
-  }
-  // Anything else is ours: a bundling problem, a thrown extraction error, a CSP block.
-  // Surfacing the raw message is the point — a generic string would hide the next such bug.
-  return `Could not read the page: ${message}`
+/** A failed tab operation, flagged when the fix is granting site access. */
+function failure(
+  url: string | undefined,
+  error: unknown
+): { ok: false; reason: string; needsAccess?: true } {
+  const f = classifyTabFailure(url, error)
+  return f.kind === 'needs-access'
+    ? { ok: false, reason: f.message, needsAccess: true }
+    : { ok: false, reason: f.message }
 }
 
 export async function capturePage(): Promise<CaptureResult> {
@@ -164,8 +161,8 @@ export async function capturePage(): Promise<CaptureResult> {
   if (!tab) {
     return { ok: false, reason: 'No active tab.' }
   }
-  if (tab.url && RESTRICTED.test(tab.url)) {
-    return { ok: false, reason: 'This is a browser page, which extensions cannot capture.' }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
   }
 
   let dataUrl: string
@@ -175,12 +172,8 @@ export async function capturePage(): Promise<CaptureResult> {
     // Signature is (windowId, options) — options-first silently typechecks as a windowId
     // in some @types versions and captures the wrong window.
     dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-  } catch {
-    return {
-      ok: false,
-      reason:
-        'No permission to capture this tab. Click the Off Grid AI toolbar icon on this page first.'
-    }
+  } catch (error) {
+    return failure(tab.url, error)
   }
 
   const parsed = parseDataUrl(dataUrl)
