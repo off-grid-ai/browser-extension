@@ -1,0 +1,127 @@
+// Merging the desktop's conversations into the extension's chat library.
+//
+// The library (src/shared/chat/library.ts) stays the extension's source of truth for what
+// the panel shows; this folds the desktop's list into it. Union by id, the newer
+// `updatedAt` wins (the local copy on a tie, since it is the one being edited), and the
+// library's caps still hold. StoredChat has no origin field and library.ts is not changed
+// for it, so origins come back in a separate map keyed by chat id.
+
+import {
+  parseLibrary,
+  MAX_CHATS,
+  MAX_LIBRARY_CHARS,
+  type ChatLibrary,
+  type StoredChat
+} from '../chat/library'
+import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from '../chat/persisted'
+import { CONVERSATION_ORIGINS, type ConversationOrigin, type DesktopConversation } from './link'
+
+export interface MergeResult {
+  readonly library: ChatLibrary
+  /** Where each chat in `library` started. Chats only ever seen locally are 'browser'. */
+  readonly origins: Record<string, ConversationOrigin>
+}
+
+export function isConversationOrigin(v: unknown): v is ConversationOrigin {
+  return CONVERSATION_ORIGINS.some((o) => o === v)
+}
+
+/** The library's per-chat turn rules: the newest MAX_STORED_TURNS, each capped in length. */
+export function trimTurns(turns: readonly PersistedTurn[]): PersistedTurn[] {
+  return turns
+    .slice(-MAX_STORED_TURNS)
+    .map((t) =>
+      t.content.length > MAX_STORED_CHARS
+        ? { ...t, content: t.content.slice(0, MAX_STORED_CHARS) }
+        : t
+    )
+}
+
+function chatChars(chat: { readonly turns: readonly PersistedTurn[] }): number {
+  return chat.turns.reduce((n, t) => n + t.content.length + (t.image?.length ?? 0), 0)
+}
+
+/**
+ * The library's caps (MAX_CHATS, MAX_LIBRARY_CHARS), same rule as library.ts: drop the
+ * oldest until both fit, always keeping the newest. Input must be newest first.
+ */
+export function capChats<T extends { readonly turns: readonly PersistedTurn[] }>(
+  chats: readonly T[]
+): T[] {
+  const out: T[] = []
+  let total = 0
+  for (const chat of chats.slice(0, MAX_CHATS)) {
+    total += chatChars(chat)
+    if (out.length > 0 && total > MAX_LIBRARY_CHARS) {
+      break
+    }
+    out.push(chat)
+  }
+  return out
+}
+
+/**
+ * Validate one conversation from an untrusted source (storage, or the sync wire later).
+ * Reuses the library's chat validator so there is one rule for what a stored chat is.
+ */
+export function parseConversation(raw: unknown): DesktopConversation | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null
+  }
+  const origin = (raw as { origin?: unknown }).origin
+  const chat = parseLibrary({ version: 2, chats: [raw] }).chats[0]
+  if (chat === undefined || !isConversationOrigin(origin)) {
+    return null
+  }
+  return { ...chat, turns: trimTurns(chat.turns), origin }
+}
+
+export function toDesktopConversation(
+  chat: StoredChat,
+  origin: ConversationOrigin
+): DesktopConversation {
+  return {
+    id: chat.id,
+    title: chat.title,
+    createdAt: chat.createdAt,
+    updatedAt: chat.updatedAt,
+    origin,
+    turns: chat.turns
+  }
+}
+
+function toStoredChat(c: DesktopConversation): StoredChat {
+  return {
+    id: c.id,
+    title: c.title,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    turns: c.turns
+  }
+}
+
+/** Union of the local library and the desktop's list. Pure; neither input is modified. */
+export function mergeLibrary(
+  local: ChatLibrary,
+  remote: readonly DesktopConversation[]
+): MergeResult {
+  const byId = new Map<string, StoredChat>(local.chats.map((c) => [c.id, c]))
+  const remoteOrigin = new Map<string, ConversationOrigin>()
+  for (const raw of remote) {
+    const c = parseConversation(raw)
+    if (c === null) {
+      continue
+    }
+    remoteOrigin.set(c.id, c.origin)
+    const mine = byId.get(c.id)
+    if (mine === undefined || c.updatedAt > mine.updatedAt) {
+      byId.set(c.id, toStoredChat(c))
+    }
+  }
+  const chats = capChats([...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt))
+  const origins: Record<string, ConversationOrigin> = {}
+  for (const c of chats) {
+    origins[c.id] = remoteOrigin.get(c.id) ?? 'browser'
+  }
+  return { library: { version: 2, chats }, origins }
+}

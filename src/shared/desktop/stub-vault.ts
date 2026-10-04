@@ -1,0 +1,285 @@
+// An in-memory OGAD vault speaking src/shared/vault/protocol.ts, every request type.
+//
+// Behaves the way the desktop is specified to (docs/VAULT_AUTOFILL.md §4): the request is
+// validated with the protocol's own parseRequest first, `match` returns no secrets, `reveal`
+// and `generateTotp` re-check the page origin against the entry's URLs, a locked or unpaired
+// vault answers `denied`. The one thing it does not do is ask a human: where OGAD would show
+// an approval prompt, the stub approves. Every answer passes parseResponse.
+
+import { bestRank, rankMatches } from '../autofill/origin'
+import {
+  parseRequest,
+  type KnownDeniedReason,
+  type VaultItem,
+  type VaultRequest,
+  type VaultResponse
+} from '../vault/protocol'
+import type { RandomSource } from '../vault/random'
+import { previewTotp } from '../vault/totp'
+import { createSerialQueue } from './kv'
+import type { KeyValueStore } from './link'
+import { auditLogins } from './stub-vault-audit'
+import {
+  filterEntries,
+  isLoginEntry,
+  loadVault,
+  saveVault,
+  toMatch,
+  toSummary,
+  type LoginEntry,
+  type StubEntry,
+  type StubVaultData
+} from './stub-vault-data'
+
+/** The pairing half the vault needs. The link owns pairing; the vault only asks. */
+export interface StubPairing {
+  isPaired(): Promise<boolean>
+  /** Issue a fresh pairing code (and, in the stub, approve it). */
+  pair(): Promise<string>
+}
+
+export interface StubVaultDeps {
+  readonly store: KeyValueStore
+  readonly now: () => number
+  readonly newId: () => string
+  readonly rng: RandomSource
+  readonly pairing: StubPairing
+}
+
+export type VaultHandler = (request: VaultRequest) => Promise<VaultResponse>
+
+/** Generic on purpose: an error message never carries a secret or a stored value. */
+export const STUB_VAULT_FAILURE = 'The demo vault could not complete the request.'
+export const MALFORMED_REQUEST = 'Malformed vault request.'
+export const BAD_TOTP_SECRET = 'The stored one-time code secret is not valid.'
+
+type Req<T extends VaultRequest['type']> = Extract<VaultRequest, { type: T }>
+
+interface Ctx {
+  readonly deps: StubVaultDeps
+  readonly data: StubVaultData
+}
+
+const denied = (id: string, reason: KnownDeniedReason): VaultResponse => ({
+  id,
+  type: 'denied',
+  reason
+})
+
+function findEntry(data: StubVaultData, uuid: string): StubEntry | undefined {
+  return data.entries.find((e) => e.uuid === uuid)
+}
+
+function findLogin(data: StubVaultData, uuid: string): LoginEntry | undefined {
+  const e = findEntry(data, uuid)
+  return e !== undefined && isLoginEntry(e) ? e : undefined
+}
+
+async function write(ctx: Ctx, entries: readonly StubEntry[]): Promise<void> {
+  await saveVault(ctx.deps.store, { ...ctx.data, entries })
+}
+
+/** A login the page origin may use, or the denial explaining why not. */
+function loginForOrigin(
+  ctx: Ctx,
+  req: { readonly id: string; readonly uuid: string; readonly origin: string }
+): LoginEntry | VaultResponse {
+  const e = findLogin(ctx.data, req.uuid)
+  if (e === undefined) {
+    return denied(req.id, 'not_found')
+  }
+  return bestRank(req.origin, e.item.urls) === null ? denied(req.id, 'origin_mismatch') : e
+}
+
+function isResponse(v: LoginEntry | VaultResponse): v is VaultResponse {
+  return 'type' in v
+}
+
+async function reveal(req: Req<'reveal'>, ctx: Ctx): Promise<VaultResponse> {
+  const e = loginForOrigin(ctx, req)
+  if (isResponse(e)) {
+    return e
+  }
+  const code =
+    e.item.totpSecret === undefined ? null : await previewTotp(e.item.totpSecret, ctx.deps.now())
+  return {
+    id: req.id,
+    type: 'credential',
+    username: e.item.username,
+    password: e.item.password,
+    ...(code === null ? {} : { totp: code.code })
+  }
+}
+
+async function generateTotp(req: Req<'generateTotp'>, ctx: Ctx): Promise<VaultResponse> {
+  const e = loginForOrigin(ctx, req)
+  if (isResponse(e)) {
+    return e
+  }
+  if (e.item.totpSecret === undefined) {
+    return denied(req.id, 'not_found')
+  }
+  const code = await previewTotp(e.item.totpSecret, ctx.deps.now())
+  return code === null
+    ? { id: req.id, type: 'error', message: BAD_TOTP_SECRET }
+    : { id: req.id, type: 'totp', code: code.code, expiresAt: code.expiresAt }
+}
+
+async function create(req: Req<'create'>, ctx: Ctx): Promise<VaultResponse> {
+  const uuid = ctx.deps.newId()
+  await write(ctx, [...ctx.data.entries, { uuid, updatedAt: ctx.deps.now(), item: req.item }])
+  return { id: req.id, type: 'saved', uuid }
+}
+
+async function replaceItem(ctx: Ctx, target: StubEntry, item: VaultItem): Promise<void> {
+  const next = { uuid: target.uuid, updatedAt: ctx.deps.now(), item }
+  await write(
+    ctx,
+    ctx.data.entries.map((e) => (e.uuid === target.uuid ? next : e))
+  )
+}
+
+async function update(req: Req<'update'>, ctx: Ctx): Promise<VaultResponse> {
+  const e = findEntry(ctx.data, req.uuid)
+  if (e === undefined) {
+    return denied(req.id, 'not_found')
+  }
+  await replaceItem(ctx, e, req.item)
+  return { id: req.id, type: 'saved', uuid: e.uuid }
+}
+
+async function remove(req: Req<'delete'>, ctx: Ctx): Promise<VaultResponse> {
+  if (findEntry(ctx.data, req.uuid) === undefined) {
+    return denied(req.id, 'not_found')
+  }
+  await write(
+    ctx,
+    ctx.data.entries.filter((e) => e.uuid !== req.uuid)
+  )
+  return { id: req.id, type: 'deleted' }
+}
+
+/** Update the login saved for this exact origin and username, or create one. */
+async function saveLogin(req: Req<'saveLogin'>, ctx: Ctx): Promise<VaultResponse> {
+  const existing = ctx.data.entries
+    .filter(isLoginEntry)
+    .find((e) => e.item.username === req.username && bestRank(req.origin, e.item.urls) === 0)
+  if (existing !== undefined) {
+    await replaceItem(ctx, existing, { ...existing.item, password: req.password })
+    return { id: req.id, type: 'saved', uuid: existing.uuid }
+  }
+  return create(
+    {
+      id: req.id,
+      type: 'create',
+      item: {
+        kind: 'login',
+        title: new URL(req.origin).hostname,
+        urls: [req.origin],
+        username: req.username,
+        password: req.password
+      }
+    },
+    ctx
+  )
+}
+
+function lookup(req: Req<'match' | 'list' | 'get' | 'audit'>, ctx: Ctx): VaultResponse {
+  const { entries } = ctx.data
+  switch (req.type) {
+    case 'match': {
+      const logins = entries.filter(isLoginEntry).map((e) => ({ urls: e.item.urls, login: e }))
+      const ranked = rankMatches(req.origin, logins)
+      return { id: req.id, type: 'matches', entries: ranked.map((r) => toMatch(r.entry.login)) }
+    }
+    case 'list':
+      return { id: req.id, type: 'items', entries: filterEntries(entries, req).map(toSummary) }
+    case 'get': {
+      const e = findEntry(ctx.data, req.uuid)
+      return e === undefined
+        ? denied(req.id, 'not_found')
+        : { id: req.id, type: 'item', uuid: e.uuid, item: e.item }
+    }
+    default:
+      return {
+        id: req.id,
+        type: 'audit',
+        ...auditLogins(entries.filter(isLoginEntry), ctx.deps.now())
+      }
+  }
+}
+
+/** Requests that need an unlocked vault. Lock state is handled before this is reached. */
+function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
+  switch (req.type) {
+    case 'reveal':
+      return reveal(req, ctx)
+    case 'generateTotp':
+      return generateTotp(req, ctx)
+    case 'create':
+      return create(req, ctx)
+    case 'update':
+      return update(req, ctx)
+    case 'delete':
+      return remove(req, ctx)
+    case 'saveLogin':
+      return saveLogin(req, ctx)
+    case 'match':
+    case 'list':
+    case 'get':
+    case 'audit':
+      return Promise.resolve(lookup(req, ctx))
+    default:
+      return Promise.resolve({ id: req.id, type: 'error', message: MALFORMED_REQUEST })
+  }
+}
+
+const STATUS_REQUESTS = new Set<VaultRequest['type']>(['hello', 'status', 'lock', 'requestUnlock'])
+
+async function lockState(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
+  const locked = req.type === 'lock' ? true : req.type === 'requestUnlock' ? false : ctx.data.locked
+  if (locked !== ctx.data.locked) {
+    await saveVault(ctx.deps.store, { ...ctx.data, locked })
+  }
+  return { id: req.id, type: 'status', state: locked ? 'locked' : 'unlocked' }
+}
+
+async function handle(req: VaultRequest, deps: StubVaultDeps): Promise<VaultResponse> {
+  if (req.type === 'pairingCode') {
+    return { id: req.id, type: 'pairing', code: await deps.pairing.pair() }
+  }
+  if (!(await deps.pairing.isPaired())) {
+    return STATUS_REQUESTS.has(req.type)
+      ? { id: req.id, type: 'status', state: 'not_paired' }
+      : denied(req.id, 'not_paired')
+  }
+  const data = await loadVault(deps.store, { now: deps.now(), newId: deps.newId, rng: deps.rng })
+  const ctx: Ctx = { deps, data }
+  if (STATUS_REQUESTS.has(req.type)) {
+    return lockState(req, ctx)
+  }
+  return data.locked ? denied(req.id, 'locked') : unlocked(req, ctx)
+}
+
+function requestId(raw: unknown): string {
+  const id = typeof raw === 'object' && raw !== null ? (raw as { id?: unknown }).id : undefined
+  return typeof id === 'string' && id !== '' ? id : 'invalid'
+}
+
+/** Build the stub vault. Requests are answered one at a time, in order. */
+export function createStubVault(deps: StubVaultDeps): VaultHandler {
+  const serial = createSerialQueue()
+  return (request) => {
+    const req = parseRequest(request)
+    if (req === null) {
+      return Promise.resolve({ id: requestId(request), type: 'error', message: MALFORMED_REQUEST })
+    }
+    return serial(() =>
+      handle(req, deps).catch((): VaultResponse => ({
+        id: req.id,
+        type: 'error',
+        message: STUB_VAULT_FAILURE
+      }))
+    )
+  }
+}
