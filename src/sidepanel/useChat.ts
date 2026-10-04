@@ -1,51 +1,63 @@
-// The chat hook: owns the port connection.
+// The chat hook: owns the port connection and the active chat's place in the library.
 //
-// A SHELL — it wires a runtime port to the reducer in chat-state.ts and holds no decisions
-// of its own. Excluded from coverage in vitest.config.ts; the transcript logic it drives is
-// unit tested, and the wiring is covered by the Playwright e2e.
+// A SHELL — it wires a runtime port to the reducer in chat-state.ts and the library store to
+// shared/chat/library.ts, and holds no decisions of its own. Excluded from coverage; the
+// transcript and library logic it drives are unit tested, and the wiring is covered by e2e.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
-import { CHAT_PORT, parseEvent, portFrame } from '@shared/messaging/port'
-import { historyFor, initialState, reduce, type ChatState } from './chat-state'
-import { clearConversation, loadConversation, saveConversation } from './persistence'
+import { CHAT_PORT, parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
+import { historyFor, initialState, lastPrompt, reduce, type ChatState } from './chat-state'
+import { loadLibrary, removeChat, saveChat } from './library-store'
 
 export type { Message } from './chat-state'
 
+export type SendOptions = Omit<
+  Extract<ChatCommand, { type: 'start' }>,
+  'type' | 'prompt' | 'history'
+>
+
 export interface UseChat extends ChatState {
-  send(prompt: string, options: { model: string; pageText?: string; imageDataUrl?: string }): void
+  readonly chatId: string | null
+  readonly library: ChatLibrary
+  send(prompt: string, options: SendOptions): void
+  regenerate(options: SendOptions): void
   cancel(): void
-  clear(): void
+  newChat(): void
+  openChat(id: string): void
+  deleteChat(id: string): void
 }
 
 export function useChat(): UseChat {
   const [state, setState] = useState<ChatState>(initialState)
+  const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
+  const [chatId, setChatId] = useState<string | null>(null)
   const portRef = useRef<browser.Runtime.Port | null>(null)
-  // The reducer state, mirrored in a ref so `send` can read the current transcript without
-  // taking `state` as a dependency (which would rebuild the callback on every token).
+  // Mirrors, so callbacks can read current values without rebuilding on every token.
   const stateRef = useRef<ChatState>(initialState)
   stateRef.current = state
+  const chatIdRef = useRef<string | null>(null)
+  chatIdRef.current = chatId
+  // Set when a turn is sent, cleared when it is saved. Opening an old chat must not re-save
+  // it, or merely reading a conversation would bump it to the top of the history.
+  const dirtyRef = useRef(false)
 
   // Connecting is a function, not a one-shot effect, because an MV3 service worker is
-  // terminated on idle and takes the port with it. Without the ability to reconnect, the
-  // first idle timeout left the panel permanently unable to send.
+  // terminated on idle and takes the port with it.
   const connect = useCallback((): browser.Runtime.Port => {
     const port = browser.runtime.connect({ name: CHAT_PORT })
-
     port.onMessage.addListener((raw: unknown) => {
       const event = parseEvent(raw)
       if (event) {
         setState((s) => reduce(s, { type: 'event', event }))
       }
     })
-
     port.onDisconnect.addListener(() => {
       portRef.current = null
-      // Only surface a dropped connection if a turn was actually in flight. An idle worker
-      // shutdown is routine and must not paint an error over a settled transcript.
+      // An idle worker shutdown is routine; only an in-flight turn is worth an error.
       setState((s) => (s.busy ? reduce(s, { type: 'disconnected' }) : s))
     })
-
     portRef.current = port
     return port
   }, [])
@@ -58,13 +70,19 @@ export function useChat(): UseChat {
     }
   }, [connect])
 
-  // Restore the previous conversation once, on mount. Closing the panel destroys the React
-  // tree, so without this every reopen started from nothing.
+  // Load the library and resume the most recent chat, the way reopening ChatGPT lands you
+  // back where you were.
   useEffect(() => {
     let cancelled = false
-    void loadConversation().then((turns) => {
-      if (!cancelled && turns.length > 0) {
-        setState((s) => (s.messages.length === 0 ? reduce(s, { type: 'restore', turns }) : s))
+    void loadLibrary().then((loaded) => {
+      if (cancelled) {
+        return
+      }
+      setLibrary(loaded)
+      const latest = loaded.chats[0]
+      if (latest && stateRef.current.messages.length === 0 && chatIdRef.current === null) {
+        setChatId(latest.id)
+        setState(reduce(initialState, { type: 'restore', turns: latest.turns }))
       }
     })
     return () => {
@@ -72,52 +90,82 @@ export function useChat(): UseChat {
     }
   }, [])
 
-  // Persist whenever a turn settles. Gated on `busy` so this writes once per exchange
-  // rather than on every streamed token.
+  // Save whenever a turn settles. Gated on `busy` so this writes once per exchange.
   useEffect(() => {
-    if (!state.busy && state.messages.length > 0) {
-      void saveConversation(historyFor(state))
+    if (!state.busy && dirtyRef.current && state.messages.length > 0 && chatId) {
+      dirtyRef.current = false
+      void saveChat(chatId, historyFor(state)).then(setLibrary)
     }
-  }, [state])
+  }, [state, chatId])
+
+  const post = useCallback(
+    (prompt: string, options: SendOptions, base: ChatState) => {
+      const port = portRef.current ?? connect()
+      // History is computed BEFORE this turn is appended; the worker keeps no state.
+      const history = historyFor(base)
+      if (chatIdRef.current === null) {
+        setChatId(crypto.randomUUID())
+      }
+      dirtyRef.current = true
+      setState(reduce(base, { type: 'send', prompt }))
+      port.postMessage(portFrame({ type: 'start', prompt, history, ...options }))
+    },
+    [connect]
+  )
 
   const send = useCallback<UseChat['send']>(
     (prompt, options) => {
       const trimmed = prompt.trim()
-      if (!trimmed) {
-        return
+      if (trimmed) {
+        post(trimmed, options, stateRef.current)
       }
-      // Reconnect if the worker went away since the last message.
-      const port = portRef.current ?? connect()
-
-      // History is computed BEFORE the reducer appends this turn, and sent with the request.
-      // The worker keeps no state of its own — see ChatCommand.history for why.
-      const history = historyFor(stateRef.current)
-
-      setState((s) => reduce(s, { type: 'send', prompt: trimmed }))
-      port.postMessage(
-        portFrame({
-          type: 'start',
-          prompt: trimmed,
-          model: options.model,
-          history,
-          ...(options.pageText === undefined ? {} : { pageText: options.pageText }),
-          ...(options.imageDataUrl === undefined ? {} : { imageDataUrl: options.imageDataUrl })
-        })
-      )
     },
-    [connect]
+    [post]
+  )
+
+  const regenerate = useCallback<UseChat['regenerate']>(
+    (options) => {
+      const prompt = lastPrompt(stateRef.current)
+      if (prompt && !stateRef.current.busy) {
+        post(prompt, options, reduce(stateRef.current, { type: 'retract' }))
+      }
+    },
+    [post]
   )
 
   const cancel = useCallback(() => {
     portRef.current?.postMessage(portFrame({ type: 'cancel' }))
   }, [])
 
-  const clear = useCallback(() => {
+  const newChat = useCallback(() => {
     // Cancel anything in flight first, or its deltas land in the fresh transcript.
     portRef.current?.postMessage(portFrame({ type: 'cancel' }))
-    setState((s) => reduce(s, { type: 'clear' }))
-    void clearConversation()
+    setChatId(null)
+    setState(initialState)
   }, [])
 
-  return { ...state, send, cancel, clear }
+  const openChat = useCallback(
+    (id: string) => {
+      const chat = library.chats.find((c) => c.id === id)
+      if (!chat) {
+        return
+      }
+      portRef.current?.postMessage(portFrame({ type: 'cancel' }))
+      setChatId(chat.id)
+      setState(reduce(initialState, { type: 'restore', turns: chat.turns }))
+    },
+    [library]
+  )
+
+  const deleteChat = useCallback(
+    (id: string) => {
+      if (id === chatIdRef.current) {
+        newChat()
+      }
+      void removeChat(id).then(setLibrary)
+    },
+    [newChat]
+  )
+
+  return { ...state, chatId, library, send, regenerate, cancel, newChat, openChat, deleteChat }
 }

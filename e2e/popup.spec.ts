@@ -19,6 +19,9 @@ async function launchWith(scenario: Scenario | null) {
     // support MV3 extensions at all — the service worker simply never starts and every
     // spec dies on waitForEvent('serviceworker') with an unhelpful timeout.
     channel: 'chromium',
+    // Opt-in override for environments whose preinstalled Chromium differs from the pinned
+    // Playwright build (e.g. cloud containers). Unset everywhere else.
+    ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
     args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
   })
   return { context, gateway }

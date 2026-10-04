@@ -18,6 +18,8 @@ export interface Message {
   readonly error?: string
   /** True while tokens are still arriving for this turn. */
   readonly streaming?: boolean
+  /** On a user turn: the context the worker confirmed it sent with it. */
+  readonly context?: { readonly page: boolean; readonly image: boolean }
 }
 
 export interface ChatState {
@@ -73,6 +75,8 @@ export type ChatAction =
   | { type: 'event'; event: ChatEvent }
   | { type: 'disconnected' }
   | { type: 'clear' }
+  /** Drop the last exchange (question and answer), so it can be asked again. */
+  | { type: 'retract' }
 
 /**
  * Fold an action into state.
@@ -126,15 +130,45 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case 'clear':
       return initialState
 
+    case 'retract':
+      return state.busy ? state : { ...state, messages: dropLastExchange(state.messages) }
+
     default:
       return state
   }
 }
 
+function dropLastExchange(messages: readonly Message[]): Message[] {
+  let lastUser = -1
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === 'user') {
+      lastUser = i
+      break
+    }
+  }
+  return lastUser === -1 ? [...messages] : messages.slice(0, lastUser)
+}
+
+/** The question behind the last answer: what Regenerate asks again. */
+export function lastPrompt(state: ChatState): string | null {
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const m = state.messages[i]
+    if (m?.role === 'user') {
+      return m.content
+    }
+  }
+  return null
+}
+
 function applyEvent(state: ChatState, event: ChatEvent): ChatState {
   switch (event.type) {
     case 'accepted':
-      return { ...state, usedPageText: event.usedPageText, usedImage: event.usedImage }
+      return {
+        ...state,
+        usedPageText: event.usedPageText,
+        usedImage: event.usedImage,
+        messages: tagLastUser(state.messages, { page: event.usedPageText, image: event.usedImage })
+      }
 
     case 'delta': {
       if (event.content.length === 0) {
@@ -162,6 +196,21 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     default:
       return state
   }
+}
+
+function tagLastUser(
+  messages: readonly Message[],
+  context: NonNullable<Message['context']>
+): Message[] {
+  const next = [...messages]
+  for (let i = next.length - 1; i >= 0; i--) {
+    const m = next[i]
+    if (m?.role === 'user') {
+      next[i] = { ...m, context }
+      break
+    }
+  }
+  return next
 }
 
 function appendToStreaming(messages: readonly Message[], content: string): Message[] {

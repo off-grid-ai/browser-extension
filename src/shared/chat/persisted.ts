@@ -1,4 +1,4 @@
-// Conversation persistence — the pure half.
+// Stored turn rules, shared by the v1 migration and the v2 library (library.ts).
 //
 // The panel is a long-lived surface, but not an immortal one: closing it destroys the React
 // tree and the transcript with it. Persisting means reopening the panel resumes where you
@@ -9,18 +9,15 @@
 // Electron IPC. Local persistence is the honest half of the feature; the other half is a
 // desktop work item, not something the extension can reach.
 
-/** Storage key. Versioned so a shape change can be detected rather than mis-parsed. */
+/**
+ * The v1 single-conversation key. Read once by the library store to migrate an existing
+ * conversation into the v2 library (shared/chat/library.ts), then removed.
+ */
 export const CONVERSATION_KEY = 'offgrid.conversation.v1'
 
 export interface PersistedTurn {
   readonly role: 'user' | 'assistant'
   readonly content: string
-}
-
-export interface PersistedConversation {
-  readonly version: 1
-  readonly updatedAt: number
-  readonly turns: readonly PersistedTurn[]
 }
 
 /**
@@ -34,14 +31,6 @@ export const MAX_STORED_TURNS = 40
 
 /** Cap on a single stored turn, so one pasted document cannot blow the storage quota. */
 export const MAX_STORED_CHARS = 20_000
-
-export function toPersisted(turns: readonly PersistedTurn[], now: number): PersistedConversation {
-  const trimmed = turns.slice(-MAX_STORED_TURNS).map((t) => ({
-    role: t.role,
-    content: t.content.length > MAX_STORED_CHARS ? t.content.slice(0, MAX_STORED_CHARS) : t.content
-  }))
-  return { version: 1, updatedAt: now, turns: trimmed }
-}
 
 /**
  * Validate whatever came out of storage.

@@ -18,6 +18,9 @@ async function launch(scenario: Scenario | null) {
   const context = await chromium.launchPersistentContext('', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',
+    // Opt-in override for environments whose preinstalled Chromium differs from the pinned
+    // Playwright build (e.g. cloud containers). Unset everywhere else.
+    ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
     args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
   })
   return { context, gateway }
@@ -60,7 +63,10 @@ test.describe('side panel chat', () => {
     await send(page, 'Say hello')
 
     await expect(page.getByText('Hello from the stub')).toBeVisible()
-    await expect(page.getByText('You')).toBeVisible()
+    await expect(page.getByLabel('You')).toBeVisible()
+    // Answers carry ChatGPT's action row once they settle.
+    await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Regenerate' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-streamed-reply.png' })
   })
 
@@ -129,7 +135,9 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-model')
 
-    await page.getByLabel('Use page').check()
+    await page.getByRole('button', { name: 'Add' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Use page' }).click()
+    await expect(page.getByRole('button', { name: 'Remove Page' })).toBeVisible()
     await send(page, 'What is on this page?')
 
     await expect(page.getByRole('status')).toBeVisible()
@@ -146,7 +154,8 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-model')
 
-    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-screenshot-offered.png' })
   })
 
@@ -156,8 +165,9 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-vision')
 
-    await expect(page.getByRole('button', { name: 'Attach screenshot' })).toBeVisible()
     await expect(page.getByLabel('Model')).toContainText('vision')
+    await page.getByRole('button', { name: 'Add' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
   })
 
@@ -216,7 +226,7 @@ test.describe('side panel chat', () => {
     await second.screenshot({ path: 'e2e/screenshots/sidepanel-restored.png' })
   })
 
-  test('New chat clears the transcript and does not resurrect it', async () => {
+  test('New chat starts fresh and keeps the old chat in history', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await expect(page.getByLabel('Model')).toHaveValue('stub-model')
@@ -226,13 +236,70 @@ test.describe('side panel chat', () => {
 
     await page.getByRole('button', { name: 'New chat' }).click()
     await expect(page.getByText('first topic')).toHaveCount(0)
+    await expect(page.getByText('What can I help with?')).toBeVisible()
     // The control hides itself once there is nothing to clear.
     await expect(page.getByRole('button', { name: 'New chat' })).toHaveCount(0)
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-new-chat.png' })
 
-    // And it must not come back on reopen — clearing has to reach storage, not just state.
+    await send(page, 'second topic')
+    await expect(page.getByLabel('You')).toHaveText('second topic')
+
+    // Both chats are listed; opening the first brings its transcript back.
+    await page.getByRole('button', { name: 'Chat history' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Chat history' })
+    await expect(drawer.getByText('Today')).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'first topic', exact: true })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'second topic', exact: true })).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-history.png' })
+
+    await drawer.getByRole('button', { name: 'first topic', exact: true }).click()
+    await expect(page.getByLabel('You')).toHaveText('first topic')
+  })
+
+  test('searches and deletes saved chats', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+
+    await send(page, 'lisbon itinerary')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await page.getByRole('button', { name: 'New chat' }).click()
+    await send(page, 'regex help')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Chat history' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Chat history' })
+    await drawer.getByLabel('Search chats').fill('lisbon')
+    // A search hit's name is its title plus the matching snippet.
+    await expect(drawer.getByRole('button', { name: /^lisbon itinerary/ })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /^regex help/ })).toHaveCount(0)
+
+    await drawer.getByLabel('Search chats').fill('')
+    await drawer.getByRole('button', { name: 'Delete lisbon itinerary' }).click()
+    await expect(drawer.getByRole('button', { name: 'lisbon itinerary', exact: true })).toHaveCount(
+      0
+    )
+
+    // Deletion reaches storage: it stays gone after reopening.
     await page.close()
     const reopened = await openPanel(context)
-    await expect(reopened.getByText('first topic')).toHaveCount(0)
+    await reopened.getByRole('button', { name: 'Chat history' }).click()
+    await expect(reopened.getByRole('button', { name: 'regex help', exact: true })).toBeVisible()
+    await expect(
+      reopened.getByRole('button', { name: 'lisbon itinerary', exact: true })
+    ).toHaveCount(0)
+  })
+
+  test('starter cards send a page question from an empty chat', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByLabel('Model')).toHaveValue('stub-model')
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-empty.png' })
+
+    // The panel is an extension page, so page text is unavailable and the starter must
+    // explain that rather than send a context-free "summarize".
+    await page.getByRole('button', { name: 'Summarize this page' }).click()
+    await expect(page.getByRole('status')).toBeVisible()
   })
 
   test('stop button appears while streaming and cancels', async () => {

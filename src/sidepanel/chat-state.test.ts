@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyFor, initialState, reduce, type ChatState } from './chat-state'
+import { historyFor, initialState, lastPrompt, reduce, type ChatState } from './chat-state'
 import type { ChatEvent } from '@shared/messaging/port'
 
 // The reducer is tested directly rather than through a render. Every case below is an
@@ -114,6 +114,48 @@ describe('accepted', () => {
     const s = event(send(initialState), { type: 'accepted', usedPageText: true, usedImage: false })
     expect(s.usedPageText).toBe(true)
     expect(s.usedImage).toBe(false)
+  })
+
+  it('tags the user turn it belongs to, so the transcript can show what was attached', () => {
+    let s = event(send(initialState, 'first'), { type: 'done' })
+    s = event(send(s, 'second'), { type: 'accepted', usedPageText: true, usedImage: true })
+    expect(s.messages[0]?.context).toBeUndefined()
+    expect(s.messages[2]?.context).toEqual({ page: true, image: true })
+  })
+
+  it('is harmless with no user turn', () => {
+    const s = event(initialState, { type: 'accepted', usedPageText: true, usedImage: false })
+    expect(s.messages).toEqual([])
+  })
+})
+
+describe('retract', () => {
+  it('drops the last question and its answer', () => {
+    let s = event(event(send(initialState, 'one'), delta('a1')), { type: 'done' })
+    s = event(event(send(s, 'two'), delta('a2')), { type: 'done' })
+    s = reduce(s, { type: 'retract' })
+    expect(s.messages.map((m) => m.content)).toEqual(['one', 'a1'])
+  })
+
+  it('does nothing while a turn is streaming', () => {
+    const s = send(initialState)
+    expect(reduce(s, { type: 'retract' })).toBe(s)
+  })
+
+  it('is a no-op on an empty transcript', () => {
+    expect(reduce(initialState, { type: 'retract' }).messages).toEqual([])
+  })
+})
+
+describe('lastPrompt', () => {
+  it('returns the latest question', () => {
+    let s = event(event(send(initialState, 'one'), delta('a1')), { type: 'done' })
+    s = event(send(s, 'two'), { type: 'done' })
+    expect(lastPrompt(s)).toBe('two')
+  })
+
+  it('is null with nothing asked', () => {
+    expect(lastPrompt(initialState)).toBeNull()
   })
 })
 

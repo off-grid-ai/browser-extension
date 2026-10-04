@@ -1,1 +1,92 @@
 @import '../ui/theme.css';
+
+/*
+ * Markdown in answers. Scoped to .og-md so nothing leaks to the rest of the panel.
+ * Hierarchy from size and weight, one accent (links), per the design guide.
+ */
+.og-md > * + * {
+  margin-top: 0.6em;
+}
+.og-md h1,
+.og-md h2,
+.og-md h3 {
+  color: rgb(var(--og-rgb-text));
+  font-weight: 400;
+  margin-top: 1em;
+}
+.og-md h1 {
+  font-size: 16px;
+}
+.og-md h2,
+.og-md h3 {
+  font-size: 14px;
+}
+.og-md strong {
+  color: rgb(var(--og-rgb-text));
+  font-weight: 500;
+}
+.og-md ul,
+.og-md ol {
+  padding-left: 1.25em;
+}
+.og-md ul {
+  list-style: disc;
+}
+.og-md ol {
+  list-style: decimal;
+}
+.og-md li + li {
+  margin-top: 0.25em;
+}
+.og-md a {
+  color: rgb(var(--og-rgb-primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.og-md code {
+  background: rgb(var(--og-rgb-surface-light));
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  font-size: 12px;
+}
+.og-md pre {
+  background: rgb(var(--og-rgb-surface));
+  border: 1px solid rgb(var(--og-rgb-border-light));
+  border-radius: 8px;
+  padding: 0.75em;
+  overflow-x: auto;
+}
+.og-md pre code {
+  background: none;
+  padding: 0;
+}
+.og-md blockquote {
+  border-left: 2px solid rgb(var(--og-rgb-border-light));
+  padding-left: 0.75em;
+  color: rgb(var(--og-rgb-text-muted));
+}
+.og-md table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.og-md th,
+.og-md td {
+  border: 1px solid rgb(var(--og-rgb-border-light));
+  padding: 0.3em 0.5em;
+}
+
+/* The "thinking" dot before the first token, ChatGPT's cue that a reply is coming. */
+@keyframes og-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+.og-pulse {
+  animation: og-pulse 1.2s ease-in-out infinite;
+}

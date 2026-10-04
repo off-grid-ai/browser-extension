@@ -1,0 +1,133 @@
+// Chat history: every saved conversation, grouped by recency, searchable, deletable.
+//
+// The grouping and the search are shared/chat/library.ts (tested); this only renders them.
+
+import { useMemo, useState } from 'react'
+import { MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
+import { groupByRecency, searchChats, type ChatLibrary } from '@shared/chat/library'
+import { IconButton } from './IconButton'
+
+export interface HistoryDrawerProps {
+  readonly library: ChatLibrary
+  readonly activeId: string | null
+  readonly onOpen: (id: string) => void
+  readonly onDelete: (id: string) => void
+  readonly onNewChat: () => void
+  readonly onClose: () => void
+}
+
+interface Row {
+  readonly id: string
+  readonly title: string
+  readonly snippet?: string
+}
+
+export function HistoryDrawer(props: HistoryDrawerProps) {
+  const [query, setQuery] = useState('')
+
+  const sections = useMemo((): { heading: string; rows: Row[] }[] => {
+    if (query.trim()) {
+      const hits = searchChats(props.library, query, { limit: 30 })
+      return [{ heading: hits.length ? 'Results' : 'No matches', rows: hits }]
+    }
+    return groupByRecency(props.library.chats, Date.now()).map((g) => ({
+      heading: g.group,
+      rows: g.chats
+    }))
+  }, [props.library, query])
+
+  return (
+    <div className="absolute inset-0 z-20 flex" role="dialog" aria-label="Chat history">
+      <nav className="flex w-[85%] max-w-[320px] flex-col border-r border-border bg-surface">
+        <div className="flex items-center gap-1 px-2 py-2">
+          <IconButton label="Close history" onClick={props.onClose}>
+            <X size={18} />
+          </IconButton>
+          <span className="flex-1 px-1 text-h3 text-text">Chats</span>
+          <IconButton label="New chat" onClick={props.onNewChat}>
+            <NotePencil size={18} />
+          </IconButton>
+        </div>
+
+        <label className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-border-light bg-background px-2 py-1.5 text-text-muted focus-within:border-primary">
+          <MagnifyingGlass size={14} />
+          <input
+            aria-label="Search chats"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search chats"
+            className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
+          />
+        </label>
+
+        <div className="flex-1 overflow-y-auto px-1 pb-3">
+          {props.library.chats.length === 0 && (
+            <p className="px-2 py-3 text-meta text-text-muted">
+              No chats yet. Every conversation is kept here, on this device.
+            </p>
+          )}
+          {sections.map((section) => (
+            <section key={section.heading} className="mb-2">
+              <h2 className="px-2 pb-1 pt-2 text-label uppercase tracking-wider text-text-disabled">
+                {section.heading}
+              </h2>
+              <ul>
+                {section.rows.map((row) => (
+                  <HistoryRow
+                    key={row.id}
+                    row={row}
+                    active={row.id === props.activeId}
+                    onOpen={props.onOpen}
+                    onDelete={props.onDelete}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </nav>
+      {/* The scrim closes the drawer, the same as tapping outside ChatGPT's. */}
+      <button
+        type="button"
+        aria-label="Close history"
+        tabIndex={-1}
+        onClick={props.onClose}
+        className="flex-1 bg-black/50"
+      />
+    </div>
+  )
+}
+
+function HistoryRow(props: {
+  row: Row
+  active: boolean
+  onOpen: (id: string) => void
+  onDelete: (id: string) => void
+}) {
+  const { row } = props
+  return (
+    <li
+      className={`group flex items-center gap-1 rounded-md pr-1 ${props.active ? 'bg-surface-hover' : 'hover:bg-surface-light'}`}
+    >
+      <button
+        type="button"
+        onClick={() => props.onOpen(row.id)}
+        className="min-w-0 flex-1 px-2 py-1.5 text-left"
+      >
+        <span className="block truncate text-h3 text-text-secondary">{row.title}</span>
+        {row.snippet && (
+          <span className="block truncate text-meta text-text-muted">{row.snippet}</span>
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label={`Delete ${row.title}`}
+        title="Delete"
+        onClick={() => props.onDelete(row.id)}
+        className="grid h-6 w-6 place-items-center rounded text-text-disabled opacity-0 hover:text-error focus:opacity-100 group-hover:opacity-100"
+      >
+        <Trash size={14} />
+      </button>
+    </li>
+  )
+}

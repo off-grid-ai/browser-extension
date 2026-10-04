@@ -1,11 +1,12 @@
-// The composer: context toggles, the input, and send/stop.
+// The composer: ChatGPT's rounded box. Input on top; underneath, a + menu for context and
+// tools, chips for what is attached, then the primary action on the right.
 //
-// Split out of Panel.tsx because Panel tripped the 250-line cap. That cap is a design signal,
-// not an obstacle — the composer is a self-contained control with its own props, and pulling
-// it out is the fix the rule was asking for. Raising the limit would have been the wrong move.
-//
-// Presentational only: it owns no state and makes no decisions. Everything it renders is
-// driven by props, so all the behaviour stays testable in chat-state.ts and the shared modules.
+// Presentational only: it owns no state beyond whether its menu is open. Everything else is
+// driven by props, so the behaviour stays testable in chat-state.ts and the shared modules.
+
+import { useState, type ReactNode } from 'react'
+import { ArrowUp, Browser, Camera, Plus, Stop, X } from '@phosphor-icons/react'
+import { IconButton } from './IconButton'
 
 export interface ComposerProps {
   readonly draft: string
@@ -16,101 +17,164 @@ export interface ComposerProps {
   readonly canSend: boolean
   readonly usePage: boolean
   readonly onUsePageChange: (value: boolean) => void
-  /**
-   * Whether to offer screenshot attachment.
-   *
-   * Permissive by design — see mayAcceptImages in shared/gateway/client.ts. The gateway
-   * under-reports vision, so this is false only for engines that cannot chat at all.
-   */
+  /** Permissive by design — see mayAcceptImages in shared/gateway/client.ts. */
   readonly canAttachImage: boolean
-  readonly hasPendingImage: boolean
+  readonly pendingImage: string | null
   readonly onAttachImage: () => void
   readonly onRemoveImage: () => void
-  /** Suppresses the "no screenshot" hint before the model list has loaded. */
-  readonly modelsLoaded: boolean
+  readonly placeholder?: string
+  /** Extra + menu entries (image generation, agent mode), supplied by the panel. */
+  readonly menuItems?: readonly MenuItem[]
+  /** Chips for active modes, rendered beside the context chips. */
+  readonly chips?: ReactNode
+  /** Controls left of the primary action (the mic). */
+  readonly trailing?: ReactNode
+}
+
+export interface MenuItem {
+  readonly label: string
+  readonly icon: ReactNode
+  readonly onSelect: () => void
+  readonly checked?: boolean
 }
 
 export function Composer(props: ComposerProps) {
-  return (
-    <footer className="border-t border-border p-2.5">
-      <div className="mb-2 flex items-center gap-3 text-label uppercase tracking-wider text-text-muted">
-        <label className="flex cursor-pointer items-center gap-1.5 hover:text-text-secondary">
-          <input
-            type="checkbox"
-            checked={props.usePage}
-            onChange={(e) => props.onUsePageChange(e.target.checked)}
-            className="accent-primary"
-          />
-          Use page
-        </label>
+  const [menuOpen, setMenuOpen] = useState(false)
 
-        {props.canAttachImage ? (
-          <>
+  const items: MenuItem[] = [
+    {
+      label: 'Use page',
+      icon: <Browser size={16} />,
+      checked: props.usePage,
+      onSelect: () => props.onUsePageChange(!props.usePage)
+    },
+    ...(props.canAttachImage
+      ? [{ label: 'Attach screenshot', icon: <Camera size={16} />, onSelect: props.onAttachImage }]
+      : []),
+    ...(props.menuItems ?? [])
+  ]
+
+  return (
+    <footer className="relative px-2.5 pb-2.5 pt-1">
+      {menuOpen && <ComposerMenu items={items} onClose={() => setMenuOpen(false)} />}
+      <div className="rounded-2xl border border-border-light bg-surface px-2 pb-1.5 pt-2 focus-within:border-text-disabled">
+        {props.pendingImage && (
+          <div className="relative mb-2 ml-1 inline-block">
+            <img
+              src={props.pendingImage}
+              alt="Screenshot to send"
+              className="h-14 rounded-md border border-border-light object-cover"
+            />
             <button
               type="button"
-              onClick={props.onAttachImage}
-              className="uppercase tracking-wider hover:text-primary"
+              aria-label="Remove screenshot"
+              onClick={props.onRemoveImage}
+              className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-text text-background"
             >
-              {props.hasPendingImage ? 'Screenshot ready' : 'Attach screenshot'}
+              <X size={10} weight="bold" />
             </button>
-            {props.hasPendingImage && (
-              <button
-                type="button"
-                aria-label="Remove screenshot"
-                onClick={props.onRemoveImage}
-                className="uppercase tracking-wider text-text-disabled hover:text-text-secondary"
-              >
-                Remove
-              </button>
-            )}
-          </>
-        ) : (
-          props.modelsLoaded && (
-            <span
-              title="The active model cannot take a screenshot"
-              className="uppercase tracking-wider text-text-disabled"
-            >
-              No screenshot
-            </span>
-          )
+          </div>
         )}
-      </div>
-
-      <div className="flex gap-2">
         <textarea
           aria-label="Message"
-          rows={2}
+          rows={1}
           value={props.draft}
           onChange={(e) => props.onDraftChange(e.target.value)}
           onKeyDown={(e) => {
             // Enter sends, Shift+Enter newlines — the convention every chat surface uses.
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               props.onSubmit()
             }
           }}
-          placeholder="Ask anything"
-          className="flex-1 resize-none rounded-md border border-border bg-background px-2 py-1.5 text-h3 leading-relaxed text-text-secondary placeholder:text-text-disabled focus:border-border-light focus:outline-none"
+          placeholder={props.placeholder ?? 'Ask anything'}
+          className="field-sizing-content max-h-40 min-h-6 w-full resize-none bg-transparent px-1 text-h3 leading-relaxed text-text placeholder:text-text-muted focus:outline-none"
         />
-        {props.busy ? (
-          <button
-            type="button"
-            onClick={props.onCancel}
-            className="h-fit self-end rounded-md border border-border-light px-2.5 py-1 text-label uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
-          >
-            Stop
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={props.onSubmit}
-            disabled={!props.canSend}
-            className="h-fit self-end rounded-md bg-primary px-2.5 py-1 text-label uppercase tracking-wider text-background hover:bg-primary-light active:scale-95 disabled:bg-surface-light disabled:text-text-disabled"
-          >
-            Send
-          </button>
-        )}
+        <div className="mt-1 flex items-center gap-1">
+          <IconButton label="Add" active={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+            <Plus size={18} />
+          </IconButton>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            {props.usePage && (
+              <Chip
+                label="Page"
+                icon={<Browser size={12} />}
+                onRemove={() => props.onUsePageChange(false)}
+              />
+            )}
+            {props.chips}
+          </div>
+          {props.trailing}
+          {props.busy ? (
+            <IconButton label="Stop" variant="solid" onClick={props.onCancel}>
+              <Stop size={14} weight="fill" />
+            </IconButton>
+          ) : (
+            <IconButton
+              label="Send"
+              variant="solid"
+              onClick={props.onSubmit}
+              disabled={!props.canSend}
+            >
+              <ArrowUp size={16} weight="bold" />
+            </IconButton>
+          )}
+        </div>
       </div>
     </footer>
+  )
+}
+
+function ComposerMenu(props: { items: readonly MenuItem[]; onClose: () => void }) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Close menu"
+        tabIndex={-1}
+        className="fixed inset-0 z-10 cursor-default"
+        onClick={props.onClose}
+      />
+      <ul
+        role="menu"
+        className="absolute bottom-full left-3 z-20 mb-1 min-w-[200px] rounded-xl border border-border-light bg-surface p-1 shadow-lg shadow-black/40"
+      >
+        {props.items.map((item) => (
+          <li key={item.label}>
+            <button
+              type="button"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked}
+              onClick={() => {
+                item.onSelect()
+                props.onClose()
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
+            >
+              <span className="text-text-muted">{item.icon}</span>
+              <span className="flex-1">{item.label}</span>
+              {item.checked && <span className="text-primary">On</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+export function Chip(props: { label: string; icon: ReactNode; onRemove: () => void }) {
+  return (
+    <span className="flex items-center gap-1 rounded-full bg-surface-light py-0.5 pl-2 pr-1 text-label uppercase tracking-wider text-primary">
+      {props.icon}
+      {props.label}
+      <button
+        type="button"
+        aria-label={`Remove ${props.label}`}
+        onClick={props.onRemove}
+        className="grid h-4 w-4 place-items-center rounded-full text-text-muted hover:text-text"
+      >
+        <X size={9} weight="bold" />
+      </button>
+    </span>
   )
 }
