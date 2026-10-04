@@ -97,14 +97,49 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text =
   return node
 }
 
+/** What each of our buttons does, so a press caught at the window can run it (see guard). */
+const ACTIONS = new WeakMap<Element, (e: MouseEvent) => void>()
+
+function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
+  ACTIONS.set(el, act)
+  el.addEventListener('mousedown', (e) => e.preventDefault())
+  el.addEventListener('click', act)
+}
+
+/**
+ * Pages often own every click with a window-level capture handler and stop the ones that land
+ * outside their app, so a press on our list never reaches its button ("picked it and nothing
+ * happened"). Listeners on the window still run after a page's stopPropagation, so we catch
+ * our own presses there too: keep the field focused, keep the press from the page, and run
+ * the button under the pointer with the original, trusted event. Keyboard clicks (detail 0)
+ * have no position and reach their button directly.
+ */
+function guardPresses(host: HTMLElement, root: ShadowRoot): void {
+  const press = (e: MouseEvent) => {
+    if (e.target !== host || e.detail === 0) {
+      return
+    }
+    e.stopImmediatePropagation()
+    if (e.type !== 'click') {
+      e.preventDefault()
+      return
+    }
+    const button = root.elementFromPoint(e.clientX, e.clientY)?.closest('button')
+    const act = button ? ACTIONS.get(button) : undefined
+    act?.(e)
+  }
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const) {
+    window.addEventListener(type, press as EventListener, true)
+  }
+}
+
 function accountRow(a: InlineAccount, h: ViewHandlers): HTMLButtonElement {
   const row = make('button', 'row')
   row.type = 'button'
   const meta = make('span', 'meta')
   meta.append(make('span', 'title', a.title), make('span', 'user', a.username || '(no username)'))
   row.append(make('span', 'badge', (a.title || a.username || '?').charAt(0).toUpperCase()), meta)
-  row.addEventListener('mousedown', (e) => e.preventDefault())
-  row.addEventListener('click', (e) => h.onPick(a, e))
+  onPress(row, (e) => h.onPick(a, e))
   return row
 }
 
@@ -118,8 +153,7 @@ function listBody(content: { accounts: readonly InlineAccount[] } | Notice, h: V
   if (content.action === 'unlock') {
     const unlock = make('button', 'action', 'Unlock in Off Grid AI Desktop')
     unlock.type = 'button'
-    unlock.addEventListener('mousedown', (e) => e.preventDefault())
-    unlock.addEventListener('click', (e) => h.onUnlock(e))
+    onPress(unlock, (e) => h.onUnlock(e))
     notice.append(document.createElement('br'), unlock)
   }
   return [notice]
@@ -137,12 +171,12 @@ export function createInlineView(h: ViewHandlers): InlineView {
   icon.title = 'Fill from Off Grid AI vault'
   icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
   icon.append(keyIcon())
-  icon.addEventListener('mousedown', (e) => e.preventDefault())
-  icon.addEventListener('click', (e) => h.onIcon(e))
+  onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
   root.append(layer)
   document.documentElement.append(host)
+  guardPresses(host, root)
 
   return {
     showIcon(at) {
@@ -160,8 +194,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
       const close = make('button', 'close', '×')
       close.type = 'button'
       close.setAttribute('aria-label', 'Close')
-      close.addEventListener('mousedown', (e) => e.preventDefault())
-      close.addEventListener('click', () => h.onClose())
+      onPress(close, () => h.onClose())
       head.append(close)
       list.replaceChildren(head, ...listBody(content, h))
       place(list, { ...at, height: 0 })

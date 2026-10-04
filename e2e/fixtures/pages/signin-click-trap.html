@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic sign in that swallows outside clicks</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 16rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Sign in</h1>
+      <form action="/session" method="post">
+        <label>Username <input name="username" autocomplete="username" /></label>
+        <label
+          >Password <input type="password" name="password" autocomplete="current-password"
+        /></label>
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+    <script>
+      // Like many large sign-in pages: one capture-phase handler on the window owns every
+      // pointer and click event, and stops the ones that land outside the app's own DOM.
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        window.addEventListener(
+          type,
+          (e) => {
+            if (!document.getElementById('app').contains(e.target)) {
+              e.stopPropagation()
+              e.preventDefault()
+            }
+          },
+          true
+        )
+      }
+    </script>
+  </body>
+</html>

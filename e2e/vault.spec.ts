@@ -9,6 +9,7 @@ import { launch, pageWithPanel } from './fixtures/extension'
 const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
 const STEP = 'http://127.0.0.1:7878/pages/signin-step.html'
+const TRAP = 'http://127.0.0.1:7878/pages/signin-click-trap.html'
 const STEP_TWO = 'http://127.0.0.1:7878/pages/signin-password.html'
 
 test.describe('vault and desktop link', () => {
@@ -108,6 +109,26 @@ test.describe('vault and desktop link', () => {
     await expect(user).not.toHaveValue('')
     await expect(page.getByLabel('Password')).not.toHaveValue('')
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-filled.png' })
+  })
+
+  test('the in-field list still fills on a page that swallows outside clicks', async () => {
+    // A page whose window-level capture handler stops every click outside its own DOM.
+    // The list must still work there: this is the "picked it and nothing happened" report.
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, TRAP)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    const user = page.getByLabel('Username')
+    await user.click()
+    const box = await user.boundingBox()
+    if (!box) {
+      throw new Error('no field box')
+    }
+    await page.waitForTimeout(400)
+    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await expect(user).not.toHaveValue('')
+    await expect(page.getByLabel('Password')).not.toHaveValue('')
   })
 
   test('a script on the page cannot pick an account for the user', async () => {
