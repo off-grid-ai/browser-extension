@@ -165,7 +165,7 @@ export function Panel() {
                   ...(regenerateMode ? { mode: regenerateMode } : {})
                 })
               }
-              onResend={(text) => void submit({ text, withPage: false })}
+              onResend={(text) => void submit({ text, withPage: 'auto' })}
               onEdit={(text) => setPrefill({ text, at: Date.now() })}
               speechFor={(message, key) =>
                 gateway.features.speech

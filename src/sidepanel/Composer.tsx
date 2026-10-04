@@ -5,7 +5,7 @@
 // driven by props, so the behaviour stays testable in chat-state.ts and the shared modules.
 
 import { useState, type ReactNode } from 'react'
-import { ArrowUp, Browser, Camera, Plus, Stop, X } from '@phosphor-icons/react'
+import { ArrowUp, Camera, Plus, Stop, X } from '@phosphor-icons/react'
 import { Menu, type MenuItem } from './Menu'
 import { IconButton } from './IconButton'
 
@@ -16,8 +16,6 @@ export interface ComposerProps {
   readonly busy: boolean
   readonly onCancel: () => void
   readonly canSend: boolean
-  readonly usePage: boolean
-  readonly onUsePageChange: (value: boolean) => void
   /** Permissive by design — see mayAcceptImages in shared/gateway/client.ts. */
   readonly canAttachImage: boolean
   readonly pendingImage: string | null
@@ -40,12 +38,6 @@ export function Composer(props: ComposerProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const items: MenuItem[] = [
-    {
-      label: 'Use page',
-      icon: <Browser size={16} />,
-      checked: props.usePage,
-      onSelect: () => props.onUsePageChange(!props.usePage)
-    },
     ...(props.canAttachImage
       ? [{ label: 'Attach screenshot', icon: <Camera size={16} />, onSelect: props.onAttachImage }]
       : []),
@@ -93,16 +85,7 @@ export function Composer(props: ComposerProps) {
           <IconButton label="Add" active={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
             <Plus size={18} />
           </IconButton>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-            {props.usePage && (
-              <Chip
-                label="Page"
-                icon={<Browser size={12} />}
-                onRemove={() => props.onUsePageChange(false)}
-              />
-            )}
-            {props.chips}
-          </div>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{props.chips}</div>
           {props.trailing}
           {props.busy ? (
             <IconButton label="Stop" variant="solid" onClick={props.onCancel}>

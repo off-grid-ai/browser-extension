@@ -1,4 +1,5 @@
-// Sending a turn: gather page text if asked, then hand the request to the chat hook.
+// Sending a turn: gather the page's text when there is one, then hand the request to the chat
+// hook.
 // A shell (excluded from coverage); request shaping is shared/chat/prompt.ts.
 
 import { useCallback } from 'react'
@@ -10,7 +11,11 @@ import type { NoticeInput, NoticeSink } from './Banner'
 
 export interface SubmitRequest {
   readonly text: string
-  readonly withPage: boolean
+  /**
+   * true: the question is about the page; say so if it cannot be read. 'auto': send it when it
+   * can be read and carry on without it otherwise (the composer's default). false: never.
+   */
+  readonly withPage: boolean | 'auto'
   readonly image?: string
   readonly mode?: ChatMode
 }
@@ -29,13 +34,15 @@ export function useSubmit(
       let pageText: string | undefined
       if (request.withPage) {
         const result = await rpc<PageTextResult>({ type: 'pageText' })
-        if (!result?.ok) {
+        if (result?.ok) {
+          pageText = result.text
+        } else if (request.withPage === true) {
           // Say so rather than silently sending a context-free question — the user asked
-          // about the page and would otherwise read the answer as being about it.
+          // about the page and would otherwise read the answer as being about it. With
+          // 'auto', no readable page (a browser page, no access yet) is an ordinary turn.
           onNotice(pageFailure(result, () => void submit(request)))
           return false
         }
-        pageText = result.text
       }
       chat.send(request.text, {
         model: modelId,

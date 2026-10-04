@@ -31,7 +31,6 @@ export interface ChatComposerProps {
 
 export function ChatComposer(props: ChatComposerProps) {
   const [draft, setDraft] = useState('')
-  const [usePage, setUsePage] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [mode, setMode] = useState<ChatMode>('chat')
   const imageMode = mode === 'image'
@@ -93,7 +92,9 @@ export function ChatComposer(props: ChatComposerProps) {
   const send = useCallback(async () => {
     const sent = await props.submit({
       text: draft,
-      withPage: usePage && !special,
+      // The page goes along whenever it can be read, as ChatGPT's extension does; the model
+      // decides whether the question is about it.
+      withPage: special ? false : 'auto',
       ...(pending && !special ? { image: pending } : {}),
       ...(special ? { mode } : {})
     })
@@ -101,7 +102,7 @@ export function ChatComposer(props: ChatComposerProps) {
       setDraft('')
       setPending(null)
     }
-  }, [props, draft, usePage, pending, special, mode])
+  }, [props, draft, pending, special, mode])
 
   return (
     <Composer
@@ -111,8 +112,6 @@ export function ChatComposer(props: ChatComposerProps) {
       busy={props.busy}
       onCancel={props.onCancel}
       canSend={Boolean(draft.trim()) && props.canSend}
-      usePage={usePage && !special}
-      onUsePageChange={setUsePage}
       canAttachImage={canAttachImage && !special}
       pendingImage={special ? null : pending}
       onAttachImage={() => void attachScreenshot()}
