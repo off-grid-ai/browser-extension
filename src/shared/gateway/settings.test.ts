@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fetchTransport } from '../../background/transport'
 import {
   contextOptions,
+  draftModelOptions,
   NUMERIC_SETTINGS,
+  reasoningBudgetLabel,
+  reasoningBudgetOptions,
+  speculativeChange,
+  speculativeOptions,
+  withBudgetFit,
   parseSettings,
   parseVoices,
   patchReloads,
@@ -23,14 +29,18 @@ const DESKTOP_SETTINGS = {
   repeatPenalty: 1.1,
   maxTokens: 0,
   maxToolCalls: 8,
-  reasoningBudget: -1,
+  reasoningBudget: 2048,
   systemPrompt: 'Be brief.',
   kvCacheType: 'q8_0',
   flashAttn: true,
   gpuLayers: 99,
   threads: 0,
   batchSize: 512,
-  speculativeDecoding: 'off',
+  speculativeDecoding: 'dflash',
+  draftModel: 'qwen-dflash.gguf',
+  supportsMtp: false,
+  compatibleDraftModels: [],
+  compatibleDflashModels: ['qwen-dflash.gguf', '../escape.gguf'],
   performanceMode: 'balanced',
   effectiveCtxSize: 16384,
   modelMaxCtx: 32768,
@@ -41,6 +51,13 @@ describe('parseSettings', () => {
   it('reads every control the panel renders', () => {
     expect(parseSettings(JSON.stringify(DESKTOP_SETTINGS))).toEqual({
       temperature: 0.7,
+      maxToolCalls: 8,
+      reasoningBudget: 2048,
+      speculativeDecoding: 'dflash',
+      draftModel: 'qwen-dflash.gguf',
+      supportsMtp: false,
+      compatibleDraftModels: [],
+      compatibleDflashModels: ['qwen-dflash.gguf'],
       topP: 0.95,
       topK: 40,
       minP: 0.05,
@@ -186,5 +203,79 @@ describe('SettingsClient over real HTTP', () => {
     expect(updated.ok && updated.value.temperature).toBe(1.5)
     const voices = await client.voices()
     expect(voices.ok && voices.value).toEqual(['af_heart'])
+  })
+})
+
+describe('thinking budget', () => {
+  it('labels budgets as the desktop does', () => {
+    expect([0, 512, 2048].map(reasoningBudgetLabel)).toEqual([
+      'Auto (unrestricted)',
+      '512 tokens',
+      '2K tokens'
+    ])
+  })
+
+  it('offers only budgets that fit inside Max output, or the context when that is Auto', () => {
+    expect(reasoningBudgetOptions({ maxTokens: 1024 })).toEqual([0, 512, 1024])
+    expect(reasoningBudgetOptions({ maxTokens: 0, ctxSize: 4096 })).toEqual([
+      0, 512, 1024, 2048, 4096
+    ])
+    expect(reasoningBudgetOptions({})).toHaveLength(6)
+  })
+
+  it('lowers thinking when Max output shrinks under it, and leaves it otherwise', () => {
+    expect(withBudgetFit({ reasoningBudget: 4096 }, { maxTokens: 1024 })).toEqual({
+      maxTokens: 1024,
+      reasoningBudget: 1024
+    })
+    expect(withBudgetFit({ reasoningBudget: 512 }, { maxTokens: 1024 })).toEqual({
+      maxTokens: 1024
+    })
+    expect(withBudgetFit({ reasoningBudget: 0 }, { ctxSize: 4096 })).toEqual({ ctxSize: 4096 })
+  })
+
+  it('sends only a budget the desktop offers', () => {
+    expect(sanitizePatch({ reasoningBudget: 2048 })).toEqual({ reasoningBudget: 2048 })
+    expect(sanitizePatch({ reasoningBudget: 777 })).toEqual({})
+  })
+})
+
+describe('speculative decoding', () => {
+  const s = {
+    supportsMtp: false,
+    compatibleDraftModels: [],
+    compatibleDflashModels: ['dflash.gguf']
+  }
+
+  it('offers each mode, usable only when the model allows it', () => {
+    expect(speculativeOptions(s)).toEqual([
+      { value: 'off', label: 'Off', disabled: false },
+      { value: 'ngram', label: 'N-gram', disabled: false },
+      { value: 'mtp', label: 'MTP - not supported by this model', disabled: true },
+      { value: 'draft', label: 'Draft model', disabled: true },
+      { value: 'dflash', label: 'DFlash', disabled: false }
+    ])
+  })
+
+  it('picks a compatible draft model when switching to DFlash', () => {
+    expect(speculativeChange(s, 'dflash')).toEqual({
+      speculativeDecoding: 'dflash',
+      draftModel: 'dflash.gguf'
+    })
+    expect(speculativeChange({ ...s, draftModel: 'dflash.gguf' }, 'dflash')).toEqual({
+      speculativeDecoding: 'dflash'
+    })
+    expect(speculativeChange(s, 'ngram')).toEqual({ speculativeDecoding: 'ngram' })
+    expect(draftModelOptions({ ...s, speculativeDecoding: 'dflash' })).toEqual(['dflash.gguf'])
+    expect(draftModelOptions({ ...s, speculativeDecoding: 'ngram' })).toEqual([])
+  })
+
+  it('never sends a path as the draft model, and restarts the model for either', () => {
+    expect(sanitizePatch({ draftModel: '../../etc/passwd' })).toEqual({})
+    expect(sanitizePatch({ speculativeDecoding: 'mtp', draftModel: 'a.gguf' })).toEqual({
+      speculativeDecoding: 'mtp',
+      draftModel: 'a.gguf'
+    })
+    expect(patchReloads({ speculativeDecoding: 'ngram' })).toBe(true)
   })
 })

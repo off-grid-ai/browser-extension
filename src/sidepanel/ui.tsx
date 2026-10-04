@@ -154,7 +154,11 @@ export function Slider(props: {
 export function Select<T extends string | number>(props: {
   readonly label: string
   readonly value: T
-  readonly options: readonly { readonly value: T; readonly label: string }[]
+  readonly options: readonly {
+    readonly value: T
+    readonly label: string
+    readonly disabled?: boolean
+  }[]
   readonly onChange: (value: T) => void
 }) {
   return (
@@ -170,7 +174,7 @@ export function Select<T extends string | number>(props: {
       className="max-w-[180px] rounded-md border border-border-light bg-background px-2 py-1 text-meta text-text-secondary focus:border-primary focus:outline-none"
     >
       {props.options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)}>
+        <option key={String(o.value)} value={String(o.value)} disabled={o.disabled}>
           {o.label}
         </option>
       ))}
