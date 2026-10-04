@@ -1,25 +1,39 @@
 // The desktop link: the one interface every caller uses to reach Off Grid AI Desktop.
 //
-// Today the only implementation is the stub (stub-link.ts), which behaves like OGAD in
-// memory plus injected storage. When OGAD's loopback WebSocket sync lands
-// (docs/SYNC_BRIDGE.md), a sync-backed implementation replaces it behind this same
-// interface: vault calls map onto `rpc/vault.*`, conversations onto `conversation` entities,
-// tools onto the synced catalog plus `task_launch`/`task_run`. Callers must never branch on
-// `mode`; it exists so the UI can label the stub honestly.
+// Two implementations: bridge-link.ts, the real one, a private end-to-end sealed link to the
+// desktop's extension bridge (shared/bridge/protocol.ts); and stub-link.ts, a demo desktop for
+// development and e2e. Callers must never branch on `mode`; it exists so the UI can label a
+// stub honestly and explain an unavailable desktop.
 
 import type { PersistedTurn } from '../chat/persisted'
 import type { VaultRequest, VaultResponse } from '../vault/protocol'
 
 export type { VaultRequest, VaultResponse }
 
-export type LinkMode = 'stub' | 'sync'
+export type LinkMode = 'stub' | 'sync' | 'unavailable'
+
+/** What the desktop offers this browser, from its real entitlement (Free vs Pro). */
+export interface LinkFeatures {
+  readonly pro: boolean
+  readonly chats: boolean
+  /** The desktop's native action tools (Pro). */
+  readonly tools: boolean
+  /** The user's MCP connectors (core). */
+  readonly connectors: boolean
+  /** The vault (Pro). */
+  readonly vault: boolean
+}
 
 export type LinkState = {
   readonly mode: LinkMode
   readonly paired: boolean
-  /** How the desktop lists this browser on its Devices screen, e.g. "Chrome on this Mac". */
+  /** How the desktop lists this browser, e.g. "Chrome on this Mac". */
   readonly deviceName: string
   readonly desktopName: string
+  /** Present once paired. */
+  readonly features?: LinkFeatures
+  /** While a pairing waits for the user to confirm on the desktop, or how it ended. */
+  readonly pairing?: 'waiting' | 'declined' | 'failed'
 }
 
 export type ToolSource = 'native' | 'connector'

@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest'
+import type { Transport } from '../gateway/client'
+import { generateKeyPair } from '../bridge/protocol'
+import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
+import { createBridgeLink, type BridgeIdentity } from './bridge-link'
+
+// The real client against the real bridge service, wired by a transport that plays HTTP.
+// Only the desktop's data and the user's click on the confirm dialog are fakes.
+
+const FREE: BridgeFeatures = {
+  pro: false,
+  chats: true,
+  tools: false,
+  connectors: true,
+  vault: false
+}
+const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: true, vault: true }
+
+async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
+  const wire: string[] = []
+  const pushed: unknown[] = []
+  const data: BridgeData = {
+    features: () => opts.features ?? FREE,
+    desktopName: () => 'Off Grid AI Desktop',
+    listConversations: async () => [
+      {
+        id: 'conv-12345678',
+        title: 'Trip notes',
+        createdAt: 1,
+        updatedAt: 2,
+        origin: 'desktop',
+        turns: [{ role: 'user', content: 'Lisbon?' }]
+      },
+      { id: 'bad' }
+    ],
+    putConversation: async (c) => void pushed.push(c),
+    deleteConversation: async () => undefined,
+    listTools: async () => [
+      {
+        name: 'notion_search',
+        description: 'Search Notion',
+        parameters: { type: 'object' },
+        source: 'connector',
+        connector: 'Notion'
+      },
+      { name: 'bad name!' }
+    ],
+    runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    vault: async (request) => ({
+      id: (request as { id: string }).id,
+      type: 'status',
+      state: 'unlocked'
+    })
+  }
+  let confirm: (ok: boolean) => void = () => undefined
+  const confirmed = new Promise<boolean>((r) => (confirm = r))
+  const service = createBridgeService({
+    keys: await generateKeyPair(),
+    store: (() => {
+      let saved: never[] = []
+      return { list: async () => saved, save: async (b: never[]) => void (saved = [...b]) }
+    })(),
+    confirmPairing: async () => confirmed,
+    data,
+    now: () => Date.now(),
+    newId: () => 'device000001'
+  })
+  const transport: Transport = {
+    async request(url, init) {
+      wire.push(String(init.body ?? ''))
+      const body = init.body ? JSON.parse(String(init.body)) : null
+      const reply = url.endsWith('/extension/info')
+        ? await service.info()
+        : url.endsWith('/extension/pair')
+          ? await service.pair(body)
+          : await service.rpc(body)
+      const text = JSON.stringify(reply.body)
+      return {
+        ok: reply.status < 300,
+        status: reply.status,
+        text: async () => text,
+        async *stream() {}
+      }
+    }
+  }
+  let identity: BridgeIdentity | null = null
+  let n = 0
+  const link = createBridgeLink({
+    transport,
+    keys: { load: async () => identity, save: async (i) => void (identity = i) },
+    deviceName: 'Chrome on this Mac',
+    now: () => Date.now(),
+    newId: () => `req${String(++n).padStart(8, '0')}`
+  })
+  return {
+    link,
+    wire,
+    pushed,
+    approve: () => confirm(opts.approve ?? true),
+    identity: () => identity
+  }
+}
+
+async function paired(features?: BridgeFeatures) {
+  const w = await world(features ? { features } : {})
+  await w.link.pair()
+  w.approve()
+  await expect.poll(async () => (await w.link.state()).paired).toBe(true)
+  return w
+}
+
+describe('BridgeLink against the real bridge service', () => {
+  it('pairs: shows a six-word code, waits for the desktop, then is paired', async () => {
+    const w = await world()
+    const { code } = await w.link.pair()
+    expect(code.split('-')).toHaveLength(6)
+    expect(await w.link.state()).toMatchObject({ paired: false, pairing: 'waiting' })
+    w.approve()
+    await expect.poll(async () => (await w.link.state()).paired).toBe(true)
+    expect(await w.link.state()).toMatchObject({
+      mode: 'sync',
+      features: FREE,
+      desktopName: 'Off Grid AI Desktop'
+    })
+  })
+
+  it('reports a declined pairing', async () => {
+    const w = await world({ approve: false })
+    await w.link.pair()
+    w.approve()
+    await expect.poll(async () => (await w.link.state()).pairing).toBe('declined')
+  })
+
+  it('keeps its private key unreadable', async () => {
+    const w = await paired()
+    await expect(
+      crypto.subtle.exportKey('jwk', w.identity()?.keyPair.privateKey as CryptoKey)
+    ).rejects.toThrow()
+  })
+
+  it('syncs chats and tools, dropping malformed entries', async () => {
+    const w = await paired()
+    expect((await w.link.listConversations()).map((c) => c.title)).toEqual(['Trip notes'])
+    expect((await w.link.tools()).map((t) => [t.name, t.source, t.connector])).toEqual([
+      ['notion_search', 'connector', 'Notion']
+    ])
+    await w.link.putConversation({
+      id: 'conv-abcdefgh',
+      title: 'x',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser',
+      turns: []
+    })
+    expect(w.pushed).toHaveLength(1)
+  })
+
+  it('nothing private crosses the wire in the clear', async () => {
+    const w = await paired(PRO)
+    await w.link.putConversation({
+      id: 'conv-abcdefgh',
+      title: 'My secret plans',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser',
+      turns: [{ role: 'user', content: 'top secret question' }]
+    })
+    await w.link.runTool('mail_send', { to: 'someone@example.test' })
+    const all = w.wire.join('\n')
+    expect(all).not.toContain('secret')
+    expect(all).not.toContain('mail_send')
+    expect(all).not.toContain('example.test')
+  })
+
+  it('respects Free: vault is denied as a Pro feature, native tools refuse', async () => {
+    const w = await paired(FREE)
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'denied',
+      reason: 'pro_required'
+    })
+    expect(await w.link.runTool('mail_send', {})).toEqual({
+      ok: false,
+      output: 'tools_unavailable'
+    })
+  })
+
+  it('works with Pro: vault and native tools reach the desktop', async () => {
+    const w = await paired(PRO)
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'status',
+      state: 'unlocked'
+    })
+    expect(await w.link.runTool('mail_send', {})).toEqual({ ok: true, output: 'ran mail_send' })
+  })
+
+  it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
+    const w = await world()
+    expect(await w.link.state()).toMatchObject({ paired: false })
+    expect(await w.link.listConversations()).toEqual([])
+    expect(await w.link.tools()).toEqual([])
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'denied',
+      reason: 'not_paired'
+    })
+    await expect(
+      w.link.putConversation({
+        id: 'conv-abcdefgh',
+        title: '',
+        createdAt: 0,
+        updatedAt: 0,
+        origin: 'browser',
+        turns: []
+      })
+    ).rejects.toThrow()
+  })
+})

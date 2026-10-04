@@ -37,12 +37,12 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
-export function fromBase64(b64: string): Uint8Array | null {
+export function fromBase64(b64: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
     return null
   }
   const bin = atob(b64)
-  const out = new Uint8Array(bin.length)
+  const out = new Uint8Array(new ArrayBuffer(bin.length))
   for (let i = 0; i < bin.length; i++) {
     out[i] = bin.charCodeAt(i)
   }
