@@ -47,7 +47,7 @@ export function Composer(props: ComposerProps) {
   return (
     <footer className="relative px-2.5 pb-2.5 pt-1">
       {menuOpen && <Menu items={items} onClose={() => setMenuOpen(false)} placement="above" />}
-      <div className="rounded-2xl border border-border-light bg-surface px-2 pb-1.5 pt-2 focus-within:border-text-disabled">
+      <div className="rounded-md border border-border-light bg-surface px-2 pb-1.5 pt-2 focus-within:border-text-muted">
         {props.pendingImage && (
           <div className="relative mb-2 ml-1 inline-block">
             <img

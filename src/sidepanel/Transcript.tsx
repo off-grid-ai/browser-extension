@@ -134,7 +134,7 @@ function AnswerBody({ message }: { message: Message }) {
 
 function GeneratedImage({ src }: { src: string }) {
   return (
-    <figure className="group relative w-fit overflow-hidden rounded-xl border border-border-light">
+    <figure className="group relative w-fit overflow-hidden rounded-md border border-border-light">
       <img src={src} alt="Generated image" className="block max-h-80 max-w-full" />
       <a
         href={src}

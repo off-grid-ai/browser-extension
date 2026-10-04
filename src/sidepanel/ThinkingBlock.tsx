@@ -30,7 +30,7 @@ export function ThinkingBlock(props: { readonly content: string; readonly live: 
         onClick={() => setOpen((v) => !v)}
         className="group inline-flex items-center gap-1.5 text-[11px] text-text-muted transition-colors hover:text-text-secondary"
       >
-        <Brain size={12} className="text-text-disabled" aria-hidden="true" />
+        <Brain size={12} className="text-text-muted" aria-hidden="true" />
         <span>{props.live ? 'Thinking…' : 'Thought process'}</span>
         {props.live && <LoadingDots size="small" />}
         <CaretDown

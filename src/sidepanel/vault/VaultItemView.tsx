@@ -129,9 +129,7 @@ function ViewField(props: { spec: FieldSpec; value: string }) {
   const masked = props.spec.secret && !shown
   return (
     <div className="group border-b border-border py-2">
-      <div className="text-label uppercase tracking-wider text-text-disabled">
-        {props.spec.label}
-      </div>
+      <div className="text-label uppercase tracking-wider text-text-muted">{props.spec.label}</div>
       <div className="flex items-center gap-1">
         <span
           className={`min-w-0 flex-1 break-words text-h3 text-text ${props.spec.multiline ? 'whitespace-pre-wrap' : ''}`}
@@ -170,7 +168,7 @@ function EditField(props: {
     'w-full rounded-md border border-border-light bg-background px-2 py-1.5 text-h3 text-text placeholder:text-text-disabled focus:border-primary focus:outline-none'
   return (
     <label className="flex flex-col gap-1 py-1.5">
-      <span className="text-label uppercase tracking-wider text-text-disabled">{spec.label}</span>
+      <span className="text-label uppercase tracking-wider text-text-muted">{spec.label}</span>
       {spec.multiline ? (
         <textarea
           aria-label={spec.label}
@@ -252,9 +250,7 @@ function TotpCode({ secret }: { secret: string }) {
   }
   return (
     <div className="border-b border-border py-2">
-      <div className="text-label uppercase tracking-wider text-text-disabled">
-        Authenticator code
-      </div>
+      <div className="text-label uppercase tracking-wider text-text-muted">Authenticator code</div>
       <div className="flex items-center gap-2">
         <span className="text-h2 tracking-widest text-primary">{code.code}</span>
         <span className="text-meta text-text-muted">

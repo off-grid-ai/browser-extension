@@ -70,7 +70,7 @@ export function PillTabs<T extends string>(props: {
 
 export function SectionLabel({ children }: { readonly children: ReactNode }) {
   return (
-    <h2 className="px-1 pb-1.5 pt-4 text-label uppercase tracking-wider text-text-disabled">
+    <h2 className="px-1 pb-1.5 pt-4 text-label uppercase tracking-wider text-text-muted">
       {children}
     </h2>
   )
@@ -111,8 +111,8 @@ export function Toggle(props: {
       }`}
     >
       <span
-        className={`absolute top-0.5 h-3.5 w-3.5 rounded-full transition-all ${
-          props.checked ? 'left-[18px] bg-primary' : 'left-0.5 bg-text-muted'
+        className={`absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+          props.checked ? 'translate-x-4 bg-primary' : 'translate-x-0 bg-text-muted'
         }`}
       />
     </button>

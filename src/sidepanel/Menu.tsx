@@ -40,7 +40,7 @@ export function Menu(props: {
       <ul
         role="menu"
         aria-label={props.label}
-        className={`absolute z-20 rounded-xl border border-border-light bg-surface p-1 shadow-lg shadow-black/40 ${PLACEMENT[props.placement]}`}
+        className={`absolute z-20 rounded-md border border-border-light bg-surface p-1 ${PLACEMENT[props.placement]}`}
       >
         {props.items.map((item) => (
           <li key={item.label}>
@@ -55,7 +55,7 @@ export function Menu(props: {
                 item.onSelect()
                 props.onClose()
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text disabled:opacity-40"
+              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text disabled:opacity-40"
             >
               <span className={item.unavailable ? 'text-text-disabled' : 'text-text-muted'}>
                 {item.icon}

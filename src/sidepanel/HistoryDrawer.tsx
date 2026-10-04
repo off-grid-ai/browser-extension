@@ -73,7 +73,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           )}
           {sections.map((section) => (
             <section key={section.heading} className="mb-2">
-              <h2 className="px-2 pb-1 pt-2 text-label uppercase tracking-wider text-text-disabled">
+              <h2 className="px-2 pb-1 pt-2 text-label uppercase tracking-wider text-text-muted">
                 {section.heading}
               </h2>
               <ul>

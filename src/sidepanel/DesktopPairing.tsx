@@ -152,7 +152,7 @@ export function DesktopSettings(props: {
                 {row.on ? (
                   <Check size={12} weight="bold" className="text-primary" />
                 ) : (
-                  <Minus size={12} className="text-text-disabled" />
+                  <Minus size={12} className="text-text-muted" />
                 )}
                 {row.label}
               </span>

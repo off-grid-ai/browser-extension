@@ -22,7 +22,7 @@ export function Banner(props: { notice: Notice; onDismiss: () => void; icon?: Re
   return (
     <div
       role="status"
-      className={`og-rise mx-2.5 mb-1.5 flex items-start gap-2 rounded-xl border px-3 py-2 ${
+      className={`og-rise mx-2.5 mb-1.5 flex items-start gap-2 rounded-md border px-3 py-2 ${
         notice.action ? 'border-primary/40 bg-primary/[0.06]' : 'border-border-light bg-surface'
       }`}
     >
@@ -43,7 +43,7 @@ export function Banner(props: { notice: Notice; onDismiss: () => void; icon?: Re
         type="button"
         aria-label="Dismiss"
         onClick={props.onDismiss}
-        className="og-press rounded-full p-0.5 text-text-disabled hover:text-text-secondary"
+        className="og-press rounded-full p-0.5 text-text-muted hover:text-text-secondary"
       >
         <X size={12} />
       </button>

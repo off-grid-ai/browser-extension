@@ -70,14 +70,6 @@
     transform: scale(1);
   }
 }
-@keyframes og-shimmer {
-  from {
-    background-position: -200px 0;
-  }
-  to {
-    background-position: 200px 0;
-  }
-}
 @keyframes og-blink {
   0%,
   100% {
@@ -98,16 +90,6 @@
     transform: scale(0.82);
   }
 }
-@keyframes og-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(var(--og-rgb-primary) / 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgb(var(--og-rgb-primary) / 0);
-  }
-}
-
 .og-rise {
   animation: og-rise var(--og-base) var(--og-ease) both;
 }
@@ -127,10 +109,6 @@
 .og-check {
   animation: og-check var(--og-slow) var(--og-ease) both;
 }
-.og-glow {
-  animation: og-glow 2.4s var(--og-ease-in-out) infinite;
-}
-
 /* Pressable: a quick scale on press. On every button-like control. */
 .og-press {
   transition:
@@ -173,19 +151,6 @@
 }
 .og-stagger > *:nth-child(n + 6) {
   animation-delay: 200ms;
-}
-
-/* Skeleton rows while something loads, instead of a spinner and a sentence. */
-.og-skeleton {
-  border-radius: 6px;
-  background: linear-gradient(
-      90deg,
-      rgb(var(--og-rgb-surface-light)) 0%,
-      rgb(var(--og-rgb-surface-hover)) 50%,
-      rgb(var(--og-rgb-surface-light)) 100%
-    )
-    0 0 / 400px 100%;
-  animation: og-shimmer 1.2s linear infinite;
 }
 
 /* The streaming caret after the last token, and the dot before the first. */

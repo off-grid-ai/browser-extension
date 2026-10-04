@@ -21,7 +21,7 @@ const CSS = `
   box-shadow: 0 12px 32px rgba(0,0,0,.18); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
 @keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 10px 12px; font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.08); }
+  padding: 10px 12px; font-weight: 500; border-bottom: 1px solid rgba(0,0,0,.08); }
 .close { border: 0; background: none; cursor: pointer; font: inherit; font-size: 15px;
   color: #555; padding: 0 2px; }
 .rows { max-height: 240px; overflow-y: auto; }
@@ -29,7 +29,7 @@ const CSS = `
   padding: 9px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .row:hover, .row:focus-visible { background: #ecfdf5; outline: none; }
 .badge { flex: none; width: 28px; height: 28px; border-radius: 6px; background: #d1fae5;
-  color: #065f46; display: grid; place-items: center; font-weight: 700; }
+  color: #065f46; display: grid; place-items: center; font-weight: 500; }
 .meta { min-width: 0; }
 .title { display: block; color: #666; font-size: 11px; }
 .user { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

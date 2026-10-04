@@ -31,7 +31,7 @@ export function ModelMenu(props: ModelMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="og-press flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-h3 text-text hover:bg-surface-light"
+        className="og-press flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-h3 text-text hover:bg-surface-light"
       >
         {props.switching && <Spinner />}
         <span className="truncate">{shown}</span>
@@ -52,7 +52,7 @@ export function ModelMenu(props: ModelMenuProps) {
           <div
             role="menu"
             aria-label="Models"
-            className="og-pop absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-xl border border-border-light bg-surface p-1 shadow-xl shadow-black/50"
+            className="og-pop absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-md border border-border-light bg-surface p-1"
             style={{ transformOrigin: 'top left' }}
           >
             {!props.choices && (
@@ -84,7 +84,7 @@ export function ModelMenu(props: ModelMenuProps) {
                   setOpen(false)
                   props.onManage()
                 }}
-                className="w-full rounded-lg px-2 py-1.5 text-left text-meta text-text-muted hover:bg-surface-light hover:text-text"
+                className="w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-surface-light hover:text-text"
               >
                 Manage models
               </button>
@@ -109,7 +109,7 @@ function Group(
   }
   return (
     <section>
-      <h3 className="flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-label uppercase tracking-wider text-text-disabled">
+      <h3 className="flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-label uppercase tracking-wider text-text-muted">
         {props.icon}
         {props.title}
       </h3>
@@ -135,7 +135,7 @@ function Group(
                 props.onPick(card.id)
               }
             }}
-            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
+            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
               active ? 'bg-primary/[0.07]' : 'hover:bg-surface-light'
             }`}
           >

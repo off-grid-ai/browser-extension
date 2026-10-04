@@ -63,7 +63,7 @@ export function EmptyState(props: {
   return (
     <div className="flex h-full flex-col justify-end gap-5 pb-1">
       <div className="og-rise flex flex-col items-start gap-3 px-1">
-        <span className="grid size-12 place-items-center rounded-2xl border border-border bg-surface shadow-sm">
+        <span className="grid size-12 place-items-center rounded-md border border-border bg-surface">
           <Mark size={26} />
         </span>
         <div>
@@ -83,9 +83,9 @@ export function EmptyState(props: {
             type="button"
             disabled={props.disabled}
             onClick={() => props.onStarter(starter)}
-            className="og-lift og-press group flex flex-col items-start gap-2.5 rounded-xl border border-border-light bg-surface/40 p-3 text-left hover:border-text-disabled hover:bg-surface disabled:opacity-40"
+            className="og-lift og-press group flex flex-col items-start gap-2.5 rounded-md border border-border-light bg-surface/40 p-3 text-left hover:border-text-disabled hover:bg-surface disabled:opacity-40"
           >
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-surface-light text-text-muted transition-colors group-hover:text-primary">
+            <span className="grid h-7 w-7 place-items-center rounded-md bg-surface-light text-text-muted transition-colors group-hover:text-primary">
               {starter.icon}
             </span>
             <span>
@@ -104,10 +104,10 @@ function AccessCard({ access }: { access: SiteAccess }) {
   return (
     <section
       aria-label="Site access"
-      className="og-rise flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/[0.05] p-3.5"
+      className="og-rise flex flex-col gap-3 rounded-md border border-primary/30 bg-primary/[0.05] p-3.5"
     >
       <div className="flex items-start gap-2.5">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary/15 text-primary">
           <Globe size={16} />
         </span>
         <div>
@@ -122,7 +122,7 @@ function AccessCard({ access }: { access: SiteAccess }) {
         <button
           type="button"
           onClick={() => void access.grant()}
-          className="og-press og-glow rounded-lg bg-primary px-3.5 py-1.5 text-label uppercase tracking-wider text-background hover:bg-primary-light"
+          className="og-press rounded-md bg-primary px-3.5 py-1.5 text-label uppercase tracking-wider text-background hover:bg-primary-light"
         >
           Allow on all sites
         </button>

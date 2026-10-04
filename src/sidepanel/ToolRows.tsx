@@ -15,7 +15,7 @@ function StatusMark({ status }: { status: AgentStep['status'] }) {
     return <Check size={12} className="text-primary" aria-hidden="true" />
   }
   if (status === 'failed') {
-    return <X size={12} className="text-error" aria-hidden="true" />
+    return <X size={12} className="text-text-muted" aria-hidden="true" />
   }
   return (
     <Circle size={10} weight="fill" className="animate-pulse text-primary" aria-hidden="true" />
@@ -41,7 +41,7 @@ export function ToolRows({ steps }: { steps: readonly AgentStep[] }) {
                 {step.status === 'running' ? 'In progress.' : (step.summary ?? 'Step finished.')}
               </span>
             </span>
-            <span className="shrink-0 text-[9px] tabular-nums text-text-disabled">
+            <span className="shrink-0 text-[9px] tabular-nums text-text-muted">
               {step.ms !== undefined ? `${Math.round(step.ms)} ms · ` : ''}
               {STATUS_WORD[step.status]}
             </span>

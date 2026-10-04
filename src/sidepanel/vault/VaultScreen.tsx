@@ -161,14 +161,14 @@ function ToolsMenu(props: { onPick: (view: 'generator' | 'security' | 'transfer'
     { view: 'transfer' as const, label: 'Import and export', icon: <Note size={16} /> }
   ]
   return (
-    <ul role="menu" className="mx-3 mt-2 rounded-xl border border-border-light bg-surface p-1">
+    <ul role="menu" className="mx-3 mt-2 rounded-md border border-border-light bg-surface p-1">
       {items.map((item) => (
         <li key={item.view}>
           <button
             type="button"
             role="menuitem"
             onClick={() => props.onPick(item.view)}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
+            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
           >
             <span className="text-text-muted">{item.icon}</span>
             {item.label}
