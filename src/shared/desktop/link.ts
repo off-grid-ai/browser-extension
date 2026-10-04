@@ -7,6 +7,7 @@
 
 import type { PersistedTurn } from '../chat/persisted'
 import type { VaultRequest, VaultResponse } from '../vault/protocol'
+import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 
 export type { VaultRequest, VaultResponse }
 
@@ -80,6 +81,13 @@ export interface DesktopLink {
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
   tools(): Promise<DesktopTool[]>
   runTool(name: string, args: Record<string, unknown>): Promise<ToolRun>
+  /** One section of the desktop's settings. Null when not paired or the desktop is away. */
+  settings<S extends SettingsSection>(section: S): Promise<SettingsBySection[S] | null>
+  /** Change it; resolves to the section as the desktop saved it. Rejects with its reason. */
+  setSettings<S extends SettingsSection>(
+    section: S,
+    patch: Record<string, unknown>
+  ): Promise<SettingsBySection[S]>
 }
 
 /** Persistence the link is given. The shell wraps browser.storage.local; tests use memory. */

@@ -22,6 +22,7 @@ import {
   BRIDGE_VERSION,
   type RpcMethod
 } from './protocol'
+import { isSettingsSection, parseSettingsPatch, type SettingsSection } from './settings'
 
 export interface PairedBrowser {
   readonly id: string
@@ -58,6 +59,10 @@ export interface BridgeData {
   listTools(): Promise<unknown[]>
   runTool(name: string, args: Record<string, unknown>, browser: PairedBrowser): Promise<unknown>
   vault(request: unknown, browser: PairedBrowser): Promise<unknown>
+  /** One section of the desktop's settings (settings.ts), as its Settings screen shows it. */
+  readSettings(section: SettingsSection): Promise<unknown>
+  /** Apply an already-validated patch through the desktop's own setters. */
+  writeSettings(section: SettingsSection, patch: Record<string, unknown>): Promise<void>
 }
 
 export interface BridgeDeps {
@@ -146,6 +151,20 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     vault: async (p, browser) => {
       requireFeature('vault')
       return deps.data.vault(p.request, browser)
+    },
+    'settings.get': async (p) => {
+      if (!isSettingsSection(p.section)) {
+        throw new Error('invalid')
+      }
+      return deps.data.readSettings(p.section)
+    },
+    'settings.set': async (p) => {
+      const patch = isSettingsSection(p.section) ? parseSettingsPatch(p.section, p.patch) : null
+      if (!patch || !isSettingsSection(p.section)) {
+        throw new Error('invalid')
+      }
+      await deps.data.writeSettings(p.section, patch)
+      return deps.data.readSettings(p.section)
     },
     unpair: async (_p, browser) => {
       const all = await deps.store.list()

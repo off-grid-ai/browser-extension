@@ -17,6 +17,9 @@ import {
   type BridgeFeatures,
   type PairedBrowser
 } from './service'
+import { createStubSettings } from '../desktop/stub-settings'
+
+const settings = createStubSettings()
 
 const FREE: BridgeFeatures = {
   pro: false,
@@ -46,6 +49,8 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     listTools: async () => [{ name: 'notion_search' }],
     runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    readSettings: async (section) => settings.read(section),
+    writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async () => ({ type: 'status', state: 'unlocked' })
   }
   const bridge = createBridgeService({
@@ -185,6 +190,33 @@ describe('sealed rpc', () => {
       ok: false,
       error: 'invalid'
     })
+  })
+
+  it('reads and changes desktop settings, only through the validated keys', async () => {
+    const s = await setup()
+    await s.pair()
+    const get = await s.call('device000001', 'settings.get', { section: 'tasks' })
+    expect(get.body).toMatchObject({ ok: true, result: { web: { browserTarget: 'in_app' } } })
+    const set = await s.call('device000001', 'settings.set', {
+      section: 'tasks',
+      patch: { web: { browserTarget: 'default_browser', groundingModelId: 'x' } }
+    })
+    expect(set.body).toMatchObject({
+      ok: true,
+      result: { web: { browserTarget: 'default_browser' } }
+    })
+    expect(JSON.stringify(set.body)).not.toContain('groundingModelId')
+    for (const params of [
+      { section: 'remote' },
+      { section: 'tasks', patch: { web: { browserTarget: 'nowhere' } } },
+      { section: 'image', patch: 'size=1024' }
+    ]) {
+      const method = 'patch' in params ? 'settings.set' : 'settings.get'
+      expect((await s.call('device000001', method, params)).body).toMatchObject({
+        ok: false,
+        error: 'invalid'
+      })
+    }
   })
 
   it('respects Free vs Pro: no vault or native tools without Pro', async () => {

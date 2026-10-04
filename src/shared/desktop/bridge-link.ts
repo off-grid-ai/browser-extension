@@ -22,6 +22,7 @@ import {
   type RpcMethod
 } from '../bridge/protocol'
 import { parseResponse, type VaultRequest, type VaultResponse } from '../vault/protocol'
+import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 import { parseConversation } from './merge'
 import type {
   DesktopConversation,
@@ -313,6 +314,17 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         return r.ok === true ? { ok: true, output } : { ok: false, output }
       } catch (error) {
         return { ok: false, output: readable(error) }
+      }
+    },
+
+    settings: <S extends SettingsSection>(section: S) =>
+      guard(null, async () => (await rpc('settings.get', { section })) as SettingsBySection[S]),
+
+    async setSettings<S extends SettingsSection>(section: S, patch: Record<string, unknown>) {
+      try {
+        return (await rpc('settings.set', { section, patch })) as SettingsBySection[S]
+      } catch (error) {
+        throw new Error(readable(error))
       }
     }
   }

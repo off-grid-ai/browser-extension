@@ -24,6 +24,8 @@ import {
 import { createStubChats } from './stub-chats'
 import { DEMO_PREFIX, runStubTool, STUB_TOOLS } from './stub-tools'
 import { createStubVault } from './stub-vault'
+import { createStubSettings } from './stub-settings'
+import { parseSettingsPatch } from '../bridge/settings'
 
 export const STUB_LINK_KEY = 'offgrid.desktop-stub.link.v1'
 export const STUB_DESKTOP_NAME = 'Off Grid AI Desktop (stub)'
@@ -96,6 +98,7 @@ export function createStubLink(
 
   const vault = createStubVault({ store, now, newId, rng, pairing: { isPaired, pair } })
   const chats = createStubChats(store, now)
+  const settings = createStubSettings()
 
   return {
     state: async (): Promise<LinkState> => ({
@@ -120,6 +123,16 @@ export function createStubLink(
     runTool: async (name, args): Promise<ToolRun> =>
       (await isPaired())
         ? runStubTool(STUB_TOOLS, { name, args }, now())
-        : { ok: false, output: `${DEMO_PREFIX} This browser is not paired with the desktop.` }
+        : { ok: false, output: `${DEMO_PREFIX} This browser is not paired with the desktop.` },
+    settings: async (section) => ((await isPaired()) ? settings.read(section) : null),
+    setSettings: async (section, patch) => {
+      await requirePaired()
+      const valid = parseSettingsPatch(section, patch)
+      if (!valid) {
+        throw new Error('invalid')
+      }
+      settings.write(section, valid)
+      return settings.read(section)
+    }
   }
 }

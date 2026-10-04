@@ -66,6 +66,10 @@ export function unavailableLink(deviceName: string): DesktopLink {
     putConversation: refuse,
     deleteConversation: refuse,
     tools: async () => [],
+    settings: async () => null,
+    setSettings: async () => {
+      throw new Error('desktop_unavailable')
+    },
     runTool: async () => ({ ok: false, output: UNAVAILABLE_MESSAGE })
   }
 }
@@ -91,6 +95,8 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     putConversation: async (c) => (await pick()).putConversation(c),
     deleteConversation: async (id) => (await pick()).deleteConversation(id),
     tools: async () => (await pick()).tools(),
-    runTool: async (name, args) => (await pick()).runTool(name, args)
+    runTool: async (name, args) => (await pick()).runTool(name, args),
+    settings: async (section) => (await pick()).settings(section),
+    setSettings: async (section, patch) => (await pick()).setSettings(section, patch)
   }
 }

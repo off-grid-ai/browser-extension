@@ -26,6 +26,7 @@ import {
 } from '../../src/shared/bridge/service'
 import { createStubLink } from '../../src/shared/desktop/stub-link'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
+import { createStubSettings } from '../../src/shared/desktop/stub-settings'
 
 export const PRO: BridgeFeatures = {
   pro: true,
@@ -65,6 +66,7 @@ export interface StubDesktopBridge {
 
 export async function createStubDesktopBridge(features = PRO): Promise<StubDesktopBridge> {
   const memory = new Map<string, unknown>()
+  const settings = createStubSettings()
   const demo = createStubLink(
     { get: async (k) => memory.get(k), set: async (k, v) => void memory.set(k, v) },
     Date.now,
@@ -101,6 +103,8 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       deleteConversation: (id) => demo.deleteConversation(id),
       listTools: () => demo.tools(),
       runTool: (name, args) => demo.runTool(name, args),
+      readSettings: async (section) => settings.read(section),
+      writeSettings: async (section, patch) => settings.write(section, patch),
       vault: (request) => demo.vault(request as never)
     },
     now: Date.now,

@@ -65,6 +65,15 @@ describe('stub link: unpaired', () => {
 })
 
 describe('stub link: pairing', () => {
+  it('demo settings: none before pairing, validated changes after', async () => {
+    const link = createStubLink(createMemoryStore(), () => NOW)
+    expect(await link.settings('image')).toBeNull()
+    await expect(link.setSettings('image', { steps: 10 })).rejects.toThrow()
+    await link.pair()
+    expect(await link.setSettings('image', { steps: 10 })).toMatchObject({ steps: 10 })
+    await expect(link.setSettings('image', { steps: 99 })).rejects.toThrow('invalid')
+  })
+
   it('pair returns a six-word code and persists the pairing', async () => {
     const store = createMemoryStore()
     const link = createStubLink(store, () => NOW)

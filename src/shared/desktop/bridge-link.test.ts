@@ -3,6 +3,9 @@ import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
+import { createStubSettings } from './stub-settings'
+
+const settings = createStubSettings()
 
 // The real client against the real bridge service, wired by a transport that plays HTTP.
 // Only the desktop's data and the user's click on the confirm dialog are fakes.
@@ -46,6 +49,8 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       { name: 'bad name!' }
     ],
     runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    readSettings: async (section) => settings.read(section),
+    writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async (request) => ({
       id: (request as { id: string }).id,
       type: 'status',
@@ -205,11 +210,22 @@ describe('BridgeLink against the real bridge service', () => {
     expect(await w.link.runTool('mail_send', {})).toEqual({ ok: true, output: 'ran mail_send' })
   })
 
+  it('reads and changes the desktop settings over the sealed link', async () => {
+    const w = await paired()
+    expect(await w.link.settings('voice')).toEqual({ ttsEnabled: true, voice: 'af_heart' })
+    expect(await w.link.setSettings('voice', { voice: 'bm_george' })).toEqual({
+      ttsEnabled: true,
+      voice: 'bm_george'
+    })
+    await expect(w.link.setSettings('voice', { voice: 'not a voice' })).rejects.toThrow()
+  })
+
   it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
     const w = await world()
     expect(await w.link.state()).toMatchObject({ paired: false })
     expect(await w.link.listConversations()).toEqual([])
     expect(await w.link.tools()).toEqual([])
+    expect(await w.link.settings('tasks')).toBeNull()
     expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
       id: 'v1',
       type: 'status',
