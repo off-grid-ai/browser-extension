@@ -1,0 +1,257 @@
+// The page as the agent sees it, and the agent's hands on it. Runs in the content script
+// against the live DOM; pure over a Document so jsdom tests cover it.
+//
+// Interactive elements get a numeric id (a data attribute) the model refers back to. Values
+// of password fields are never read, and typing into them is refused: the agent does not
+// handle secrets, the vault does.
+
+import { extractPage } from '../extract/page-text'
+import type { AgentAction } from './tools'
+
+export const ID_ATTR = 'data-offgrid-id'
+
+const INTERACTIVE = [
+  'a[href]',
+  'button',
+  'input:not([type="hidden"])',
+  'textarea',
+  'select',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="checkbox"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[contenteditable="true"]'
+].join(',')
+
+export const MAX_ELEMENTS = 120
+const PAGE_TEXT_CHARS = 4000
+
+export interface SnapshotElement {
+  readonly id: number
+  readonly tag: string
+  readonly label: string
+  readonly type?: string
+  readonly value?: string
+  readonly href?: string
+  readonly checked?: boolean
+  readonly disabled?: boolean
+}
+
+export interface PageSnapshot {
+  readonly url: string
+  readonly title: string
+  readonly text: string
+  readonly elements: readonly SnapshotElement[]
+}
+
+export type VisibilityCheck = (el: Element) => boolean
+
+/** Real layout check. Injected so jsdom (which has no layout) can substitute one. */
+export const isRendered: VisibilityCheck = (el) => {
+  const rect = el.getBoundingClientRect()
+  if (rect.width === 0 && rect.height === 0) {
+    return false
+  }
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el)
+  return style?.visibility !== 'hidden' && style?.display !== 'none'
+}
+
+const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+
+/** What an input shows as its own text: placeholder, or a button-type input's value. */
+function inputText(el: Element): string {
+  if (el.tagName !== 'INPUT') {
+    return ''
+  }
+  const input = el as HTMLInputElement
+  if (input.type === 'password') {
+    return ''
+  }
+  return (
+    input.placeholder || (input.type === 'submit' || input.type === 'button' ? input.value : '')
+  )
+}
+
+function labelFor(el: Element): string | null | undefined {
+  const id = el.getAttribute('id')
+  // Compared directly rather than via a [for="..."] selector: an id can contain characters
+  // that would need escaping, and a page controls its ids.
+  return id
+    ? Array.from(el.ownerDocument.getElementsByTagName('label')).find((l) => l.htmlFor === id)
+        ?.textContent
+    : null
+}
+
+/** The accessible-ish name a person would use for this control: first source that has one. */
+export function elementLabel(el: Element): string {
+  const labelledBy = el.getAttribute('aria-labelledby')
+  const sources: Array<() => string | null | undefined> = [
+    () => el.getAttribute('aria-label'),
+    () => (labelledBy ? el.ownerDocument.getElementById(labelledBy)?.textContent : null),
+    () => labelFor(el),
+    () => inputText(el),
+    () => el.getAttribute('title'),
+    () => el.getAttribute('alt'),
+    () => el.textContent,
+    () => el.closest('label')?.textContent,
+    () => el.getAttribute('name')
+  ]
+  for (const source of sources) {
+    const text = clean(source())
+    if (text) {
+      return text
+    }
+  }
+  return ''
+}
+
+function describe(el: Element, id: number): SnapshotElement {
+  const tag = el.tagName.toLowerCase()
+  const input = el as HTMLInputElement
+  const type = tag === 'input' ? input.type : undefined
+  const isSecret = type === 'password'
+  const value =
+    !isSecret && (tag === 'input' || tag === 'textarea' || tag === 'select') && type !== 'checkbox'
+      ? clean((el as HTMLInputElement).value)
+      : undefined
+  const href = tag === 'a' ? (el as HTMLAnchorElement).href : undefined
+  return {
+    id,
+    tag,
+    label: elementLabel(el),
+    ...(type ? { type } : {}),
+    ...(value ? { value } : {}),
+    ...(href ? { href } : {}),
+    ...(type === 'checkbox' || type === 'radio' ? { checked: input.checked } : {}),
+    ...((el as HTMLButtonElement).disabled ? { disabled: true } : {})
+  }
+}
+
+/** Number the visible interactive elements and read the page. Re-numbers on every call. */
+export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendered): PageSnapshot {
+  doc.querySelectorAll(`[${ID_ATTR}]`).forEach((el) => el.removeAttribute(ID_ATTR))
+  const elements: SnapshotElement[] = []
+  for (const el of Array.from(doc.querySelectorAll(INTERACTIVE))) {
+    if (elements.length >= MAX_ELEMENTS) {
+      break
+    }
+    if (!visible(el)) {
+      continue
+    }
+    const id = elements.length + 1
+    el.setAttribute(ID_ATTR, String(id))
+    elements.push(describe(el, id))
+  }
+  const page = extractPage(doc)
+  return {
+    url: doc.location?.href ?? '',
+    title: doc.title,
+    text: page.text.slice(0, PAGE_TEXT_CHARS),
+    elements
+  }
+}
+
+/** Snapshot as compact text for the model: one element per line. */
+export function formatSnapshot(s: PageSnapshot): string {
+  const lines = s.elements.map((e) => {
+    const bits = [
+      `[${e.id}] ${e.tag}${e.type ? `:${e.type}` : ''}`,
+      e.label && `"${e.label}"`,
+      e.value && `value="${e.value}"`,
+      e.checked !== undefined && (e.checked ? 'checked' : 'unchecked'),
+      e.disabled && 'disabled',
+      e.href && `-> ${e.href}`
+    ]
+    return bits.filter(Boolean).join(' ')
+  })
+  return `URL: ${s.url}\nTitle: ${s.title}\n\nInteractive elements:\n${lines.join('\n') || '(none)'}\n\nPage text:\n${s.text}`
+}
+
+export type ActResult = { readonly ok: boolean; readonly message: string }
+
+function find(doc: Document, id: number): HTMLElement | null {
+  return doc.querySelector<HTMLElement>(`[${ID_ATTR}="${id}"]`)
+}
+
+/** Set a value the way a person typing would, so React/Vue-controlled inputs see it. */
+function setValue(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  const proto = Object.getPrototypeOf(el) as object
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+  if (setter) {
+    setter.call(el, text)
+  } else {
+    el.value = text
+  }
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+function pressEnter(el: HTMLElement) {
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true }))
+  }
+  const form = el.closest('form')
+  if (form) {
+    form.requestSubmit()
+  }
+}
+
+type ElementAction = Extract<AgentAction, { id: number }>
+
+function actOn(el: HTMLElement, action: ElementAction): ActResult {
+  const label = elementLabel(el) || el.tagName.toLowerCase()
+  if (action.tool === 'click') {
+    el.scrollIntoView?.({ block: 'center' })
+    el.click()
+    return { ok: true, message: `Clicked "${label}".` }
+  }
+  if (action.tool === 'type') {
+    if (
+      !(el instanceof el.ownerDocument.defaultView!.HTMLInputElement) &&
+      el.tagName !== 'TEXTAREA'
+    ) {
+      return { ok: false, message: `Element ${action.id} is not a text field.` }
+    }
+    if ((el as HTMLInputElement).type === 'password') {
+      return { ok: false, message: 'Refused: the agent does not type passwords. Ask the user.' }
+    }
+    el.focus()
+    setValue(el as HTMLInputElement, action.text)
+    if (action.submit) {
+      pressEnter(el)
+    }
+    return { ok: true, message: `Typed into "${label}"${action.submit ? ' and submitted' : ''}.` }
+  }
+  if (el.tagName !== 'SELECT') {
+    return { ok: false, message: `Element ${action.id} is not a dropdown.` }
+  }
+  const select = el as HTMLSelectElement
+  const wanted = action.value.toLowerCase()
+  const option = Array.from(select.options).find(
+    (o) => o.value.toLowerCase() === wanted || o.text.trim().toLowerCase() === wanted
+  )
+  if (!option) {
+    return { ok: false, message: `No option "${action.value}" in "${label}".` }
+  }
+  select.value = option.value
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  return { ok: true, message: `Chose "${option.text.trim()}" in "${label}".` }
+}
+
+/** Perform an in-page action. Navigation-level actions are the worker's, not this. */
+export function performAction(doc: Document, action: AgentAction): ActResult {
+  if (action.tool === 'scroll') {
+    const view = doc.defaultView
+    view?.scrollBy?.({ top: (action.direction === 'down' ? 1 : -1) * view.innerHeight * 0.8 })
+    return { ok: true, message: `Scrolled ${action.direction}.` }
+  }
+  if (action.tool !== 'click' && action.tool !== 'type' && action.tool !== 'select') {
+    return { ok: false, message: `${action.tool} is not a page action.` }
+  }
+  const el = find(doc, action.id)
+  if (!el) {
+    return { ok: false, message: `No element ${action.id}. Call read_page for fresh ids.` }
+  }
+  return actOn(el, action)
+}
