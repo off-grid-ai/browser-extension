@@ -1,7 +1,9 @@
 # Vault autofill — design and protocol
 
-Status: **design approved, not implemented.** This document is the spec. Nothing in
-`src/` implements it yet, and the desktop-side half does not exist.
+Status: **transport superseded by [SYNC_BRIDGE.md](SYNC_BRIDGE.md).** Vault data reaches the
+extension over OGAD's sync, not native messaging, so §3-4 below are historical. The safety
+rules (§5) and origin matching (§6) stand and are implemented in `src/shared/autofill/`; the
+request/response shapes in `src/shared/vault/protocol.ts` map onto sync's `rpc/vault.*`.
 
 Goal: when a user visits a site they have a login for in the Off Grid Pro vault, the
 extension offers to fill it.
