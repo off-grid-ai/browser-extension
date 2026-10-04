@@ -80,7 +80,17 @@ export function startInlineVault(): void {
         return
       }
       view?.hideList()
-      void ask({ type: 'inline.fill', uuid: account.uuid, isTrusted: true })
+      const at = active ? listRect(rectOf(active), window.innerHeight, LIST_HEIGHT) : null
+      // A refused fill says why, in place, instead of the list just closing.
+      void ask<{ ok: boolean; reason?: string }>({
+        type: 'inline.fill',
+        uuid: account.uuid,
+        isTrusted: true
+      }).then((r) => {
+        if (at && r && !r.ok) {
+          view?.showList(at, { text: r.reason ?? 'Not filled.' })
+        }
+      })
     },
     onUnlock: (e) => {
       if (e.isTrusted) {

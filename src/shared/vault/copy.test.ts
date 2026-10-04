@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { refusalText } from './copy'
+import { fillRefusalText, refusalText } from './copy'
 
 describe('refusalText', () => {
   it('words a known refusal', () => {
@@ -19,5 +19,36 @@ describe('refusalText', () => {
       'Not saved.'
     )
     expect(refusalText(null, 'Not saved.')).toBe('Not saved.')
+  })
+})
+
+describe('fillRefusalText', () => {
+  it('words every refusal the safety gate gives, and has a fallback', () => {
+    for (const reason of [
+      'no_matching_form',
+      'insecure_page',
+      'cross_origin_form_action',
+      'cross_origin_frame',
+      'field_covered',
+      'field_disabled',
+      'field_outside_viewport',
+      'field_zero_size',
+      'field_too_small',
+      'field_display_none',
+      'field_visibility_hidden',
+      'field_transparent',
+      'untrusted_event',
+      'not_user_initiated',
+      'already_filled',
+      'no_fields'
+    ]) {
+      expect(fillRefusalText(reason)).not.toBe('Not filled.')
+      expect(fillRefusalText(reason)).not.toContain('_')
+    }
+    expect(fillRefusalText('field_zero_size')).toBe(
+      'Not filled: that field is not visible on this page.'
+    )
+    expect(fillRefusalText(undefined)).toBe('Not filled.')
+    expect(fillRefusalText('something_new')).toBe('Not filled.')
   })
 })

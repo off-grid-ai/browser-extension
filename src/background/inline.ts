@@ -13,7 +13,8 @@ import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
 import { desktop } from './desktop'
-import { itemFor, REFUSAL_COPY } from './vault'
+import { fillRefusalText } from '@shared/vault/copy'
+import { itemFor } from './vault'
 
 interface Frame {
   readonly tabId: number
@@ -56,7 +57,7 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   }
   return r.ok
     ? { ok: true, filled: r.filled ?? 0 }
-    : { ok: false, reason: REFUSAL_COPY[r.reason ?? ''] ?? 'Not filled.' }
+    : { ok: false, reason: fillRefusalText(r.reason) }
 }
 
 export async function handleInline(

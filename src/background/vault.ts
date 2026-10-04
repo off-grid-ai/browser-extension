@@ -7,7 +7,7 @@
 
 import { newRequestId } from '@shared/vault/correlator'
 import { originForRequest } from '@shared/autofill/origin'
-import { refusalText } from '@shared/vault/copy'
+import { fillRefusalText, refusalText } from '@shared/vault/copy'
 import type { VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { desktop } from './desktop'
@@ -23,13 +23,6 @@ export async function siteInfo(): Promise<SiteInfo> {
     return { origin: null, forms: [] }
   }
   return { origin: originForRequest(r.tab.url ?? ''), forms: r.value }
-}
-
-export const REFUSAL_COPY: Record<string, string> = {
-  no_matching_form: 'No form on this page fits that entry.',
-  insecure_page: 'Not filled: this page is not HTTPS.',
-  cross_origin_form_action: 'Not filled: this form sends to a different site.',
-  field_covered: 'Not filled: something on the page is covering the field.'
 }
 
 function denied(res: VaultResponse): FillResult {
@@ -63,7 +56,7 @@ async function fill(request: Parameters<typeof messageActiveTab>[0]): Promise<Fi
   }
   return r.value.ok
     ? { ok: true, filled: r.value.filled ?? 0 }
-    : { ok: false, reason: REFUSAL_COPY[r.value.reason ?? ''] ?? `Not filled (${r.value.reason}).` }
+    : { ok: false, reason: fillRefusalText(r.value.reason) }
 }
 
 export async function fillFromVault(uuid: string, isTrusted: boolean): Promise<FillResult> {
