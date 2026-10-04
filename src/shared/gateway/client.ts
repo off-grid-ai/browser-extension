@@ -195,6 +195,8 @@ export function chatBody(req: ChatRequest): string {
     model: req.model,
     messages,
     stream: true,
+    // Token counts for the answer's Generation details, on a final frame.
+    stream_options: { include_usage: true },
     ...(req.temperature === undefined ? {} : { temperature: req.temperature }),
     // The desktop decides HOW to switch thinking for the loaded model; a client only says
     // WHETHER (desktop chat-payload.ts requestedThinking/applyThinkingPayload).

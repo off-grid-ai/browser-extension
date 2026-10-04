@@ -69,7 +69,7 @@ export function useChat(): UseChat {
     port.onMessage.addListener((raw: unknown) => {
       const event = parseEvent(raw)
       if (event) {
-        setState((s) => reduce(s, { type: 'event', event }))
+        setState((s) => reduce(s, { type: 'event', event, at: Date.now() }))
       }
     })
     port.onDisconnect.addListener(() => {
@@ -146,7 +146,7 @@ export function useChat(): UseChat {
         setChatId(crypto.randomUUID())
       }
       dirtyRef.current = true
-      setState(reduce(base, { type: 'send', prompt }))
+      setState(reduce(base, { type: 'send', prompt, at: Date.now() }))
       port.postMessage(portFrame({ type: 'start', prompt, history, ...options }))
     },
     [connect]

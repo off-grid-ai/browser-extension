@@ -5,6 +5,7 @@
 // If a decision appears here, it belongs in shared/ with a unit test. The one thing this
 // file is allowed to own is browser-API sequencing, because that is all it does.
 
+import type { GenerationMetrics } from '@shared/gateway/sse'
 import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { isExtensionPage, isPageFrame } from '@shared/messaging/sender'
@@ -167,7 +168,9 @@ async function runChat({ command, controller, send }: RunContext): Promise<void>
   // worker just relays. Keeping a copy would be a second source of truth that MV3 discards
   // on idle anyway.
   let next = await stream.next()
+  let metrics: GenerationMetrics | undefined
   while (!next.done) {
+    metrics = next.value.metrics ? { ...metrics, ...next.value.metrics } : metrics
     send({ type: 'delta', content: next.value.content, reasoning: next.value.reasoning })
     next = await stream.next()
   }
@@ -176,6 +179,6 @@ async function runChat({ command, controller, send }: RunContext): Promise<void>
   if (failure) {
     send({ type: 'error', kind: failure.kind, message: failure.message })
   } else {
-    send({ type: 'done' })
+    send(metrics ? { type: 'done', metrics } : { type: 'done' })
   }
 }

@@ -13,6 +13,42 @@ export interface StreamDelta {
   readonly reasoning: string
   /** Set once the server reports why generation stopped. */
   readonly finishReason: string | null
+  /** What the server reported about the generation, on the frame that carries it. */
+  readonly metrics?: GenerationMetrics
+}
+
+/** The desktop's "Generation details": what a finished answer cost. All optional. */
+export interface GenerationMetrics {
+  readonly model?: string
+  readonly promptTokens?: number
+  readonly completionTokens?: number
+  readonly tokensPerSecond?: number
+}
+
+const count = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined
+
+/**
+ * OpenAI's `usage` (with stream_options.include_usage) and llama.cpp's `timings`, merged.
+ * Undefined when the frame carries neither.
+ */
+export function parseMetrics(frame: {
+  model?: unknown
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } | null
+  timings?: { prompt_n?: unknown; predicted_n?: unknown; predicted_per_second?: unknown } | null
+}): GenerationMetrics | undefined {
+  const usage = frame.usage ?? undefined
+  const timings = frame.timings ?? undefined
+  if (!usage && !timings) {
+    return undefined
+  }
+  const out: Record<string, unknown> = {
+    model: typeof frame.model === 'string' && frame.model ? frame.model : undefined,
+    promptTokens: count(usage?.prompt_tokens) ?? count(timings?.prompt_n),
+    completionTokens: count(usage?.completion_tokens) ?? count(timings?.predicted_n),
+    tokensPerSecond: count(timings?.predicted_per_second)
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined))
 }
 
 /** The sentinel the OpenAI wire format uses to close a stream. */
@@ -75,17 +111,20 @@ export function parseDelta(payload: string): StreamDelta | null {
       delta?: { content?: string | null; reasoning_content?: string | null }
       finish_reason?: string | null
     }>
-  }
+  } & Parameters<typeof parseMetrics>[0]
 
   const choice = frame.choices?.[0]
+  const metrics = parseMetrics(frame)
   if (!choice) {
-    return null
+    // The usage frame of include_usage comes with no choices.
+    return metrics ? { content: '', reasoning: '', finishReason: null, metrics } : null
   }
 
   return {
     content: choice.delta?.content ?? '',
     reasoning: choice.delta?.reasoning_content ?? '',
-    finishReason: choice.finish_reason ?? null
+    finishReason: choice.finish_reason ?? null,
+    ...(metrics ? { metrics } : {})
   }
 }
 

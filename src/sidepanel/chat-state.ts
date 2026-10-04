@@ -9,6 +9,7 @@
 // done with no deltas, a cancel racing the first token), and those are the cases a render
 // test would never cover.
 
+import type { GenerationMetrics } from '@shared/gateway/sse'
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
 
@@ -27,6 +28,12 @@ export interface Message {
   readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */
   readonly context?: { readonly page: boolean; readonly image: boolean }
+  /** When the turn was sent or started, epoch ms. Absent on restored turns. */
+  readonly createdAt?: number
+  /** On a finished assistant turn: how long it took. */
+  readonly generationMs?: number
+  /** On a finished assistant turn: what the server reported (Generation details). */
+  readonly metrics?: GenerationMetrics
 }
 
 export interface AgentStep {
@@ -106,9 +113,9 @@ export function transcriptFor(state: ChatState): PersistedTurn[] {
 }
 
 export type ChatAction =
-  | { type: 'send'; prompt: string }
+  | { type: 'send'; prompt: string; at?: number }
   | { type: 'restore'; turns: readonly (HistoryTurn | PersistedTurn)[] }
-  | { type: 'event'; event: ChatEvent }
+  | { type: 'event'; event: ChatEvent; at?: number }
   | { type: 'disconnected' }
   | { type: 'clear' }
   /** Drop the last exchange (question and answer), so it can be asked again. */
@@ -130,8 +137,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         usedImage: false,
         messages: [
           ...state.messages,
-          { role: 'user', content: action.prompt },
-          { role: 'assistant', content: '', streaming: true }
+          { role: 'user', content: action.prompt, ...stamp(action.at) },
+          { role: 'assistant', content: '', streaming: true, ...stamp(action.at) }
         ]
       }
 
@@ -147,7 +154,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       }
 
     case 'event':
-      return applyEvent(state, action.event)
+      return applyEvent(state, action.event, action.at)
 
     case 'disconnected':
       // The worker died or the port closed mid-stream. Close out the open turn so the UI
@@ -195,7 +202,24 @@ export function lastPrompt(state: ChatState): string | null {
   return null
 }
 
-function applyEvent(state: ChatState, event: ChatEvent): ChatState {
+const stamp = (at: number | undefined) => (at === undefined ? {} : { createdAt: at })
+
+/** The finished turn's duration and server metrics, onto the streaming message. */
+function finish(messages: readonly Message[], event: ChatEvent, at: number | undefined) {
+  return messages.map((m) => {
+    if (!m.streaming) {
+      return m
+    }
+    const took = at !== undefined && m.createdAt !== undefined ? at - m.createdAt : undefined
+    return {
+      ...m,
+      ...(took !== undefined && took >= 0 ? { generationMs: took } : {}),
+      ...(event.type === 'done' && event.metrics ? { metrics: event.metrics } : {})
+    }
+  })
+}
+
+function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState {
   switch (event.type) {
     case 'accepted':
       return {
@@ -219,7 +243,7 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     }
 
     case 'done':
-      return { ...state, busy: false, messages: settle(state.messages) }
+      return { ...state, busy: false, messages: settle(finish(state.messages, event, at)) }
 
     case 'step':
       return {

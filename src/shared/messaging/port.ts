@@ -9,6 +9,7 @@
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
 // switches on an unvalidated `type` is a liability.
 
+import type { GenerationMetrics } from '../gateway/sse'
 import { MESSAGE_SOURCE } from './contracts'
 
 /** Port name the panel connects with. The worker rejects any other name. */
@@ -51,7 +52,7 @@ export type ChatMode = 'chat' | 'image' | 'agent'
 /** What the worker streams back. */
 export type ChatEvent =
   | { readonly type: 'delta'; readonly content: string; readonly reasoning: string }
-  | { readonly type: 'done' }
+  | { readonly type: 'done'; readonly metrics?: GenerationMetrics }
   /** An agent step started or finished (mode 'agent'); same id updates the same step. */
   | {
       readonly type: 'step'
@@ -214,7 +215,7 @@ export function parseEvent(raw: unknown): ChatEvent | null {
       }
       return { type: 'delta', content: frame.content, reasoning: frame.reasoning }
     case 'done':
-      return { type: 'done' }
+      return doneEvent(frame.metrics)
     case 'step':
       return parseStep(frame)
     case 'image':
@@ -252,4 +253,26 @@ function parseStep(frame: Record<string, unknown>): ChatEvent | null {
     label: frame.label.slice(0, 200),
     status: frame.status as 'running' | 'done' | 'failed'
   }
+}
+
+function doneEvent(raw: unknown): ChatEvent {
+  const metrics =
+    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? cleanMetrics(raw as Record<string, unknown>)
+      : undefined
+  return metrics ? { type: 'done', metrics } : { type: 'done' }
+}
+
+/** Keep only the metric fields with the right types; the panel renders them as text. */
+function cleanMetrics(raw: Record<string, unknown>): GenerationMetrics | undefined {
+  const num = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined
+  const out: Record<string, unknown> = {
+    model: typeof raw.model === 'string' && raw.model.length <= 200 ? raw.model : undefined,
+    promptTokens: num(raw.promptTokens),
+    completionTokens: num(raw.completionTokens),
+    tokensPerSecond: num(raw.tokensPerSecond)
+  }
+  const kept = Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined))
+  return Object.keys(kept).length ? (kept as GenerationMetrics) : undefined
 }
