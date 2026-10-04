@@ -1,9 +1,12 @@
-// Settings, laid out like Off Grid AI Desktop's model settings panel.
+// Settings, laid out like Off Grid AI Desktop's: its tabs (Text, Image, Voice, Transcription,
+// Tasks, Tools, Connectors), then Desktop (the link) and General (this panel).
 //
 //   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
 //   Voice    read-aloud voice and speed (voice list from /v1/audio/voices).
-//   Tasks    letting the desktop's web tasks run in this browser.
+//   Image, Transcription, Tasks, Tools, Connectors, and the desktop half of Voice: the
+//            desktop's own settings over the paired link (MediaSettings, TasksSettings,
+//            ToolsSettings).
 //   Desktop  the private link to Off Grid AI Desktop.
 //   General  panel behaviour and local data.
 //
@@ -27,13 +30,29 @@ import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { DesktopSettings } from './DesktopPairing'
 import { TasksSettings } from './TasksSettings'
+import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
+import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
 import { PillTabs, Row, Screen, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
 
-type Tab = 'text' | 'voice' | 'tasks' | 'desktop' | 'general'
+// The desktop's tabs, in its order, then this panel's own.
+type Tab =
+  | 'text'
+  | 'image'
+  | 'voice'
+  | 'transcription'
+  | 'tasks'
+  | 'tools'
+  | 'connectors'
+  | 'desktop'
+  | 'general'
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'text', label: 'Text' },
+  { id: 'image', label: 'Image' },
   { id: 'voice', label: 'Voice' },
+  { id: 'transcription', label: 'Transcription' },
   { id: 'tasks', label: 'Tasks' },
+  { id: 'tools', label: 'Tools' },
+  { id: 'connectors', label: 'Connectors' },
   { id: 'desktop', label: 'Desktop' },
   { id: 'general', label: 'General' }
 ]
@@ -64,7 +83,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
       <div className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'image' && <ImageSettings />}
+        {tab === 'transcription' && <TranscriptionSettings />}
         {tab === 'tasks' && <TasksSettings />}
+        {tab === 'tools' && <ToolsSettings />}
+        {tab === 'connectors' && <ConnectorsSettings />}
         {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'general' && <GeneralSettings {...props} />}
       </div>
@@ -262,6 +285,7 @@ function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) 
           onChange={(v) => props.onPrefs({ autoRead: v })}
         />
       </Row>
+      <DesktopVoiceSettings voices={voices ?? []} />
     </>
   )
 }
