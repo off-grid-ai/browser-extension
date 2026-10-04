@@ -4,6 +4,18 @@
 
 export const PREFS_KEY = 'offgrid.prefs.v1'
 
+/** Like Off Grid AI Desktop: follow the system, or pin light or dark. */
+export const THEME_MODES = ['system', 'light', 'dark'] as const
+export type ThemeMode = (typeof THEME_MODES)[number]
+
+/** The theme to paint: the pinned one, or the system's. */
+export function resolveTheme(mode: ThemeMode, systemDark: boolean): 'light' | 'dark' {
+  if (mode === 'system') {
+    return systemDark ? 'dark' : 'light'
+  }
+  return mode
+}
+
 export interface Prefs {
   /** Kokoro voice id for read-aloud. Undefined = the desktop's default. */
   readonly voice?: string
@@ -15,13 +27,15 @@ export interface Prefs {
   readonly enterToSend: boolean
   /** Use the built-in demo desktop when Off Grid AI Desktop is not reachable. */
   readonly desktopDemo: boolean
+  readonly theme: ThemeMode
 }
 
 export const DEFAULT_PREFS: Prefs = {
   autoRead: false,
   speechRate: 1,
   enterToSend: true,
-  desktopDemo: false
+  desktopDemo: false,
+  theme: 'system'
 }
 
 export const SPEECH_RATES = [0.75, 1, 1.25, 1.5] as const
@@ -40,6 +54,9 @@ export function parsePrefs(raw: unknown): Prefs {
       : DEFAULT_PREFS.speechRate,
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
     desktopDemo: r.desktopDemo === true,
+    theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
+      ? (r.theme as ThemeMode)
+      : DEFAULT_PREFS.theme,
     ...(voice ? { voice } : {})
   }
 }

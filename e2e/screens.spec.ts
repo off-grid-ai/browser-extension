@@ -111,6 +111,31 @@ test.describe('models and settings', () => {
     await page.getByRole('button', { name: 'Delete all' }).click()
     await expect(page.getByText('0 saved in this browser', { exact: false })).toBeVisible()
   })
+  test('Settings switches between light, dark and system themes', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    const html = page.locator('html')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('tab', { name: 'General' }).click()
+
+    await page.getByLabel('Theme').selectOption('light')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.screenshot({ path: 'e2e/screenshots/settings-light.png', animations: 'disabled' })
+    await page.getByRole('button', { name: 'Back' }).click()
+    await page.screenshot({ path: 'e2e/screenshots/panel-light.png', animations: 'disabled' })
+
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByLabel('Theme').selectOption('dark')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+
+    // System follows the OS.
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.getByLabel('Theme').selectOption('system')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+  })
   test('the picker lists every installed and remote model and switches the desktop', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)

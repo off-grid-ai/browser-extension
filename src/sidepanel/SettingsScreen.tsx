@@ -21,7 +21,7 @@ import {
   NUMERIC_SETTINGS,
   patchReloads
 } from '@shared/gateway/settings'
-import { SPEECH_RATES, type Prefs } from '@shared/prefs/prefs'
+import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { DesktopSettings } from './DesktopPairing'
 import { PillTabs, Row, Screen, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
@@ -35,6 +35,12 @@ const TABS: readonly { id: Tab; label: string }[] = [
 ]
 
 const SAVE_DELAY_MS = 400
+
+const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' }
+]
 
 export interface SettingsScreenProps {
   readonly onBack: () => void
@@ -258,6 +264,15 @@ function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) 
 function GeneralSettings(props: SettingsScreenProps) {
   return (
     <>
+      <SectionLabel>Appearance</SectionLabel>
+      <Row label="Theme" hint="System follows your computer's light or dark setting">
+        <Select
+          label="Theme"
+          value={props.prefs.theme}
+          options={THEME_OPTIONS}
+          onChange={(theme) => props.onPrefs({ theme })}
+        />
+      </Row>
       <SectionLabel>Composer</SectionLabel>
       <Row label="Enter sends" hint="Off: Ctrl or Cmd + Enter sends">
         <Toggle

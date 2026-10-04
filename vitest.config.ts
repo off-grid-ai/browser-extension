@@ -83,6 +83,7 @@ export default defineConfig({
         'src/sidepanel/useNotice.ts',
         'src/sidepanel/usePendingPrompt.ts',
         'src/sidepanel/closePanel.ts',
+        'src/ui/applyTheme.ts',
         'src/permissions/**',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.

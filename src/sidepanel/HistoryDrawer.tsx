@@ -115,7 +115,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         aria-label="Close history"
         tabIndex={-1}
         onClick={props.onClose}
-        className="flex-1 bg-black/50"
+        className="flex-1 bg-black/30"
       />
     </div>
   )
