@@ -89,7 +89,7 @@ export async function goBackActiveTab(timeoutMs = 20_000): Promise<string> {
   return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
 }
 
-function waitForLoad(tabId: number, timeoutMs: number): Promise<boolean> {
+export function waitForLoad(tabId: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const done = (value: boolean) => {
       clearTimeout(timer)

@@ -36,17 +36,15 @@ describe('featureRows', () => {
 })
 
 describe('browserTasksHint', () => {
-  it('words each state', () => {
-    expect(browserTasksHint({ supported: false, granted: false, desktopWants: true })).toMatch(
-      /cannot be driven/
-    )
-    expect(browserTasksHint({ supported: true, granted: false, desktopWants: true })).toMatch(
+  it('words each state, per browser', () => {
+    expect(browserTasksHint({ mode: 'cdp', granted: false, desktopWants: true })).toMatch(
       /debugging bar/
     )
-    expect(browserTasksHint({ supported: true, granted: true, desktopWants: true })).toMatch(
-      /^On\./
+    expect(browserTasksHint({ mode: 'page', granted: false, desktopWants: true })).toMatch(
+      /access to all sites/
     )
-    expect(browserTasksHint({ supported: true, granted: true, desktopWants: false })).toMatch(
+    expect(browserTasksHint({ mode: 'page', granted: true, desktopWants: true })).toMatch(/^On\./)
+    expect(browserTasksHint({ mode: 'cdp', granted: true, desktopWants: false })).toMatch(
       /Default browser/
     )
   })

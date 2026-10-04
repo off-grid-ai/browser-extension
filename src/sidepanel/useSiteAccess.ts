@@ -6,8 +6,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import browser from 'webextension-polyfill'
-
-const ALL_SITES = { origins: ['<all_urls>'] }
+import { ALL_SITES } from '@shared/bridge/task-access'
 
 export interface SiteAccess {
   /** null while checking. */

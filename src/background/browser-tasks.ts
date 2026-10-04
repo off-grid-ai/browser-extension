@@ -3,9 +3,10 @@
 // shared/bridge/socket-client.ts, tested.
 //
 // Connects only when all three hold: this browser is paired, the desktop asks for it
-// (features.browserTasks), and the user granted the optional `debugger` permission. Chromium
-// only: Firefox has no chrome.debugger. While a task runs, Chrome shows its own "is debugging
-// this browser" bar, which is the user's cue and their way to stop it.
+// (features.browserTasks), and the user granted this build's permission
+// (shared/bridge/task-access.ts). Chromium drives the tab over chrome.debugger, and Chrome
+// shows its "is debugging this browser" bar while a task runs. Firefox has no debugger API,
+// so the desktop's Playwright tools are answered in the tab by the content script (page.call).
 
 import browser from 'webextension-polyfill'
 import { DEFAULT_GATEWAY } from '@shared/gateway/client'
@@ -15,7 +16,12 @@ import {
   type BrowserSocket,
   type TabDriver
 } from '@shared/bridge/socket-client'
+import { taskMode, taskPermission, type TaskMode } from '@shared/bridge/task-access'
+import type { PageTool, PageToolResult } from '@shared/bridge/socket'
+import { isInPageTool } from '@shared/agent/aria'
+import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
+import { waitForLoad } from './tab-access'
 
 interface Debuggee {
   tabId?: number
@@ -33,19 +39,55 @@ interface ChromeDebugger {
 const chromeDebugger = (): ChromeDebugger | undefined =>
   (globalThis as { chrome?: { debugger?: ChromeDebugger } }).chrome?.debugger
 
-export const DEBUGGER_PERMISSION = { permissions: ['debugger'] }
 const ALARM = 'offgrid-browser-tasks'
+const NAVIGATION_MS = 45_000
 
-function driver(dbg: ChromeDebugger): TabDriver {
+function buildMode(): TaskMode {
+  const m = browser.runtime.getManifest()
+  return taskMode([...(m.optional_permissions ?? []), ...(m.permissions ?? [])].map(String))
+}
+
+/** One Playwright tool in the tab: navigation here, everything else in the page. */
+async function pageTool(
+  tabId: number,
+  tool: PageTool,
+  args: Record<string, unknown>
+): Promise<PageToolResult> {
+  if (tool === 'browser_navigate') {
+    const url = String(args.url)
+    const loaded = waitForLoad(tabId, NAVIGATION_MS)
+    await browser.tabs.update(tabId, { url })
+    return { text: (await loaded) ? `Navigated to ${url}.` : `Loading ${url}.`, isError: false }
+  }
+  if (!isInPageTool(tool)) {
+    return { text: `${tool} is not available in this browser.`, isError: true }
+  }
+  await browser.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content.js'] })
+  const reply = (await browser.tabs.sendMessage(
+    tabId,
+    envelope({ type: 'page.call', tool, args }),
+    { frameId: 0 }
+  )) as { payload?: PageToolResult } | undefined
+  return reply?.payload ?? { text: 'The page did not answer.', isError: true }
+}
+
+const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
+
+function driver(dbg: ChromeDebugger | undefined): TabDriver {
   return {
+    cdp: dbg !== undefined,
+    page: pageTool,
     async create(url) {
       const tab = await browser.tabs.create({ url, active: true })
       return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
     },
     close: async (tabId) => void (await browser.tabs.remove(tabId)),
-    attach: (tabId) => dbg.attach({ tabId }, '1.3'),
-    detach: (tabId) => dbg.detach({ tabId }).catch(() => undefined),
+    attach: (tabId) => (dbg ? dbg.attach({ tabId }, '1.3') : noDebugger()),
+    detach: (tabId) => (dbg ? dbg.detach({ tabId }).catch(() => undefined) : Promise.resolve()),
     async send(tabId, { method, params, sessionId }) {
+      if (!dbg) {
+        return noDebugger()
+      }
       // chrome.debugger has no browser-level Target domain; answer the page's own target here.
       if (method === 'Target.getTargetInfo' && !sessionId) {
         const t = (await dbg.getTargets()).find((x) => x.tabId === tabId)
@@ -65,7 +107,12 @@ let socket: BrowserSocket | null = null
 let connecting = false
 
 async function wanted(): Promise<boolean> {
-  if (!chromeDebugger() || !(await browser.permissions.contains(DEBUGGER_PERMISSION))) {
+  const mode = buildMode()
+  const permission = taskPermission(mode) as browser.Permissions.Permissions
+  if (!(await browser.permissions.contains(permission))) {
+    return false
+  }
+  if (mode === 'cdp' && !chromeDebugger()) {
     return false
   }
   const state = await desktop.state()
@@ -80,10 +127,12 @@ export async function syncBrowserTasks(): Promise<void> {
     return
   }
   const dbg = chromeDebugger()
-  if (socket || connecting || !dbg) {
+  if (socket || connecting) {
     return
   }
-  listenToDebugger(dbg)
+  if (dbg) {
+    listenToDebugger(dbg)
+  }
   const creds = await linkCredentials(bridgeKeys)
   if (!creds) {
     return
@@ -134,12 +183,6 @@ function listenToDebugger(dbg: ChromeDebugger): void {
 }
 
 export function registerBrowserTasks(): void {
-  // Chromium builds only: the manifest offers the optional debugger permission there.
-  const m = browser.runtime.getManifest()
-  const offered = [...(m.optional_permissions ?? []), ...(m.permissions ?? [])].map(String)
-  if (!offered.includes('debugger')) {
-    return
-  }
   browser.tabs.onRemoved.addListener((tabId) => {
     socket?.emit({ event: 'tab.removed', tabId, data: {} })
   })

@@ -3,9 +3,9 @@
 // as before. Re-checked whenever access is granted or revoked. A shell, excluded from coverage.
 
 import browser from 'webextension-polyfill'
+import { ALL_SITES } from '@shared/bridge/task-access'
 
 const ID = 'offgrid-inline'
-const ALL_SITES = { origins: ['<all_urls>'] }
 
 async function sync(): Promise<void> {
   const granted = await browser.permissions.contains(ALL_SITES)

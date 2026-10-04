@@ -26,15 +26,14 @@ export function featureRows(f: LinkFeatures): FeatureRow[] {
 
 /** The line under "Let Off Grid AI tasks use this browser". */
 export function browserTasksHint(s: {
-  supported: boolean
+  mode: 'cdp' | 'page'
   granted: boolean
   desktopWants: boolean
 }): string {
-  if (!s.supported) {
-    return 'Web tasks run in Off Grid AI Desktop. This browser cannot be driven by it.'
-  }
   if (!s.granted) {
-    return 'Off Grid AI Desktop can run web tasks here, signed in as you, in a tab it opens. Chrome shows its debugging bar while a task runs.'
+    return s.mode === 'cdp'
+      ? 'Off Grid AI Desktop can run web tasks here, signed in as you, in a tab it opens. Chrome shows its debugging bar while a task runs.'
+      : 'Off Grid AI Desktop can run web tasks here, signed in as you, in a tab it opens. Needs access to all sites, as page reading does.'
   }
   return s.desktopWants
     ? 'On. Web tasks from Off Grid AI Desktop run in a tab of their own here. Your other tabs are never touched.'
