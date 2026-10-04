@@ -13,7 +13,8 @@ import type {
 import { textModelChoices, type TextModelChoices } from '@shared/gateway/models'
 import { isChatCapable } from '@shared/gateway/client'
 import { featuresFrom, type Features } from '@shared/features'
-import type { GatewayState } from '@/ui/GatewayBadge'
+/** Whether the desktop's gateway answered. */
+export type GatewayState = 'checking' | 'up' | 'down'
 import { rpc } from './rpc'
 
 export interface GatewayInfo {

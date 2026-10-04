@@ -87,7 +87,6 @@ export function Panel() {
   return (
     <main className="relative flex h-full flex-col bg-background font-mono text-text">
       <Header
-        gateway={gateway.state}
         model={
           gateway.modelId
             ? {

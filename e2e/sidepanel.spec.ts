@@ -32,7 +32,8 @@ test.describe('side panel chat', () => {
 
     // The model picker populates from GET /v1/models, which proves the probe round-tripped.
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
-    await expect(page.getByText('Local')).toBeVisible()
+    // No status label in the header: the model picker is the sign the desktop answered.
+    await expect(page.locator('header').first().getByText(/^Local$/i)).toHaveCount(0)
 
     await send(page, 'Say hello')
 
@@ -85,7 +86,6 @@ test.describe('side panel chat', () => {
     ;({ context, gateway } = await launch(null))
     const page = await openPanel(context)
 
-    await expect(page.getByText('Offline')).toBeVisible()
     await expect(page.getByText(/Off Grid AI Desktop is not running/)).toBeVisible()
     // With no model there is nothing to send to, so the control must be disabled rather
     // than accepting a message that can only fail.
