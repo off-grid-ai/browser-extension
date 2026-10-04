@@ -58,6 +58,8 @@ export default defineConfig({
         // MV3 context entry points: register listeners. No logic.
         'src/background/index.ts',
         'src/content/index.ts',
+        'src/content/inline.ts',
+        'src/content/inline-view.ts',
         // browser.* shells. Their decisions live in shared/ and ARE measured:
         // transport satisfies the Transport seam (a second impl is in the tests),
         // tab-access defers to shared/extract + shared/screenshot,
@@ -71,6 +73,8 @@ export default defineConfig({
         'src/background/chats.ts',
         'src/background/shortcuts.ts',
         'src/background/action.ts',
+        'src/background/inline.ts',
+        'src/background/inline-register.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',

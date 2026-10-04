@@ -43,6 +43,51 @@ test.describe('vault and desktop link', () => {
     await page.screenshot({ path: 'e2e/screenshots/vault-filled-page.png' })
   })
 
+  test('fills from the key icon inside the sign-in field, LastPass-style', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    await expect(panel.getByRole('region', { name: 'On this site' })).toBeVisible()
+
+    // Focusing the field opens the saved logins for this site under it. The UI is in a
+    // closed shadow root, so it is driven the way a person does: by where it is on screen.
+    const user = page.getByLabel('Username')
+    await user.click()
+    const box = await user.boundingBox()
+    if (!box) {
+      throw new Error('no field box')
+    }
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: 'e2e/screenshots/inline-vault-list.png' })
+    // First account row: list starts 4px under the field, under a ~38px heading.
+    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await expect(user).not.toHaveValue('')
+    await expect(page.getByLabel('Password')).not.toHaveValue('')
+    await page.screenshot({ path: 'e2e/screenshots/inline-vault-filled.png' })
+  })
+
+  test('a script on the page cannot pick an account for the user', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    const user = page.getByLabel('Username')
+    await user.click()
+    await page.waitForTimeout(400)
+    const box = await user.boundingBox()
+    const at = { x: (box?.x ?? 0) + 60, y: (box?.y ?? 0) + (box?.height ?? 0) + 66 }
+    // A synthetic click (isTrusted: false) at the row, as a hostile page would send.
+    await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y)
+      target?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }))
+    }, at)
+    await page.waitForTimeout(500)
+    await expect(user).toHaveValue('')
+  })
+
   test('opens an item with masked secrets and a live authenticator code', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)

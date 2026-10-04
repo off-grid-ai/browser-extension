@@ -1,5 +1,7 @@
 // Content script — injected programmatically by the worker under `activeTab`, never
-// declared in the manifest (see scripts/manifest.shared.mjs for why).
+// declared in the manifest (see scripts/manifest.shared.mjs for why). Once the user grants
+// all-sites access it is also registered for every page (background/inline-register.ts), so
+// the in-field vault can show without a click first.
 //
 // A SHELL by design: it extracts text and replies. It has no network access and must never
 // import src/shared/gateway/** — enforced by eslint (`contextBoundaries`) and by the import
@@ -11,6 +13,7 @@ import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
+import { startInlineVault } from './inline'
 
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
@@ -20,6 +23,11 @@ const self_ = globalThis as unknown as Record<string, boolean>
 
 if (!self_[FLAG]) {
   self_[FLAG] = true
+
+  // The key icon in sign-in fields. Web pages only.
+  if (/^https?:$/.test(location.protocol)) {
+    startInlineVault()
+  }
 
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
     const req = parseRequest(raw)

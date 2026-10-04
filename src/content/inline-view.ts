@@ -1,0 +1,165 @@
+// The in-field vault's DOM: one closed shadow root, so the page can neither style nor read
+// it, with an adopted stylesheet and a z-index ceiling (CLAUDE.md "Content-script UI must
+// not fight the host page"). Builds elements only; what to show is decided in
+// shared/inline/view-model.ts and when, in ./inline.ts.
+
+import type { InlineAccount } from '@shared/inline/contracts'
+import type { Notice, Rect } from '@shared/inline/view-model'
+import { headingFor } from '@shared/inline/view-model'
+
+const CSS = `
+:host { all: initial; }
+.layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
+  font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
+.icon { position: fixed; pointer-events: auto; box-sizing: border-box; border: 0; padding: 0;
+  border-radius: 5px; background: #059669; cursor: pointer; display: grid; place-items: center;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform 120ms ease, background 120ms ease; }
+.icon:hover { background: #047857; transform: scale(1.06); }
+.icon svg { width: 12px; height: 12px; }
+.list { position: fixed; pointer-events: auto; box-sizing: border-box; overflow: hidden;
+  border-radius: 10px; border: 1px solid rgba(0,0,0,.12); background: #fff; color: #111;
+  box-shadow: 0 12px 32px rgba(0,0,0,.18); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.08); }
+.close { border: 0; background: none; cursor: pointer; font: inherit; font-size: 15px;
+  color: #555; padding: 0 2px; }
+.rows { max-height: 240px; overflow-y: auto; }
+.row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none;
+  padding: 9px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.row:hover, .row:focus-visible { background: #ecfdf5; outline: none; }
+.badge { flex: none; width: 28px; height: 28px; border-radius: 6px; background: #d1fae5;
+  color: #065f46; display: grid; place-items: center; font-weight: 700; }
+.meta { min-width: 0; }
+.title { display: block; color: #666; font-size: 11px; }
+.user { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice { padding: 12px; color: #333; }
+.action { margin-top: 8px; border: 0; border-radius: 6px; background: #059669; color: #fff;
+  padding: 6px 10px; font: inherit; cursor: pointer; }
+.foot { padding: 8px 12px; border-top: 1px solid rgba(0,0,0,.08); color: #666; font-size: 11px; }
+@media (prefers-color-scheme: dark) {
+  .list { background: #161616; color: #eee; border-color: rgba(255,255,255,.12); }
+  .head, .foot { border-color: rgba(255,255,255,.1); }
+  .row:hover, .row:focus-visible { background: rgba(52,211,153,.12); }
+  .badge { background: rgba(52,211,153,.18); color: #6ee7b7; }
+  .title, .foot, .close { color: #aaa; }
+  .notice { color: #ddd; }
+}
+`
+
+const KEY_SVG =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round">' +
+  '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l2 2"/></svg>'
+
+export interface ViewHandlers {
+  onIcon(e: MouseEvent): void
+  onPick(account: InlineAccount, e: MouseEvent): void
+  onUnlock(e: MouseEvent): void
+  onClose(): void
+}
+
+export interface InlineView {
+  showIcon(at: Rect | null): void
+  showList(at: Rect, content: { accounts: readonly InlineAccount[] } | Notice): void
+  hideList(): void
+  listOpen(): boolean
+  /** True when an event happened inside our UI (the page sees only the host element). */
+  owns(target: EventTarget | null): boolean
+}
+
+const place = (node: HTMLElement, r: Rect) => {
+  node.style.left = `${Math.round(r.left)}px`
+  node.style.top = `${Math.round(r.top)}px`
+  node.style.width = `${Math.round(r.width)}px`
+  node.style.height = `${Math.round(r.height)}px`
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
+  const node = document.createElement(tag)
+  node.className = cls
+  node.textContent = text
+  return node
+}
+
+function accountRow(a: InlineAccount, h: ViewHandlers): HTMLButtonElement {
+  const row = make('button', 'row')
+  row.type = 'button'
+  const meta = make('span', 'meta')
+  meta.append(make('span', 'title', a.title), make('span', 'user', a.username || '(no username)'))
+  row.append(make('span', 'badge', (a.title || a.username || '?').charAt(0).toUpperCase()), meta)
+  row.addEventListener('mousedown', (e) => e.preventDefault())
+  row.addEventListener('click', (e) => h.onPick(a, e))
+  return row
+}
+
+function listBody(content: { accounts: readonly InlineAccount[] } | Notice, h: ViewHandlers) {
+  if ('accounts' in content) {
+    const rows = make('div', 'rows')
+    rows.append(...content.accounts.map((a) => accountRow(a, h)))
+    return [rows, make('div', 'foot', 'From your Off Grid AI vault')]
+  }
+  const notice = make('div', 'notice', content.text)
+  if (content.action === 'unlock') {
+    const unlock = make('button', 'action', 'Unlock in Off Grid AI Desktop')
+    unlock.type = 'button'
+    unlock.addEventListener('mousedown', (e) => e.preventDefault())
+    unlock.addEventListener('click', (e) => h.onUnlock(e))
+    notice.append(document.createElement('br'), unlock)
+  }
+  return [notice]
+}
+
+export function createInlineView(h: ViewHandlers): InlineView {
+  const host = document.createElement('offgrid-vault')
+  const root = host.attachShadow({ mode: 'closed' })
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(CSS)
+  root.adoptedStyleSheets = [sheet]
+  const layer = make('div', 'layer')
+  const icon = make('button', 'icon')
+  icon.type = 'button'
+  icon.title = 'Fill from Off Grid AI vault'
+  icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
+  icon.innerHTML = KEY_SVG // A constant, never page content.
+  icon.addEventListener('mousedown', (e) => e.preventDefault())
+  icon.addEventListener('click', (e) => h.onIcon(e))
+  const list = make('div', 'list')
+  list.setAttribute('role', 'listbox')
+  root.append(layer)
+  document.documentElement.append(host)
+
+  return {
+    showIcon(at) {
+      if (!at) {
+        icon.remove()
+        return
+      }
+      place(icon, at)
+      layer.append(icon)
+    },
+    showList(at, content) {
+      const head = make('div', 'head')
+      const count = 'accounts' in content ? content.accounts.length : 0
+      head.append(make('span', '', 'accounts' in content ? headingFor(count) : 'Off Grid AI'))
+      const close = make('button', 'close', '×')
+      close.type = 'button'
+      close.setAttribute('aria-label', 'Close')
+      close.addEventListener('mousedown', (e) => e.preventDefault())
+      close.addEventListener('click', () => h.onClose())
+      head.append(close)
+      list.replaceChildren(head, ...listBody(content, h))
+      place(list, { ...at, height: 0 })
+      list.style.height = 'auto'
+      layer.append(list)
+    },
+    hideList() {
+      list.remove()
+    },
+    listOpen() {
+      return list.isConnected
+    },
+    owns(target) {
+      return target === host
+    }
+  }
+}

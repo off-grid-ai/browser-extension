@@ -7,7 +7,8 @@
 
 import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
-import { isExtensionPage } from '@shared/messaging/sender'
+import { isExtensionPage, isPageFrame } from '@shared/messaging/sender'
+import { parseInlineRequest } from '@shared/inline/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
 import { gateway as client, handleRequest, media } from './requests'
@@ -15,9 +16,12 @@ import { reencode } from './tab-access'
 import { runAgentMode } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
+import { handleInline } from './inline'
+import { registerInlineVault } from './inline-register'
 
 registerShortcuts()
 registerToolbarClick()
+registerInlineVault()
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.
@@ -36,6 +40,11 @@ const fromOurPages = (sender: browser.Runtime.MessageSender | undefined) =>
 
 browser.runtime.onMessage.addListener(
   async (raw: unknown, sender: browser.Runtime.MessageSender) => {
+    // A page's frame (our content script) may ask only for the in-field vault.
+    if (isPageFrame(sender, browser.runtime.id)) {
+      const inline = parseInlineRequest(raw)
+      return inline ? envelope(await handleInline(inline, sender)) : undefined
+    }
     const req = fromOurPages(sender) ? parseRequest(raw) : null
     if (!req) {
       return undefined

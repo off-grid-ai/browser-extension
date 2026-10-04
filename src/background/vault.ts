@@ -25,7 +25,7 @@ export async function siteInfo(): Promise<SiteInfo> {
   return { origin: originForRequest(r.tab.url ?? ''), forms: r.value }
 }
 
-const REFUSAL_COPY: Record<string, string> = {
+export const REFUSAL_COPY: Record<string, string> = {
   no_matching_form: 'No form on this page fits that entry.',
   insecure_page: 'Not filled: this page is not HTTPS.',
   cross_origin_form_action: 'Not filled: this form sends to a different site.',
@@ -37,7 +37,7 @@ function denied(res: VaultResponse): FillResult {
 }
 
 /** The values to fill: logins via `reveal` (origin-checked), cards and addresses via `get`. */
-async function itemFor(
+export async function itemFor(
   uuid: string,
   origin: string
 ): Promise<{ item: VaultItem; totp?: string } | FillResult> {
