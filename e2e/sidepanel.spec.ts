@@ -196,8 +196,9 @@ test.describe('side panel chat', () => {
 
     // The second request must carry the first exchange. Without this the model answers
     // every turn cold, which is exactly the reported bug.
+    // The second request is sent after the turn renders, so wait for it to land.
+    await expect.poll(() => gateway?.chatBodies().length).toBe(2)
     const bodies = gateway?.chatBodies() ?? []
-    expect(bodies).toHaveLength(2)
     const second = JSON.parse(bodies[1] ?? '{}') as {
       messages: Array<{ role: string; content: string }>
     }
