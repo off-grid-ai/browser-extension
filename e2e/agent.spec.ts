@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { extensionId, launch, send } from './fixtures/extension'
+import { extensionId, launch, pageWithPanel, send } from './fixtures/extension'
 
 // Agent mode on a real tab: the panel (in its own window, as a detached panel would be)
 // drives a synthetic store page through the worker and content script. The "model" is the
@@ -55,5 +55,23 @@ test.describe('agent mode', () => {
       messages: Array<{ role: string; content: string }>
     }
     expect(second.messages.find((m) => m.role === 'tool')?.content).toMatch(/^<page-content>/)
+  })
+  test('calls a desktop tool once paired, alongside the browser tools', async () => {
+    ;({ context, gateway } = await launch('agent'))
+    const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await panel.getByRole('button', { name: 'Pair', exact: true }).click()
+    await panel.getByRole('button', { name: 'Back' }).click()
+
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, "What's on my calendar today?")
+
+    await expect(panel.getByText('From your desktop calendar: demo events found.')).toBeVisible()
+    await expect(panel.getByRole('list', { name: 'Agent steps' })).toContainText(
+      'Off Grid AI Desktop: calendar list events'
+    )
+    await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-tool.png' })
   })
 })

@@ -9,6 +9,9 @@ import { ModelsClient } from '@shared/gateway/models'
 import { SettingsClient } from '@shared/gateway/settings'
 import { fetchTransport } from './transport'
 import { probeToolSupport } from './tool-support'
+import { fillFromVault, fillPassword, siteInfo, vaultRequest } from './vault'
+import { desktop } from './desktop'
+import { deleteChat, pullChats, pushChat } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
 
 export const gateway = new GatewayClient(fetchTransport)
@@ -38,6 +41,18 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   // Content-script-only requests: the worker never acts on them, whoever sends them.
   'agent.snapshot': async () => undefined,
   'agent.act': async () => undefined,
+  'autofill.fill': async () => undefined,
+  'autofill.newPassword': async () => undefined,
+  'autofill.scan': async () => undefined,
+  'desktop.state': () => desktop.state(),
+  'desktop.pair': () => desktop.pair(),
+  'chats.pull': () => pullChats(),
+  'chats.push': (r) => pushChat(r.id).catch(() => false),
+  'chats.delete': (r) => deleteChat(r.id).catch(() => false),
+  vault: (r) => vaultRequest(r.request),
+  'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),
+  'vault.fillPassword': (r) => fillPassword(r.password, r.isTrusted),
+  'vault.site': () => siteInfo(),
   speak: (r) => media.speak(speakableText(r.text), r.voice)
 }
 

@@ -16,7 +16,14 @@ import {
   transcriptFor,
   type ChatState
 } from './chat-state'
-import { loadLibrary, removeAllChats, removeChat, saveChat } from './library-store'
+import {
+  loadLibrary,
+  pullFromDesktop,
+  removeAllChats,
+  removeChat,
+  saveChat,
+  type ChatOrigins
+} from './library-store'
 
 export type { Message } from './chat-state'
 
@@ -28,6 +35,8 @@ export type SendOptions = Omit<
 export interface UseChat extends ChatState {
   readonly chatId: string | null
   readonly library: ChatLibrary
+  /** Where chats started, for the history list. */
+  readonly origins: ChatOrigins
   send(prompt: string, options: SendOptions): void
   regenerate(options: SendOptions): void
   cancel(): void
@@ -41,6 +50,7 @@ export function useChat(): UseChat {
   const [state, setState] = useState<ChatState>(initialState)
   const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
   const [chatId, setChatId] = useState<string | null>(null)
+  const [origins, setOrigins] = useState<ChatOrigins>({})
   const portRef = useRef<browser.Runtime.Port | null>(null)
   // Mirrors, so callbacks can read current values without rebuilding on every token.
   const stateRef = useRef<ChatState>(initialState)
@@ -92,6 +102,13 @@ export function useChat(): UseChat {
         setChatId(latest.id)
         setState(reduce(initialState, { type: 'restore', turns: latest.turns }))
       }
+      // Then bring in chats from the desktop's list (and from the phone, via the desktop).
+      void pullFromDesktop().then((pulled) => {
+        if (!cancelled && pulled) {
+          setLibrary(pulled.library)
+          setOrigins(pulled.origins)
+        }
+      })
     })
     return () => {
       cancelled = true
@@ -184,6 +201,7 @@ export function useChat(): UseChat {
     ...state,
     chatId,
     library,
+    origins,
     send,
     regenerate,
     cancel,

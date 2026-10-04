@@ -1,0 +1,125 @@
+import { test, expect, type BrowserContext } from '@playwright/test'
+import type { StubGateway } from './fixtures/gateway'
+import { launch, pageWithPanel } from './fixtures/extension'
+
+// The desktop link end to end, against the stub desktop (demo data only): pair, the vault,
+// filling a real page, the generator, synced chats. The fill goes through the real worker,
+// content script and safety gate.
+
+const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
+const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
+
+test.describe('vault and desktop link', () => {
+  let context: BrowserContext
+  let gateway: StubGateway | null
+
+  test.afterEach(async () => {
+    await context?.close()
+    await gateway?.close()
+  })
+
+  test('pairs, lists the vault, and fills the login for this site', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, LOGIN)
+
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+
+    const items = panel.getByRole('list', { name: 'Vault items' })
+    await expect(items).toContainText('(demo)')
+    const site = panel.getByRole('region', { name: 'On this site' })
+    await expect(site).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-list.png' })
+
+    await site
+      .getByRole('button', { name: /^Fill / })
+      .first()
+      .click()
+    await expect(panel.getByRole('region', { name: 'Vault' }).getByRole('status')).toHaveText(
+      /Filled 2 fields/
+    )
+    await expect(page.getByLabel('Username')).not.toHaveValue('')
+    await expect(page.getByLabel('Password')).not.toHaveValue('')
+    await page.screenshot({ path: 'e2e/screenshots/vault-filled-page.png' })
+  })
+
+  test('opens an item with masked secrets and a live authenticator code', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('tab', { name: 'Passwords' }).click()
+    await panel.getByRole('button', { name: /GitHub/ }).click()
+
+    await expect(panel.getByRole('button', { name: 'Show Password' })).toBeVisible()
+    await expect(panel.getByText('Authenticator code')).toBeVisible()
+    await expect(panel.getByText(/^\d{6}$/)).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-item.png' })
+  })
+
+  test('adds a login with a generated password', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('button', { name: 'Add login' }).click()
+
+    await panel.getByLabel('Name', { exact: true }).fill('New demo account')
+    await panel.getByLabel('Website').fill('https://new.example.test')
+    await panel.getByLabel('Username', { exact: true }).fill('sam@offgrid.test')
+    await panel.getByRole('button', { name: 'Generate password' }).click()
+    await expect(panel.getByLabel(/^Strength:/)).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-new-login.png' })
+    await panel.getByRole('button', { name: 'Save' }).click()
+
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText('New demo account')
+  })
+
+  test('the generator fills a sign-up form', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, SIGNUP)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('button', { name: 'Vault tools' }).click()
+    await panel.getByRole('menuitem', { name: 'Password generator' }).click()
+
+    const generated = await panel.getByLabel('Generated password').textContent()
+    await panel.getByRole('button', { name: 'Use on this page' }).click()
+    const generator = panel.getByRole('region', { name: 'Password generator' })
+    // (The generated password is an <output>, which is also a status role.)
+    await expect(generator.getByText(/Filled into the new-password fields/)).toBeVisible()
+    await expect(page.getByLabel('New password')).toHaveValue(generated ?? '')
+    await expect(page.getByLabel('Confirm password')).toHaveValue(generated ?? '')
+    await expect(page.getByLabel('Email')).toHaveValue('')
+    await panel.screenshot({ path: 'e2e/screenshots/vault-generator.png' })
+  })
+
+  test('security check flags the reused demo passwords', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('button', { name: 'Vault tools' }).click()
+    await panel.getByRole('menuitem', { name: 'Security check' }).click()
+    await expect(panel.getByLabel('Security score')).toBeVisible()
+    await expect(panel.getByText(/Same password, group 1/)).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-security.png' })
+  })
+
+  test('desktop chats appear in history once paired', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await panel.getByRole('button', { name: 'Pair', exact: true }).click()
+    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/settings-desktop.png' })
+
+    await panel.reload()
+    await panel.getByRole('button', { name: 'Chat history' }).click()
+    const drawer = panel.getByRole('dialog', { name: 'Chat history' })
+    await expect(drawer.getByText('Trip notes (from desktop, demo)')).toBeVisible()
+    await expect(drawer.getByText('Desktop', { exact: true })).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/history-desktop-chat.png' })
+  })
+})

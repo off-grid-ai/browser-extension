@@ -14,7 +14,7 @@ import {
   type AgentMessage,
   type Completion
 } from './loop'
-import { parseToolCall, stepLabel, type AgentAction } from './tools'
+import { parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
 
 export interface StepEvent {
   readonly id: string
@@ -37,6 +37,8 @@ export interface AgentDeps {
   run(action: AgentAction): Promise<ToolOutcome>
   step(event: StepEvent): void
   aborted(): boolean
+  /** Names of tools that run on the desktop, offered alongside the browser tools. */
+  readonly desktopTools?: ReadonlySet<string>
 }
 
 export interface AgentInput {
@@ -56,7 +58,9 @@ async function runCall(
   call: { id: string; name: string; arguments: string },
   stepId: string
 ): Promise<AgentMessage> {
-  const parsed = parseToolCall(call.name, call.arguments)
+  const parsed =
+    parseDesktopCall(call.name, call.arguments, deps.desktopTools ?? new Set()) ??
+    parseToolCall(call.name, call.arguments)
   if (!parsed.ok) {
     deps.step({ id: stepId, label: `Skipped ${call.name}`, status: 'failed' })
     return toolResult(call.id, `Error: ${parsed.reason}`, false)

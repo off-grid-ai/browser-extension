@@ -3,7 +3,7 @@
 // The grouping and the search are shared/chat/library.ts (tested); this only renders them.
 
 import { useMemo, useState } from 'react'
-import { Cube, GearSix, MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
+import { Cube, GearSix, Key, MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { groupByRecency, searchChats, type ChatLibrary } from '@shared/chat/library'
 import { IconButton } from './IconButton'
@@ -11,12 +11,14 @@ import { IconButton } from './IconButton'
 export interface HistoryDrawerProps {
   readonly library: ChatLibrary
   readonly activeId: string | null
+  /** Where each chat started; chats from the desktop or phone are labelled. */
+  readonly origins?: Record<string, string>
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
   readonly onNewChat: () => void
   readonly onClose: () => void
   /** Footer destinations (Models, Settings, Vault), ChatGPT's sidebar footer. */
-  readonly onNavigate: (view: 'models' | 'settings') => void
+  readonly onNavigate: (view: 'models' | 'settings' | 'vault') => void
 }
 
 interface Row {
@@ -80,6 +82,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
                     key={row.id}
                     row={row}
                     active={row.id === props.activeId}
+                    origin={props.origins?.[row.id]}
                     onOpen={props.onOpen}
                     onDelete={props.onDelete}
                   />
@@ -89,6 +92,11 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           ))}
         </div>
         <div className="border-t border-border p-1">
+          <FooterLink
+            icon={<Key size={16} />}
+            label="Vault"
+            onClick={() => props.onNavigate('vault')}
+          />
           <FooterLink
             icon={<Cube size={16} />}
             label="Models"
@@ -116,6 +124,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
 function HistoryRow(props: {
   row: Row
   active: boolean
+  origin?: string | undefined
   onOpen: (id: string) => void
   onDelete: (id: string) => void
 }) {
@@ -129,7 +138,14 @@ function HistoryRow(props: {
         onClick={() => props.onOpen(row.id)}
         className="min-w-0 flex-1 px-2 py-1.5 text-left"
       >
-        <span className="block truncate text-h3 text-text-secondary">{row.title}</span>
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-h3 text-text-secondary">{row.title}</span>
+          {props.origin && props.origin !== 'browser' && (
+            <span className="shrink-0 rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted">
+              {props.origin === 'desktop' ? 'Desktop' : 'Phone'}
+            </span>
+          )}
+        </span>
         {row.snippet && (
           <span className="block truncate text-meta text-text-muted">{row.snippet}</span>
         )}

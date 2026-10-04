@@ -1,6 +1,6 @@
 // Launching the BUILT extension against the stub gateway, shared by every panel spec.
 
-import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import { chromium, expect, type BrowserContext, type Page } from '@playwright/test'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startStubGateway, type Scenario, type StubGateway } from './gateway'
@@ -50,4 +50,35 @@ export async function openPanel(context: BrowserContext): Promise<Page> {
 export async function send(page: Page, text: string): Promise<void> {
   await page.getByLabel('Message').fill(text)
   await page.getByRole('button', { name: 'Send' }).click()
+}
+
+/**
+ * A web page in one window and the panel in a detached window, the way the agent and vault
+ * e2e need it: the panel acts on the page the user is browsing.
+ */
+export async function pageWithPanel(
+  context: BrowserContext,
+  url: string
+): Promise<{ page: Page; panel: Page }> {
+  const page = await context.newPage()
+  await page.goto(url)
+  const id = await extensionId(context)
+  // The extension's own worker, by URL: a stale handle from before a worker restart has no
+  // chrome.* APIs.
+  const worker =
+    context.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`)) ??
+    (await context.waitForEvent('serviceworker'))
+  // A just-started worker can be evaluated before its extension APIs are bound.
+  await expect
+    .poll(() => worker.evaluate(() => typeof chrome !== 'undefined' && Boolean(chrome.windows)))
+    .toBe(true)
+  const panelPromise = context.waitForEvent('page')
+  await worker.evaluate(
+    (panelUrl) => chrome.windows.create({ url: panelUrl, type: 'popup', width: 400, height: 700 }),
+    `chrome-extension://${id}/src/sidepanel/index.html`
+  )
+  const panel = await panelPromise
+  await panel.waitForLoadState()
+  await panel.setViewportSize({ width: 400, height: 700 })
+  return { page, panel }
 }

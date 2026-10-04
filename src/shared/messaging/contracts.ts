@@ -12,6 +12,9 @@ import type { DownloadProgress, ModelInventory } from '../gateway/models'
 import type { LlmSettings, SettingsPatch } from '../gateway/settings'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseToolCall, type AgentAction } from '../agent/tools'
+import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
+import { parseItem } from '../vault/items'
+import type { VaultItem } from '../vault/types'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
 
@@ -62,6 +65,35 @@ export type Request =
   // Agent hands, worker -> content script only.
   | { readonly type: 'agent.snapshot' }
   | { readonly type: 'agent.act'; readonly action: AgentAction }
+  // The desktop link: pairing state and pairing.
+  | { readonly type: 'desktop.state' }
+  | { readonly type: 'desktop.pair' }
+  /** Pull the desktop's conversations and merge them into the local library. */
+  | { readonly type: 'chats.pull' }
+  /** Push one local chat (by id) to the desktop's chat list. */
+  | { readonly type: 'chats.push'; readonly id: string }
+  | { readonly type: 'chats.delete'; readonly id: string }
+  // Vault: any vault protocol request, answered by the desktop link.
+  | { readonly type: 'vault'; readonly request: VaultRequest }
+  /** Fill a saved item into the active tab. `isTrusted` is the click's, from extension UI. */
+  | { readonly type: 'vault.fill'; readonly uuid: string; readonly isTrusted: boolean }
+  /** Fill a generated password into the active tab's sign-up form. */
+  | { readonly type: 'vault.fillPassword'; readonly password: string; readonly isTrusted: boolean }
+  /** The active tab's origin and its fillable forms, for "on this site". */
+  | { readonly type: 'vault.site' }
+  // Autofill hands, worker -> content script only.
+  | {
+      readonly type: 'autofill.fill'
+      readonly item: VaultItem
+      readonly totp?: string
+      readonly isTrusted: boolean
+    }
+  | {
+      readonly type: 'autofill.newPassword'
+      readonly password: string
+      readonly isTrusted: boolean
+    }
+  | { readonly type: 'autofill.scan' }
   /** Does this chat model call tools? Probed once per model and cached. */
   | { readonly type: 'tools.probe'; readonly model: string }
   // Voice in, voice out.
@@ -101,14 +133,28 @@ const BARE_TYPES = new Set([
   'models.inventory',
   'settings.get',
   'voices',
-  'agent.snapshot'
+  'agent.snapshot',
+  'vault.site',
+  'desktop.state',
+  'desktop.pair',
+  'chats.pull',
+  'autofill.scan'
 ])
 
-const ID_TYPES = new Set(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])
+const ID_TYPES = new Set([
+  'models.pull',
+  'models.progress',
+  'models.cancel',
+  'models.delete',
+  'chats.push',
+  'chats.delete'
+])
 
 type Fields = Record<string, unknown>
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
+const isSecret = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 1024
 
 /** Settings fields a patch may carry, and the primitive type each must be. */
 const PATCH_FIELDS: Record<string, 'number' | 'string' | 'boolean'> = {
@@ -161,6 +207,30 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     const parsed = parseToolCall(action.tool, action)
     return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
   },
+  vault: (p) => {
+    const request = parseVaultRequest(p.request)
+    return request ? { type: 'vault', request } : null
+  },
+  'vault.fill': (p) =>
+    isId(p.uuid) && typeof p.isTrusted === 'boolean'
+      ? { type: 'vault.fill', uuid: p.uuid, isTrusted: p.isTrusted }
+      : null,
+  'vault.fillPassword': (p) =>
+    isSecret(p.password) && typeof p.isTrusted === 'boolean'
+      ? { type: 'vault.fillPassword', password: p.password, isTrusted: p.isTrusted }
+      : null,
+  'autofill.fill': (p) => {
+    const item = parseItem(p.item)
+    if (!item || typeof p.isTrusted !== 'boolean') {
+      return null
+    }
+    const totp = typeof p.totp === 'string' && /^\d{6,8}$/.test(p.totp) ? p.totp : undefined
+    return { type: 'autofill.fill', item, isTrusted: p.isTrusted, ...(totp ? { totp } : {}) }
+  },
+  'autofill.newPassword': (p) =>
+    isSecret(p.password) && typeof p.isTrusted === 'boolean'
+      ? { type: 'autofill.newPassword', password: p.password, isTrusted: p.isTrusted }
+      : null,
   'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
     typeof p.audio === 'string' && isAudioDataUrl(p.audio)
@@ -221,3 +291,10 @@ export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>
 export type ToolProbeResult = 'yes' | 'no' | 'unknown'
+export type { VaultRequest, VaultItem }
+export type FillResult =
+  { readonly ok: true; readonly filled: number } | { readonly ok: false; readonly reason: string }
+export interface SiteInfo {
+  readonly origin: string | null
+  readonly forms: readonly string[]
+}

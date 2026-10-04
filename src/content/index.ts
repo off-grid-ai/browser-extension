@@ -10,6 +10,7 @@ import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
+import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
@@ -28,6 +29,25 @@ if (!self_[FLAG]) {
     }
     if (req?.type === 'agent.act') {
       return envelope(performAction(document, req.action))
+    }
+    // Fills are only ever asked for by the worker after a click in extension UI; the trigger
+    // is a user action and the click's isTrusted rides along to the safety gate.
+    if (req?.type === 'autofill.fill') {
+      const options = { trigger: 'user-action' as const, isTrusted: req.isTrusted }
+      return envelope(
+        fillItem(document, req.item, req.totp ? { ...options, totp: req.totp } : options)
+      )
+    }
+    if (req?.type === 'autofill.newPassword') {
+      return envelope(
+        fillNewPassword(document, req.password, {
+          trigger: 'user-action',
+          isTrusted: req.isTrusted
+        })
+      )
+    }
+    if (req?.type === 'autofill.scan') {
+      return envelope(scanForms(document))
     }
     if (req?.type !== 'pageText') {
       return undefined

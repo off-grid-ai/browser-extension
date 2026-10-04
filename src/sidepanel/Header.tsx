@@ -3,7 +3,7 @@
 // Laid out the way ChatGPT's extension does it — history on the left, the model as the title,
 // new chat on the right — so the surface is familiar the moment it opens. Presentational only.
 
-import { ClockCounterClockwise, GearSix, NotePencil } from '@phosphor-icons/react'
+import { ClockCounterClockwise, GearSix, Key, NotePencil } from '@phosphor-icons/react'
 import type { Model } from '@shared/messaging/contracts'
 import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
 import { IconButton } from './IconButton'
@@ -18,6 +18,7 @@ export interface HeaderProps {
   readonly onNewChat: () => void
   readonly canStartNew: boolean
   readonly onOpenSettings: () => void
+  readonly onOpenVault: () => void
 }
 
 export function Header(props: HeaderProps) {
@@ -47,6 +48,9 @@ export function Header(props: HeaderProps) {
         <GatewayBadge state={props.gateway} />
       </div>
 
+      <IconButton label="Vault" onClick={props.onOpenVault}>
+        <Key size={18} />
+      </IconButton>
       <IconButton label="Settings" onClick={props.onOpenSettings}>
         <GearSix size={18} />
       </IconButton>

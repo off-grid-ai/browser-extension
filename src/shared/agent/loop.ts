@@ -30,11 +30,16 @@ export type AgentMessage =
   | { readonly role: 'assistant'; readonly content: string; readonly tool_calls?: unknown[] }
   | { readonly role: 'tool'; readonly tool_call_id: string; readonly content: string }
 
-export function agentBody(model: string, messages: readonly AgentMessage[]): string {
+/** Browser tools plus any extra (desktop) tools, in OpenAI format. */
+export function agentBody(
+  model: string,
+  messages: readonly AgentMessage[],
+  extraTools: readonly unknown[] = []
+): string {
   return JSON.stringify({
     model,
     messages,
-    tools: toolsForRequest(),
+    tools: [...toolsForRequest(), ...extraTools],
     tool_choice: 'auto',
     stream: false
   })

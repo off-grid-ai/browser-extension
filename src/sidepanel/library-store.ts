@@ -15,6 +15,23 @@ import {
   type ChatLibrary
 } from '@shared/chat/library'
 import { CONVERSATION_KEY, type PersistedTurn } from '@shared/chat/persisted'
+import { rpc } from './rpc'
+
+/** Where each chat started, when the desktop told us. Absent = this browser. */
+export type ChatOrigins = Record<string, 'browser' | 'desktop' | 'mobile'>
+
+/** Merge in the desktop's chats (when paired). Resolves to null when there is no desktop. */
+export async function pullFromDesktop(): Promise<{
+  library: ChatLibrary
+  origins: ChatOrigins
+} | null> {
+  const pulled = await rpc<{ library: unknown; origins: ChatOrigins }>({ type: 'chats.pull' })
+  if (!pulled) {
+    return null
+  }
+  current = parseLibrary(pulled.library)
+  return { library: current, origins: pulled.origins }
+}
 
 export async function loadLibrary(): Promise<ChatLibrary> {
   try {
@@ -59,10 +76,14 @@ function mutate(change: (library: ChatLibrary) => ChatLibrary): Promise<ChatLibr
 }
 
 export function saveChat(id: string, turns: readonly PersistedTurn[]): Promise<ChatLibrary> {
-  return mutate((library) => upsertChat(library, { id, turns }, Date.now()))
+  const saved = mutate((library) => upsertChat(library, { id, turns }, Date.now()))
+  // Then to the desktop's chat list. Fire and forget: offline or unpaired is fine.
+  void saved.then(() => rpc({ type: 'chats.push', id }))
+  return saved
 }
 
 export function removeChat(id: string): Promise<ChatLibrary> {
+  void rpc({ type: 'chats.delete', id })
   return mutate((library) => deleteChat(library, id))
 }
 

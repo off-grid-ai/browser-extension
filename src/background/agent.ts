@@ -10,6 +10,7 @@ import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
 import { fetchTransport } from './transport'
 import { goBackActiveTab, messageActiveTab, navigateActiveTab } from './tab-access'
+import { desktop } from './desktop'
 
 const agentGateway = new AgentGateway(fetchTransport)
 
@@ -42,6 +43,11 @@ async function runTool(action: AgentAction): Promise<ToolOutcome> {
       return { ok: true, output: await goBackActiveTab() }
     case 'search_chats':
       return searchPreviousChats(action.query)
+    case 'desktop': {
+      // Runs on Off Grid AI Desktop, behind its own approval rules.
+      const run = await desktop.runTool(action.name, action.args)
+      return { ok: run.ok, output: run.output, untrusted: true }
+    }
     default: {
       const r = await messageActiveTab<{ ok: boolean; message: string; label?: string }>({
         type: 'agent.act',
@@ -60,9 +66,17 @@ export async function runAgentMode(
   send: (event: ChatEvent) => void
 ): Promise<void> {
   send({ type: 'accepted', usedPageText: true, usedImage: false })
+  // The desktop's tools (native and connectors) join the browser tools for this run.
+  const catalog = await desktop.tools().catch(() => [])
+  const extraTools = catalog.map((t) => ({
+    type: 'function',
+    function: { name: t.name, description: t.description, parameters: t.parameters }
+  }))
   const result = await runAgent(
     {
-      complete: (messages) => agentGateway.complete(command.model, messages, controller.signal),
+      desktopTools: new Set(catalog.map((t) => t.name)),
+      complete: (messages) =>
+        agentGateway.complete(command.model, messages, { signal: controller.signal, extraTools }),
       run: runTool,
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted

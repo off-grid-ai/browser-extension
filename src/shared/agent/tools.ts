@@ -14,6 +14,8 @@ export type AgentAction =
   | { readonly tool: 'navigate'; readonly url: string }
   | { readonly tool: 'go_back' }
   | { readonly tool: 'search_chats'; readonly query: string }
+  /** A tool that runs on Off Grid AI Desktop (its native tools and connectors). */
+  | { readonly tool: 'desktop'; readonly name: string; readonly args: Record<string, unknown> }
 
 export type ToolName = AgentAction['tool']
 
@@ -117,6 +119,9 @@ type Args = Record<string, unknown>
 type Parser = (a: Args) => AgentAction | string
 
 const PARSERS: Record<ToolName, Parser> = {
+  // Never valid as a direct call: desktop tools are matched by name in the agent loop
+  // (parseDesktopCall), and the content script must never be able to ask for one.
+  desktop: () => 'Desktop tools are called by their own names.',
   read_page: () => ({ tool: 'read_page' }),
   go_back: () => ({ tool: 'go_back' }),
   click: (a) => {
@@ -171,6 +176,29 @@ export function parseToolCall(name: unknown, rawArgs: unknown): ParsedCall {
   return typeof result === 'string' ? { ok: false, reason: result } : { ok: true, action: result }
 }
 
+/** A call to one of the desktop's tools, when `name` is in the catalog the run was given. */
+export function parseDesktopCall(
+  name: string,
+  rawArgs: unknown,
+  catalog: ReadonlySet<string>
+): ParsedCall | null {
+  if (!catalog.has(name)) {
+    return null
+  }
+  let args: unknown = rawArgs ?? {}
+  if (typeof args === 'string') {
+    try {
+      args = args.trim() ? JSON.parse(args) : {}
+    } catch {
+      return { ok: false, reason: `Arguments for ${name} were not valid JSON.` }
+    }
+  }
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) {
+    return { ok: false, reason: `Arguments for ${name} must be an object.` }
+  }
+  return { ok: true, action: { tool: 'desktop', name, args: args as Record<string, unknown> } }
+}
+
 /** A short, human label for the step list in the panel. */
 export function stepLabel(action: AgentAction, elementLabel?: string): string {
   const target = elementLabel ? ` "${elementLabel.slice(0, 40)}"` : ''
@@ -191,6 +219,8 @@ export function stepLabel(action: AgentAction, elementLabel?: string): string {
       return 'Going back'
     case 'search_chats':
       return `Searching previous chats for "${action.query.slice(0, 40)}"`
+    case 'desktop':
+      return `Off Grid AI Desktop: ${action.name.replace(/_/g, ' ')}`
     default:
       return 'Working'
   }

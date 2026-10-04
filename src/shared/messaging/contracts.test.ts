@@ -43,15 +43,19 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type }))).toEqual({ type })
   })
 
-  it.each(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])(
-    'accepts %s with an id and rejects it without one',
-    (type) => {
-      expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
-      expect(parseRequest(envelope({ type }))).toBeNull()
-      expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
-      expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
-    }
-  )
+  it.each([
+    'models.pull',
+    'models.progress',
+    'models.cancel',
+    'models.delete',
+    'chats.push',
+    'chats.delete'
+  ])('accepts %s with an id and rejects it without one', (type) => {
+    expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
+    expect(parseRequest(envelope({ type }))).toBeNull()
+    expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
+    expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
+  })
 
   it('accepts activate only with a known kind', () => {
     expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'voice' }))).toEqual({
@@ -143,6 +147,81 @@ describe('parseRequest — requests with fields', () => {
     })
     expect(parseRequest(envelope({ type: 'tools.probe' }))).toBeNull()
   })
+
+  it('accepts a valid vault request and rejects a malformed one', () => {
+    expect(
+      parseRequest(envelope({ type: 'vault', request: { id: 'r1', type: 'status' } }))
+    ).toEqual({
+      type: 'vault',
+      request: { id: 'r1', type: 'status' }
+    })
+    expect(
+      parseRequest(envelope({ type: 'vault', request: { id: 'r1', type: 'exfiltrate' } }))
+    ).toBeNull()
+    expect(parseRequest(envelope({ type: 'vault' }))).toBeNull()
+  })
+
+  it('accepts fill commands only with a uuid or password and a trust flag', () => {
+    expect(parseRequest(envelope({ type: 'vault.fill', uuid: 'u', isTrusted: true }))).toEqual({
+      type: 'vault.fill',
+      uuid: 'u',
+      isTrusted: true
+    })
+    expect(parseRequest(envelope({ type: 'vault.fill', uuid: 'u' }))).toBeNull()
+    expect(
+      parseRequest(envelope({ type: 'vault.fillPassword', password: 'pw', isTrusted: false }))
+    ).toEqual({
+      type: 'vault.fillPassword',
+      password: 'pw',
+      isTrusted: false
+    })
+    expect(
+      parseRequest(envelope({ type: 'vault.fillPassword', password: '', isTrusted: true }))
+    ).toBeNull()
+    expect(
+      parseRequest(
+        envelope({ type: 'autofill.newPassword', password: 'x'.repeat(2000), isTrusted: true })
+      )
+    ).toBeNull()
+    expect(
+      parseRequest(envelope({ type: 'autofill.newPassword', password: 'pw', isTrusted: true }))
+    ).toMatchObject({
+      password: 'pw'
+    })
+  })
+
+  it('validates the item in an autofill command and keeps only a numeric code', () => {
+    const item = {
+      kind: 'login',
+      title: 't',
+      urls: ['https://a.test'],
+      username: 'u',
+      password: 'p'
+    }
+    expect(
+      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, totp: '123456' }))
+    ).toMatchObject({
+      type: 'autofill.fill',
+      totp: '123456'
+    })
+    expect(
+      'totp' in
+        (parseRequest(
+          envelope({ type: 'autofill.fill', item, isTrusted: true, totp: 'abc' })
+        ) as object)
+    ).toBe(false)
+    expect(
+      parseRequest(envelope({ type: 'autofill.fill', item: { kind: 'login' }, isTrusted: true }))
+    ).toBeNull()
+    expect(parseRequest(envelope({ type: 'autofill.fill', item }))).toBeNull()
+  })
+
+  it.each(['vault.site', 'autofill.scan', 'desktop.state', 'desktop.pair', 'chats.pull'])(
+    'accepts bare %s',
+    (type) => {
+      expect(parseRequest(envelope({ type }))).toEqual({ type })
+    }
+  )
 
   it('does not treat Object.prototype names as request types', () => {
     expect(parseRequest(envelope({ type: 'toString' }))).toBeNull()

@@ -18,16 +18,18 @@ import { IconButton } from './IconButton'
 import { ModelsScreen } from './ModelsScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { Transcript } from './Transcript'
+import { VaultScreen } from './vault/VaultScreen'
 import { useChat, type Message } from './useChat'
 import { useGateway } from './useGateway'
 import { usePrefs } from './usePrefs'
+import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { useSubmit } from './useSubmit'
 import { Spinner } from './ui'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
-type View = 'chat' | 'models' | 'settings'
+type View = 'chat' | 'models' | 'settings' | 'vault'
 
 export function Panel() {
   const [notice, setNotice] = useState<string | null>(null)
@@ -81,29 +83,23 @@ export function Panel() {
         onNewChat={startNew}
         canStartNew={chat.messages.length > 0}
         onOpenSettings={() => setView('settings')}
+        onOpenVault={() => setView('vault')}
       />
-
-      {view === 'models' && (
-        <ModelsScreen
-          initialTab={modelsTab}
-          onBack={() => setView('chat')}
-          onChanged={gateway.refresh}
-        />
-      )}
-      {view === 'settings' && (
-        <SettingsScreen
-          onBack={() => setView('chat')}
-          prefs={prefs}
-          onPrefs={setPrefs}
-          chatCount={chat.library.chats.length}
-          onDeleteAllChats={chat.deleteAllChats}
-        />
-      )}
+      <Overlay
+        view={view}
+        onBack={() => setView('chat')}
+        modelsTab={modelsTab}
+        onModelsChanged={gateway.refresh}
+        prefs={prefs}
+        onPrefs={setPrefs}
+        chat={chat}
+      />
 
       {historyOpen && (
         <HistoryDrawer
           library={chat.library}
           activeId={chat.chatId}
+          origins={chat.origins}
           onOpen={(id) => {
             chat.openChat(id)
             speech.stop()
@@ -204,4 +200,40 @@ function SpeakButton(props: { speaking: boolean; loading: boolean; onClick: () =
       {props.speaking ? <SpeakerSlash size={15} /> : <SpeakerHigh size={15} />}
     </IconButton>
   )
+}
+
+/** The full-panel screens over the chat: vault, models, settings. */
+function Overlay(props: {
+  view: View
+  onBack: () => void
+  modelsTab: CatalogKind
+  onModelsChanged: () => void
+  prefs: Prefs
+  onPrefs: (change: Partial<Prefs>) => void
+  chat: { library: { chats: readonly unknown[] }; deleteAllChats: () => void }
+}) {
+  switch (props.view) {
+    case 'vault':
+      return <VaultScreen onBack={props.onBack} />
+    case 'models':
+      return (
+        <ModelsScreen
+          initialTab={props.modelsTab}
+          onBack={props.onBack}
+          onChanged={props.onModelsChanged}
+        />
+      )
+    case 'settings':
+      return (
+        <SettingsScreen
+          onBack={props.onBack}
+          prefs={props.prefs}
+          onPrefs={props.onPrefs}
+          chatCount={props.chat.library.chats.length}
+          onDeleteAllChats={props.chat.deleteAllChats}
+        />
+      )
+    default:
+      return null
+  }
 }

@@ -19,9 +19,45 @@ const toolCall = (name: string, args: unknown) => ({
   ]
 })
 
+/** A task about the calendar exercises a DESKTOP tool instead of the page. */
+function calendarReply(toolResults: Array<{ content?: string }>, offered: string[]): unknown {
+  if (!offered.includes('calendar_list_events')) {
+    return {
+      choices: [{ message: { role: 'assistant', content: 'No calendar tool is available.' } }]
+    }
+  }
+  if (toolResults.length === 0) {
+    return toolCall('calendar_list_events', {
+      start: '2026-10-04T00:00:00Z',
+      end: '2026-10-05T00:00:00Z'
+    })
+  }
+  const events = toolResults[0]?.content ?? ''
+  return {
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: `From your desktop calendar: ${events.includes('[Demo desktop]') ? 'demo events found' : 'nothing'}.`
+        }
+      }
+    ]
+  }
+}
+
 export function agentReply(rawBody: string): unknown {
-  const body = JSON.parse(rawBody) as { messages: Array<{ role: string; content?: string }> }
+  const body = JSON.parse(rawBody) as {
+    messages: Array<{ role: string; content?: string }>
+    tools?: Array<{ function: { name: string } }>
+  }
   const toolResults = body.messages.filter((m) => m.role === 'tool')
+  const task = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? ''
+  if (/calendar/i.test(task)) {
+    return calendarReply(
+      toolResults,
+      (body.tools ?? []).map((t) => t.function.name)
+    )
+  }
   switch (toolResults.length) {
     case 0:
       return toolCall('read_page', {})
