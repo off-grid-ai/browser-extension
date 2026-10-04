@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { signInFields } from './anchors'
+import { inlineAllowed, signInFields } from './anchors'
 
 const ids = (html: string) => {
   document.body.innerHTML = html
@@ -26,5 +26,39 @@ describe('signInFields', () => {
     ).toEqual([])
     expect(ids(`<form><input id="cc" autocomplete="cc-number"></form>`)).toEqual([])
     expect(ids(`<input id="q" type="search" name="q">`)).toEqual([])
+  })
+})
+
+describe('inlineAllowed', () => {
+  const page = {
+    protocol: 'https:',
+    origin: 'https://shop.test',
+    sandboxed: false,
+    htmlOpacity: 1,
+    bodyOpacity: 1
+  }
+
+  it('allows an ordinary web page', () => {
+    expect(inlineAllowed(page)).toBe(true)
+    expect(inlineAllowed({ ...page, protocol: 'http:', bodyOpacity: 0.61 })).toBe(true)
+  })
+
+  it.each([
+    ['a browser page', { protocol: 'chrome:' }],
+    ['an opaque sandboxed frame', { origin: 'null' }],
+    ['a sandboxed frame the parent shows', { sandboxed: true }],
+    ['a faded body', { bodyOpacity: 0.5 }],
+    ['a faded root', { htmlOpacity: 0.6 }]
+  ])('refuses %s', (_name, change) => {
+    expect(inlineAllowed({ ...page, ...change })).toBe(false)
+  })
+})
+
+describe('signInFields skips fields the user cannot type into', () => {
+  it('leaves out read-only and disabled boxes', () => {
+    document.body.innerHTML = `<form>
+      <input name="username" readonly><input type="password" name="password" disabled>
+    </form>`
+    expect(signInFields(document.body)).toEqual([])
   })
 })

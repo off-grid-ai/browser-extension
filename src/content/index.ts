@@ -15,6 +15,7 @@ import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snaps
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { startInlineVault } from './inline'
+import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -52,14 +53,35 @@ const HANDLERS = {
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
 // twice to the same message.
+function opacityOf(el: Element | null): number {
+  const v = el ? Number.parseFloat(getComputedStyle(el).opacity) : 1
+  return Number.isNaN(v) ? 1 : v
+}
+
+function frameEnv(): FrameEnv {
+  let sandboxed = false
+  try {
+    sandboxed = window.frameElement?.hasAttribute('sandbox') ?? false
+  } catch {
+    // A cross-origin parent hides frameElement; window.origin still catches opaque sandboxes.
+  }
+  return {
+    protocol: location.protocol,
+    origin: window.origin,
+    sandboxed,
+    htmlOpacity: opacityOf(document.documentElement),
+    bodyOpacity: opacityOf(document.body)
+  }
+}
+
 const FLAG = '__offgridContentReady'
 const self_ = globalThis as unknown as Record<string, boolean>
 
 if (!self_[FLAG]) {
   self_[FLAG] = true
 
-  // The key icon in sign-in fields. Web pages only.
-  if (/^https?:$/.test(location.protocol)) {
+  // The key icon in sign-in fields: web pages only, never a sandboxed or faded-out frame.
+  if (inlineAllowed(frameEnv())) {
     startInlineVault()
   }
 

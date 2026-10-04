@@ -4,6 +4,36 @@
 
 import { detectForms, type DetectedForm } from '../autofill/fields'
 
+/** At or below this, a page has faded itself out: a sign that it is staging a clickjack. */
+export const MIN_PAGE_OPACITY = 0.6
+
+/** What the content script reads about its frame before drawing any icon. */
+export interface FrameEnv {
+  /** `location.protocol` of the frame. */
+  readonly protocol: string
+  /** `window.origin`: "null" in a sandboxed frame without allow-same-origin. */
+  readonly origin: string
+  /** The embedding <iframe> carries a sandbox attribute (when the parent lets us see it). */
+  readonly sandboxed: boolean
+  /** Computed opacity of <html> and <body>. */
+  readonly htmlOpacity: number
+  readonly bodyOpacity: number
+}
+
+/**
+ * Whether the in-field icon may appear in this frame at all (Bitwarden #50, #60): web pages
+ * only, never a sandboxed frame, never a page that has faded its root out.
+ */
+export function inlineAllowed(env: FrameEnv): boolean {
+  return (
+    /^https?:$/.test(env.protocol) &&
+    env.origin !== 'null' &&
+    !env.sandboxed &&
+    env.htmlOpacity > MIN_PAGE_OPACITY &&
+    env.bodyOpacity > MIN_PAGE_OPACITY
+  )
+}
+
 const SIGN_IN_KINDS: ReadonlySet<DetectedForm['kind']> = new Set(['login', 'unknown'])
 const SIGN_IN_ROLES = new Set(['username', 'current-password'])
 
@@ -14,8 +44,10 @@ export function signInFields(root: ParentNode): HTMLInputElement[] {
       continue
     }
     for (const field of form.fields) {
-      if (SIGN_IN_ROLES.has(field.role) && field.el.tagName === 'INPUT') {
-        out.push(field.el as HTMLInputElement)
+      const el = field.el as HTMLInputElement
+      // No icon in a field the user cannot type into (Bitwarden #47).
+      if (SIGN_IN_ROLES.has(field.role) && el.tagName === 'INPUT' && !el.readOnly && !el.disabled) {
+        out.push(el)
       }
     }
   }
