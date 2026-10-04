@@ -47,9 +47,25 @@ const CSS = `
 }
 `
 
-const KEY_SVG =
-  '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round">' +
-  '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l2 2"/></svg>'
+const SVG = 'http://www.w3.org/2000/svg'
+
+/** The key icon, built with DOM calls (no markup strings in a page context). */
+function keyIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', '#fff')
+  svg.setAttribute('stroke-width', '1.8')
+  svg.setAttribute('stroke-linecap', 'round')
+  const ring = document.createElementNS(SVG, 'circle')
+  ring.setAttribute('cx', '5.5')
+  ring.setAttribute('cy', '10.5')
+  ring.setAttribute('r', '3')
+  const shaft = document.createElementNS(SVG, 'path')
+  shaft.setAttribute('d', 'M7.7 8.3 13.5 2.5M11.5 4.5l2 2')
+  svg.append(ring, shaft)
+  return svg
+}
 
 export interface ViewHandlers {
   onIcon(e: MouseEvent): void
@@ -120,7 +136,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   icon.type = 'button'
   icon.title = 'Fill from Off Grid AI vault'
   icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
-  icon.innerHTML = KEY_SVG // A constant, never page content.
+  icon.append(keyIcon())
   icon.addEventListener('mousedown', (e) => e.preventDefault())
   icon.addEventListener('click', (e) => h.onIcon(e))
   const list = make('div', 'list')
