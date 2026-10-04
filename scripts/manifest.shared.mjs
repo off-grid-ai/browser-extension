@@ -139,7 +139,10 @@ export function buildManifest(target) {
     browser_specific_settings: {
       gecko: {
         id: 'extension@getoffgridai.co',
-        strict_min_version: '128.0'
+        strict_min_version: '128.0',
+        // AMO's data-collection declaration. Nothing is collected or transmitted: the only
+        // network destination is the user's own loopback gateway.
+        data_collection_permissions: { required: ['none'] }
       }
     }
   }
