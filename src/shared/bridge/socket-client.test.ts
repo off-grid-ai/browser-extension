@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest'
+import { deriveSessionKey, generateKeyPair, open, seal } from './protocol'
+import {
+  createChannel,
+  helloAad,
+  linkName,
+  newNonce,
+  parseHello,
+  parseUpstream,
+  readyAad,
+  type SealedChannel
+} from './socket'
+import {
+  connectBrowserSocket,
+  runCommand,
+  socketUrl,
+  type BrowserSocket,
+  type TabDriver,
+  type WebSocketLike
+} from './socket-client'
+
+const DEVICE = 'device000001'
+
+class FakeWs implements WebSocketLike {
+  sent: string[] = []
+  closedWith: number | null = null
+  private l: Record<string, Array<(e?: unknown) => void>> = { open: [], close: [], message: [] }
+  send(text: string): void {
+    this.sent.push(text)
+  }
+  close(code = 1000): void {
+    if (this.closedWith !== null) return
+    this.closedWith = code
+    for (const f of this.l.close!) f()
+  }
+  addEventListener(type: string, f: (e: { data: unknown }) => void): void {
+    this.l[type]!.push(f as (e?: unknown) => void)
+  }
+  fire(type: 'open' | 'message', data?: string): void {
+    for (const f of [...this.l[type]!]) f(type === 'message' ? { data } : undefined)
+  }
+}
+
+function recordingDriver(): TabDriver & { log: string[] } {
+  const log: string[] = []
+  let next = 100
+  return {
+    log,
+    create: async (url) => {
+      log.push(`create ${url}`)
+      return { tabId: ++next, url, title: '' }
+    },
+    close: async (id) => void log.push(`close ${id}`),
+    attach: async (id) => void log.push(`attach ${id}`),
+    detach: async (id) => void log.push(`detach ${id}`),
+    send: async (id, c) => {
+      log.push(`send ${id} ${c.method}`)
+      return { result: { value: 'Shop' } }
+    }
+  }
+}
+
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 5))
+
+/** A desktop that speaks the real protocol, driving the client through a fake socket. */
+async function linked(driver = recordingDriver()) {
+  const a = await generateKeyPair()
+  const b = await generateKeyPair(true)
+  const key = await deriveSessionKey(a.privateKey, b.publicKey, DEVICE)
+  const ws = new FakeWs()
+  const pending = connectBrowserSocket({
+    baseUrl: 'http://127.0.0.1:7878/v1',
+    deviceId: DEVICE,
+    key,
+    driver,
+    connect: () => ws,
+    now: Date.now,
+    pingMs: 60_000
+  })
+  ws.fire('open')
+  await tick()
+  const hello = parseHello(await open(key, helloAad(DEVICE), JSON.parse(ws.sent[0]!)), Date.now())
+  const desktopNonce = newNonce()
+  ws.fire(
+    'message',
+    JSON.stringify(await seal(key, readyAad(DEVICE, hello!.nonce), { nonce: desktopNonce }))
+  )
+  const socket = (await pending) as BrowserSocket
+  const desk: SealedChannel = createChannel({
+    key,
+    deviceId: DEVICE,
+    link: linkName(hello!.nonce, desktopNonce),
+    role: 'desktop'
+  })
+  let seen = 1
+  const command = async (id: number, op: string, args: Record<string, unknown>) => {
+    ws.fire('message', await desk.seal({ id, op, args }))
+    await tick()
+    await tick()
+    const replies = []
+    while (seen < ws.sent.length) replies.push(parseUpstream(await desk.open(ws.sent[seen++]!)))
+    return replies
+  }
+  return { ws, socket, driver, command }
+}
+
+describe('socketUrl', () => {
+  it('points at the gateway socket for this device', () => {
+    expect(socketUrl('http://127.0.0.1:7878/v1', 'device000001')).toBe(
+      'ws://127.0.0.1:7878/v1/extension/socket?d=device000001'
+    )
+  })
+})
+
+describe('connectBrowserSocket', () => {
+  it('opens a task tab, attaches, and relays CDP for it', async () => {
+    const { command, driver } = await linked()
+    const [opened] = await command(1, 'tab.create', { url: 'https://shop.example.test/' })
+    expect(opened).toEqual({
+      id: 1,
+      ok: true,
+      result: { tabId: 101, url: 'https://shop.example.test/', title: '' }
+    })
+    expect(await command(2, 'cdp.attach', { tabId: 101 })).toEqual([
+      { id: 2, ok: true, result: {} }
+    ])
+    const [sent] = await command(3, 'cdp.send', {
+      tabId: 101,
+      method: 'Runtime.evaluate',
+      params: { expression: 'document.title' }
+    })
+    expect(sent).toEqual({ id: 3, ok: true, result: { result: { value: 'Shop' } } })
+    expect(driver.log).toEqual([
+      'create https://shop.example.test/',
+      'attach 101',
+      'send 101 Runtime.evaluate'
+    ])
+  })
+
+  it("never touches the user's other tabs", async () => {
+    const { command, driver } = await linked()
+    for (const op of ['cdp.attach', 'cdp.send', 'tab.close', 'cdp.detach']) {
+      const [reply] = await command(9, op, { tabId: 7, method: 'Page.navigate' })
+      expect(reply).toEqual({ id: 9, ok: false, error: 'That tab is not part of this task.' })
+    }
+    const [bad] = await command(10, 'tab.create', { url: 'chrome://settings' })
+    expect(bad).toMatchObject({ ok: false, error: 'Only web pages can be opened.' })
+    expect(driver.log).toEqual([])
+  })
+
+  it('reports events only for task tabs, and releases them when the link ends', async () => {
+    const { command, socket, ws, driver } = await linked()
+    await command(1, 'tab.create', { url: 'https://a.test/' })
+    socket.emit({ event: 'cdp.event', tabId: 101, data: { method: 'Page.loadEventFired' } })
+    socket.emit({ event: 'cdp.event', tabId: 7, data: { method: 'Page.loadEventFired' } })
+    await tick()
+    expect(ws.sent).toHaveLength(3) // hello, the create reply, one event
+    ws.close()
+    await socket.closed
+    expect(driver.log).toContain('detach 101')
+  })
+
+  it('drops the link on a frame it cannot open', async () => {
+    const { ws } = await linked()
+    ws.fire('message', '{"n":"AAAAAAAAAAAAAAAA","c":"AAAA"}')
+    await tick()
+    expect(ws.closedWith).toBe(1008)
+  })
+
+  it('gives up when the desktop does not answer correctly', async () => {
+    const a = await generateKeyPair()
+    const b = await generateKeyPair(true)
+    const key = await deriveSessionKey(a.privateKey, b.publicKey, DEVICE)
+    const ws = new FakeWs()
+    const pending = connectBrowserSocket({
+      baseUrl: 'http://127.0.0.1:7878/v1',
+      deviceId: DEVICE,
+      key,
+      driver: recordingDriver(),
+      connect: () => ws,
+      now: Date.now
+    })
+    ws.fire('open')
+    await tick()
+    ws.fire(
+      'message',
+      JSON.stringify(await seal(key, readyAad(DEVICE, newNonce()), { nonce: newNonce() }))
+    )
+    expect(await pending).toBeNull()
+    expect(ws.closedWith).toBe(1008)
+
+    const refused = new FakeWs()
+    const none = connectBrowserSocket({
+      baseUrl: 'http://127.0.0.1:7878/v1',
+      deviceId: DEVICE,
+      key,
+      driver: recordingDriver(),
+      connect: () => refused,
+      now: Date.now
+    })
+    refused.close()
+    expect(await none).toBeNull()
+  })
+})
+
+describe('runCommand', () => {
+  it('lists only task tabs and refuses a malformed CDP call', async () => {
+    const owned = new Set([5])
+    const driver = recordingDriver()
+    expect(await runCommand({ id: 1, op: 'tabs.list', args: {} }, driver, owned)).toEqual([5])
+    await expect(
+      runCommand({ id: 2, op: 'cdp.send', args: { tabId: 5 } }, driver, owned)
+    ).rejects.toThrow('invalid')
+    await runCommand({ id: 3, op: 'tab.close', args: { tabId: 5 } }, driver, owned)
+    expect(owned.size).toBe(0)
+  })
+})
