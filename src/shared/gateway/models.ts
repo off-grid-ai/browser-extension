@@ -213,5 +213,3 @@ export class ModelsClient {
     return this.post('/models/activate', { id, kind }, parseSuccess)
   }
 }
-
-export * from './model-cards'

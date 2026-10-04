@@ -15,7 +15,8 @@ import type {
   ModelInventory
 } from '@shared/messaging/contracts'
 import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
-import { formatBytes, isActiveModel, modelCards, type ModelCard } from '@shared/gateway/models'
+import { formatBytes } from '@shared/gateway/models'
+import { isActiveModel, modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
 import { PillTabs, Screen, Spinner } from './ui'
 

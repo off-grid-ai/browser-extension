@@ -6,19 +6,16 @@ import {
   formatBytes,
   KIND_LABEL,
   MODEL_TABS,
-  isActiveModel,
-  modelCards,
   ModelsClient,
-  showsOnTab,
   parseActive,
   parseCatalog,
   parseInstalled,
   parseSuccess,
-  textModelChoices,
   type ActiveModels,
   type CatalogEntry,
   type CatalogKind
 } from './models'
+import { isActiveModel, modelCards, showsOnTab, textModelChoices } from './model-cards'
 
 // Shapes copied from desktop models-manager.ts / catalog-logic.ts. These are the gateway
 // contract guards: if the desktop renames a field, these go red before users notice.

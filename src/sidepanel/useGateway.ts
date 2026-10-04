@@ -10,7 +10,7 @@ import type {
   ProbeResult,
   ToolProbeResult
 } from '@shared/messaging/contracts'
-import { textModelChoices, type TextModelChoices } from '@shared/gateway/models'
+import { textModelChoices, type TextModelChoices } from '@shared/gateway/model-cards'
 import { isChatCapable } from '@shared/gateway/client'
 import { featuresFrom, type Features } from '@shared/features'
 /** Whether the desktop's gateway answered. */

@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { CaretDown, Check, Cloud, Cube, Eye } from '@phosphor-icons/react'
-import type { ModelCard, TextModelChoices } from '@shared/gateway/models'
+import type { ModelCard, TextModelChoices } from '@shared/gateway/model-cards'
 import { formatBytes } from '@shared/gateway/models'
 import { Spinner } from './ui'
 
