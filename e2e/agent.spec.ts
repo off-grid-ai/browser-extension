@@ -39,7 +39,7 @@ test.describe('agent mode', () => {
     await send(panel, 'Search this store for boots')
 
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
-    const steps = panel.getByRole('list', { name: 'Agent steps' })
+    const steps = panel.getByRole('list', { name: 'Tool calls' })
     await expect(steps.getByRole('listitem')).toHaveCount(3)
     await expect(steps).toContainText('Reading the page')
     await expect(steps).toContainText('Typing into "Search products"')
@@ -70,7 +70,7 @@ test.describe('agent mode', () => {
     await send(panel, "What's on my calendar today?")
 
     await expect(panel.getByText('From your desktop calendar: demo events found.')).toBeVisible()
-    await expect(panel.getByRole('list', { name: 'Agent steps' })).toContainText(
+    await expect(panel.getByRole('list', { name: 'Tool calls' })).toContainText(
       'Off Grid AI Desktop: calendar list events'
     )
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-tool.png' })

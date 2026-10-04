@@ -59,6 +59,8 @@ export type ChatEvent =
       readonly id: string
       readonly label: string
       readonly status: 'running' | 'done' | 'failed'
+      readonly summary?: string
+      readonly ms?: number
     }
   /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
   | { readonly type: 'image'; readonly dataUrl: string }
@@ -247,11 +249,14 @@ function parseStep(frame: Record<string, unknown>): ChatEvent | null {
   if (typeof frame.status !== 'string' || !STEP_STATUS.has(frame.status)) {
     return null
   }
+  const ms = frame.ms
   return {
     type: 'step',
     id: frame.id,
     label: frame.label.slice(0, 200),
-    status: frame.status as 'running' | 'done' | 'failed'
+    status: frame.status as 'running' | 'done' | 'failed',
+    ...(isNonEmptyString(frame.summary) ? { summary: frame.summary.slice(0, 200) } : {}),
+    ...(typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? { ms } : {})
   }
 }
 

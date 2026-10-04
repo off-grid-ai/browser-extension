@@ -40,6 +40,8 @@ export interface AgentStep {
   readonly id: string
   readonly label: string
   readonly status: 'running' | 'done' | 'failed'
+  readonly summary?: string
+  readonly ms?: number
 }
 
 export interface ChatState {
@@ -274,7 +276,13 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
 }
 
 function upsertStep(steps: readonly AgentStep[] | undefined, step: AgentStep): AgentStep[] {
-  const next = { id: step.id, label: step.label, status: step.status }
+  const next: AgentStep = {
+    id: step.id,
+    label: step.label,
+    status: step.status,
+    ...(step.summary ? { summary: step.summary } : {}),
+    ...(step.ms !== undefined ? { ms: step.ms } : {})
+  }
   const list = steps ?? []
   return list.some((s) => s.id === step.id)
     ? list.map((s) => (s.id === step.id ? next : s))

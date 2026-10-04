@@ -158,6 +158,16 @@ describe('parseEvent — agent steps', () => {
     })
   })
 
+  it("keeps a finished step's result line and duration, and drops bad ones", () => {
+    const frame = { type: 'step', id: 's', label: 'Read', status: 'done' }
+    expect(parseEvent(portFrame({ ...frame, summary: 'Read the page.', ms: 12 }))).toEqual({
+      ...frame,
+      summary: 'Read the page.',
+      ms: 12
+    })
+    expect(parseEvent(portFrame({ ...frame, summary: 3, ms: -1 }))).toEqual(frame)
+  })
+
   it('caps a long label', () => {
     const e = parseEvent(
       portFrame({ type: 'step', id: 's', label: 'x'.repeat(500), status: 'done' })

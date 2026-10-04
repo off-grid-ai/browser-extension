@@ -15,11 +15,16 @@ import {
   type Completion
 } from './loop'
 import { parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
+import { stepSummary } from './step-summary'
 
 export interface StepEvent {
   readonly id: string
   readonly label: string
   readonly status: 'running' | 'done' | 'failed'
+  /** On a finished step: its one-line result. */
+  readonly summary?: string
+  /** On a finished step: how long it ran. */
+  readonly ms?: number
 }
 
 export interface ToolOutcome {
@@ -37,6 +42,8 @@ export interface AgentDeps {
   run(action: AgentAction): Promise<ToolOutcome>
   step(event: StepEvent): void
   aborted(): boolean
+  /** Clock for step durations; Date.now when absent. */
+  now?(): number
   /** Names of tools that run on the desktop, offered alongside the browser tools. */
   readonly desktopTools?: ReadonlySet<string>
 }
@@ -66,6 +73,8 @@ async function runCall(
     return toolResult(call.id, `Error: ${parsed.reason}`, false)
   }
   deps.step({ id: stepId, label: stepLabel(parsed.action), status: 'running' })
+  const now = deps.now ?? Date.now
+  const started = now()
   let outcome: ToolOutcome
   try {
     outcome = await deps.run(parsed.action)
@@ -78,7 +87,9 @@ async function runCall(
   deps.step({
     id: stepId,
     label: outcome.label ?? stepLabel(parsed.action),
-    status: outcome.ok ? 'done' : 'failed'
+    status: outcome.ok ? 'done' : 'failed',
+    summary: stepSummary(parsed.action, outcome),
+    ms: Math.max(0, now() - started)
   })
   return toolResult(call.id, outcome.output, outcome.untrusted === true)
 }

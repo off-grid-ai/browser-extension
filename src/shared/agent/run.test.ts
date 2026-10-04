@@ -14,6 +14,7 @@ function harness(
   const steps: StepEvent[] = []
   const actions: AgentAction[] = []
   let abort = false
+  let clock = 0
   const deps: AgentDeps = {
     complete: async (messages) => {
       seen.push([...messages])
@@ -24,7 +25,9 @@ function harness(
       return tool(a)
     },
     step: (e) => steps.push(e),
-    aborted: () => abort
+    aborted: () => abort,
+    // Every reading is 5 ms after the last, so each step takes exactly 5 ms.
+    now: () => (clock += 5)
   }
   return { deps, seen, steps, actions, stop: () => (abort = true) }
 }
@@ -80,9 +83,21 @@ describe('runAgent', () => {
     expect(last[6]).toMatchObject({ role: 'tool', tool_call_id: 'b', content: 'Clicked' })
     expect(h.steps).toEqual([
       { id: 'step-1', label: 'Reading the page', status: 'running' },
-      { id: 'step-1', label: 'Reading the page', status: 'done' },
+      {
+        id: 'step-1',
+        label: 'Reading the page',
+        status: 'done',
+        summary: 'Read the page.',
+        ms: 5
+      },
       { id: 'step-2', label: 'Clicking element 2', status: 'running' },
-      { id: 'step-2', label: 'Clicking "Add to cart"', status: 'done' }
+      {
+        id: 'step-2',
+        label: 'Clicking "Add to cart"',
+        status: 'done',
+        summary: 'Step finished.',
+        ms: 5
+      }
     ])
   })
 

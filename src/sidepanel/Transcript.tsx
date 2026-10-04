@@ -4,8 +4,8 @@
 // Presentational. Markdown goes through react-markdown, which renders no raw HTML by
 // default: a model echoing a page's <script> must come out as text, never as markup.
 
-import { Browser, Camera, CheckCircle, DownloadSimple, XCircle } from '@phosphor-icons/react'
-import type { AgentStep } from './chat-state'
+import { Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
+import { ToolRows } from './ToolRows'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
 import { LoadingDots } from '@/ui/LoadingDots'
@@ -101,7 +101,7 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
           live={Boolean(message.streaming) && !message.content}
         />
       )}
-      {message.steps && message.steps.length > 0 && <Steps steps={message.steps} />}
+      {message.steps && message.steps.length > 0 && <ToolRows steps={message.steps} />}
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
       {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
@@ -122,29 +122,6 @@ function AnswerBody({ message }: { message: Message }) {
   }
   const waiting = message.streaming && !message.image && !message.reasoning
   return waiting ? <LoadingDots /> : null
-}
-
-/** What the agent did, live: one line per step, spinner while running. */
-function Steps({ steps }: { steps: readonly AgentStep[] }) {
-  return (
-    <ol
-      aria-label="Agent steps"
-      className="mb-1 flex flex-col gap-1 border-l border-border-light pl-2.5"
-    >
-      {steps.map((step) => (
-        <li key={step.id} className="flex items-center gap-1.5 text-meta text-text-muted">
-          {step.status === 'running' && (
-            <span className="inline-block h-2.5 w-2.5 animate-spin rounded-full border border-text-muted border-t-transparent" />
-          )}
-          {step.status === 'done' && <CheckCircle size={12} className="text-primary" />}
-          {step.status === 'failed' && <XCircle size={12} />}
-          <span className={step.status === 'running' ? 'text-text-secondary' : ''}>
-            {step.label}
-          </span>
-        </li>
-      ))}
-    </ol>
-  )
 }
 
 function GeneratedImage({ src }: { src: string }) {
