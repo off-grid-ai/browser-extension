@@ -64,7 +64,8 @@ export interface ImageSettings {
 
 export interface TranscriptionSettings {
   readonly language: string
-  readonly languages: readonly string[]
+  /** What the active transcription model understands; 'auto' detects it. */
+  readonly languages: readonly { code: string; label: string }[]
 }
 
 export interface VoiceSettings {

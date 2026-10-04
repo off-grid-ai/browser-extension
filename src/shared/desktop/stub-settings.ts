@@ -51,7 +51,15 @@ function initial(): SettingsBySection {
       negative: '',
       enhance: true
     },
-    transcription: { language: 'auto', languages: ['auto', 'en', 'de', 'fr', 'es', 'hi'] },
+    transcription: {
+      language: 'auto',
+      languages: [
+        { code: 'auto', label: 'Detect automatically' },
+        { code: 'en', label: 'English' },
+        { code: 'de', label: 'German' },
+        { code: 'hi', label: 'Hindi' }
+      ]
+    },
     voice: { ttsEnabled: true, voice: 'af_heart' }
   }
 }
