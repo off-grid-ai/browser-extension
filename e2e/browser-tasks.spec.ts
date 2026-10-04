@@ -48,7 +48,24 @@ test.describe('web tasks in this browser', () => {
     await panel.getByRole('tab', { name: 'Tasks' }).click()
     await expect(panel.getByLabel('Web Use browser')).toHaveValue('default_browser')
     await expect(panel.getByLabel('Web Use visual history')).toHaveValue('5')
-    await panel.screenshot({ path: 'e2e/screenshots/settings-tasks.png', fullPage: true })
+    await panel.screenshot({
+      path: 'e2e/screenshots/settings-tasks.png',
+      fullPage: true,
+      animations: 'disabled'
+    })
+    await expect(panel.getByLabel('Grounding specialist model')).toHaveValue('demo-grounder')
+
+    // Remote: the desktop's saved servers, by name and host only, switched over the link.
+    await panel.getByRole('tab', { name: 'Remote' }).click()
+    await expect(panel.getByText('Lab server (demo)')).toBeVisible()
+    await expect(panel.getByText(/lab\.example\.test/)).toBeVisible()
+    await panel.getByRole('switch', { name: 'Use remote server' }).click()
+    await expect(panel.getByRole('switch', { name: 'Use remote server' })).toBeChecked()
+    await panel.screenshot({
+      path: 'e2e/screenshots/settings-remote.png',
+      fullPage: true,
+      animations: 'disabled'
+    })
   })
 
   test('the desktop opens a tab of its own and drives it with Playwright tools, from the page', async () => {

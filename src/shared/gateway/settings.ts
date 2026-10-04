@@ -20,6 +20,8 @@ export interface NumericSetting {
   readonly hint?: string
   /** Changing it restarts the model server (desktop "Advanced (reloads the model)"). */
   readonly reloads?: boolean
+  /** Shown until the desktop reports a value, when that is not the minimum. */
+  readonly fallback?: number
 }
 
 export type NumericKey =
@@ -43,7 +45,8 @@ export const NUMERIC_SETTINGS: readonly NumericSetting[] = [
     min: 1,
     max: 100,
     step: 1,
-    hint: 'Emergency limit for tool calls in one response'
+    fallback: 25,
+    hint: 'Limit per reply'
   },
   { key: 'topP', label: 'Top-P', min: 0, max: 1, step: 0.05 },
   { key: 'topK', label: 'Top-K', min: 0, max: 100, step: 1 },

@@ -73,6 +73,9 @@ test.describe('models and settings', () => {
 
     await expect(screen.getByLabel('Temperature')).toHaveValue('0.7')
     await expect(screen.getByLabel('Context window')).toHaveValue('16384')
+    await expect(screen.getByLabel('Maximum tool calls')).toHaveValue('25')
+    await expect(screen.getByLabel('Thinking budget')).toHaveValue('0')
+    await expect(screen.getByLabel('Speculative decoding')).toHaveValue('off')
     await page.screenshot({ path: 'e2e/screenshots/settings-text.png', fullPage: true })
 
     await screen.getByLabel('Temperature').fill('1.2')

@@ -95,7 +95,7 @@ export function TextSettings() {
           min={s.min}
           max={s.max}
           step={s.step}
-          value={settings[s.key] ?? s.min}
+          value={settings[s.key] ?? s.fallback ?? s.min}
           onChange={(v) => change({ [s.key]: v })}
           {...(s.hint ? { hint: s.hint } : {})}
         />
@@ -185,7 +185,7 @@ export function TextSettings() {
           min={s.min}
           max={s.max}
           step={s.step}
-          value={settings[s.key] ?? s.min}
+          value={settings[s.key] ?? s.fallback ?? s.min}
           onChange={(v) => change({ [s.key]: v })}
           {...(s.hint ? { hint: s.hint } : {})}
         />
