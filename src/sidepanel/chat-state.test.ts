@@ -48,7 +48,7 @@ describe('delta', () => {
   })
 
   it('ignores an empty delta rather than repainting', () => {
-    // Reasoning-only frames carry no visible content and arrive per-token.
+    // A frame with neither content nor reasoning changes nothing.
     const s = send(initialState)
     const after = event(s, delta(''))
     expect(after.messages).toEqual(s.messages)
@@ -379,5 +379,39 @@ describe('agent steps', () => {
     expect(
       event(initialState, { type: 'step', id: 'a', label: 'x', status: 'done' }).messages
     ).toEqual([])
+  })
+})
+
+describe('reasoning', () => {
+  const think = (reasoning: string): ChatEvent => ({ type: 'delta', content: '', reasoning })
+
+  it('keeps reasoning that arrives before the answer', () => {
+    let s = event(event(send(initialState), think('Let me ')), think('see.'))
+    expect(s.messages.at(-1)).toMatchObject({
+      content: '',
+      reasoning: 'Let me see.',
+      streaming: true
+    })
+    s = event(event(s, delta('Answer.')), { type: 'done' })
+    expect(s.messages.at(-1)).toMatchObject({
+      content: 'Answer.',
+      reasoning: 'Let me see.',
+      streaming: false
+    })
+  })
+
+  it('ignores a frame with neither content nor reasoning', () => {
+    const s = send(initialState)
+    expect(event(s, { type: 'delta', content: '', reasoning: '' })).toBe(s)
+  })
+
+  it('does not send reasoning back to the model', () => {
+    const s = event(event(event(send(initialState, 'q'), think('hmm')), delta('a')), {
+      type: 'done'
+    })
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a' }
+    ])
   })
 })

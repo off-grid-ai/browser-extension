@@ -41,6 +41,9 @@ export function agentBody(
     messages,
     tools: [...toolsForRequest(), ...extraTools],
     tool_choice: 'auto',
+    // Thinking off for agent steps: each step is a short decision, and a reasoning model
+    // spending its budget thinking returned no tool call at all.
+    chat_template_kwargs: { enable_thinking: false },
     stream: false
   })
 }

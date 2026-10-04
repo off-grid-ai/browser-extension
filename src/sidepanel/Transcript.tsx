@@ -18,6 +18,8 @@ import {
   XCircle
 } from '@phosphor-icons/react'
 import type { AgentStep } from './chat-state'
+import { ThinkingBlock } from './ThinkingBlock'
+import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
 import { IconButton } from './IconButton'
 
@@ -89,18 +91,15 @@ function AssistantTurn(props: {
   const settled = !message.streaming && (message.content.length > 0 || Boolean(message.image))
   return (
     <li className="flex flex-col gap-1" aria-label="Off Grid">
+      {message.reasoning && (
+        <ThinkingBlock
+          content={message.reasoning}
+          live={Boolean(message.streaming) && !message.content}
+        />
+      )}
       {message.steps && message.steps.length > 0 && <Steps steps={message.steps} />}
       {message.image && <GeneratedImage src={message.image} />}
-      <div className="og-md text-h3 leading-relaxed text-text-secondary">
-        {message.content ? (
-          <Markdown remarkPlugins={[remarkGfm]} components={{ a: ExternalLink }}>
-            {message.content}
-          </Markdown>
-        ) : (
-          message.streaming &&
-          !message.image && <span className="og-pulse inline-block h-3 w-3 rounded-full bg-text" />
-        )}
-      </div>
+      <AnswerBody message={message} />
       {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
       {settled && (
         <div className="-ml-1.5 flex items-center">
@@ -115,6 +114,21 @@ function AssistantTurn(props: {
       )}
     </li>
   )
+}
+
+/** The answer text, or OGAD's dots while nothing (not even reasoning) has arrived yet. */
+function AnswerBody({ message }: { message: Message }) {
+  if (message.content) {
+    return (
+      <div className="og-md text-h3 leading-relaxed text-text-secondary">
+        <Markdown remarkPlugins={[remarkGfm]} components={{ a: ExternalLink }}>
+          {message.content}
+        </Markdown>
+      </div>
+    )
+  }
+  const waiting = message.streaming && !message.image && !message.reasoning
+  return waiting ? <LoadingDots /> : null
 }
 
 /** What the agent did, live: one line per step, spinner while running. */

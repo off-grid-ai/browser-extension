@@ -9,7 +9,7 @@ describe('probeBody', () => {
     expect(body).toMatchObject({
       model: 'qwen',
       tool_choice: 'required',
-      max_tokens: 16,
+      max_tokens: 32,
       stream: false
     })
     expect(body.tools[0].function.name).toBe('ping')
@@ -47,5 +47,11 @@ describe('readProbe', () => {
     [200, '{"choices":[]}']
   ])('is unknown for failures that say nothing about tools (%d %s)', (status, body) => {
     expect(readProbe(status, body)).toBe('unknown')
+  })
+})
+
+describe('probe thinking', () => {
+  it('turns thinking off so a reasoning model answers with the tool call', () => {
+    expect(JSON.parse(probeBody('qwen')).chat_template_kwargs).toEqual({ enable_thinking: false })
   })
 })

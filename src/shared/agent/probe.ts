@@ -25,7 +25,10 @@ export function probeBody(model: string): string {
     messages: [{ role: 'user', content: 'Call the ping tool.' }],
     tools: [PROBE_TOOL],
     tool_choice: 'required',
-    max_tokens: 16,
+    // Thinking off: a reasoning model otherwise spends all 16 tokens thinking and never calls
+    // the tool, which read as "cannot use tools" for models that can.
+    chat_template_kwargs: { enable_thinking: false },
+    max_tokens: 32,
     temperature: 0,
     stream: false
   })

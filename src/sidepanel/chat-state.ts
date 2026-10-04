@@ -19,6 +19,8 @@ export interface Message {
   readonly error?: string
   /** True while tokens are still arriving for this turn. */
   readonly streaming?: boolean
+  /** On an assistant turn: the model's reasoning, shown collapsed under "Thought process". */
+  readonly reasoning?: string
   /** On an assistant turn: the agent's steps, in order. */
   readonly steps?: readonly AgentStep[]
   /** On an assistant turn: a generated image. */
@@ -204,12 +206,16 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
       }
 
     case 'delta': {
-      if (event.content.length === 0) {
-        // Reasoning-only frames carry no visible content. Appending them would render an
-        // empty repaint per token.
+      if (event.content.length === 0 && event.reasoning.length === 0) {
         return state
       }
-      return { ...state, messages: appendToStreaming(state.messages, event.content) }
+      // Reasoning is kept, not dropped: a thinking model (Qwen, Gemma) can reason for a long
+      // time before its first visible token, and showing nothing for that whole stretch read as
+      // "the extension does not work".
+      return {
+        ...state,
+        messages: appendToStreaming(state.messages, event.content, event.reasoning)
+      }
     }
 
     case 'done':
@@ -266,7 +272,11 @@ function tagLastUser(
   return next
 }
 
-function appendToStreaming(messages: readonly Message[], content: string): Message[] {
+function appendToStreaming(
+  messages: readonly Message[],
+  content: string,
+  reasoning = ''
+): Message[] {
   const index = messages.findIndex((m) => m.streaming)
   if (index === -1) {
     // A delta with no open turn means the worker is streaming a response we did not ask
@@ -277,7 +287,13 @@ function appendToStreaming(messages: readonly Message[], content: string): Messa
   const next = [...messages]
   const target = next[index]
   if (target) {
-    next[index] = { ...target, content: target.content + content, streaming: true }
+    const thought = (target.reasoning ?? '') + reasoning
+    next[index] = {
+      ...target,
+      content: target.content + content,
+      streaming: true,
+      ...(thought ? { reasoning: thought } : {})
+    }
   }
   return next
 }

@@ -23,6 +23,7 @@ export type Scenario =
   | 'vision' // advertises a vision-capable model, so the screenshot control appears
   | 'no-projector' // model is active but has no mmproj, the real no-vision failure
   | 'agent' // non-streaming tool-call completions that drive a scripted agent run
+  | 'thinking' // a reasoning model: reasoning_content frames before the answer
   | 'chat-only' // only a text model, which answers a tool probe in prose: media and agent hide
 
 export interface StubGateway {
@@ -160,6 +161,14 @@ export async function startStubGateway(
         return
       }
 
+      if (scenario === 'thinking') {
+        // llama.cpp with reasoning_format: reasoning streams in its own field first.
+        for (const part of ['The user wants ', 'a greeting. ', 'Keep it short.']) {
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: part } }] })}\n\n`
+          )
+        }
+      }
       res.write(frame('Hello'))
       if (scenario === 'malformed') {
         res.write('data: {broken\n\n')

@@ -136,6 +136,8 @@ export interface ChatRequest {
    * here means prompt.ts stays modality-agnostic and testable as plain strings.
    */
   readonly imageDataUrl?: string
+  /** Ask the desktop to turn the model's thinking on or off. Omitted = the model's default. */
+  readonly thinking?: boolean
 }
 
 /** An OpenAI multimodal content part. */
@@ -193,7 +195,12 @@ export function chatBody(req: ChatRequest): string {
     model: req.model,
     messages,
     stream: true,
-    ...(req.temperature === undefined ? {} : { temperature: req.temperature })
+    ...(req.temperature === undefined ? {} : { temperature: req.temperature }),
+    // The desktop decides HOW to switch thinking for the loaded model; a client only says
+    // WHETHER (desktop chat-payload.ts requestedThinking/applyThinkingPayload).
+    ...(req.thinking === undefined
+      ? {}
+      : { chat_template_kwargs: { enable_thinking: req.thinking } })
   })
 }
 

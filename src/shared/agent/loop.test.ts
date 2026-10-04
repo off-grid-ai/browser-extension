@@ -106,3 +106,9 @@ describe('assistantToolTurn / toolResult', () => {
     expect(long.role === 'tool' && long.content.endsWith('[Truncated.]')).toBe(true)
   })
 })
+
+describe('agent thinking', () => {
+  it('turns thinking off for agent steps', () => {
+    expect(JSON.parse(agentBody('m', [])).chat_template_kwargs).toEqual({ enable_thinking: false })
+  })
+})

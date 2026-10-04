@@ -114,4 +114,17 @@ test.describe('capabilities from the gateway', () => {
     await expect(page.getByRole('menuitemcheckbox', { name: 'Create image' })).toBeVisible()
     await expect(page.getByRole('menuitemcheckbox', { name: 'Agent' })).toBeVisible()
   })
+  test('shows a thinking model reasoning, then the answer with a collapsed thought process', async () => {
+    ;({ context, gateway } = await launch('thinking'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Say hello')
+
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    const thought = page.getByRole('button', { name: /Thought process/ })
+    await expect(thought).toBeVisible()
+    await thought.click()
+    await expect(page.getByText('The user wants a greeting. Keep it short.')).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/chat-thinking.png', animations: 'disabled' })
+  })
 })

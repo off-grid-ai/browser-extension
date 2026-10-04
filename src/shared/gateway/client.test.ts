@@ -396,3 +396,13 @@ describe('GatewayClient.chat', () => {
     expect(seen.method).toBe('POST')
   })
 })
+
+describe('chatBody thinking', () => {
+  it('passes the thinking switch only when asked', () => {
+    const base = { model: 'm', messages: [{ role: 'user' as const, content: 'q' }] }
+    expect('chat_template_kwargs' in JSON.parse(chatBody(base))).toBe(false)
+    expect(JSON.parse(chatBody({ ...base, thinking: false })).chat_template_kwargs).toEqual({
+      enable_thinking: false
+    })
+  })
+})
