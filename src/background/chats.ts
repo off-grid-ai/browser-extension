@@ -1,17 +1,21 @@
 // Chat sync through the desktop link. A shell (excluded from coverage): merging, caps and
 // validation are shared/desktop/merge.ts and shared/chat/library.ts, both tested.
 //
-// The local library stays the source of what the panel shows (and works offline); the desktop
-// is pushed every saved chat and pulled on open, so a chat started in either place shows in
-// both lists.
+// The local library stays the source of what the panel shows (and works offline). A sync runs
+// both ways: the desktop's list is merged in, and every local chat it lacks (or holds an
+// older copy of) is sent to it. It runs when the panel opens and the moment pairing
+// completes; each saved chat is also pushed as it is saved.
 
 import browser from 'webextension-polyfill'
 import { LIBRARY_KEY, parseLibrary, type ChatLibrary } from '@shared/chat/library'
-import { mergeLibrary, toDesktopConversation } from '@shared/desktop/merge'
+import {
+  chatsToPush,
+  mergeLibrary,
+  ORIGINS_KEY,
+  toDesktopConversation
+} from '@shared/desktop/merge'
 import type { ConversationOrigin } from '@shared/desktop/link'
 import { desktop } from './desktop'
-
-const ORIGINS_KEY = 'offgrid.chat-origins.v1'
 
 export interface PullResult {
   readonly library: ChatLibrary
@@ -35,10 +39,30 @@ export async function pullChats(): Promise<PullResult> {
   if (!state.paired) {
     return local
   }
-  const merged = mergeLibrary(local.library, await desktop.listConversations())
+  const remote = await desktop.listConversations()
+  const merged = mergeLibrary(local.library, remote)
   const origins = { ...local.origins, ...merged.origins }
   await browser.storage.local.set({ [LIBRARY_KEY]: merged.library, [ORIGINS_KEY]: origins })
+  await Promise.allSettled(
+    chatsToPush(local.library, remote).map((chat) =>
+      desktop.putConversation(toDesktopConversation(chat, origins[chat.id] ?? 'browser'))
+    )
+  )
   return { library: merged.library, origins }
+}
+
+let syncedPairing = false
+
+/** Sync once when the link becomes paired; reset when it is not. Called with each state read. */
+export function syncOnPairing(paired: boolean): void {
+  if (paired && !syncedPairing) {
+    syncedPairing = true
+    void pullChats().catch(() => {
+      syncedPairing = false
+    })
+  } else if (!paired) {
+    syncedPairing = false
+  }
 }
 
 export async function pushChat(id: string): Promise<boolean> {

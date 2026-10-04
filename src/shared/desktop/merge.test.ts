@@ -10,6 +10,7 @@ import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from '../chat/
 import type { DesktopConversation } from './link'
 import {
   capChats,
+  chatsToPush,
   isConversationOrigin,
   mergeLibrary,
   parseConversation,
@@ -107,6 +108,26 @@ describe('mergeLibrary', () => {
     const before = JSON.stringify([local, remotes])
     mergeLibrary(local, remotes)
     expect(JSON.stringify([local, remotes])).toBe(before)
+  })
+})
+
+describe('chatsToPush', () => {
+  it('sends chats the desktop lacks or holds an older copy of', () => {
+    const local = lib(
+      chat('only-here', 5),
+      chat('newer-here', 9),
+      chat('same', 4),
+      chat('older', 2)
+    )
+    const theirs = [remote('newer-here', 3), remote('same', 4), remote('older', 8)]
+    expect(chatsToPush(local, theirs).map((c) => c.id)).toEqual(['only-here', 'newer-here'])
+  })
+
+  it('sends everything to an empty desktop and ignores malformed remote entries', () => {
+    const local = lib(chat('a', 1), chat('b', 2))
+    const junk = [{ id: 'a' } as unknown as DesktopConversation]
+    expect(chatsToPush(local, junk).map((c) => c.id)).toEqual(['a', 'b'])
+    expect(chatsToPush(lib(), [remote('x', 1)])).toEqual([])
   })
 })
 

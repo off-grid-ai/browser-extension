@@ -58,6 +58,8 @@ export interface StubDesktopBridge {
   readonly wire: string[]
   features: BridgeFeatures
   approve: boolean
+  /** The desktop's chat list, to assert what the browser sent it. */
+  conversations(): Promise<readonly { id: string; title: string; origin: string }[]>
   handle(req: IncomingMessage, res: ServerResponse): boolean
 }
 
@@ -75,6 +77,7 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     wire: [],
     features,
     approve: true,
+    conversations: () => demo.listConversations(),
     handle: () => false,
     browser: () => linked,
     upgrade: () => false

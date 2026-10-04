@@ -16,6 +16,9 @@ import {
 import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from '../chat/persisted'
 import { CONVERSATION_ORIGINS, type ConversationOrigin, type DesktopConversation } from './link'
 
+/** Storage key for where each chat started. Written by the worker, read by the panel. */
+export const ORIGINS_KEY = 'offgrid.chat-origins.v1'
+
 export interface MergeResult {
   readonly library: ChatLibrary
   /** Where each chat in `library` started. Chats only ever seen locally are 'browser'. */
@@ -124,4 +127,25 @@ export function mergeLibrary(
     origins[c.id] = remoteOrigin.get(c.id) ?? 'browser'
   }
   return { library: { version: 2, chats }, origins }
+}
+
+/**
+ * The local chats the desktop should receive: ones it does not have, and ones edited here
+ * since its copy. The other half of a two-way sync with mergeLibrary. Pure.
+ */
+export function chatsToPush(
+  local: ChatLibrary,
+  remote: readonly DesktopConversation[]
+): StoredChat[] {
+  const theirs = new Map<string, number>()
+  for (const raw of remote) {
+    const c = parseConversation(raw)
+    if (c !== null) {
+      theirs.set(c.id, c.updatedAt)
+    }
+  }
+  return local.chats.filter((c) => {
+    const at = theirs.get(c.id)
+    return at === undefined || c.updatedAt > at
+  })
 }

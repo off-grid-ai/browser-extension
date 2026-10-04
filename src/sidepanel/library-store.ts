@@ -15,6 +15,7 @@ import {
   type ChatLibrary
 } from '@shared/chat/library'
 import { CONVERSATION_KEY, type PersistedTurn } from '@shared/chat/persisted'
+import { ORIGINS_KEY } from '@shared/desktop/merge'
 import { rpc } from './rpc'
 
 /** Where each chat started, when the desktop told us. Absent = this browser. */
@@ -65,6 +66,27 @@ browser.storage.local.onChanged.addListener((changes) => {
     current = parseLibrary(change.newValue)
   }
 })
+
+/**
+ * Follow syncs the worker writes (pairing just completed, another panel), so history updates
+ * without reopening the panel. Returns the unsubscribe.
+ */
+export function onLibrarySynced(
+  listener: (update: { library?: ChatLibrary; origins?: ChatOrigins }) => void
+): () => void {
+  const onChange = (changes: Record<string, { newValue?: unknown }>) => {
+    const lib = changes[LIBRARY_KEY]
+    const org = changes[ORIGINS_KEY]
+    if (lib || org) {
+      listener({
+        ...(lib ? { library: parseLibrary(lib.newValue) } : {}),
+        ...(org ? { origins: (org.newValue as ChatOrigins | undefined) ?? {} } : {})
+      })
+    }
+  }
+  browser.storage.local.onChanged.addListener(onChange)
+  return () => browser.storage.local.onChanged.removeListener(onChange)
+}
 
 function mutate(change: (library: ChatLibrary) => ChatLibrary): Promise<ChatLibrary> {
   current = change(current)

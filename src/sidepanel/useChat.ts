@@ -18,6 +18,7 @@ import {
 } from './chat-state'
 import {
   loadLibrary,
+  onLibrarySynced,
   pullFromDesktop,
   removeAllChats,
   removeChat,
@@ -114,6 +115,19 @@ export function useChat(): UseChat {
       cancelled = true
     }
   }, [])
+
+  useEffect(
+    () =>
+      onLibrarySynced((update) => {
+        if (update.library) {
+          setLibrary(update.library)
+        }
+        if (update.origins) {
+          setOrigins(update.origins)
+        }
+      }),
+    []
+  )
 
   // Save whenever a turn settles. Gated on `busy` so this writes once per exchange.
   useEffect(() => {

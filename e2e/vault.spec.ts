@@ -175,20 +175,32 @@ test.describe('vault and desktop link', () => {
     await panel.screenshot({ path: 'e2e/screenshots/vault-security.png' })
   })
 
-  test('desktop chats appear in history once paired', async () => {
+  test('pairing syncs chats both ways, with no panel reopen', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
+    // A chat from before pairing.
+    await panel.getByLabel('Message').fill('Plan a weekend in Lisbon')
+    await panel.getByRole('button', { name: 'Send' }).click()
+    await expect(panel.getByRole('button', { name: 'Send' })).toBeVisible()
+
     await panel.getByRole('button', { name: 'Settings' }).click()
     await panel.getByRole('tab', { name: 'Desktop' }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/settings-desktop.png' })
 
-    await panel.reload()
+    // The desktop received the browser's chat.
+    await expect
+      .poll(async () => (await gateway!.desktop.conversations()).map((c) => c.title))
+      .toContain('Plan a weekend in Lisbon')
+
+    // And its chats are in this panel's history, without reopening it.
+    await panel.getByRole('button', { name: 'Back' }).click()
     await panel.getByRole('button', { name: 'Chat history' }).click()
     const drawer = panel.getByRole('dialog', { name: 'Chat history' })
     await expect(drawer.getByText('Trip notes (from desktop, demo)')).toBeVisible()
     await expect(drawer.getByText('Desktop', { exact: true })).toBeVisible()
+    await expect(drawer.getByText('Plan a weekend in Lisbon')).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/history-desktop-chat.png' })
   })
 })
