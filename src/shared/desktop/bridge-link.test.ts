@@ -181,7 +181,7 @@ describe('BridgeLink against the real bridge service', () => {
     })
     expect(await w.link.runTool('mail_send', {})).toEqual({
       ok: false,
-      output: 'tools_unavailable'
+      output: 'This tool needs Off Grid AI Pro on the desktop.'
     })
   })
 
@@ -202,6 +202,11 @@ describe('BridgeLink against the real bridge service', () => {
     expect(await w.link.tools()).toEqual([])
     expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
       id: 'v1',
+      type: 'status',
+      state: 'not_paired'
+    })
+    expect(await w.link.vault({ id: 'v2', type: 'list' })).toEqual({
+      id: 'v2',
       type: 'denied',
       reason: 'not_paired'
     })
@@ -215,5 +220,30 @@ describe('BridgeLink against the real bridge service', () => {
         turns: []
       })
     ).rejects.toThrow()
+  })
+
+  it('the vault pairing request starts a real pairing', async () => {
+    const w = await world()
+    const res = await w.link.vault({ id: 'v1', type: 'pairingCode' })
+    expect(res).toMatchObject({ id: 'v1', type: 'pairing' })
+    expect((await w.link.state()).pairing).toBe('waiting')
+  })
+
+  it('refuses a desktop that speaks another protocol version', async () => {
+    const link = createBridgeLink({
+      transport: {
+        request: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => '{"v":99,"publicKey":"x"}',
+          async *stream() {}
+        })
+      },
+      keys: { load: async () => null, save: async () => undefined },
+      deviceName: 'x',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    await expect(link.pair()).rejects.toThrow(/cannot pair/)
   })
 })

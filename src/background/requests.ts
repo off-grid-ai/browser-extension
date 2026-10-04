@@ -45,7 +45,10 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'autofill.newPassword': async () => undefined,
   'autofill.scan': async () => undefined,
   'desktop.state': () => desktop.state(),
-  'desktop.pair': () => desktop.pair(),
+  'desktop.pair': () =>
+    desktop.pair().catch((e: unknown) => ({
+      error: e instanceof Error ? e.message : 'Could not reach Off Grid AI Desktop.'
+    })),
   'chats.pull': () => pullChats(),
   'chats.push': (r) => pushChat(r.id).catch(() => false),
   'chats.delete': (r) => deleteChat(r.id).catch(() => false),

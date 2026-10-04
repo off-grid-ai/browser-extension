@@ -8,19 +8,26 @@ describe('parsePrefs', () => {
 
   it('keeps valid fields', () => {
     expect(
-      parsePrefs({ voice: 'af_heart', autoRead: true, speechRate: 1.25, enterToSend: false })
+      parsePrefs({
+        voice: 'af_heart',
+        autoRead: true,
+        speechRate: 1.25,
+        enterToSend: false,
+        desktopDemo: true
+      })
     ).toEqual({
       voice: 'af_heart',
       autoRead: true,
       speechRate: 1.25,
-      enterToSend: false
+      enterToSend: false,
+      desktopDemo: true
     })
   })
 
   it('falls back per field on bad values', () => {
-    expect(parsePrefs({ voice: '', autoRead: 'yes', speechRate: 9, enterToSend: 1 })).toEqual(
-      DEFAULT_PREFS
-    )
+    expect(
+      parsePrefs({ voice: '', autoRead: 'yes', speechRate: 9, enterToSend: 1, desktopDemo: 'on' })
+    ).toEqual(DEFAULT_PREFS)
   })
 })
 

@@ -21,7 +21,7 @@ import {
 } from '@phosphor-icons/react'
 import type { EntryKind, ItemSummary } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
-import { PairButton } from '../DesktopPairing'
+import { VaultGateNotice } from './VaultGateNotice'
 import { PillTabs, Screen, SectionLabel, Spinner } from '../ui'
 import { useVault } from './useVault'
 import { VaultItemView } from './VaultItemView'
@@ -115,14 +115,8 @@ export function VaultScreen(props: { readonly onBack: () => void }) {
           <Spinner /> Connecting to Off Grid AI Desktop
         </p>
       )}
-      {(vault.state === 'unreachable' || vault.state === 'not_paired') && (
-        <div className="flex flex-col items-start gap-3 p-4">
-          <p className="text-h3 text-text-secondary">
-            Your vault lives in Off Grid AI Desktop. Pair this browser to use it here; nothing is
-            stored in the browser.
-          </p>
-          <PairButton onPaired={() => void vault.refresh()} />
-        </div>
+      {vault.state !== 'checking' && (
+        <VaultGateNotice gate={vault.state} onPaired={() => void vault.refresh()} />
       )}
       {locked && (
         <div className="flex flex-col items-start gap-3 p-4">

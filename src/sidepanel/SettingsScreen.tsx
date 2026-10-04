@@ -54,7 +54,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       <div className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
-        {tab === 'desktop' && <DesktopSettings />}
+        {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'general' && <GeneralSettings {...props} />}
       </div>
     </Screen>

@@ -11,9 +11,9 @@ import type {
   ItemSummary,
   MatchEntry,
   VaultRequest,
-  VaultResponse,
-  VaultState
+  VaultResponse
 } from '@shared/vault/protocol'
+import { vaultGate, type VaultGate } from '@shared/vault/gate'
 import { rpc } from '../rpc'
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
@@ -27,7 +27,7 @@ export async function vaultCall(request: VaultCall): Promise<VaultResponse | nul
 }
 
 export interface VaultHandle {
-  readonly state: VaultState | 'checking' | 'unreachable'
+  readonly state: VaultGate | 'checking'
   readonly items: readonly ItemSummary[]
   readonly site: SiteInfo
   readonly matches: readonly MatchEntry[]
@@ -47,13 +47,9 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
   const [notice, setNotice] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
-    const status = await vaultCall({ type: 'status' })
-    if (status?.type !== 'status') {
-      setState('unreachable')
-      return
-    }
-    setState(status.state)
-    if (status.state !== 'unlocked') {
+    const gate = vaultGate(await vaultCall({ type: 'status' }))
+    setState(gate)
+    if (gate !== 'unlocked') {
       setItems([])
       setMatches([])
       return

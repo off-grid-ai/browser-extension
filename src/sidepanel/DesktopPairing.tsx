@@ -1,43 +1,120 @@
-// Pairing this browser with Off Grid AI Desktop: the one link that carries the vault, synced
-// chats and the desktop's tools. Used by Settings and by the vault's not-paired state.
+// Pairing this browser with Off Grid AI Desktop: the one private link that carries the vault,
+// synced chats and the desktop's tools. Used by Settings and by the vault's not-paired state.
+//
+// The flow mirrors pairing a phone: both sides show the same six words, and the user
+// confirms them in the desktop's own window. Matching words mean nothing sat in between.
 
 import { useCallback, useEffect, useState } from 'react'
+import { Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkState } from '@shared/desktop/link'
+import { featureRows } from '@shared/desktop/summary'
+import type { Prefs } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
-import { Row, Spinner } from './ui'
+import { Row, Spinner, Toggle } from './ui'
 
-export function usePairing() {
+const POLL_MS = 1500
+
+export function usePairing(onPaired?: () => void) {
   const [state, setState] = useState<LinkState | null>(null)
   const [code, setCode] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const refresh = useCallback(async () => {
     setState(await rpc<LinkState>({ type: 'desktop.state' }))
   }, [])
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // While the desktop shows its dialog, watch for the answer.
+  const waiting = state?.pairing === 'waiting'
+  useEffect(() => {
+    if (!waiting) {
+      return
+    }
+    const timer = setInterval(() => void refresh(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [waiting, refresh])
+
+  const paired = state?.paired ?? false
+  useEffect(() => {
+    if (paired && code) {
+      setCode(null)
+      onPaired?.()
+    }
+  }, [paired, code, onPaired])
+
   const pair = useCallback(async () => {
-    const r = await rpc<{ code: string }>({ type: 'desktop.pair' })
+    const r = await rpc<{ code?: string; error?: string }>({ type: 'desktop.pair' })
     setCode(r?.code ?? null)
+    setError(r?.code ? null : (r?.error ?? 'Could not reach Off Grid AI Desktop.'))
     await refresh()
   }, [refresh])
-  return { state, code, pair, refresh }
+  return { state, code, error, pair, refresh }
 }
 
-export function PairButton(props: { onPaired?: () => void; label?: string }) {
-  const { pair } = usePairing()
+function PrimaryButton(props: { onClick: () => void; children: string }) {
   return (
     <button
       type="button"
-      onClick={() => void pair().then(props.onPaired)}
-      className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background active:scale-95"
+      onClick={props.onClick}
+      className="og-press rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background"
     >
-      {props.label ?? 'Pair with desktop'}
+      {props.children}
     </button>
   )
 }
 
-export function DesktopSettings() {
-  const { state, code, pair } = usePairing()
+/** The pairing flow, whatever state the link is in. */
+export function PairingCard(props: { onPaired?: () => void }) {
+  const { state, code, error, pair } = usePairing(props.onPaired)
+  if (!state) {
+    return (
+      <p className="flex items-center gap-2 text-meta text-text-muted">
+        <Spinner /> Checking for Off Grid AI Desktop
+      </p>
+    )
+  }
+  if (state.mode === 'unavailable') {
+    return (
+      <p className="text-meta leading-relaxed text-text-muted">
+        Open Off Grid AI Desktop on this computer to pair. If it is open, update it to the latest
+        version.
+      </p>
+    )
+  }
+  if (state.pairing === 'waiting' && code) {
+    return (
+      <div className="og-rise flex flex-col gap-2" role="status">
+        <p className="text-meta text-text-secondary">
+          Check that Off Grid AI Desktop shows the same six words, then choose Pair there.
+        </p>
+        <p className="rounded-md border border-border-light bg-surface px-3 py-2 text-h3 tracking-wide text-text">
+          {code.split('-').join(' ')}
+        </p>
+        <p className="flex items-center gap-2 text-meta text-text-muted">
+          <Spinner /> Waiting for the desktop
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {state.pairing === 'declined' && (
+        <p className="text-meta text-text-muted">Pairing was declined in the desktop.</p>
+      )}
+      {(state.pairing === 'failed' || error) && (
+        <p className="text-meta text-text-muted">{error ?? 'Pairing did not finish. Try again.'}</p>
+      )}
+      <PrimaryButton onClick={() => void pair()}>Pair with desktop</PrimaryButton>
+    </div>
+  )
+}
+
+export function DesktopSettings(props: {
+  prefs: Prefs
+  onPrefs: (change: Partial<Prefs>) => void
+}) {
+  const { state, refresh } = usePairing()
   if (!state) {
     return (
       <p className="flex items-center gap-2 pt-4 text-meta text-text-muted">
@@ -47,34 +124,62 @@ export function DesktopSettings() {
   }
   return (
     <>
-      <Row
-        label={state.desktopName}
-        hint={state.paired ? `Paired as "${state.deviceName}"` : 'Not paired'}
-      >
-        {state.paired ? (
+      <div className="flex items-center gap-2.5 border-b border-border py-3">
+        <Desktop size={18} className="shrink-0 text-text-muted" />
+        <div className="min-w-0 flex-1">
+          <div className="text-h3 text-text-secondary">{state.desktopName}</div>
+          <div className="text-meta text-text-muted">
+            {state.paired ? `Paired as "${state.deviceName}"` : 'Not paired'}
+          </div>
+        </div>
+        {state.paired && (
           <span className="text-label uppercase tracking-wider text-primary">Paired</span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void pair()}
-            className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background"
-          >
-            Pair
-          </button>
         )}
-      </Row>
-      {code && (
-        <p className="py-2 text-meta text-text-secondary">
-          Pairing code: <span className="text-text">{code}</span>. Confirm the same words in Off
-          Grid AI Desktop.
-        </p>
+      </div>
+      {!state.paired && (
+        <div className="py-3">
+          <PairingCard onPaired={() => void refresh()} />
+        </div>
+      )}
+      {state.paired && state.features && (
+        <ul className="py-1">
+          {featureRows(state.features).map((row) => (
+            <li
+              key={row.label}
+              className="flex items-center justify-between gap-3 border-b border-border py-2"
+            >
+              <span className="flex items-center gap-2 text-meta text-text-secondary">
+                {row.on ? (
+                  <Check size={12} weight="bold" className="text-primary" />
+                ) : (
+                  <Minus size={12} className="text-text-disabled" />
+                )}
+                {row.label}
+              </span>
+              {row.note && <span className="text-label text-text-muted">{row.note}</span>}
+            </li>
+          ))}
+        </ul>
       )}
       <p className="pt-3 text-meta leading-relaxed text-text-muted">
-        One link carries your vault, chats and the desktop's tools, the same sync your phone uses.
-        Vault entries stay in the desktop; this browser asks for one at a time.
-        {state.mode === 'stub' &&
-          ' This build talks to a stub desktop with demo data until the sync transport ships (docs/SYNC_BRIDGE.md).'}
+        The link is end-to-end encrypted with a key that never leaves this browser, over loopback
+        only. This browser does not count toward your synced device limit.
       </p>
+      {(state.mode === 'unavailable' || state.mode === 'stub') && (
+        <Row
+          label="Demo desktop"
+          hint="Try the vault, synced chats and tools with sample data until the desktop is running"
+        >
+          <Toggle
+            label="Demo desktop"
+            checked={props.prefs.desktopDemo}
+            onChange={(desktopDemo) => {
+              props.onPrefs({ desktopDemo })
+              setTimeout(() => void refresh(), 100)
+            }}
+          />
+        </Row>
+      )}
     </>
   )
 }

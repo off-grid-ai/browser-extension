@@ -13,9 +13,16 @@ export interface Prefs {
   readonly speechRate: number
   /** Send on Enter (Shift+Enter for a newline) vs. Ctrl/Cmd+Enter. */
   readonly enterToSend: boolean
+  /** Use the built-in demo desktop when Off Grid AI Desktop is not reachable. */
+  readonly desktopDemo: boolean
 }
 
-export const DEFAULT_PREFS: Prefs = { autoRead: false, speechRate: 1, enterToSend: true }
+export const DEFAULT_PREFS: Prefs = {
+  autoRead: false,
+  speechRate: 1,
+  enterToSend: true,
+  desktopDemo: false
+}
 
 export const SPEECH_RATES = [0.75, 1, 1.25, 1.5] as const
 
@@ -32,6 +39,7 @@ export function parsePrefs(raw: unknown): Prefs {
       ? (r.speechRate as number)
       : DEFAULT_PREFS.speechRate,
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
+    desktopDemo: r.desktopDemo === true,
     ...(voice ? { voice } : {})
   }
 }

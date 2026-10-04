@@ -55,6 +55,17 @@ export interface BridgeLinkOptions {
 
 class Unauthorized extends Error {}
 
+/** The desktop answers with short codes; these are what a person (or the model) reads. */
+const ERROR_COPY: Record<string, string> = {
+  tools_unavailable: 'This tool needs Off Grid AI Pro on the desktop.',
+  connectors_unavailable: 'No connectors are set up in Off Grid AI Desktop.',
+  chats_unavailable: 'Chat sync is off in Off Grid AI Desktop.'
+}
+const readable = (error: unknown) => {
+  const message = error instanceof Error ? error.message : 'failed'
+  return ERROR_COPY[message] ?? message
+}
+
 const DESKTOP_NAME = 'Off Grid AI Desktop'
 
 function parseFeatures(raw: unknown): LinkFeatures | null {
@@ -198,6 +209,21 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
     }
   }
 
+  async function pair(): Promise<{ code: string }> {
+    const id = await identity()
+    const res = await opts.transport.request(`${base}/extension/info`, { method: 'GET' })
+    const info = JSON.parse(await res.text()) as { v?: unknown; publicKey?: unknown }
+    if (info.v !== BRIDGE_VERSION || typeof info.publicKey !== 'string') {
+      throw new Error('This version of Off Grid AI Desktop cannot pair with the extension.')
+    }
+    const ownKey = await exportPublicKey(id.keyPair.publicKey)
+    const code = await pairingCode(ownKey, info.publicKey)
+    pairing = 'waiting'
+    // Completes when the user answers the desktop's dialog; state() reports progress.
+    void finishPairing(id, info.publicKey, ownKey)
+    return { code }
+  }
+
   return {
     async state() {
       try {
@@ -212,22 +238,12 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
       }
     },
 
-    async pair() {
-      const id = await identity()
-      const res = await opts.transport.request(`${base}/extension/info`, { method: 'GET' })
-      const info = JSON.parse(await res.text()) as { v?: unknown; publicKey?: unknown }
-      if (info.v !== BRIDGE_VERSION || typeof info.publicKey !== 'string') {
-        throw new Error('This version of Off Grid AI Desktop cannot pair with the extension.')
-      }
-      const ownKey = await exportPublicKey(id.keyPair.publicKey)
-      const code = await pairingCode(ownKey, info.publicKey)
-      pairing = 'waiting'
-      // Completes when the user answers the desktop's dialog; state() reports progress.
-      void finishPairing(id, info.publicKey, ownKey)
-      return { code }
-    },
+    pair,
 
     async vault(request: VaultRequest): Promise<VaultResponse> {
+      if (request.type === 'pairingCode') {
+        return { id: request.id, type: 'pairing', code: (await pair()).code }
+      }
       try {
         const parsed = parseResponse(await rpc('vault', { request }))
         return (
@@ -235,7 +251,9 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         )
       } catch (error) {
         if (error instanceof Unauthorized) {
-          return { id: request.id, type: 'denied', reason: 'not_paired' }
+          return request.type === 'status'
+            ? { id: request.id, type: 'status', state: 'not_paired' }
+            : { id: request.id, type: 'denied', reason: 'not_paired' }
         }
         const message = error instanceof Error ? error.message : 'failed'
         return message === 'pro_required'
@@ -274,7 +292,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         const output = typeof r.output === 'string' ? r.output : ''
         return r.ok === true ? { ok: true, output } : { ok: false, output }
       } catch (error) {
-        return { ok: false, output: error instanceof Error ? error.message : 'failed' }
+        return { ok: false, output: readable(error) }
       }
     }
   }
