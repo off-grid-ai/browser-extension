@@ -5,15 +5,11 @@ import type { CatalogKind } from '../capabilities'
 import type { ActiveModels, CatalogEntry, ModelInventory } from './models'
 
 /**
- * Which tab a model shows on, the desktop's rule (ModelsScreen + @offgrid/models
- * modelSupportsKind): its own kind, vision models on Text too, grounders on Computer use too.
+ * Which tab a model shows on, Off Grid AI Mobile's rule (offGridDesktopModels.ts
+ * categoryForKind): text, vision and chat models are all Text.
  */
-export function showsOnTab(e: Pick<CatalogEntry, 'kind' | 'grounder'>, tab: CatalogKind): boolean {
-  return (
-    e.kind === tab ||
-    (tab === 'text' && e.kind === 'vision') ||
-    (tab === 'computer_use' && e.grounder)
-  )
+export function showsOnTab(e: Pick<CatalogEntry, 'kind'>, tab: CatalogKind): boolean {
+  return e.kind === tab || (tab === 'text' && (e.kind === 'vision' || e.kind === 'chat'))
 }
 
 export type CardState = 'active' | 'installed'
@@ -32,8 +28,8 @@ export function isActiveModel(e: Pick<CatalogEntry, 'id' | 'files'>, activeId: s
 }
 
 /**
- * The models a tab offers to switch to: what the desktop has installed, plus models served
- * by a remote server it is connected to. Downloading stays in the desktop. Active first,
+ * The models a tab offers to switch to: what the desktop reports installed (its remote
+ * models included). Never a model that is not downloaded; downloading stays in the desktop. Active first,
  * then catalog order. An optional query filters on name, org and tags.
  */
 export function modelCards(
@@ -47,22 +43,26 @@ export function modelCards(
 ): ModelCard[] {
   const installed = new Set(input.installed)
   const q = query.trim().toLowerCase()
-  return input.catalog
-    .filter((e) => showsOnTab(e, kind))
-    .filter((e) => installed.has(e.id) || (e.remote && !e.comingSoon))
-    .filter(
-      (e) => !q || [e.name, e.org ?? '', ...e.tags].some((field) => field.toLowerCase().includes(q))
-    )
-    .map((e): ModelCard => ({
-      ...e,
-      state: isActiveModel(e, input.active[kind]) ? 'active' : 'installed'
-    }))
-    .map((card, index) => ({ card, index }))
-    .sort(
-      (a, b) =>
-        Number(b.card.state === 'active') - Number(a.card.state === 'active') || a.index - b.index
-    )
-    .map(({ card }) => card)
+  return (
+    input.catalog
+      .filter((e) => showsOnTab(e, kind))
+      // Installed only, as mobile does. The desktop counts connected remote models as installed.
+      .filter((e) => installed.has(e.id))
+      .filter(
+        (e) =>
+          !q || [e.name, e.org ?? '', ...e.tags].some((field) => field.toLowerCase().includes(q))
+      )
+      .map((e): ModelCard => ({
+        ...e,
+        state: isActiveModel(e, input.active[kind]) ? 'active' : 'installed'
+      }))
+      .map((card, index) => ({ card, index }))
+      .sort(
+        (a, b) =>
+          Number(b.card.state === 'active') - Number(a.card.state === 'active') || a.index - b.index
+      )
+      .map(({ card }) => card)
+  )
 }
 
 export interface TextModelChoices {

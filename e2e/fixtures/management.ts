@@ -23,7 +23,15 @@ export interface ManagementState {
 
 export function createManagementState(): ManagementState {
   return {
-    installed: new Set(['stub-model', 'stub-coder', 'stub-large', 'stub-image', 'kokoro']),
+    // Like OGAD's listInstalled: downloaded models plus connected remote ones.
+    installed: new Set([
+      'stub-model',
+      'stub-coder',
+      'stub-large',
+      'stub-image',
+      'kokoro',
+      'remote-gemini'
+    ]),
     active: { text: 'stub-model', speech: 'kokoro', image: null, transcription: null },
     settings: {
       temperature: 0.7,

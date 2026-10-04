@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { deriveSessionKey, generateKeyPair, open, seal } from './protocol'
 import {
   createChannel,
@@ -163,8 +163,8 @@ describe('connectBrowserSocket', () => {
   it('drops the link on a frame it cannot open', async () => {
     const { ws } = await linked()
     ws.fire('message', '{"n":"AAAAAAAAAAAAAAAA","c":"AAAA"}')
-    await tick()
-    expect(ws.closedWith).toBe(1008)
+    // Opening the frame is WebCrypto work: wait for it rather than a fixed tick.
+    await vi.waitFor(() => expect(ws.closedWith).toBe(1008))
   })
 
   it('gives up when the desktop does not answer correctly', async () => {

@@ -3,7 +3,7 @@
 //
 //   GET  /v1/models/catalog            { kinds, models: CatalogEntry[] }
 //   GET  /v1/models/installed          { installed: id[] }
-//   GET  /v1/models/active             { text, computer_use, image, speech, transcription }
+//   GET  /v1/models/active             { text, image, speech, transcription, ... }
 //   POST /v1/models/activate  { id, kind } { success, error? }
 //
 // Pure: parsers and the card derivation are tested; the client rides the Transport seam.
@@ -22,7 +22,6 @@ export { KIND_LABEL, MODEL_TABS, type CatalogKind } from '../capabilities'
 const ACTIVE_KEY: Record<CatalogKind, string> = {
   text: 'text',
   image: 'image',
-  computer_use: 'computer_use',
   voice: 'speech',
   transcription: 'transcription'
 }
@@ -30,8 +29,8 @@ const ACTIVE_KEY: Record<CatalogKind, string> = {
 export interface CatalogEntry {
   readonly id: string
   readonly name: string
-  /** The desktop's kind. `vision` models are text models that also read images. */
-  readonly kind: CatalogKind | 'vision' | 'other'
+  /** The desktop's kind. `vision` and `chat` models are text models (vision reads images). */
+  readonly kind: CatalogKind | 'vision' | 'chat' | 'other'
   readonly org?: string
   readonly params?: string
   readonly minRamGb?: number
@@ -42,8 +41,6 @@ export interface CatalogEntry {
   readonly remote: boolean
   /** A vision kind, or the catalog's Vision tag. */
   readonly vision: boolean
-  /** A GUI grounder: also serves the Computer use rail. */
-  readonly grounder: boolean
   /** File names, which the desktop may report as the active id (see isActiveModel). */
   readonly files: readonly string[]
   readonly note?: string
@@ -56,7 +53,7 @@ const optString = (v: unknown): string | undefined => (typeof v === 'string' && 
 const optNumber = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined
 
-const KINDS: readonly string[] = [...MODEL_TABS, 'vision']
+const KINDS: readonly string[] = [...MODEL_TABS, 'vision', 'chat']
 
 function parseKind(v: unknown): CatalogEntry['kind'] {
   return typeof v === 'string' && KINDS.includes(v) ? (v as CatalogEntry['kind']) : 'other'
@@ -88,7 +85,6 @@ function parseEntry(raw: unknown): CatalogEntry | null {
       kind === 'vision' ||
       (Array.isArray(raw.tags) &&
         raw.tags.some((t) => typeof t === 'string' && t.toLowerCase() === 'vision')),
-    grounder: raw.grounder === true,
     files: files.flatMap((f) =>
       isObject(f) && typeof f.name === 'string' && f.name ? [f.name] : []
     ),

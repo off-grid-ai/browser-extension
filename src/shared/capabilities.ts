@@ -2,14 +2,13 @@
 // and the gateway clients need. Kept here, outside shared/gateway, so validating a message
 // never drags gateway code into a page-injected bundle.
 
-/** Catalog kinds, in the order the desktop's Models tabs show them. */
-export const MODEL_TABS = ['text', 'image', 'computer_use', 'voice', 'transcription'] as const
+/** The model kinds a consumer switches, as Off Grid AI Mobile does (offGridDesktopModels.ts). */
+export const MODEL_TABS = ['text', 'image', 'voice', 'transcription'] as const
 export type CatalogKind = (typeof MODEL_TABS)[number]
 
 export const KIND_LABEL: Record<CatalogKind, string> = {
   text: 'Text',
   image: 'Image',
-  computer_use: 'Computer Use',
   voice: 'Voice',
   transcription: 'Transcription'
 }

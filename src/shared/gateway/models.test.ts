@@ -57,7 +57,6 @@ const CATALOG = {
 const NONE: ActiveModels = {
   text: null,
   image: null,
-  computer_use: null,
   voice: null,
   transcription: null
 }
@@ -114,7 +113,6 @@ describe('parseInstalled / parseActive', () => {
       text: 'gemma',
       voice: 'kokoro',
       image: null,
-      computer_use: null,
       transcription: null
     })
   })
@@ -162,29 +160,29 @@ describe('modelCards', () => {
     expect(modelCards(input, 'image').map((c) => c.id)).toEqual(['sdxl'])
   })
 
-  it('follows the desktop tab rule: vision on Text, grounders on Computer use too', () => {
+  it('follows mobile: text, vision and chat models on Text, installed ones only', () => {
     const real = parseCatalog(
       JSON.stringify({
         models: [
           { id: 'qwen35', name: 'Qwen 3.5 9B', kind: 'vision' },
           { id: 'smol', name: 'SmolLM2', kind: 'text' },
-          { id: 'holo', name: 'Holo', kind: 'vision', grounder: true },
+          { id: 'chat', name: 'Chat', kind: 'chat' },
           { id: 'cu', name: 'Decider', kind: 'computer_use' },
-          { id: 'remote', name: 'Gemini', kind: 'vision', remoteServerId: 'openrouter' }
+          { id: 'remote', name: 'Gemini', kind: 'vision', remoteServerId: 'openrouter' },
+          { id: 'not-here', name: 'Not downloaded', kind: 'vision', remoteServerId: 'x' }
         ]
       })
     )
     const tab = (k: CatalogKind) =>
       modelCards(
-        { catalog: real, installed: ['qwen35', 'smol', 'holo', 'cu'], active: NONE },
+        { catalog: real, installed: ['qwen35', 'smol', 'chat', 'cu', 'remote'], active: NONE },
         k
       ).map((c) => c.id)
-    expect(tab('text')).toEqual(['qwen35', 'smol', 'holo', 'remote'])
-    expect(tab('computer_use')).toEqual(['holo', 'cu'])
+    expect(tab('text')).toEqual(['qwen35', 'smol', 'chat', 'remote'])
     expect(tab('image')).toEqual([])
-    expect(real[0]).toMatchObject({ kind: 'vision', vision: true, grounder: false })
-    expect(real[2]).toMatchObject({ grounder: true })
-    expect(showsOnTab({ kind: 'other', grounder: false }, 'text')).toBe(false)
+    expect(real[0]).toMatchObject({ kind: 'vision', vision: true })
+    expect(real[3]).toMatchObject({ kind: 'other' })
+    expect(showsOnTab({ kind: 'other' }, 'text')).toBe(false)
   })
 
   it('filters by name, org and tag', () => {
@@ -237,11 +235,12 @@ describe('textModelChoices', () => {
         ]
       })
     ),
-    installed: ['qwen', 'smol', 'bonsai'],
+    // The desktop lists connected remote models as installed; 'soon' is not.
+    installed: ['qwen', 'smol', 'bonsai', 'gemini', 'cuda'],
     active: { ...NONE, text: 'smol' }
   }
 
-  it('lists installed and remote text models, active first, and nothing else', () => {
+  it('lists installed text models (remote included), active first, and nothing else', () => {
     const choices = textModelChoices(inventory)
     expect(choices.current?.id).toBe('smol')
     expect(choices.onDevice.map((c) => c.id)).toEqual(['smol', 'qwen', 'bonsai'])
