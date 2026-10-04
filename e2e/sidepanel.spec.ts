@@ -44,10 +44,30 @@ test.describe('side panel chat', () => {
 
     await expect(page.getByText('Hello from the stub')).toBeVisible()
     await expect(page.getByLabel('You')).toBeVisible()
-    // Answers carry ChatGPT's action row once they settle.
-    await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Regenerate' })).toBeVisible()
+    // Answers carry the desktop's "..." menu once they settle.
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Regenerate' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close menu' }).click()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-streamed-reply.png' })
+  })
+
+  test('Regenerate keeps the earlier answer as a version to step back to', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+
+    await send(page, 'Say hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await page.getByRole('menuitem', { name: 'Regenerate' }).click()
+
+    await expect(page.getByText('2/2')).toBeVisible()
+    await page.getByRole('button', { name: 'Previous answer' }).click()
+    await expect(page.getByText('1/2')).toBeVisible()
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    expect(gateway?.chatBodies()).toHaveLength(2)
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
   })
 
   test('renders the user turn immediately, before any token arrives', async () => {
@@ -94,7 +114,7 @@ test.describe('side panel chat', () => {
     await expect(page.getByText(/Off Grid AI Desktop is not running/)).toBeVisible()
     // With no model there is nothing to send to, so the control must be disabled rather
     // than accepting a message that can only fail.
-    await page.getByLabel('Message').fill('hello')
+    await page.getByRole('textbox', { name: 'Message' }).fill('hello')
     await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })
   })
@@ -106,20 +126,19 @@ test.describe('side panel chat', () => {
     await expect(page.getByText(/activate a model/i)).toBeVisible()
   })
 
-  test('surfaces a clear reason when page text cannot be read', async () => {
-    // The panel is an extension page, so there is no host page to extract from. This is the
-    // same failure shape as opening the panel without an activeTab grant, and the point is
-    // that it explains itself instead of silently sending a context-free question.
+  test('asks without the page, quietly, when no page can be read', async () => {
+    // The page goes with a question automatically when it can be read. The panel here is an
+    // extension page with nothing to read, so a typed question is an ordinary turn: no
+    // notice, no Page chip, and the stub still answers. (A starter card that is ABOUT the
+    // page explains itself instead; see the starter-card test.)
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Add' }).click()
-    await page.getByRole('menuitemcheckbox', { name: 'Use page' }).click()
-    await expect(page.getByRole('button', { name: 'Remove Page' })).toBeVisible()
     await send(page, 'What is on this page?')
-
-    await expect(page.getByRole('status')).toBeVisible()
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByLabel('You')).not.toContainText('Page')
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-page-text-denied.png' })
   })
 

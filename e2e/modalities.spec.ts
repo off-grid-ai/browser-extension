@@ -21,7 +21,10 @@ test.describe('modalities', () => {
 
     await page.getByRole('button', { name: 'Add' }).click()
     await page.getByRole('menuitemcheckbox', { name: 'Create image' }).click()
-    await expect(page.getByLabel('Message')).toHaveAttribute('placeholder', 'Describe an image')
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
+      'placeholder',
+      'Describe an image'
+    )
     await send(page, 'a lighthouse at dusk')
 
     const image = page.getByRole('img', { name: 'Generated image' })
@@ -43,8 +46,11 @@ test.describe('modalities', () => {
     await send(page, 'Say hello')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Read aloud' }).click()
-    await expect(page.getByRole('button', { name: 'Stop reading' })).toBeVisible()
+    // Read aloud lives in the answer's "..." menu, as on the desktop.
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await page.getByRole('menuitem', { name: 'Read aloud' }).click()
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await expect(page.getByRole('menuitem', { name: 'Stop' })).toBeVisible()
     const speech = gateway?.management.log.find((l) => l.startsWith('POST /v1/audio/speech'))
     expect(speech).toContain('"input":"Hello from the stub"')
     await page.screenshot({ path: 'e2e/screenshots/chat-read-aloud.png' })
@@ -58,12 +64,15 @@ test.describe('modalities', () => {
     await page.getByRole('button', { name: 'Voice input' }).click()
     const stop = page.getByRole('button', { name: 'Stop recording' })
     await expect(stop).toBeVisible()
-    await expect(page.getByLabel('Message')).toHaveAttribute('placeholder', 'Listening...')
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
+      'placeholder',
+      'Listening...'
+    )
     await page.screenshot({ path: 'e2e/screenshots/chat-recording.png' })
     await page.waitForTimeout(600)
     await stop.click()
 
-    await expect(page.getByLabel('Message')).toHaveValue('what is on this page')
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('what is on this page')
     const upload = gateway?.management.log.find((l) =>
       l.startsWith('POST /v1/audio/transcriptions')
     )
@@ -89,7 +98,10 @@ test.describe('capabilities from the gateway', () => {
     await expect(page.getByText('Hello from the stub')).toBeVisible()
     // No transcription model: no mic. No speech model: no read aloud.
     await expect(page.getByRole('button', { name: 'Voice input' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Read aloud' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await expect(page.getByRole('menuitem', { name: 'Read aloud' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Close menu' }).click()
 
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(

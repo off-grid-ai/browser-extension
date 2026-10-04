@@ -221,7 +221,7 @@ test.describe('vault and desktop link', () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
     // A chat from before pairing.
-    await panel.getByLabel('Message').fill('Plan a weekend in Lisbon')
+    await panel.getByRole('textbox', { name: 'Message' }).fill('Plan a weekend in Lisbon')
     await panel.getByRole('button', { name: 'Send' }).click()
     await expect(panel.getByRole('button', { name: 'Send' })).toBeVisible()
 

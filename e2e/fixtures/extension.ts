@@ -74,7 +74,7 @@ export async function openPanel(context: BrowserContext): Promise<Page> {
 }
 
 export async function send(page: Page, text: string): Promise<void> {
-  await page.getByLabel('Message').fill(text)
+  await page.getByRole('textbox', { name: 'Message' }).fill(text)
   await page.getByRole('button', { name: 'Send' }).click()
 }
 

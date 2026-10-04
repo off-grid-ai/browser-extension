@@ -32,7 +32,7 @@ test.describe('agent mode', () => {
 
     await panel.getByRole('button', { name: 'Add' }).click()
     await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
-    await expect(panel.getByLabel('Message')).toHaveAttribute(
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
       'placeholder',
       'What should I do on this page?'
     )

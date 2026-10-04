@@ -102,7 +102,7 @@ test.describe('models and settings', () => {
   test('Settings can delete every saved chat', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await page.getByLabel('Message').fill('to be deleted')
+    await page.getByRole('textbox', { name: 'Message' }).fill('to be deleted')
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Hello from the stub')).toBeVisible()
 
