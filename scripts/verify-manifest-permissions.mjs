@@ -14,6 +14,7 @@ import {
   CHROME_ONLY_PERMISSIONS,
   GATEWAY_ORIGINS,
   OPTIONAL_HOST_PERMISSIONS,
+  CHROME_ONLY_OPTIONAL_PERMISSIONS,
   PERMISSIONS
 } from './manifest.shared.mjs'
 
@@ -112,8 +113,16 @@ function check(target) {
   if (optional !== JSON.stringify(OPTIONAL_HOST_PERMISSIONS)) {
     at(`optional_host_permissions drifted from the documented list: ${optional}`)
   }
-  for (const perm of m.optional_permissions ?? []) {
-    if (FORBIDDEN_PERMISSIONS.has(perm)) {
+  // Optional API permissions must be exactly the documented list. A powerful one (debugger,
+  // for web tasks in the user's browser) is allowed ONLY there: asked for at runtime from a
+  // switch, revocable, Chrome-only. Anything else powerful stays forbidden.
+  const optionalApi = m.optional_permissions ?? []
+  const documented = target === 'chrome' ? CHROME_ONLY_OPTIONAL_PERMISSIONS : []
+  if (JSON.stringify(optionalApi) !== JSON.stringify(documented)) {
+    at(`optional_permissions drifted from the documented list: ${JSON.stringify(optionalApi)}`)
+  }
+  for (const perm of optionalApi) {
+    if (FORBIDDEN_PERMISSIONS.has(perm) && !documented.includes(perm)) {
       at(`optional permission "${perm}" grants standing access`)
     }
   }

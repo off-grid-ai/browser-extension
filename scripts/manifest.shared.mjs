@@ -25,10 +25,11 @@ export const GATEWAY_ORIGINS = ['http://127.0.0.1:7878/*', 'http://localhost:787
 //   scripting    — inject the content script programmatically (see below)
 //   storage      — settings (gateway URL, default model), stored locally
 //   contextMenus — the right-click selection actions
+//   alarms       — wake once a minute to reconnect to the desktop for web tasks (no data)
 //
 // Deliberately NOT requested: `tabs` (would expose every tab's URL), `<all_urls>` host
 // access, history, cookies, downloads.
-export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
+export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus', 'alarms']
 
 // Permissions that exist on ONE target only, because the API itself does. Keeping this
 // list explicit (rather than letting each target build its own permission array) means
@@ -49,6 +50,14 @@ export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
 //               permissions.request() can ask for a single origin out of it, which is what
 //               "Allow on this site" does.
 export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
+
+// API permissions the user can grant at runtime, never at install, on Chrome only (Firefox has
+// no chrome.debugger).
+//
+//   debugger (optional) — let Off Grid AI Desktop run a web task in a tab it opens in this
+//               browser (Tasks > Web Use > Default browser). Asked for from a switch in the
+//               panel. Chrome shows its "is debugging this browser" bar while a task runs.
+export const CHROME_ONLY_OPTIONAL_PERMISSIONS = ['debugger']
 
 export const COMMANDS = {
   'open-panel': {
@@ -120,6 +129,7 @@ export function buildManifest(target) {
     return {
       ...base,
       permissions: [...PERMISSIONS, ...CHROME_ONLY_PERMISSIONS],
+      optional_permissions: CHROME_ONLY_OPTIONAL_PERMISSIONS,
       background: { service_worker: 'background.js', type: 'module' },
       side_panel: { default_path: 'src/sidepanel/index.html' }
     }
