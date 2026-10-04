@@ -43,6 +43,19 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type }))).toEqual({ type })
   })
 
+  it('accepts page.call only for an in-page Playwright tool with object args', () => {
+    const ok = { type: 'page.call', tool: 'browser_click', args: { target: 'e1' } }
+    expect(parseRequest(envelope(ok))).toEqual(ok)
+    for (const bad of [
+      { type: 'page.call', tool: 'browser_navigate', args: {} },
+      { type: 'page.call', tool: 'browser_evaluate', args: {} },
+      { type: 'page.call', tool: 'browser_click', args: ['e1'] },
+      { type: 'page.call', tool: 'browser_click', args: null }
+    ]) {
+      expect(parseRequest(envelope(bad))).toBeNull()
+    }
+  })
+
   it.each(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])(
     'refuses %s: downloading and deleting models stay in the desktop',
     (type) => {

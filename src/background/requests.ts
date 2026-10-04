@@ -38,6 +38,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   // Content-script-only requests: the worker never acts on them, whoever sends them.
   'agent.snapshot': async () => undefined,
   'agent.act': async () => undefined,
+  'page.call': async () => undefined,
   'autofill.fill': async () => undefined,
   'autofill.newPassword': async () => undefined,
   'autofill.scan': async () => undefined,

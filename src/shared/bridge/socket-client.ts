@@ -11,10 +11,14 @@ import {
   helloAad,
   linkName,
   newNonce,
+  PAGE_TOOLS,
   parseCommand,
   parseReady,
   readyAad,
   SOCKET_PATH,
+  type BrowserCaps,
+  type PageTool,
+  type PageToolResult,
   type SocketCommand,
   type SocketEvent
 } from './socket'
@@ -33,8 +37,13 @@ export interface TabInfo {
   readonly title: string
 }
 
-/** What the desktop's commands do in the browser. The shell wires chrome.tabs and chrome.debugger. */
+/**
+ * What the desktop's commands do in the browser. The shell wires chrome.tabs and, where the
+ * browser has one, chrome.debugger.
+ */
 export interface TabDriver {
+  /** True when attach/detach/send drive the debugger protocol; false means page() only. */
+  readonly cdp: boolean
   create(url: string): Promise<TabInfo>
   close(tabId: number): Promise<void>
   attach(tabId: number): Promise<void>
@@ -43,6 +52,8 @@ export interface TabDriver {
     tabId: number,
     command: { method: string; params: Record<string, unknown>; sessionId?: string }
   ): Promise<unknown>
+  /** Run one Playwright MCP tool against the tab, from the extension. */
+  page(tabId: number, tool: PageTool, args: Record<string, unknown>): Promise<PageToolResult>
 }
 
 export interface BrowserSocket {
@@ -80,6 +91,9 @@ export async function runCommand(
   driver: TabDriver,
   owned: Set<number>
 ): Promise<unknown> {
+  if (cmd.op === 'browser.caps') {
+    return { cdp: driver.cdp } satisfies BrowserCaps
+  }
   if (cmd.op === 'tabs.list') {
     return [...owned]
   }
@@ -109,6 +123,9 @@ export async function runCommand(
     await driver.detach(tabId)
     return {}
   }
+  if (cmd.op === 'page.call') {
+    return pageCall(cmd.args, tabId, driver)
+  }
   const { method, params, sessionId } = cmd.args
   if (typeof method !== 'string') {
     throw new Error('invalid')
@@ -119,6 +136,28 @@ export async function runCommand(
       typeof params === 'object' && params !== null ? (params as Record<string, unknown>) : {},
     ...(typeof sessionId === 'string' ? { sessionId } : {})
   })
+}
+
+const isPageTool = (v: unknown): v is PageTool => (PAGE_TOOLS as readonly unknown[]).includes(v)
+
+function pageCall(
+  args: Record<string, unknown>,
+  tabId: number,
+  driver: TabDriver
+): Promise<PageToolResult> {
+  const { tool, args: toolArgs } = args
+  if (!isPageTool(tool)) {
+    throw new Error('invalid')
+  }
+  const input =
+    typeof toolArgs === 'object' && toolArgs !== null && !Array.isArray(toolArgs)
+      ? (toolArgs as Record<string, unknown>)
+      : {}
+  // Navigation goes through the same rule as opening a tab: web pages only.
+  if (tool === 'browser_navigate' && !HTTP_URL.test(String(input.url ?? ''))) {
+    throw new Error('Only web pages can be opened.')
+  }
+  return driver.page(tabId, tool, input)
 }
 
 function nextMessage(ws: WebSocketLike): Promise<string | null> {

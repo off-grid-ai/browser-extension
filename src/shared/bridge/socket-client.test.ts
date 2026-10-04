@@ -41,11 +41,16 @@ class FakeWs implements WebSocketLike {
   }
 }
 
-function recordingDriver(): TabDriver & { log: string[] } {
+function recordingDriver(cdp = true): TabDriver & { log: string[] } {
   const log: string[] = []
   let next = 100
   return {
     log,
+    cdp,
+    page: async (id, tool, args) => {
+      log.push(`page ${id} ${tool} ${JSON.stringify(args)}`)
+      return { text: '- button "Go" [ref=e1]', isError: false }
+    },
     create: async (url) => {
       log.push(`create ${url}`)
       return { tabId: ++next, url, title: '' }
@@ -215,5 +220,37 @@ describe('runCommand', () => {
     ).rejects.toThrow('invalid')
     await runCommand({ id: 3, op: 'tab.close', args: { tabId: 5 } }, driver, owned)
     expect(owned.size).toBe(0)
+  })
+
+  it('says whether this browser drives tabs over the debugger', async () => {
+    const run = (cdp: boolean) =>
+      runCommand({ id: 1, op: 'browser.caps', args: {} }, recordingDriver(cdp), new Set())
+    expect(await run(true)).toEqual({ cdp: true })
+    expect(await run(false)).toEqual({ cdp: false })
+  })
+
+  it('runs Playwright tools in task tabs only, web pages only, known tools only', async () => {
+    const owned = new Set([5])
+    const driver = recordingDriver(false)
+    const call = (args: Record<string, unknown>) =>
+      runCommand({ id: 1, op: 'page.call', args }, driver, owned)
+    expect(await call({ tabId: 5, tool: 'browser_click', args: { target: 'e1' } })).toEqual({
+      text: '- button "Go" [ref=e1]',
+      isError: false
+    })
+    await call({ tabId: 5, tool: 'browser_snapshot', args: [1] })
+    expect(driver.log).toEqual([
+      'page 5 browser_click {"target":"e1"}',
+      'page 5 browser_snapshot {}'
+    ])
+    await expect(call({ tabId: 9, tool: 'browser_snapshot', args: {} })).rejects.toThrow(
+      'That tab is not part of this task.'
+    )
+    await expect(call({ tabId: 5, tool: 'browser_evaluate', args: {} })).rejects.toThrow('invalid')
+    await expect(
+      call({ tabId: 5, tool: 'browser_navigate', args: { url: 'file:///etc/passwd' } })
+    ).rejects.toThrow('Only web pages can be opened.')
+    await call({ tabId: 5, tool: 'browser_navigate', args: { url: 'https://a.test/' } })
+    expect(driver.log.at(-1)).toBe('page 5 browser_navigate {"url":"https://a.test/"}')
   })
 })

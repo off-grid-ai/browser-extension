@@ -5,6 +5,7 @@
 // message is validated here before the worker acts on it — an unvalidated switch on
 // `msg.type` is how an extension turns a page into a network capability.
 
+import { IN_PAGE_TOOLS, type InPageTool } from '../agent/aria'
 import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
@@ -60,6 +61,12 @@ export type Request =
   // Agent hands, worker -> content script only.
   | { readonly type: 'agent.snapshot' }
   | { readonly type: 'agent.act'; readonly action: AgentAction }
+  /** A desktop web task's in-page Playwright tool (Firefox), worker -> content script only. */
+  | {
+      readonly type: 'page.call'
+      readonly tool: InPageTool
+      readonly args: Record<string, unknown>
+    }
   // The desktop link: pairing state and pairing.
   | { readonly type: 'desktop.state' }
   | { readonly type: 'desktop.pair' }
@@ -187,6 +194,13 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   },
   // Re-validated with the same parser the worker applied to the model's call, so the content
   // script never acts on an action the worker would have refused.
+  'page.call': (p) =>
+    (IN_PAGE_TOOLS as readonly unknown[]).includes(p.tool) &&
+    typeof p.args === 'object' &&
+    p.args !== null &&
+    !Array.isArray(p.args)
+      ? { type: 'page.call', tool: p.tool as InPageTool, args: p.args as Record<string, unknown> }
+      : null,
   'agent.act': (p) => {
     const action = p.action as { tool?: unknown } | null
     if (typeof action !== 'object' || action === null) {

@@ -12,8 +12,42 @@ import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
+import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { startInlineVault } from './inline'
+
+type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
+type Handler = (req: ContentRequest) => unknown
+type Of<T extends ContentRequest['type']> = Extract<ContentRequest, { type: T }>
+
+// What the content script answers, one line each. Fills are only ever asked for by the
+// worker after a click in extension UI; the trigger is a user action and the click's
+// isTrusted rides along to the safety gate.
+const HANDLERS = {
+  'agent.snapshot': () => {
+    const snapshot = snapshotPage(document)
+    return { text: formatSnapshot(snapshot), title: snapshot.title }
+  },
+  'agent.act': (req: Of<'agent.act'>) => performAction(document, req.action),
+  'page.call': (req: Of<'page.call'>) => runPageTool(document, req),
+  'autofill.fill': (req: Of<'autofill.fill'>) => {
+    const options = { trigger: 'user-action' as const, isTrusted: req.isTrusted }
+    return fillItem(document, req.item, req.totp ? { ...options, totp: req.totp } : options)
+  },
+  'autofill.newPassword': (req: Of<'autofill.newPassword'>) =>
+    fillNewPassword(document, req.password, { trigger: 'user-action', isTrusted: req.isTrusted }),
+  'autofill.scan': () => scanForms(document),
+  pageText: () => {
+    const page = extractPage(document)
+    return {
+      ok: true,
+      title: page.title,
+      url: page.url,
+      text: page.text,
+      truncated: page.truncated
+    }
+  }
+}
 
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
@@ -31,43 +65,7 @@ if (!self_[FLAG]) {
 
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
     const req = parseRequest(raw)
-    if (req?.type === 'agent.snapshot') {
-      const snapshot = snapshotPage(document)
-      return envelope({ text: formatSnapshot(snapshot), title: snapshot.title })
-    }
-    if (req?.type === 'agent.act') {
-      return envelope(performAction(document, req.action))
-    }
-    // Fills are only ever asked for by the worker after a click in extension UI; the trigger
-    // is a user action and the click's isTrusted rides along to the safety gate.
-    if (req?.type === 'autofill.fill') {
-      const options = { trigger: 'user-action' as const, isTrusted: req.isTrusted }
-      return envelope(
-        fillItem(document, req.item, req.totp ? { ...options, totp: req.totp } : options)
-      )
-    }
-    if (req?.type === 'autofill.newPassword') {
-      return envelope(
-        fillNewPassword(document, req.password, {
-          trigger: 'user-action',
-          isTrusted: req.isTrusted
-        })
-      )
-    }
-    if (req?.type === 'autofill.scan') {
-      return envelope(scanForms(document))
-    }
-    if (req?.type !== 'pageText') {
-      return undefined
-    }
-
-    const page = extractPage(document)
-    return envelope({
-      ok: true,
-      title: page.title,
-      url: page.url,
-      text: page.text,
-      truncated: page.truncated
-    })
+    const handle = req ? (HANDLERS[req.type as keyof typeof HANDLERS] as Handler | undefined) : null
+    return handle && req ? envelope(handle(req as never)) : undefined
   })
 }
