@@ -7,6 +7,7 @@
 
 import { newRequestId } from '@shared/vault/correlator'
 import { originForRequest } from '@shared/autofill/origin'
+import { refusalText } from '@shared/vault/copy'
 import type { VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { desktop } from './desktop'
@@ -24,14 +25,6 @@ export async function siteInfo(): Promise<SiteInfo> {
   return { origin: originForRequest(r.tab.url ?? ''), forms: r.value }
 }
 
-const DENIED_COPY: Record<string, string> = {
-  locked: 'The vault is locked. Unlock it in Off Grid AI Desktop.',
-  not_paired: 'Pair this browser with Off Grid AI Desktop first.',
-  origin_mismatch: 'That entry is not for this site, so it was not filled.',
-  user_rejected: 'Declined in Off Grid AI Desktop.',
-  not_found: 'That entry no longer exists.'
-}
-
 const REFUSAL_COPY: Record<string, string> = {
   no_matching_form: 'No form on this page fits that entry.',
   insecure_page: 'Not filled: this page is not HTTPS.',
@@ -40,9 +33,7 @@ const REFUSAL_COPY: Record<string, string> = {
 }
 
 function denied(res: VaultResponse): FillResult {
-  const reason =
-    res.type === 'denied' ? res.reason : res.type === 'error' ? res.message : 'unexpected'
-  return { ok: false, reason: DENIED_COPY[reason] ?? `Not filled (${reason}).` }
+  return { ok: false, reason: refusalText(res, 'Not filled.') }
 }
 
 /** The values to fill: logins via `reveal` (origin-checked), cards and addresses via `get`. */

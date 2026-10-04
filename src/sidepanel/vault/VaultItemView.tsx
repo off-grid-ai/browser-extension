@@ -18,6 +18,7 @@ import { previewTotp } from '@shared/vault/totp'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { Screen, Spinner } from '../ui'
+import { refusalText } from '@shared/vault/copy'
 import { vaultCall } from './useVault'
 
 export interface VaultItemViewProps {
@@ -65,7 +66,7 @@ export function VaultItemView(props: VaultItemViewProps) {
     if (r?.type === 'saved') {
       props.onBack()
     } else {
-      setError('Off Grid AI Desktop did not save it.')
+      setError(refusalText(r, 'Off Grid AI Desktop did not save it.'))
     }
   }
 
