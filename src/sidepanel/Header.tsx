@@ -3,7 +3,8 @@
 // Laid out the way ChatGPT's extension does it — history on the left, the model as the title,
 // new chat on the right — so the surface is familiar the moment it opens. Presentational only.
 
-import { ClockCounterClockwise, GearSix, Key, NotePencil } from '@phosphor-icons/react'
+import { ClockCounterClockwise, GearSix, Key, NotePencil, X } from '@phosphor-icons/react'
+import { closePanel } from './closePanel'
 import type { Model } from '@shared/messaging/contracts'
 import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
 import { IconButton } from './IconButton'
@@ -59,6 +60,9 @@ export function Header(props: HeaderProps) {
           <NotePencil size={18} />
         </IconButton>
       )}
+      <IconButton label="Close" onClick={closePanel}>
+        <X size={18} />
+      </IconButton>
     </header>
   )
 }

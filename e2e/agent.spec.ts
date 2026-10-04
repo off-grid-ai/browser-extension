@@ -74,4 +74,12 @@ test.describe('agent mode', () => {
     )
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-tool.png' })
   })
+  test('the close button closes the panel', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
+    const closed = panel.waitForEvent('close')
+    await panel.getByRole('button', { name: 'Close', exact: true }).click()
+    await closed
+    expect(panel.isClosed()).toBe(true)
+  })
 })
