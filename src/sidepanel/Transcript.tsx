@@ -5,8 +5,6 @@
 // default: a model echoing a page's <script> must come out as text, never as markup.
 
 import { useState, type ReactNode } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import {
   ArrowClockwise,
   Browser,
@@ -19,6 +17,7 @@ import {
 } from '@phosphor-icons/react'
 import type { AgentStep } from './chat-state'
 import { ThinkingBlock } from './ThinkingBlock'
+import { ChatMarkdown } from './ChatMarkdown'
 import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
 import { IconButton } from './IconButton'
@@ -120,11 +119,10 @@ function AssistantTurn(props: {
 function AnswerBody({ message }: { message: Message }) {
   if (message.content) {
     return (
-      <div className="og-md text-h3 leading-relaxed text-text-secondary">
-        <Markdown remarkPlugins={[remarkGfm]} components={{ a: ExternalLink }}>
-          {message.content}
-        </Markdown>
-      </div>
+      <ChatMarkdown
+        content={message.content}
+        className="text-h3 leading-relaxed text-text-secondary"
+      />
     )
   }
   const waiting = message.streaming && !message.image && !message.reasoning
@@ -168,14 +166,6 @@ function GeneratedImage({ src }: { src: string }) {
         <DownloadSimple size={14} />
       </a>
     </figure>
-  )
-}
-
-function ExternalLink(props: { href?: string | undefined; children?: ReactNode }) {
-  return (
-    <a href={props.href} target="_blank" rel="noreferrer noopener">
-      {props.children}
-    </a>
   )
 }
 
