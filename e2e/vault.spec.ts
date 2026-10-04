@@ -9,6 +9,7 @@ import { launch, pageWithPanel } from './fixtures/extension'
 const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
 const STEP = 'http://127.0.0.1:7878/pages/signin-step.html'
+const STEP_TWO = 'http://127.0.0.1:7878/pages/signin-password.html'
 
 test.describe('vault and desktop link', () => {
   let context: BrowserContext
@@ -65,6 +66,23 @@ test.describe('vault and desktop link', () => {
     await page.getByLabel('Email or phone').click()
     await page.waitForTimeout(400)
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-other-address.png' })
+  })
+
+  test('fills the password step of a two-step sign in', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, STEP_TWO)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel
+      .getByRole('region', { name: 'On this site' })
+      .getByRole('button', { name: /^Fill / })
+      .first()
+      .click()
+    await expect(panel.getByRole('region', { name: 'Vault' }).getByRole('status')).toHaveText(
+      /Filled 1 field\./
+    )
+    await expect(page.getByLabel('Enter your password')).not.toHaveValue('')
+    expect(await page.locator('[name=hiddenPassword]').inputValue()).toBe('')
   })
 
   test('fills from the key icon inside the sign-in field, LastPass-style', async () => {

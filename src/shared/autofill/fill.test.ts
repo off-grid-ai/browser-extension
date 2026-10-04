@@ -105,6 +105,19 @@ describe('fillItem', () => {
     expect(value('[name=hiddenPassword]')).toBe('')
   })
 
+  it("fills Google's password step, not the hidden copy of the email step", () => {
+    // Two forms: the earlier step's email kept hidden, then the visible password box. The
+    // hidden form has as many fillable fields, so counting all fields picked the wrong form.
+    page(`
+      <form id="old"><input type="email" autocomplete="username" name="identifier" data-test="hidden">
+        <input type="password" name="hiddenPassword" data-test="hidden"></form>
+      <form id="pwd"><input type="password" name="Passwd" autocomplete="current-password"></form>`)
+    expect(fillItem(document, login, user)).toMatchObject({ ok: true, filled: 1 })
+    expect(value('[name=Passwd]')).toBe('correct-horse-battery')
+    expect(value('[name=identifier]')).toBe('')
+    expect(value('[name=hiddenPassword]')).toBe('')
+  })
+
   it('refuses when every field it could fill is hidden', () => {
     page(
       `<form><input autocomplete="username" name="u" data-test="hidden"><input type="password" data-test="hidden"></form>`
