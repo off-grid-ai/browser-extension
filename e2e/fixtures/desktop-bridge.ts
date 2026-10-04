@@ -96,7 +96,11 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       return bridge.approve
     },
     data: {
-      features: () => bridge.features,
+      // As the desktop does: web tasks are on when Tasks > Web Use > Browser is Default browser.
+      features: () =>
+        settings.read('tasks').web.browserTarget === 'default_browser'
+          ? { ...bridge.features, browserTasks: true }
+          : bridge.features,
       desktopName: () => 'Off Grid AI Desktop',
       listConversations: () => demo.listConversations(),
       putConversation: (c) => demo.putConversation(c as DesktopConversation),

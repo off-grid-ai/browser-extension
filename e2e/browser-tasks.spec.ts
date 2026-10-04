@@ -16,6 +16,8 @@ async function pairWithTasks(panel: Page): Promise<void> {
   await panel.getByRole('button', { name: 'Pair with desktop' }).click()
   await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
   await panel.getByRole('tab', { name: 'Tasks' }).click()
+  // Tasks > Web Use > Browser: Default browser, set from here, in the desktop's own setting.
+  await panel.getByLabel('Web Use browser').selectOption('default_browser')
 }
 
 test.describe('web tasks in this browser', () => {
@@ -29,7 +31,7 @@ test.describe('web tasks in this browser', () => {
 
   test('Settings > Tasks asks to pair first, then holds the switch', async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
-    gateway!.desktop.features = { ...PRO, browserTasks: true }
+    gateway!.desktop.features = PRO
     const panel = await openPanel(context)
     await panel.getByRole('button', { name: 'Settings' }).click()
     await panel.getByRole('tab', { name: 'Tasks' }).click()
@@ -40,11 +42,18 @@ test.describe('web tasks in this browser', () => {
     await expect(
       panel.getByRole('switch', { name: 'Let Off Grid AI tasks use this browser' })
     ).toBeVisible()
+    // The desktop's own settings: a change is saved there and read back from there.
+    await panel.getByLabel('Web Use visual history').selectOption('5')
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await panel.getByRole('tab', { name: 'Tasks' }).click()
+    await expect(panel.getByLabel('Web Use browser')).toHaveValue('default_browser')
+    await expect(panel.getByLabel('Web Use visual history')).toHaveValue('5')
+    await panel.screenshot({ path: 'e2e/screenshots/settings-tasks.png', fullPage: true })
   })
 
   test('the desktop opens a tab of its own and drives it with Playwright tools, from the page', async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
-    gateway!.desktop.features = { ...PRO, browserTasks: true }
+    gateway!.desktop.features = PRO
     const panel = await openPanel(context)
     await pairWithTasks(panel)
     const desk = await gateway!.desktop.browser()
@@ -84,7 +93,7 @@ test.describe('web tasks in this browser', () => {
 
   test("the desktop can never reach the user's other tabs", async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
-    gateway!.desktop.features = { ...PRO, browserTasks: true }
+    gateway!.desktop.features = PRO
     const panel = await openPanel(context)
     const mine = await context.newPage()
     await mine.goto(SHOP)

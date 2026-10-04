@@ -43,6 +43,29 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type }))).toEqual({ type })
   })
 
+  it('accepts desktop settings requests only for a known section and a valid patch', () => {
+    expect(parseRequest(envelope({ type: 'desktop.settings.get', section: 'tools' }))).toEqual({
+      type: 'desktop.settings.get',
+      section: 'tools'
+    })
+    expect(
+      parseRequest(
+        envelope({
+          type: 'desktop.settings.set',
+          section: 'voice',
+          patch: { voice: 'af_heart', x: 1 }
+        })
+      )
+    ).toEqual({ type: 'desktop.settings.set', section: 'voice', patch: { voice: 'af_heart' } })
+    for (const bad of [
+      { type: 'desktop.settings.get', section: 'remote' },
+      { type: 'desktop.settings.set', section: 'voice', patch: { voice: 'a b' } },
+      { type: 'desktop.settings.set', section: 'voice' }
+    ]) {
+      expect(parseRequest(envelope(bad))).toBeNull()
+    }
+  })
+
   it('accepts page.call only for an in-page Playwright tool with object args', () => {
     const ok = { type: 'page.call', tool: 'browser_click', args: { target: 'e1' } }
     expect(parseRequest(envelope(ok))).toEqual(ok)

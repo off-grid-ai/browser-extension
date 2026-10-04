@@ -5,6 +5,7 @@
 // message is validated here before the worker acts on it — an unvalidated switch on
 // `msg.type` is how an extension turns a page into a network capability.
 
+import { isSettingsSection, parseSettingsPatch, type SettingsSection } from '../bridge/settings'
 import { IN_PAGE_TOOLS, type InPageTool } from '../agent/aria'
 import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
@@ -70,6 +71,13 @@ export type Request =
   // The desktop link: pairing state and pairing.
   | { readonly type: 'desktop.state' }
   | { readonly type: 'desktop.pair' }
+  /** One section of the desktop's settings (shared/bridge/settings.ts), over the paired link. */
+  | { readonly type: 'desktop.settings.get'; readonly section: SettingsSection }
+  | {
+      readonly type: 'desktop.settings.set'
+      readonly section: SettingsSection
+      readonly patch: Record<string, unknown>
+    }
   /** Pull the desktop's conversations and merge them into the local library. */
   | { readonly type: 'chats.pull' }
   /** Push one local chat (by id) to the desktop's chat list. */
@@ -188,6 +196,14 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
       ? { type: 'models.activate', id: p.id, kind: p.kind as CatalogKind }
       : null,
+  'desktop.settings.get': (p) =>
+    isSettingsSection(p.section) ? { type: 'desktop.settings.get', section: p.section } : null,
+  'desktop.settings.set': (p) => {
+    const patch = isSettingsSection(p.section) ? parseSettingsPatch(p.section, p.patch) : null
+    return patch && isSettingsSection(p.section)
+      ? { type: 'desktop.settings.set', section: p.section, patch }
+      : null
+  },
   'settings.update': (p) => {
     const patch = parsePatch(p.patch)
     return patch ? { type: 'settings.update', patch } : null

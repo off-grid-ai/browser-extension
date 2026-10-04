@@ -54,6 +54,16 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
     desktop.pair().catch((e: unknown) => ({
       error: e instanceof Error ? e.message : 'Could not reach Off Grid AI Desktop.'
     })),
+  'desktop.settings.get': (r) => desktop.settings(r.section),
+  // Changing Tasks may turn web tasks in this browser on or off: re-check the live link now.
+  'desktop.settings.set': (r) =>
+    desktop.setSettings(r.section, r.patch).then(
+      (value) => {
+        void syncBrowserTasks()
+        return { ok: true, value }
+      },
+      (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : 'failed' })
+    ),
   'chats.pull': () => pullChats(),
   'chats.push': (r) => pushChat(r.id).catch(() => false),
   'chats.delete': (r) => deleteChat(r.id).catch(() => false),
