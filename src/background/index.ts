@@ -7,6 +7,7 @@
 
 import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
+import { isExtensionPage } from '@shared/messaging/sender'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
 import { gateway as client, handleRequest, media } from './requests'
@@ -28,19 +29,24 @@ const inFlight = new WeakMap<browser.Runtime.Port, AbortController>()
 // (see ChatCommand.history). This worker is stateless, which is the only design that
 // survives its own lifecycle.
 
-browser.runtime.onMessage.addListener(async (raw: unknown) => {
-  const req = parseRequest(raw)
-  if (!req) {
-    return undefined
-  }
+const fromOurPages = (sender: browser.Runtime.MessageSender | undefined) =>
+  sender !== undefined && isExtensionPage(sender, browser.runtime.id, browser.runtime.getURL(''))
 
-  return envelope(await handleRequest(req))
-})
+browser.runtime.onMessage.addListener(
+  async (raw: unknown, sender: browser.Runtime.MessageSender) => {
+    const req = fromOurPages(sender) ? parseRequest(raw) : null
+    if (!req) {
+      return undefined
+    }
+
+    return envelope(await handleRequest(req))
+  }
+)
 
 browser.runtime.onConnect.addListener((port) => {
   // Reject any port we did not define. An unrecognized name is either a bug or another
   // extension probing us.
-  if (port.name !== CHAT_PORT) {
+  if (port.name !== CHAT_PORT || !fromOurPages(port.sender)) {
     port.disconnect()
     return
   }
