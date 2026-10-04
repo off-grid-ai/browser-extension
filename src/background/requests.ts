@@ -11,6 +11,7 @@ import { fetchTransport } from './transport'
 import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
+import { syncBrowserTasks } from './browser-tasks'
 import { deleteChat, pullChats, pushChat } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
 
@@ -44,7 +45,11 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'autofill.fill': async () => undefined,
   'autofill.newPassword': async () => undefined,
   'autofill.scan': async () => undefined,
-  'desktop.state': () => desktop.state(),
+  // Reading the link's state is also the moment to connect for web tasks, if now wanted.
+  'desktop.state': () => {
+    void syncBrowserTasks()
+    return desktop.state()
+  },
   'desktop.pair': () =>
     desktop.pair().catch((e: unknown) => ({
       error: e instanceof Error ? e.message : 'Could not reach Off Grid AI Desktop.'

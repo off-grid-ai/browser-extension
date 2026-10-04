@@ -82,8 +82,26 @@ function parseFeatures(raw: unknown): LinkFeatures | null {
         chats: f.chats,
         tools: f.tools,
         connectors: f.connectors,
-        vault: f.vault
+        vault: f.vault,
+        ...(f.browserTasks === true ? { browserTasks: true } : {})
       } as LinkFeatures)
+    : null
+}
+
+/** The paired device id and session key, for the live socket. Null before pairing. */
+export async function linkCredentials(
+  keys: BridgeKeyStore
+): Promise<{ deviceId: string; key: CryptoKey } | null> {
+  const id = await keys.load()
+  if (!id?.deviceId || !id.desktopKey) {
+    return null
+  }
+  const peer = await importPublicKey(id.desktopKey)
+  return peer
+    ? {
+        deviceId: id.deviceId,
+        key: await deriveSessionKey(id.keyPair.privateKey, peer, id.deviceId)
+      }
     : null
 }
 

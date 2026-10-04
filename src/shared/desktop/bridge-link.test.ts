@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
-import { createBridgeLink, type BridgeIdentity } from './bridge-link'
+import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
 
 // The real client against the real bridge service, wired by a transport that plays HTTP.
 // Only the desktop's data and the user's click on the confirm dialog are fakes.
@@ -255,5 +255,23 @@ describe('BridgeLink against the real bridge service', () => {
       newId: () => 'req00000001'
     })
     await expect(link.pair()).rejects.toThrow(/cannot pair/)
+  })
+
+  it('reports when the desktop runs web tasks in this browser', async () => {
+    const w = await paired({ ...PRO, browserTasks: true } as BridgeFeatures)
+    expect((await w.link.state()).features?.browserTasks).toBe(true)
+    const off = await paired(PRO)
+    expect((await off.link.state()).features).not.toHaveProperty('browserTasks')
+  })
+
+  it('hands the live socket the same session key the RPC uses', async () => {
+    const w = await paired()
+    const store = { load: async () => w.identity(), save: async () => undefined }
+    const creds = await linkCredentials(store)
+    expect(creds?.deviceId).toBe('device000001')
+    expect(creds?.key.algorithm).toMatchObject({ name: 'AES-GCM' })
+    expect(
+      await linkCredentials({ load: async () => null, save: async () => undefined })
+    ).toBeNull()
   })
 })

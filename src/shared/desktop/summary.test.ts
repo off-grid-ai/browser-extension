@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { featureRows } from './summary'
+import { browserTasksHint, featureRows } from './summary'
 
 describe('featureRows', () => {
   it('Free: chats and connectors, vault and tools say Pro', () => {
@@ -32,5 +32,22 @@ describe('featureRows', () => {
       'None available',
       'Not set up'
     ])
+  })
+})
+
+describe('browserTasksHint', () => {
+  it('words each state', () => {
+    expect(browserTasksHint({ supported: false, granted: false, desktopWants: true })).toMatch(
+      /cannot be driven/
+    )
+    expect(browserTasksHint({ supported: true, granted: false, desktopWants: true })).toMatch(
+      /debugging bar/
+    )
+    expect(browserTasksHint({ supported: true, granted: true, desktopWants: true })).toMatch(
+      /^On\./
+    )
+    expect(browserTasksHint({ supported: true, granted: true, desktopWants: false })).toMatch(
+      /Default browser/
+    )
   })
 })

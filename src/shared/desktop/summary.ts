@@ -23,3 +23,20 @@ export function featureRows(f: LinkFeatures): FeatureRow[] {
     row('Vault', f.vault, f.pro ? 'Not set up' : PRO_NOTE)
   ]
 }
+
+/** The line under "Let Off Grid AI tasks use this browser". */
+export function browserTasksHint(s: {
+  supported: boolean
+  granted: boolean
+  desktopWants: boolean
+}): string {
+  if (!s.supported) {
+    return 'Web tasks run in Off Grid AI Desktop. This browser cannot be driven by it.'
+  }
+  if (!s.granted) {
+    return 'Off Grid AI Desktop can run web tasks here, signed in as you, in a tab it opens. Chrome shows its debugging bar while a task runs.'
+  }
+  return s.desktopWants
+    ? 'On. Web tasks from Off Grid AI Desktop run in a tab of their own here. Your other tabs are never touched.'
+    : 'Allowed. Turn on Tasks > Web Use > Default browser in Off Grid AI Desktop to use it.'
+}

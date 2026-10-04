@@ -22,6 +22,8 @@ export interface LinkFeatures {
   readonly connectors: boolean
   /** The vault (Pro). */
   readonly vault: boolean
+  /** The desktop runs web tasks in this browser (Tasks > Web Use > Default browser). */
+  readonly browserTasks?: boolean
 }
 
 export type LinkState = {

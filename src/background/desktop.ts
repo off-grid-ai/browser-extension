@@ -5,7 +5,11 @@
 // A shell, excluded from coverage.
 
 import browser from 'webextension-polyfill'
-import { createBridgeLink, type BridgeIdentity } from '@shared/desktop/bridge-link'
+import {
+  createBridgeLink,
+  type BridgeIdentity,
+  type BridgeKeyStore
+} from '@shared/desktop/bridge-link'
 import { cached, createSelectingLink, probeBridge } from '@shared/desktop/select'
 import { createStubLink } from '@shared/desktop/stub-link'
 import type { DesktopLink, KeyValueStore } from '@shared/desktop/link'
@@ -56,14 +60,16 @@ function browserName(): string {
 
 const deviceName = browserName()
 
+/** This browser's bridge identity (non-extractable key pair and pairing), in IndexedDB. */
+export const bridgeKeys: BridgeKeyStore = {
+  load: async () => (await idb<BridgeIdentity | undefined>('readonly', (s) => s.get(KEY))) ?? null,
+  save: async (identity) => void (await idb('readwrite', (s) => s.put(identity, KEY)))
+}
+
 export const desktop: DesktopLink = createSelectingLink({
   bridge: createBridgeLink({
     transport: fetchTransport,
-    keys: {
-      load: async () =>
-        (await idb<BridgeIdentity | undefined>('readonly', (s) => s.get(KEY))) ?? null,
-      save: async (identity) => void (await idb('readwrite', (s) => s.put(identity, KEY)))
-    },
+    keys: bridgeKeys,
     deviceName,
     now: Date.now,
     newId: () => crypto.randomUUID().replaceAll('-', '')

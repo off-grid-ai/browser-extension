@@ -75,6 +75,7 @@ export default defineConfig({
         'src/background/action.ts',
         'src/background/inline.ts',
         'src/background/inline-register.ts',
+        'src/background/browser-tasks.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',
