@@ -4,14 +4,38 @@ import { chromium, expect, type BrowserContext, type Page } from '@playwright/te
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startStubGateway, type Scenario, type StubGateway } from './gateway'
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const EXTENSION_PATH = resolve(here, '../../dist/chrome')
 
+/**
+ * A TEST-ONLY copy of the built extension with the optional `debugger` permission already
+ * granted, because Playwright cannot click Chrome's permission prompt. The product build is
+ * untouched; the manifest guard still checks dist/.
+ */
+function buildWithDebuggerGranted(): string {
+  const dir = resolve(tmpdir(), 'offgrid-e2e-debugger')
+  rmSync(dir, { recursive: true, force: true })
+  cpSync(EXTENSION_PATH, dir, { recursive: true })
+  const path = resolve(dir, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
+    permissions: string[]
+    optional_permissions?: string[]
+  }
+  manifest.permissions = [...manifest.permissions, 'debugger']
+  delete manifest.optional_permissions
+  writeFileSync(path, JSON.stringify(manifest))
+  return dir
+}
+
 export async function launch(
-  scenario: Scenario | null
+  scenario: Scenario | null,
+  opts: { grantDebugger?: boolean } = {}
 ): Promise<{ context: BrowserContext; gateway: StubGateway | null }> {
   const gateway = scenario ? await startStubGateway(scenario) : null
+  const extension = opts.grantDebugger ? buildWithDebuggerGranted() : EXTENSION_PATH
   const context = await chromium.launchPersistentContext('', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',
@@ -21,8 +45,8 @@ export async function launch(
     // Playwright build (e.g. cloud containers). Unset everywhere else.
     ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
     args: [
-      `--disable-extensions-except=${EXTENSION_PATH}`,
-      `--load-extension=${EXTENSION_PATH}`,
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
       // A synthetic microphone that auto-grants, so voice input runs without a real device
       // or a permission prompt Playwright cannot click.
       '--use-fake-device-for-media-stream',

@@ -223,6 +223,12 @@ export async function startStubGateway(
     server.listen(port, '127.0.0.1', () => resolve())
   })
 
+  server.on('upgrade', (req, socket, head) => {
+    if (!desktop.upgrade(req, socket, head)) {
+      socket.destroy()
+    }
+  })
+
   return {
     port,
     url: `http://127.0.0.1:${port}/v1`,

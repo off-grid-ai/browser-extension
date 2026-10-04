@@ -4,7 +4,21 @@
 // click on its confirm dialog are stand-ins.
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { generateKeyPair } from '../../src/shared/bridge/protocol'
+import type { Duplex } from 'node:stream'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { generateKeyPair, open, seal } from '../../src/shared/bridge/protocol'
+import {
+  createChannel,
+  helloAad,
+  linkName,
+  newNonce,
+  parseHello,
+  parseUpstream,
+  readyAad,
+  SOCKET_PATH,
+  type SocketEvent,
+  type SocketOp
+} from '../../src/shared/bridge/socket'
 import {
   createBridgeService,
   type BridgeFeatures,
@@ -28,7 +42,16 @@ export const FREE: BridgeFeatures = {
   vault: false
 }
 
+/** The desktop's end of the live socket, for driving this browser's tabs in a test. */
+export interface DesktopSide {
+  request(op: SocketOp, args?: Record<string, unknown>): Promise<unknown>
+  readonly events: SocketEvent[]
+}
+
 export interface StubDesktopBridge {
+  /** Resolves when a paired browser opens the live socket and passes the handshake. */
+  browser(): Promise<DesktopSide>
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean
   /** Pairing codes the "desktop" was asked to confirm, newest last. */
   readonly codes: string[]
   /** Every raw request body the bridge received: what an observer on loopback could see. */
@@ -52,8 +75,12 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     wire: [],
     features,
     approve: true,
-    handle: () => false
+    handle: () => false,
+    browser: () => linked,
+    upgrade: () => false
   }
+  let onLinked: (side: DesktopSide) => void = () => undefined
+  const linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
   const service = createBridgeService({
     keys: await generateKeyPair(),
     store: { list: async () => saved, save: async (b) => void (saved = b) },
@@ -96,6 +123,69 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
         res.writeHead(r.status, { 'content-type': 'application/json' })
         res.end(JSON.stringify(r.body))
       })
+    })
+    return true
+  }
+  // The desktop side of the live socket, as OGAD's bridge-socket.ts does it: sealed hello,
+  // sealed answer bound to the browser's nonce, then sealed numbered frames.
+  const sockets = new WebSocketServer({ noServer: true })
+  const serve = async (ws: WebSocket, deviceId: string): Promise<void> => {
+    const first = await new Promise<string>((r) => ws.once('message', (d) => r(String(d))))
+    const known = await service.linkKey(deviceId)
+    const hello = known
+      ? parseHello(await open(known.key, helloAad(deviceId), JSON.parse(first)), Date.now())
+      : null
+    if (!known || !hello || !service.acceptNonce(deviceId, hello.nonce)) {
+      ws.close(1008)
+      return
+    }
+    const mine = newNonce()
+    ws.send(JSON.stringify(await seal(known.key, readyAad(deviceId, hello.nonce), { nonce: mine })))
+    const channel = createChannel({
+      key: known.key,
+      deviceId,
+      link: linkName(hello.nonce, mine),
+      role: 'desktop'
+    })
+    const waiting = new Map<
+      number,
+      (r: { ok: boolean; result?: unknown; error?: string }) => void
+    >()
+    const events: SocketEvent[] = []
+    let next = 1
+    ws.on('message', (d) => {
+      void channel.open(String(d)).then((raw) => {
+        const m = parseUpstream(raw)
+        if (m && 'event' in m) {
+          events.push(m)
+        } else if (m) {
+          waiting.get(m.id)?.(m)
+        }
+      })
+    })
+    onLinked({
+      events,
+      request: async (op, args = {}) => {
+        const id = next++
+        const reply = new Promise<{ ok: boolean; result?: unknown; error?: string }>((r) =>
+          waiting.set(id, r)
+        )
+        ws.send(await channel.seal({ id, op, args }))
+        const r = await reply
+        if (!r.ok) {
+          throw new Error(r.error)
+        }
+        return r.result
+      }
+    })
+  }
+  bridge.upgrade = (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (url.pathname !== SOCKET_PATH) {
+      return false
+    }
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      void serve(ws, url.searchParams.get('d') ?? '')
     })
     return true
   }
