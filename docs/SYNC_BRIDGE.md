@@ -1,94 +1,105 @@
-# The extension as a sync peer
+# The private extension - desktop link
 
-Status: **direction agreed, desktop half not built.** The extension half that does not
-depend on the sync engine is built (chat library, vault UI core, tools in agent mode). This
-document is the contract for the rest.
+Status: **built on both sides.** Extension half is in this repo. Desktop half is additive
+(new folder plus a 4-line route mount) and kept as a patch in
+[`desktop-patches/extension-bridge.patch`](desktop-patches/extension-bridge.patch) until it
+lands in `off-grid-ai/desktop`.
 
-## Decision
+## Why not the phone's sync transport
 
-Off Grid AI Desktop and the browser extension talk through **the same sync the mobile app
-uses**. No separate vault protocol, no pasted tool tokens, no conversation endpoints on the
-gateway. One mechanism carries:
+Phone - desktop sync is mDNS + raw TCP + NaCl frames. An MV3 extension cannot open a raw
+socket or browse mDNS; the only socket it has is HTTP to loopback. So the extension gets the
+same guarantees over that socket, using WebCrypto on both ends (no new dependency on either
+side):
 
-| Data                 | Today in the extension                    | Over sync                                       |
-| -------------------- | ----------------------------------------- | ----------------------------------------------- |
-| Chats                | Local library in `storage.local`          | Appear in OGAD's chat list, and OGAD's in ours  |
-| Vault                | Core built against a native-host protocol | Entries arrive over sync, fill stays local      |
-| Tools and connectors | Agent has browser tools only              | OGAD's tools and connectors run as remote tasks |
-| Model settings       | Read and written over `/v1/settings`      | `model_setting` entities, same as mobile        |
+| Guarantee            | Phone sync         | Extension link                                                |
+| -------------------- | ------------------ | ------------------------------------------------------------- |
+| Pairing confirmation | Code shown on both | Six words from both public keys, confirmed in a native dialog |
+| Key agreement        | NaCl               | ECDH P-256, HKDF-SHA256 bound to the device id                |
+| Every message sealed | secretbox          | AES-256-GCM, AAD binds device, direction, request id          |
+| Replay               | op-log             | timestamp within 2 min + request id seen once                 |
+| Device limit         | 5 seats (Pro)      | **Not a seat.** Browsers live in their own store, max 10      |
 
-This supersedes the native-messaging plan in [VAULT_AUTOFILL.md](VAULT_AUTOFILL.md) §3-4 and the
-conversation endpoints in [GATEWAY_CHATS.md](GATEWAY_CHATS.md) §3. The autofill safety rules in
-VAULT_AUTOFILL.md §5-6 are unchanged and already implemented in `src/shared/autofill/`.
+## Shape
 
-## What sync is today, and the one gap
+```
+extension worker                      desktop gateway (127.0.0.1:7878)
+  GET  /v1/extension/info   ------->  desktop public key, protocol version
+  POST /v1/extension/pair   ------->  native dialog: "Pair Chromium extension?  dice best lime..."
+                            <-------  device id (after the user clicks Pair)
+  POST /v1/extension/rpc    ------->  { v, d, n, c }   only the device id is readable
+                            <-------  { n, c }         sealed answer
+```
 
-From the desktop repo (`docs/SYNC_PLAN.md`, `docs/SYNC_INTEGRATION_PLAN.md`, `src/main/sync-*.ts`):
+RPC methods: `state`, `conversations.list|put|delete`, `tools.list|run`, `vault`, `unpair`.
 
-- **Transport:** mDNS discovery (`_offgrid._tcp`), raw TCP, NaCl secretbox frames. Two app
-  channels: `state` (op-log replication, `have/want/ops/ack`, Lamport + deviceId LWW,
-  tombstones) and `rpc`.
-- **Entities:** `conversation`, `message`, `project`, knowledge documents, shared files,
-  `model_setting`, action approvals, task launch/run/control/visual-step.
-- **Pairing:** device credential per paired device, Pro-gated, 5-seat cap; un-pair revokes.
+Single source of truth: `src/shared/bridge/protocol.ts` and `src/shared/bridge/service.ts` are
+copied verbatim into the desktop (`src/main/extension-bridge/bridge-protocol.ts`,
+`bridge-service.ts`). The e2e stub gateway runs the same service, so the suite pairs with
+real keys.
 
-**An MV3 extension cannot open a raw TCP socket or browse mDNS.** It can open a WebSocket to
-loopback. That is the whole gap.
+## Free and Pro, decided by the desktop
 
-## The desktop change: a loopback WebSocket transport
+The desktop reports what it offers from its real entitlement (`isProEntitled()`), and the
+service refuses anything off before it runs:
 
-Not a new protocol. A second **transport adapter** for the existing engine, next to
-`NodeTcpTransport`:
+| Feature                         | Free | Pro | Desktop source                                  |
+| ------------------------------- | ---- | --- | ----------------------------------------------- |
+| Chats in OGAD's chat list       | yes  | yes | rag conversations, origin `browser:<id>`        |
+| Connectors (MCP)                | yes  | yes | tool extensions registered by `mcp-ipc.ts`      |
+| Native tools (mail, calendar..) | no   | yes | registered by `loadProFeaturesMain` only on Pro |
+| Vault                           | no   | yes | hook `vault.extensionRequest` (Pro vault)       |
 
-- Listens on `ws://127.0.0.1:<port>/sync`, **loopback only** (never `0.0.0.0`; the TCP
-  transport already covers the LAN).
-- Carries the **identical encrypted frames** the TCP transport carries. The engine does not
-  know which transport a peer arrived on.
-- Advertised through `GET /health` (e.g. `sync: "ws://127.0.0.1:7879/sync"`), so the extension
-  discovers it the way it already discovers the gateway. No mDNS needed on loopback.
-- Checks `Origin` against the paired extension origin list and refuses anything else, so a
-  web page cannot reach it even though it is on loopback.
+The extension shows the same table in Settings > Desktop and explains a Pro-only vault in
+the vault screen. It never decides entitlement itself.
 
-Pairing stays the engine's: the extension shows the pairing code, OGAD's Devices screen
-approves it, the credential lands in `sync_paired_devices`. The extension is a device like a
-phone, with a device name like "Chrome on this Mac".
+## Where things live
 
-## Additions to the synced data model
+| Concern                    | Extension                              | Desktop (patch)                            |
+| -------------------------- | -------------------------------------- | ------------------------------------------ |
+| Protocol                   | `src/shared/bridge/protocol.ts`        | `extension-bridge/bridge-protocol.ts`      |
+| Service (pair, sealed RPC) | `src/shared/bridge/service.ts` (tests) | `extension-bridge/bridge-service.ts`       |
+| Client                     | `src/shared/desktop/bridge-link.ts`    | -                                          |
+| Which link answers         | `src/shared/desktop/select.ts`         | -                                          |
+| Key storage                | IndexedDB, private key non-extractable | `safeStorage`-encrypted JWK, file 0600     |
+| HTTP                       | -                                      | `extension-bridge/bridge-http.ts`          |
+| Data, dialog, Pro checks   | -                                      | `extension-bridge/bridge-electron.ts`      |
+| Chat mapping               | `src/shared/desktop/merge.ts`          | `extension-bridge/bridge-conversations.ts` |
 
-Two entities sync does not carry yet:
+## Defence in layers
 
-1. **Vault entries.** Today vault is KDBX4 and "will sync via EasyShare". For the extension,
-   the useful unit is entry metadata (title, URLs, username, kind, folder, favorite) synced
-   as an entity, with **secrets fetched per entry over the `rpc` channel** (`rpc/vault.reveal`,
-   with origin, approved in OGAD's window). That keeps the safety property from
-   VAULT_AUTOFILL.md: a list never carries passwords, and a reveal is checked against the
-   page origin on the desktop. `src/shared/vault/protocol.ts` already defines these shapes
-   (`match`, `reveal`, `list`, `get`, `create`, `update`, `delete`, `saveLogin`,
-   `generateTotp`, `audit`) and maps onto `rpc/vault.*` one to one.
-2. **Tool and connector catalog.** Mobile runs desktop tools over `/mcp` with a device
-   token. Over sync the extension instead receives the catalog (native tools plus the
-   user's connectors, names, descriptions, JSON schemas) as an entity, and runs a tool by
-   writing a `task_launch` with `execution_device` = the desktop, exactly as mobile tasks
-   flow. Results and progress come back as `task_run` and visual-step entities. Connectors
-   then work from the extension without their secrets ever leaving the desktop.
+- **Loopback only.** The route refuses any non-loopback peer, though the gateway listens on
+  every interface for phones.
+- **Web pages cannot reach it.** Any request with an `http(s)` Origin is refused; pairing
+  additionally requires a `chrome-extension://` or `moz-extension://` origin. CORS answers
+  only the extension origin, never `*`.
+- **A local process cannot pair silently.** Pairing always ends in the desktop's own dialog
+  with the six words; the default is deny after 2 minutes. A process that swapped keys shows
+  different words.
+- **Nothing readable on the wire.** Method, chat text, tool names and arguments, vault
+  requests and answers are sealed. E2E asserts the RPC bodies carry only `{v, d, n, c}`.
+- **Generic errors.** Any auth failure is `401 unauthorized`; internals are never echoed.
+- **The private key cannot be read**, not even by the extension: it is a non-extractable
+  `CryptoKey` in IndexedDB.
 
-## Extension work, once the transport exists
+## When the desktop is not there
 
-- `src/background/sync/` — the engine client over WebSocket (the engine is TypeScript;
-  NaCl via tweetnacl runs in a service worker). MV3 workers sleep on idle, so the worker
-  reconnects and resumes from its `have` vector on wake; no long-lived state in memory.
-- Chat library: replace `src/sidepanel/library-store.ts` with a sync-backed store behind the
-  same functions (`loadLibrary`, `saveChat`, `removeChat`). Local storage stays as the
-  offline cache. Chat IDs are already UUIDs, so they map to `conversation` entity ids.
-- Vault: a `VaultTransport` over `rpc/vault.*`, validated by `src/shared/vault/protocol.ts`.
-- Agent: add the synced tool catalog to `AGENT_TOOLS` at run time; a desktop tool call becomes
-  a `task_launch`, its `task_run` result becomes the tool result.
+`select.ts` probes `/v1/extension/info` (cached 5 s) on each call. Desktop up and speaking
+protocol v1: the bridge. Otherwise the panel says the desktop is not running. Settings >
+Desktop offers an opt-in **Demo desktop** with sample data for trying the vault, synced
+chats and tools before the desktop half ships. It is off by default and labelled.
 
-## What is needed from desktop-pro to start
+## Applying the desktop half
 
-1. The sync engine package (`@offgrid/sync`) made importable by this repo.
-2. The WebSocket transport adapter and the `/health` advertisement.
-3. Entity names and field sets for the vault metadata and tool catalog entities above.
+```
+cd off-grid-ai/desktop
+git apply ../browser-extension/docs/desktop-patches/extension-bridge.patch
+```
 
-Until then the extension keeps working stand-alone: local chat library, browser-side agent
-tools, models and settings over the gateway.
+Then wire `vault.extensionRequest` in the Pro vault (the hook name is defined in
+`bridge-electron.ts`). Until then a Pro desktop reports `vault: false` and the extension
+says the vault is not set up.
+
+Open item: confirm Firefox sends `Origin: moz-extension://...` on the worker's POST to the
+pair route. If it does not, pairing from Firefox is refused (safe, but it needs the origin
+rule widened to "no Origin header", which the native dialog still gates).

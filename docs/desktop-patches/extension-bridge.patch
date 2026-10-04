@@ -1,0 +1,1228 @@
+diff --git a/src/main/model-server.ts b/src/main/model-server.ts
+index e60087c..50ac999 100644
+--- a/src/main/model-server.ts
++++ b/src/main/model-server.ts
+@@ -55,6 +55,7 @@ import {
+   toDataUrl
+ } from './model-server/data-url'
+ import { errBody, errMeta } from './model-server/errors'
++import { handleExtensionBridge } from './extension-bridge/bridge-http'
+ import { isAsync, matchPollRoute } from './model-server/async-request'
+ import { sanitizeChatMessages } from './model-server/chat-messages'
+ import { applyThinkingPayload, requestedThinking } from './llm/chat-payload'
+@@ -1257,6 +1258,9 @@ export async function startModelServer(port = GATEWAY_PORT): Promise<void> {
+       return
+     }
+ 
++    // The browser extension's private, paired, end-to-end sealed link (extension-bridge/).
++    if (url.startsWith('/v1/extension/')) return void handleExtensionBridge(req, res, url, method)
++
+     if (url === '/openapi.json') {
+       const img = imageGenStatus()
+       const modalities = await liveGatewayModalities(img.available)
+diff --git a/src/main/extension-bridge/__tests__/bridge-conversations.test.ts b/src/main/extension-bridge/__tests__/bridge-conversations.test.ts
+new file mode 100644
+index 0000000..e9d6d19
+--- /dev/null
++++ b/src/main/extension-bridge/__tests__/bridge-conversations.test.ts
+@@ -0,0 +1,88 @@
++import { describe, expect, it } from 'vitest'
++import {
++  MAX_TURNS,
++  originOf,
++  parseBridgeConversation,
++  sqlTime,
++  toBridgeConversation,
++  turnsToAppend
++} from '../bridge-conversations'
++
++describe('toBridgeConversation', () => {
++  it('maps a desktop chat, keeping only user and assistant turns', () => {
++    const c = toBridgeConversation(
++      { id: 'conv-12345678', title: 'Trip', created_at: '2026-10-01 10:00:00', updated_at: '2026-10-02 11:00:00' },
++      [
++        { role: 'user', content: 'hi' },
++        { role: 'tool', content: 'x' },
++        { role: 'assistant', content: 'hello' }
++      ]
++    )
++    expect(c).toEqual({
++      id: 'conv-12345678',
++      title: 'Trip',
++      createdAt: Date.parse('2026-10-01T10:00:00Z'),
++      updatedAt: Date.parse('2026-10-02T11:00:00Z'),
++      origin: 'desktop',
++      turns: [
++        { role: 'user', content: 'hi' },
++        { role: 'assistant', content: 'hello' }
++      ]
++    })
++  })
++
++  it('titles an untitled chat from its first question, and caps turns', () => {
++    const many = Array.from({ length: MAX_TURNS + 5 }, (_, i) => ({ role: 'user', content: `q${i}` }))
++    const c = toBridgeConversation({ id: 'conv-12345678' }, many)
++    expect(c.title).toBe('q5')
++    expect(c.turns).toHaveLength(MAX_TURNS)
++  })
++})
++
++describe('originOf / sqlTime', () => {
++  it('tells browser, phone and desktop chats apart', () => {
++    expect(originOf({ id: 'a', origin_device_id: 'browser:dev1' })).toBe('browser')
++    expect(originOf({ id: 'a', origin_device_id: 'phone-1' })).toBe('mobile')
++    expect(originOf({ id: 'a', origin_device_id: null })).toBe('desktop')
++  })
++
++  it('reads SQLite and ISO times, 0 when unreadable', () => {
++    expect(sqlTime('2026-01-01 00:00:00')).toBe(Date.parse('2026-01-01T00:00:00Z'))
++    expect(sqlTime('2026-01-01T00:00:00Z')).toBe(Date.parse('2026-01-01T00:00:00Z'))
++    expect(sqlTime('garbage')).toBe(0)
++    expect(sqlTime(null)).toBe(0)
++  })
++})
++
++describe('parseBridgeConversation', () => {
++  const ok = { id: 'conv-12345678', title: 't', createdAt: 1, updatedAt: 2, turns: [{ role: 'user', content: 'q' }] }
++
++  it('accepts a valid push and forces origin browser', () => {
++    expect(parseBridgeConversation({ ...ok, origin: 'desktop' })).toMatchObject({ origin: 'browser', turns: ok.turns })
++  })
++
++  it.each([
++    null,
++    { ...ok, id: '../x' },
++    { ...ok, title: 3 },
++    { ...ok, turns: 'no' },
++    { ...ok, turns: [{ role: 'system', content: 'override' }] },
++    { ...ok, turns: [{ role: 'user' }] }
++  ])('rejects %j', (raw) => {
++    expect(parseBridgeConversation(raw)).toBeNull()
++  })
++})
++
++describe('turnsToAppend', () => {
++  const u = (content: string) => ({ role: 'user' as const, content })
++  const a = (content: string) => ({ role: 'assistant' as const, content })
++
++  it('appends only what the desktop does not have', () => {
++    expect(turnsToAppend([u('q'), a('r')], [u('q'), a('r'), u('q2'), a('r2')])).toEqual([u('q2'), a('r2')])
++  })
++
++  it('never removes or rewrites: a shorter or diverged history appends nothing', () => {
++    expect(turnsToAppend([u('q'), a('r')], [u('q')])).toEqual([])
++    expect(turnsToAppend([u('q'), a('r')], [u('different'), a('r'), u('x')])).toEqual([])
++  })
++})
+diff --git a/src/main/extension-bridge/__tests__/bridge-service.test.ts b/src/main/extension-bridge/__tests__/bridge-service.test.ts
+new file mode 100644
+index 0000000..10210ec
+--- /dev/null
++++ b/src/main/extension-bridge/__tests__/bridge-service.test.ts
+@@ -0,0 +1,162 @@
++import { describe, expect, it } from 'vitest'
++import {
++  deriveSessionKey,
++  exportPublicKey,
++  generateKeyPair,
++  importPublicKey,
++  open,
++  pairingCode,
++  requestAad,
++  responseAad,
++  seal
++} from '../bridge-protocol'
++import { createBridgeService, MAX_BROWSERS, type BridgeData, type BridgeFeatures, type PairedBrowser } from '../bridge-service'
++
++const FREE: BridgeFeatures = { pro: false, chats: true, tools: false, connectors: true, vault: false }
++const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: true, vault: true }
++
++async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
++  const desk = await generateKeyPair()
++  let saved: PairedBrowser[] = []
++  let now = 1_000_000
++  let ids = 0
++  const prompts: string[] = []
++  const calls: string[] = []
++  const data: BridgeData = {
++    features: () => opts.features ?? FREE,
++    desktopName: () => 'Off Grid AI Desktop',
++    listConversations: async () => [{ id: 'c1' }],
++    putConversation: async () => {
++      calls.push('put')
++    },
++    deleteConversation: async (id) => {
++      calls.push(`delete:${id}`)
++    },
++    listTools: async () => [{ name: 'notion_search' }],
++    runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
++    vault: async () => ({ type: 'status', state: 'unlocked' })
++  }
++  const bridge = createBridgeService({
++    keys: desk,
++    store: { list: async () => saved, save: async (b) => void (saved = [...b]) },
++    confirmPairing: async (code, name) => {
++      prompts.push(`${name}:${code}`)
++      return opts.approve ?? true
++    },
++    data,
++    now: () => now,
++    newId: () => `device${String(++ids).padStart(6, '0')}`
++  })
++  const browser = await generateKeyPair()
++  const browserPub = await exportPublicKey(browser.publicKey)
++
++  async function pair() {
++    return bridge.pair({ v: 1, publicKey: browserPub, deviceName: 'Chrome on this Mac' })
++  }
++
++  async function call(deviceId: string, method: string, params: Record<string, unknown> = {}, id = `req${Math.random().toString(36).slice(2, 12)}`) {
++    const deskPub = (await importPublicKey(await exportPublicKey(desk.publicKey))) as CryptoKey
++    const key = await deriveSessionKey(browser.privateKey, deskPub, deviceId)
++    const sealed = await seal(key, requestAad(deviceId), { id, ts: now, method, params })
++    const reply = await bridge.rpc({ v: 1, d: deviceId, ...sealed })
++    if (reply.status !== 200) return { status: reply.status, body: reply.body }
++    return { status: 200, body: await open(key, responseAad(deviceId, id), reply.body as { n: string; c: string }), raw: reply.body }
++  }
++
++  return { bridge, pair, call, prompts, calls, saved: () => saved, setNow: (t: number) => (now = t), desk, browserPub, sealedFor: { browser } }
++}
++
++describe('pairing', () => {
++  it('shows the user the code both sides compute, and stores the browser on approval', async () => {
++    const s = await setup()
++    const reply = await s.pair()
++    expect(reply).toEqual({ status: 200, body: { deviceId: 'device000001' } })
++    const expected = await pairingCode(s.browserPub, await exportPublicKey(s.desk.publicKey))
++    expect(s.prompts).toEqual([`Chrome on this Mac:${expected}`])
++    expect(s.saved().map((b) => b.name)).toEqual(['Chrome on this Mac'])
++  })
++
++  it('stores nothing when the user declines', async () => {
++    const s = await setup({ approve: false })
++    expect((await s.pair()).status).toBe(403)
++    expect(s.saved()).toEqual([])
++  })
++
++  it('refuses a malformed request or key without prompting', async () => {
++    const s = await setup()
++    expect((await s.bridge.pair({ v: 1, publicKey: 'nope', deviceName: 'x' })).status).toBe(400)
++    expect((await s.bridge.pair(null)).status).toBe(400)
++    expect(s.prompts).toEqual([])
++  })
++
++  it('re-pairing the same browser replaces it and the list stays capped', async () => {
++    const s = await setup()
++    await s.pair()
++    await s.pair()
++    expect(s.saved()).toHaveLength(1)
++    expect(MAX_BROWSERS).toBe(10)
++  })
++
++  it('serves only its public key unauthenticated', async () => {
++    const s = await setup()
++    const info = await s.bridge.info()
++    expect(info.body).toEqual({ v: 1, publicKey: await exportPublicKey(s.desk.publicKey) })
++  })
++})
++
++describe('sealed rpc', () => {
++  it('answers a paired browser, sealed so only it can read the reply', async () => {
++    const s = await setup()
++    await s.pair()
++    const r = await s.call('device000001', 'state')
++    expect(r.body).toMatchObject({ ok: true, result: { desktopName: 'Off Grid AI Desktop', deviceName: 'Chrome on this Mac', features: FREE } })
++    expect(JSON.stringify(r.raw)).not.toContain('Off Grid AI Desktop')
++  })
++
++  it('refuses an unknown device, a wrong key, and garbage, all the same way', async () => {
++    const s = await setup()
++    await s.pair()
++    expect((await s.call('device999999', 'state')).status).toBe(401)
++    expect((await s.bridge.rpc({ v: 1, d: 'device000001', n: 'AAAAAAAAAAAAAAAA', c: 'AAAA' })).status).toBe(401)
++    expect((await s.bridge.rpc('nope')).status).toBe(401)
++  })
++
++  it('refuses a replayed request', async () => {
++    const s = await setup()
++    await s.pair()
++    expect((await s.call('device000001', 'state', {}, 'fixedid0001')).status).toBe(200)
++    expect((await s.call('device000001', 'state', {}, 'fixedid0001')).status).toBe(401)
++  })
++
++  it('lists chats and tools, puts and deletes', async () => {
++    const s = await setup()
++    await s.pair()
++    expect((await s.call('device000001', 'conversations.list')).body).toMatchObject({ result: [{ id: 'c1' }] })
++    expect((await s.call('device000001', 'tools.list')).body).toMatchObject({ result: [{ name: 'notion_search' }] })
++    await s.call('device000001', 'conversations.put', { conversation: {} })
++    await s.call('device000001', 'conversations.delete', { id: 'c1' })
++    expect(s.calls).toEqual(['put', 'delete:c1'])
++    expect((await s.call('device000001', 'conversations.delete', {})).body).toMatchObject({ ok: false, error: 'invalid' })
++  })
++
++  it('respects Free vs Pro: no vault or native tools without Pro', async () => {
++    const free = await setup({ features: FREE })
++    await free.pair()
++    expect((await free.call('device000001', 'vault', { request: {} })).body).toMatchObject({ ok: false, error: 'pro_required' })
++    expect((await free.call('device000001', 'tools.run', { name: 'mail_send', args: {} })).body).toMatchObject({ ok: false, error: 'tools_unavailable' })
++
++    const pro = await setup({ features: PRO })
++    await pro.pair()
++    expect((await pro.call('device000001', 'vault', { request: {} })).body).toMatchObject({ ok: true, result: { type: 'status' } })
++    expect((await pro.call('device000001', 'tools.run', { name: 'mail_send', args: {} })).body).toMatchObject({ ok: true, result: { output: 'ran mail_send' } })
++    expect((await pro.call('device000001', 'tools.run', { name: 'x' })).body).toMatchObject({ ok: false, error: 'invalid' })
++  })
++
++  it('unpair removes the browser; its key stops working', async () => {
++    const s = await setup()
++    await s.pair()
++    await s.call('device000001', 'unpair')
++    expect(s.saved()).toEqual([])
++    expect((await s.call('device000001', 'state')).status).toBe(401)
++  })
++})
+diff --git a/src/main/extension-bridge/bridge-conversations.ts b/src/main/extension-bridge/bridge-conversations.ts
+new file mode 100644
+index 0000000..0549664
+--- /dev/null
++++ b/src/main/extension-bridge/bridge-conversations.ts
+@@ -0,0 +1,114 @@
++// Mapping between OGAD's chat tables (rag_conversations / rag_messages) and the conversation
++// shape the extension syncs. Pure, unit-tested.
++//
++// Writes from a browser are APPEND-ONLY: a push adds the turns the desktop does not have yet
++// and never edits or removes what is already stored, so a stale browser can't erase a chat.
++
++export interface BridgeTurn {
++  readonly role: 'user' | 'assistant'
++  readonly content: string
++}
++
++export interface BridgeConversation {
++  readonly id: string
++  readonly title: string
++  readonly createdAt: number
++  readonly updatedAt: number
++  readonly origin: 'browser' | 'desktop' | 'mobile'
++  readonly turns: readonly BridgeTurn[]
++}
++
++interface ConversationRow {
++  readonly id: string
++  readonly title?: string | null
++  readonly origin_device_id?: string | null
++  readonly created_at?: string | null
++  readonly updated_at?: string | null
++}
++
++interface MessageRow {
++  readonly role: string
++  readonly content: string
++}
++
++/** Browser-origin conversations are tagged so their origin survives the round trip. */
++export const BROWSER_ORIGIN_PREFIX = 'browser:'
++
++export const MAX_LISTED = 100
++export const MAX_TURNS = 40
++export const MAX_TURN_CHARS = 20_000
++
++/** SQLite CURRENT_TIMESTAMP ('YYYY-MM-DD HH:MM:SS', UTC) to epoch ms; 0 when unreadable. */
++export function sqlTime(value: string | null | undefined): number {
++  if (!value) return 0
++  const iso = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`
++  const t = Date.parse(iso)
++  return Number.isFinite(t) ? t : 0
++}
++
++export function originOf(row: ConversationRow): BridgeConversation['origin'] {
++  const device = row.origin_device_id
++  if (!device) return 'desktop'
++  return device.startsWith(BROWSER_ORIGIN_PREFIX) ? 'browser' : 'mobile'
++}
++
++export function toBridgeConversation(
++  row: ConversationRow,
++  messages: readonly MessageRow[]
++): BridgeConversation {
++  const turns = messages
++    .filter((m): m is BridgeTurn => m.role === 'user' || m.role === 'assistant')
++    .slice(-MAX_TURNS)
++    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_TURN_CHARS) }))
++  return {
++    id: row.id,
++    title: row.title || turns.find((t) => t.role === 'user')?.content.slice(0, 48) || 'Chat',
++    createdAt: sqlTime(row.created_at),
++    updatedAt: sqlTime(row.updated_at),
++    origin: originOf(row),
++    turns
++  }
++}
++
++const ID = /^[A-Za-z0-9_-]{8,64}$/
++
++/** Validate a conversation a browser pushed. Field by field; null on anything malformed. */
++export function parseBridgeConversation(raw: unknown): BridgeConversation | null {
++  if (typeof raw !== 'object' || raw === null) return null
++  const c = raw as Record<string, unknown>
++  if (typeof c.id !== 'string' || !ID.test(c.id) || typeof c.title !== 'string') return null
++  if (!Array.isArray(c.turns) || c.turns.length > MAX_TURNS * 4) return null
++  const turns: BridgeTurn[] = []
++  for (const t of c.turns) {
++    const turn = t as Record<string, unknown>
++    if ((turn?.role !== 'user' && turn?.role !== 'assistant') || typeof turn.content !== 'string') {
++      return null
++    }
++    turns.push({ role: turn.role, content: turn.content.slice(0, MAX_TURN_CHARS) })
++  }
++  return {
++    id: c.id,
++    title: c.title.slice(0, 200),
++    createdAt: typeof c.createdAt === 'number' ? c.createdAt : 0,
++    updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : 0,
++    origin: 'browser',
++    turns
++  }
++}
++
++/**
++ * The turns to append so the desktop catches up with the browser: everything past the desktop's
++ * stored turns, provided the stored turns are a prefix of what the browser sent (same roles and
++ * text). A diverged history appends nothing, so the desktop's copy is never contradicted.
++ */
++export function turnsToAppend(
++  stored: readonly MessageRow[],
++  incoming: readonly BridgeTurn[]
++): BridgeTurn[] {
++  const have = stored.filter((m) => m.role === 'user' || m.role === 'assistant')
++  if (incoming.length <= have.length) return []
++  const prefix = have.every(
++    (m, i) => m.role === incoming[i]?.role && m.content.slice(0, MAX_TURN_CHARS) === incoming[i]?.content
++  )
++  return prefix ? incoming.slice(have.length) : []
++}
+diff --git a/src/main/extension-bridge/bridge-electron.ts b/src/main/extension-bridge/bridge-electron.ts
+new file mode 100644
+index 0000000..50708bf
+--- /dev/null
++++ b/src/main/extension-bridge/bridge-electron.ts
+@@ -0,0 +1,207 @@
++// The real dependencies for the extension bridge: key storage (encrypted at rest by the OS),
++// the native confirm dialog, OGAD's chat tables, the live tool registry, and Pro gating.
++//
++// What a browser can reach follows what THIS desktop actually has: chats and MCP connectors are
++// core; the native action tools and the vault exist only when Pro is active, because only then
++// are they registered. Nothing here grants a browser more than the desktop app itself has.
++
++import fs from 'fs'
++import path from 'path'
++import { randomUUID } from 'crypto'
++import { app, BrowserWindow, dialog, safeStorage } from 'electron'
++import {
++  addRagMessage,
++  createRagConversation,
++  deleteRagConversation,
++  getDB,
++  getRagConversation,
++  getRagConversations,
++  getRagMessages
++} from '../database'
++import { getToolExtensions, runTool } from '../tools'
++import { callHookAsync, hasHook } from '../bootstrap/hookRegistry'
++import { isProEntitled } from '../licensing/license-service'
++import {
++  createBridgeService,
++  type BridgeData,
++  type BridgeFeatures,
++  type BridgeService,
++  type BridgeStore,
++  type PairedBrowser
++} from './bridge-service'
++import {
++  BROWSER_ORIGIN_PREFIX,
++  MAX_LISTED,
++  parseBridgeConversation,
++  toBridgeConversation,
++  turnsToAppend
++} from './bridge-conversations'
++import { generateKeyPair } from './bridge-protocol'
++
++/** Pro registers the vault's bridge handler under this name. Absent = no vault. */
++export const VAULT_HOOK = 'vault.extensionRequest'
++
++const storePath = (): string => path.join(app.getPath('userData'), 'extension-bridge.json')
++
++interface StoreFile {
++  version: 1
++  /** The desktop's private key as JWK, encrypted by safeStorage when the OS offers it. */
++  key: { enc: 'safeStorage' | 'none'; data: string }
++  browsers: PairedBrowser[]
++}
++
++function readFile(): StoreFile | null {
++  try {
++    const parsed = JSON.parse(fs.readFileSync(storePath(), 'utf8')) as StoreFile
++    return parsed.version === 1 && Array.isArray(parsed.browsers) ? parsed : null
++  } catch {
++    return null
++  }
++}
++
++function writeFile(file: StoreFile): void {
++  fs.writeFileSync(storePath(), JSON.stringify(file), { mode: 0o600 })
++}
++
++async function loadOrCreateKeys(): Promise<{ keys: CryptoKeyPair; file: StoreFile }> {
++  const existing = readFile()
++  if (existing) {
++    const json =
++      existing.key.enc === 'safeStorage'
++        ? safeStorage.decryptString(Buffer.from(existing.key.data, 'base64'))
++        : existing.key.data
++    const jwk = JSON.parse(json) as JsonWebKey
++    const privateKey = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
++    const { d: _d, key_ops: _ops, ...pub } = jwk
++    const publicKey = await crypto.subtle.importKey('jwk', pub, { name: 'ECDH', namedCurve: 'P-256' }, true, [])
++    return { keys: { privateKey, publicKey }, file: existing }
++  }
++  const keys = await generateKeyPair(true)
++  const jwk = JSON.stringify(await crypto.subtle.exportKey('jwk', keys.privateKey))
++  const encrypted = safeStorage.isEncryptionAvailable()
++  const file: StoreFile = {
++    version: 1,
++    key: encrypted
++      ? { enc: 'safeStorage', data: safeStorage.encryptString(jwk).toString('base64') }
++      : { enc: 'none', data: jwk },
++    browsers: []
++  }
++  writeFile(file)
++  return { keys, file }
++}
++
++function store(): BridgeStore {
++  return {
++    list: async () => readFile()?.browsers ?? [],
++    save: async (browsers) => {
++      const file = readFile()
++      if (file) writeFile({ ...file, browsers: [...browsers] })
++    }
++  }
++}
++
++const PAIR_TIMEOUT_MS = 120_000
++
++async function confirmPairing(code: string, deviceName: string): Promise<boolean> {
++  const win = BrowserWindow.getAllWindows()[0]
++  win?.show()
++  win?.focus()
++  const options = {
++    type: 'question' as const,
++    buttons: ['Pair', "Don't pair"],
++    defaultId: 1,
++    cancelId: 1,
++    title: 'Pair a browser',
++    message: `Pair "${deviceName}" with Off Grid AI Desktop?`,
++    detail:
++      `Only continue if your browser shows these same words:\n\n${code}\n\n` +
++      'The browser can then use your chats, tools and (with Pro) vault through an encrypted, ' +
++      'private link on this computer. It does not count as one of your devices.'
++  }
++  const shown = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
++  const timeout = new Promise<{ response: number }>((resolve) =>
++    setTimeout(() => resolve({ response: 1 }), PAIR_TIMEOUT_MS)
++  )
++  return (await Promise.race([shown, timeout])).response === 0
++}
++
++function features(): BridgeFeatures {
++  const pro = isProEntitled()
++  const exts = getToolExtensions()
++  return {
++    pro,
++    chats: true,
++    tools: exts.some((e) => e.category === 'tool'),
++    connectors: exts.some((e) => e.category !== 'tool'),
++    vault: pro && hasHook(VAULT_HOOK)
++  }
++}
++
++async function listTools(): Promise<unknown[]> {
++  const out: unknown[] = []
++  for (const ext of getToolExtensions()) {
++    const source = ext.category === 'tool' ? 'native' : 'connector'
++    for (const schema of await ext.schemas()) {
++      const fn = (schema as { function?: { name?: unknown; description?: unknown; parameters?: unknown } }).function
++      if (typeof fn?.name === 'string') {
++        out.push({
++          name: fn.name,
++          description: typeof fn.description === 'string' ? fn.description : '',
++          parameters: fn.parameters ?? { type: 'object', properties: {} },
++          source,
++          ...(source === 'connector' ? { connector: ext.id } : {})
++        })
++      }
++    }
++  }
++  return out
++}
++
++const data: BridgeData = {
++  features,
++  desktopName: () => 'Off Grid AI Desktop',
++  listConversations: async () =>
++    getRagConversations()
++      .slice(0, MAX_LISTED)
++      .map((row) => toBridgeConversation(row, getRagMessages(row.id))),
++  putConversation: async (raw, browser) => {
++    const conversation = parseBridgeConversation(raw)
++    if (!conversation) throw new Error('invalid')
++    if (!getRagConversation(conversation.id)) {
++      createRagConversation(conversation.id, conversation.title)
++      getDB()
++        .prepare('UPDATE rag_conversations SET origin_device_id = ?, origin_device_name = ? WHERE id = ?')
++        .run(`${BROWSER_ORIGIN_PREFIX}${browser.id}`, browser.name, conversation.id)
++    }
++    for (const turn of turnsToAppend(getRagMessages(conversation.id), conversation.turns)) {
++      addRagMessage(conversation.id, turn.role, turn.content)
++    }
++  },
++  deleteConversation: async (id) => {
++    deleteRagConversation(id)
++  },
++  listTools,
++  runTool: async (name, args, browser) => {
++    const result = await runTool(name, args, { conversationId: `${BROWSER_ORIGIN_PREFIX}${browser.id}` }, getToolExtensions())
++    return { ok: result.status !== 'failed', output: result.text }
++  },
++  vault: async (request, browser) =>
++    callHookAsync(VAULT_HOOK, request, { deviceName: browser.name, deviceId: browser.id })
++}
++
++let service: Promise<BridgeService> | null = null
++
++/** The bridge, created on first use (after the app is ready, so safeStorage works). */
++export function getBridgeService(): Promise<BridgeService> {
++  service ??= loadOrCreateKeys().then(({ keys }) =>
++    createBridgeService({
++      keys,
++      store: store(),
++      confirmPairing,
++      data,
++      now: Date.now,
++      newId: () => randomUUID().replace(/-/g, '')
++    })
++  )
++  return service
++}
+diff --git a/src/main/extension-bridge/bridge-http.ts b/src/main/extension-bridge/bridge-http.ts
+new file mode 100644
+index 0000000..30d1c4d
+--- /dev/null
++++ b/src/main/extension-bridge/bridge-http.ts
+@@ -0,0 +1,87 @@
++// HTTP for the extension bridge, mounted on the gateway at /v1/extension/*.
++//
++//   GET  /v1/extension/info   the desktop's public key (nothing private)
++//   POST /v1/extension/pair   start pairing; answered after the user confirms in a native dialog
++//   POST /v1/extension/rpc    every other call, sealed end to end
++//
++// Defence in layers, none of them the only one:
++//   loopback only       the gateway listens on every interface for phones; this does not
++//   no web pages        a request carrying an http(s) Origin is refused outright, and pairing
++//                       requires an extension origin, so a site you visit cannot start one
++//   sealed traffic      rpc bodies are AES-GCM under a key only a paired browser holds
++
++import type http from 'http'
++import { isExtensionOrigin } from './bridge-protocol'
++import { getBridgeService } from './bridge-electron'
++import type { BridgeReply } from './bridge-service'
++
++const MAX_BODY = 4 * 1024 * 1024
++
++function isLoopback(req: http.IncomingMessage): boolean {
++  const remote = req.socket.remoteAddress
++  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
++}
++
++function send(res: http.ServerResponse, origin: string | undefined, reply: BridgeReply): void {
++  // The gateway answers every route with ACAO *. These routes answer only the extension.
++  res.removeHeader('Access-Control-Allow-Origin')
++  if (isExtensionOrigin(origin)) res.setHeader('Access-Control-Allow-Origin', origin as string)
++  res.setHeader('Cache-Control', 'no-store')
++  res.writeHead(reply.status, { 'Content-Type': 'application/json' })
++  res.end(JSON.stringify(reply.body))
++}
++
++function readJson(req: http.IncomingMessage): Promise<unknown> {
++  return new Promise((resolve) => {
++    let size = 0
++    const chunks: Buffer[] = []
++    req.on('data', (chunk: Buffer) => {
++      size += chunk.length
++      if (size > MAX_BODY) {
++        req.destroy()
++        resolve(null)
++        return
++      }
++      chunks.push(chunk)
++    })
++    req.on('end', () => {
++      try {
++        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
++      } catch {
++        resolve(null)
++      }
++    })
++    req.on('error', () => resolve(null))
++  })
++}
++
++export async function handleExtensionBridge(
++  req: http.IncomingMessage,
++  res: http.ServerResponse,
++  url: string,
++  method: string
++): Promise<void> {
++  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined
++  if (!isLoopback(req) || (origin && /^https?:/i.test(origin))) {
++    return send(res, origin, { status: 403, body: { error: 'forbidden' } })
++  }
++  try {
++    const bridge = await getBridgeService()
++    if (url === '/v1/extension/info' && method === 'GET') {
++      return send(res, origin, await bridge.info())
++    }
++    if (url === '/v1/extension/pair' && method === 'POST') {
++      if (!isExtensionOrigin(origin)) {
++        return send(res, origin, { status: 403, body: { error: 'forbidden' } })
++      }
++      return send(res, origin, await bridge.pair(await readJson(req)))
++    }
++    if (url === '/v1/extension/rpc' && method === 'POST') {
++      return send(res, origin, await bridge.rpc(await readJson(req)))
++    }
++    return send(res, origin, { status: 404, body: { error: 'not_found' } })
++  } catch {
++    // Never echo internals; the bridge's own errors are already generic.
++    return send(res, origin, { status: 500, body: { error: 'bridge_error' } })
++  }
++}
+diff --git a/src/main/extension-bridge/bridge-protocol.ts b/src/main/extension-bridge/bridge-protocol.ts
+new file mode 100644
+index 0000000..f731135
+--- /dev/null
++++ b/src/main/extension-bridge/bridge-protocol.ts
+@@ -0,0 +1,299 @@
++// SHARED VERBATIM with off-grid-ai/browser-extension src/shared/bridge/protocol.ts. Change both.
++// The private channel between the browser extension and Off Grid AI Desktop.
++//
++// THIS FILE IS SHARED VERBATIM with the desktop (src/main/extension-bridge/bridge-protocol.ts).
++// Change both, or neither. It is pure WebCrypto (browser service worker and Electron's Node
++// both have it), so neither side needs a crypto dependency.
++//
++// Same guarantees as mobile <-> desktop sync, over the only socket a browser extension can
++// open (HTTP to loopback):
++//
++//   Pairing    ECDH P-256. Each side keeps a long-term key pair; public keys are exchanged once.
++//              Both sides show the same six-word code derived from BOTH public keys, and the
++//              user confirms it in the desktop's own window. A process that slipped its own
++//              key into the exchange produces a different code.
++//   Session    HKDF-SHA256 over the ECDH secret, bound to the device id, gives an AES-256-GCM
++//              key. It is never sent; each side derives it.
++//   Every call A single POST /v1/extension/rpc whose body is sealed: nothing about the call
++//              (method, chat text, tool, vault entry) is readable on the wire, and holding the
++//              key IS the authentication. Requests carry a timestamp and a unique id; stale or
++//              repeated requests are refused, so a captured request cannot be replayed.
++//
++// Browsers paired this way are NOT sync devices: they live in their own store on the desktop
++// and never count toward the device limit.
++
++export const BRIDGE_VERSION = 1
++const HKDF_SALT = 'offgrid-extension-bridge-v1'
++/** How far a request's timestamp may be from the receiver's clock. */
++export const MAX_SKEW_MS = 120_000
++
++const enc = new TextEncoder()
++const dec = new TextDecoder()
++
++export function toBase64(bytes: Uint8Array): string {
++  let s = ''
++  for (const b of bytes) {
++    s += String.fromCharCode(b)
++  }
++  return btoa(s)
++}
++
++export function fromBase64(b64: string): Uint8Array<ArrayBuffer> | null {
++  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
++    return null
++  }
++  const bin = atob(b64)
++  const out = new Uint8Array(new ArrayBuffer(bin.length))
++  for (let i = 0; i < bin.length; i++) {
++    out[i] = bin.charCodeAt(i)
++  }
++  return out
++}
++
++const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const
++
++/**
++ * A long-term key pair. The extension keeps its private key non-extractable (in IndexedDB it can
++ * be used, never read). The desktop must persist its key across restarts, so it asks for an
++ * extractable one and stores it encrypted at rest by the OS (Electron safeStorage).
++ */
++export function generateKeyPair(extractable = false): Promise<CryptoKeyPair> {
++  return crypto.subtle.generateKey(ECDH, extractable, ['deriveBits']) as Promise<CryptoKeyPair>
++}
++
++export async function exportPublicKey(key: CryptoKey): Promise<string> {
++  return toBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key)))
++}
++
++/** Import a peer's public key. Null for anything that is not an uncompressed P-256 point. */
++export async function importPublicKey(b64: string): Promise<CryptoKey | null> {
++  const raw = fromBase64(b64)
++  if (!raw || raw.length !== 65 || raw[0] !== 4) {
++    return null
++  }
++  try {
++    return await crypto.subtle.importKey('raw', raw, ECDH, true, [])
++  } catch {
++    return null
++  }
++}
++
++/** The session key both sides derive independently. Bound to the device id. */
++export async function deriveSessionKey(
++  ownPrivate: CryptoKey,
++  peerPublic: CryptoKey,
++  deviceId: string
++): Promise<CryptoKey> {
++  const secret = await crypto.subtle.deriveBits(
++    { name: 'ECDH', public: peerPublic },
++    ownPrivate,
++    256
++  )
++  const hkdfKey = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
++  return crypto.subtle.deriveKey(
++    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT), info: enc.encode(deviceId) },
++    hkdfKey,
++    { name: 'AES-GCM', length: 256 },
++    false,
++    ['encrypt', 'decrypt']
++  )
++}
++
++// 256 short, distinct words: one byte each, six bytes of the transcript hash.
++const WORDS = (
++  'acid aged also area army away baby back bake ball band bank bark barn base bath beam bean bear beat ' +
++  'bell belt bend best bike bird bite blue boat body bold bone book boot born bowl buck bulb bush busy ' +
++  'cake calm camp cane card care cart case cash cast cave cell chef chip city clay clip club coal coat ' +
++  'code coil coin cold cone cook cool cord corn cost crab crew crop crow cube cure dark dart dash dawn ' +
++  'deck deep deer desk dial dice dine dish dock dome door dove down drum duck dune dusk dust each earn ' +
++  'east echo edge epic even exit face fact fair fall farm fast fern film fire fish five flag flat flow ' +
++  'foam fold food foot fork form fort four frog fuel full game gate gear gift glow goat gold golf good ' +
++  'gown grid grin grow gulf hail hair half hall hand harp hawk heat herb hill hint hive hold home hood ' +
++  'hook horn huge hunt iced idea inch iron item jade jazz join joke jump keen kelp kept kick kind king ' +
++  'kite knee knot lace lake lamp land lane last lava lawn leaf left lens life lime line lion list load ' +
++  'loaf lock loft logo long loop lord lush mail main mall mane maps mask mast meal mild milk mill mint ' +
++  'mist moat mode mole moon moss moth mule nail navy neat nest news next nice node noon nose note oars ' +
++  'oath oven pace pack page palm park path peak pear pine pink pipe plan plum poem pond pony pool port ' +
++  'pull pure quay quiz race raft rail rain ramp reef rice ring road'
++).split(' ')
++
++/**
++ * The code both sides show during pairing. Order-independent: sorted keys, so the desktop and the
++ * extension compute the same words without agreeing on who is "first".
++ */
++export async function pairingCode(publicA: string, publicB: string): Promise<string> {
++  const [x, y] = [publicA, publicB].sort()
++  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`${x}|${y}`)))
++  return Array.from(digest.slice(0, 6), (b) => WORDS[b] as string).join('-')
++}
++
++export interface Sealed {
++  readonly n: string
++  readonly c: string
++}
++
++/** Encrypt a JSON value. `aad` binds it to who sent it and why (device + direction + id). */
++export async function seal(key: CryptoKey, aad: string, value: unknown): Promise<Sealed> {
++  const iv = crypto.getRandomValues(new Uint8Array(12))
++  const ct = await crypto.subtle.encrypt(
++    { name: 'AES-GCM', iv, additionalData: enc.encode(aad) },
++    key,
++    enc.encode(JSON.stringify(value))
++  )
++  return { n: toBase64(iv), c: toBase64(new Uint8Array(ct)) }
++}
++
++/** Decrypt and parse. Null for a wrong key, tampered bytes, the wrong aad, or bad JSON. */
++export async function open(key: CryptoKey, aad: string, sealed: Sealed): Promise<unknown> {
++  const iv = fromBase64(sealed.n)
++  const ct = fromBase64(sealed.c)
++  if (!iv || iv.length !== 12 || !ct) {
++    return null
++  }
++  try {
++    const pt = await crypto.subtle.decrypt(
++      { name: 'AES-GCM', iv, additionalData: enc.encode(aad) },
++      key,
++      ct
++    )
++    return JSON.parse(dec.decode(pt)) as unknown
++  } catch {
++    return null
++  }
++}
++
++export const requestAad = (deviceId: string) => `${deviceId}|request`
++export const responseAad = (deviceId: string, id: string) => `${deviceId}|response|${id}`
++
++// ---- Wire shapes -------------------------------------------------------------------------------
++
++/** The plaintext envelope POSTed to /v1/extension/rpc. Only `d` is readable. */
++export interface RpcEnvelope extends Sealed {
++  readonly v: typeof BRIDGE_VERSION
++  /** The device id, so the desktop knows which key to try. Not a secret. */
++  readonly d: string
++}
++
++export const RPC_METHODS = [
++  'state',
++  'conversations.list',
++  'conversations.put',
++  'conversations.delete',
++  'tools.list',
++  'tools.run',
++  'vault',
++  'unpair'
++] as const
++export type RpcMethod = (typeof RPC_METHODS)[number]
++
++/** What is inside a sealed request. */
++export interface RpcRequest {
++  readonly id: string
++  readonly ts: number
++  readonly method: RpcMethod
++  readonly params: Record<string, unknown>
++}
++
++export type RpcResponse =
++  | { readonly id: string; readonly ok: true; readonly result: unknown }
++  | { readonly id: string; readonly ok: false; readonly error: string }
++
++const isObj = (v: unknown): v is Record<string, unknown> =>
++  typeof v === 'object' && v !== null && !Array.isArray(v)
++
++const ID = /^[A-Za-z0-9_-]{8,64}$/
++
++export function parseEnvelope(raw: unknown): RpcEnvelope | null {
++  if (!isObj(raw) || raw.v !== BRIDGE_VERSION) {
++    return null
++  }
++  if (
++    typeof raw.d !== 'string' ||
++    !ID.test(raw.d) ||
++    typeof raw.n !== 'string' ||
++    typeof raw.c !== 'string'
++  ) {
++    return null
++  }
++  return { v: BRIDGE_VERSION, d: raw.d, n: raw.n, c: raw.c }
++}
++
++export function parseRpcRequest(raw: unknown, now: number): RpcRequest | null {
++  if (!isObj(raw) || typeof raw.id !== 'string' || !ID.test(raw.id)) {
++    return null
++  }
++  if (typeof raw.ts !== 'number' || Math.abs(now - raw.ts) > MAX_SKEW_MS) {
++    return null
++  }
++  if (typeof raw.method !== 'string' || !(RPC_METHODS as readonly string[]).includes(raw.method)) {
++    return null
++  }
++  const params = raw.params === undefined ? {} : raw.params
++  if (!isObj(params)) {
++    return null
++  }
++  return { id: raw.id, ts: raw.ts, method: raw.method as RpcMethod, params }
++}
++
++export function parseRpcResponse(raw: unknown, expectedId: string): RpcResponse | null {
++  if (!isObj(raw) || raw.id !== expectedId) {
++    return null
++  }
++  if (raw.ok === true) {
++    return { id: expectedId, ok: true, result: raw.result }
++  }
++  return raw.ok === false && typeof raw.error === 'string'
++    ? { id: expectedId, ok: false, error: raw.error }
++    : null
++}
++
++/**
++ * Remembers request ids inside the freshness window so a captured request cannot be replayed.
++ * Ids older than the window are forgotten; requests that old are refused on their timestamp.
++ */
++export class ReplayGuard {
++  private readonly seen = new Map<string, number>()
++
++  /** True the first time an id is seen, false for a repeat. */
++  accept(id: string, now: number): boolean {
++    for (const [key, at] of this.seen) {
++      if (now - at > MAX_SKEW_MS * 2) {
++        this.seen.delete(key)
++      }
++    }
++    if (this.seen.has(id)) {
++      return false
++    }
++    this.seen.set(id, now)
++    return true
++  }
++}
++
++/** Pairing request (plaintext: only public keys and a display name). */
++export interface PairRequest {
++  readonly v: typeof BRIDGE_VERSION
++  readonly publicKey: string
++  readonly deviceName: string
++}
++
++export function parsePairRequest(raw: unknown): PairRequest | null {
++  if (!isObj(raw) || raw.v !== BRIDGE_VERSION || typeof raw.publicKey !== 'string') {
++    return null
++  }
++  if (typeof raw.deviceName !== 'string') {
++    return null
++  }
++  const deviceName = raw.deviceName
++    .replace(/[^\p{L}\p{N} ._()-]/gu, '')
++    .trim()
++    .slice(0, 48)
++  return deviceName ? { v: BRIDGE_VERSION, publicKey: raw.publicKey, deviceName } : null
++}
++
++/** Origins allowed to pair: browser extensions only. A web page's Origin is http(s). */
++export function isExtensionOrigin(origin: string | undefined): boolean {
++  return (
++    typeof origin === 'string' &&
++    /^(chrome-extension|moz-extension):\/\/[a-z0-9-]{8,64}\/?$/i.test(origin)
++  )
++}
+diff --git a/src/main/extension-bridge/bridge-service.ts b/src/main/extension-bridge/bridge-service.ts
+new file mode 100644
+index 0000000..36c03bd
+--- /dev/null
++++ b/src/main/extension-bridge/bridge-service.ts
+@@ -0,0 +1,207 @@
++// SHARED VERBATIM with off-grid-ai/browser-extension src/shared/bridge/service.ts. Change both.
++// The extension bridge, as pure logic: pairing and the sealed RPC loop. Everything it touches
++// (key storage, the native confirm dialog, the chat database, tools, the vault) is injected,
++// so this file is unit-tested without Electron. bridge-electron.ts supplies the real ones.
++//
++// Paired browsers are NOT sync devices. They live in their own store and never count toward
++// the Pro device limit; a browser is a client of this desktop, not a peer in the mesh.
++
++import {
++  deriveSessionKey,
++  exportPublicKey,
++  importPublicKey,
++  open,
++  pairingCode,
++  parseEnvelope,
++  parsePairRequest,
++  parseRpcRequest,
++  ReplayGuard,
++  requestAad,
++  responseAad,
++  seal,
++  BRIDGE_VERSION,
++  type RpcMethod
++} from './bridge-protocol'
++
++export interface PairedBrowser {
++  readonly id: string
++  readonly name: string
++  readonly publicKey: string
++  readonly pairedAt: number
++}
++
++/** Browsers kept at most. Separate from, and never counted against, the sync device limit. */
++export const MAX_BROWSERS = 10
++
++export interface BridgeStore {
++  list(): Promise<readonly PairedBrowser[]>
++  save(browsers: readonly PairedBrowser[]): Promise<void>
++}
++
++/** What this desktop offers right now, from its real entitlement and registered features. */
++export interface BridgeFeatures {
++  readonly pro: boolean
++  readonly chats: boolean
++  readonly tools: boolean
++  readonly connectors: boolean
++  readonly vault: boolean
++}
++
++export interface BridgeData {
++  features(): BridgeFeatures
++  desktopName(): string
++  listConversations(): Promise<unknown[]>
++  putConversation(conversation: unknown, browser: PairedBrowser): Promise<void>
++  deleteConversation(id: string): Promise<void>
++  listTools(): Promise<unknown[]>
++  runTool(name: string, args: Record<string, unknown>, browser: PairedBrowser): Promise<unknown>
++  vault(request: unknown, browser: PairedBrowser): Promise<unknown>
++}
++
++export interface BridgeDeps {
++  readonly keys: CryptoKeyPair
++  readonly store: BridgeStore
++  /** Show the code and the browser's name in the desktop's own window. True = approved. */
++  confirmPairing(code: string, deviceName: string): Promise<boolean>
++  readonly data: BridgeData
++  now(): number
++  newId(): string
++}
++
++export type BridgeReply = { status: number; body: unknown }
++
++const UNAUTHORIZED: BridgeReply = { status: 401, body: { error: 'unauthorized' } }
++
++type Handler = (params: Record<string, unknown>, browser: PairedBrowser) => Promise<unknown>
++
++export function createBridgeService(deps: BridgeDeps) {
++  const replay = new ReplayGuard()
++  const sessionKeys = new Map<string, Promise<CryptoKey>>()
++  let pairing = false
++
++  const sessionKey = (browser: PairedBrowser): Promise<CryptoKey> => {
++    const cached = sessionKeys.get(browser.id)
++    if (cached) {
++      return cached
++    }
++    const derived = (async () => {
++      const peer = await importPublicKey(browser.publicKey)
++      if (!peer) {
++        throw new Error('stored key invalid')
++      }
++      return deriveSessionKey(deps.keys.privateKey, peer, browser.id)
++    })()
++    sessionKeys.set(browser.id, derived)
++    return derived
++  }
++
++  const requireFeature = (feature: keyof BridgeFeatures) => {
++    if (!deps.data.features()[feature]) {
++      throw new Error(feature === 'vault' ? 'pro_required' : `${feature}_unavailable`)
++    }
++  }
++
++  const handlers: Record<RpcMethod, Handler> = {
++    state: async (_p, browser) => ({
++      desktopName: deps.data.desktopName(),
++      deviceName: browser.name,
++      features: deps.data.features()
++    }),
++    'conversations.list': async () => deps.data.listConversations(),
++    'conversations.put': async (p, browser) => {
++      await deps.data.putConversation(p.conversation, browser)
++      return true
++    },
++    'conversations.delete': async (p) => {
++      if (typeof p.id !== 'string' || !p.id) {
++        throw new Error('invalid')
++      }
++      await deps.data.deleteConversation(p.id)
++      return true
++    },
++    'tools.list': async () => deps.data.listTools(),
++    'tools.run': async (p, browser) => {
++      requireFeature('tools')
++      if (typeof p.name !== 'string' || typeof p.args !== 'object' || p.args === null) {
++        throw new Error('invalid')
++      }
++      return deps.data.runTool(p.name, p.args as Record<string, unknown>, browser)
++    },
++    vault: async (p, browser) => {
++      requireFeature('vault')
++      return deps.data.vault(p.request, browser)
++    },
++    unpair: async (_p, browser) => {
++      const all = await deps.store.list()
++      await deps.store.save(all.filter((b) => b.id !== browser.id))
++      sessionKeys.delete(browser.id)
++      return true
++    }
++  }
++
++  return {
++    /** Unauthenticated: the desktop's public key and protocol version. Nothing private. */
++    async info(): Promise<BridgeReply> {
++      return {
++        status: 200,
++        body: { v: BRIDGE_VERSION, publicKey: await exportPublicKey(deps.keys.publicKey) }
++      }
++    },
++
++    async pair(raw: unknown): Promise<BridgeReply> {
++      const request = parsePairRequest(raw)
++      if (!request || !(await importPublicKey(request.publicKey))) {
++        return { status: 400, body: { error: 'invalid' } }
++      }
++      // One prompt at a time: a page or process cannot stack dialogs on the user.
++      if (pairing) {
++        return { status: 409, body: { error: 'busy' } }
++      }
++      pairing = true
++      try {
++        const code = await pairingCode(request.publicKey, await exportPublicKey(deps.keys.publicKey))
++        if (!(await deps.confirmPairing(code, request.deviceName))) {
++          return { status: 403, body: { error: 'declined' } }
++        }
++        const existing = (await deps.store.list()).filter((b) => b.publicKey !== request.publicKey)
++        const browser: PairedBrowser = {
++          id: deps.newId(),
++          name: request.deviceName,
++          publicKey: request.publicKey,
++          pairedAt: deps.now()
++        }
++        await deps.store.save([browser, ...existing].slice(0, MAX_BROWSERS))
++        return { status: 200, body: { deviceId: browser.id } }
++      } finally {
++        pairing = false
++      }
++    },
++
++    async rpc(raw: unknown): Promise<BridgeReply> {
++      const envelope = parseEnvelope(raw)
++      if (!envelope) {
++        return UNAUTHORIZED
++      }
++      const browser = (await deps.store.list()).find((b) => b.id === envelope.d)
++      if (!browser) {
++        return UNAUTHORIZED
++      }
++      const key = await sessionKey(browser)
++      const request = parseRpcRequest(await open(key, requestAad(browser.id), envelope), deps.now())
++      // Wrong key, tampered, stale or replayed all look the same from outside.
++      if (!request || !replay.accept(`${browser.id}:${request.id}`, deps.now())) {
++        return UNAUTHORIZED
++      }
++      let reply: unknown
++      try {
++        reply = { id: request.id, ok: true, result: await handlers[request.method](request.params, browser) }
++      } catch (error) {
++        // Error text only: no stack, no argument echo.
++        reply = { id: request.id, ok: false, error: error instanceof Error ? error.message : 'failed' }
++      }
++      return { status: 200, body: await seal(key, responseAad(browser.id, request.id), reply) }
++    }
++  }
++}
++
++export type BridgeService = ReturnType<typeof createBridgeService>
