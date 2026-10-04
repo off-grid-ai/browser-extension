@@ -168,7 +168,12 @@ export function formatSnapshot(s: PageSnapshot): string {
   return `URL: ${s.url}\nTitle: ${s.title}\n\nInteractive elements:\n${lines.join('\n') || '(none)'}\n\nPage text:\n${s.text}`
 }
 
-export type ActResult = { readonly ok: boolean; readonly message: string }
+export interface ActResult {
+  readonly ok: boolean
+  readonly message: string
+  /** The target element's name, so the panel can say "Clicking "Sign in"". */
+  readonly label?: string
+}
 
 function find(doc: Document, id: number): HTMLElement | null {
   return doc.querySelector<HTMLElement>(`[${ID_ATTR}="${id}"]`)
@@ -253,5 +258,6 @@ export function performAction(doc: Document, action: AgentAction): ActResult {
   if (!el) {
     return { ok: false, message: `No element ${action.id}. Call read_page for fresh ids.` }
   }
-  return actOn(el, action)
+  const label = elementLabel(el)
+  return { ...actOn(el, action), ...(label ? { label } : {}) }
 }

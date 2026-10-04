@@ -8,14 +8,99 @@
 import browser from 'webextension-polyfill'
 import { parseDataUrl, planResize } from '@shared/screenshot/encode'
 import { envelope } from '@shared/messaging/contracts'
-import type { CaptureResult, PageTextResult } from '@shared/messaging/contracts'
+import type { CaptureResult, PageTextResult, Request } from '@shared/messaging/contracts'
 
 /** Pages no extension can script or capture, on any browser. */
 const RESTRICTED = /^(chrome|edge|about|moz-extension|chrome-extension|view-source|devtools):/
 
+/**
+ * The tab the user is looking at.
+ *
+ * Normally the active tab of the current window. When that is one of our own pages (the panel
+ * opened as a tab or a detached window), the user means the page they came from, so fall back
+ * to the active tab of a normal browser window.
+ */
 async function activeTab(): Promise<browser.Tabs.Tab | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
-  return tab ?? null
+  // A tab whose URL we cannot see is one we have no access to (or our own page in a detached
+  // panel window); either way the user means a page they are browsing.
+  const usable = tab?.url && !tab.url.startsWith(browser.runtime.getURL(''))
+  if (tab && usable) {
+    return tab
+  }
+  // The most recently used web page among the windows' active tabs.
+  const candidates = await browser.tabs.query({ active: true, windowType: 'normal' })
+  const web = candidates
+    .filter((t) => /^https?:/.test(t.url ?? ''))
+    .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
+  return web[0] ?? tab ?? null
+}
+
+/**
+ * Inject the content script into the active tab and send it one request.
+ *
+ * Shared by page-text extraction and the agent. Programmatic injection under activeTab (or the
+ * user's opt-in site access), never a declared content script.
+ */
+export async function messageActiveTab<T>(
+  request: Request
+): Promise<{ ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string }> {
+  const tab = await activeTab()
+  if (!tab?.id) {
+    return { ok: false, reason: 'No active tab.' }
+  }
+  if (tab.url && RESTRICTED.test(tab.url)) {
+    return { ok: false, reason: 'This is a browser page, which extensions cannot read.' }
+  }
+  try {
+    await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })
+    const reply = await browser.tabs.sendMessage(tab.id, envelope(request))
+    const value = (reply as { payload?: T } | undefined)?.payload
+    return value === undefined
+      ? { ok: false, reason: 'The page did not answer.' }
+      : { ok: true, value, tab }
+  } catch (error) {
+    return { ok: false, reason: describeInjectionFailure(error) }
+  }
+}
+
+/** Load a URL in the active tab and wait for it to finish (or give up after a timeout). */
+export async function navigateActiveTab(url: string, timeoutMs = 20_000): Promise<string> {
+  const tab = await activeTab()
+  if (!tab?.id) {
+    return 'No active tab.'
+  }
+  const tabId = tab.id
+  const loaded = waitForLoad(tabId, timeoutMs)
+  await browser.tabs.update(tabId, { url })
+  return (await loaded) ? `Opened ${url}.` : `Started loading ${url}; it is still loading.`
+}
+
+export async function goBackActiveTab(timeoutMs = 20_000): Promise<string> {
+  const tab = await activeTab()
+  if (!tab?.id) {
+    return 'No active tab.'
+  }
+  const loaded = waitForLoad(tab.id, timeoutMs)
+  await browser.tabs.goBack(tab.id)
+  return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
+}
+
+function waitForLoad(tabId: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (value: boolean) => {
+      clearTimeout(timer)
+      browser.tabs.onUpdated.removeListener(listener)
+      resolve(value)
+    }
+    const listener = (id: number, info: browser.Tabs.OnUpdatedChangeInfoType) => {
+      if (id === tabId && info.status === 'complete') {
+        done(true)
+      }
+    }
+    const timer = setTimeout(() => done(false), timeoutMs)
+    browser.tabs.onUpdated.addListener(listener)
+  })
 }
 
 export async function extractActiveTabText(): Promise<PageTextResult> {

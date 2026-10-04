@@ -119,6 +119,23 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
   })
 
+  it('accepts agent.snapshot and validated agent actions', () => {
+    expect(parseRequest(envelope({ type: 'agent.snapshot' }))).toEqual({ type: 'agent.snapshot' })
+    expect(
+      parseRequest(envelope({ type: 'agent.act', action: { tool: 'click', id: 3, x: 1 } }))
+    ).toEqual({
+      type: 'agent.act',
+      action: { tool: 'click', id: 3 }
+    })
+  })
+
+  it.each([undefined, null, 'click', { tool: 'navigate', url: 'javascript:x' }, { tool: 'rm' }])(
+    'rejects agent action %j',
+    (action) => {
+      expect(parseRequest(envelope({ type: 'agent.act', action }))).toBeNull()
+    }
+  )
+
   it('does not treat Object.prototype names as request types', () => {
     expect(parseRequest(envelope({ type: 'toString' }))).toBeNull()
     expect(parseRequest(envelope({ type: 'constructor' }))).toBeNull()

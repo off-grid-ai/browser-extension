@@ -1,0 +1,59 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import { fetchTransport } from '../../background/transport'
+import { AgentGateway } from './agent'
+
+describe('AgentGateway over real HTTP', () => {
+  let server: Server | null = null
+  afterEach(async () => {
+    await new Promise<void>((r) => (server ? server.close(() => r()) : r()))
+    server = null
+  })
+
+  async function serve(status: number, reply: unknown, seen: { body?: string } = {}) {
+    server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c: Buffer) => (body += c.toString()))
+      req.on('end', () => {
+        seen.body = body
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(reply))
+      })
+    })
+    await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()))
+    return new AgentGateway(
+      fetchTransport,
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+    )
+  }
+
+  it('posts tools without streaming and parses tool calls', async () => {
+    const seen: { body?: string } = {}
+    const gw = await serve(
+      200,
+      {
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [{ id: 'x', function: { name: 'read_page', arguments: '{}' } }]
+            }
+          }
+        ]
+      },
+      seen
+    )
+    const result = await gw.complete('m', [{ role: 'user', content: 'go' }])
+    expect(result.ok && result.value.toolCalls[0]?.name).toBe('read_page')
+    const body = JSON.parse(seen.body ?? '{}')
+    expect(body.stream).toBe(false)
+    expect(body.tools.length).toBeGreaterThan(0)
+  })
+
+  it('classifies a gateway failure', async () => {
+    const gw = await serve(409, { error: 'no active model' })
+    const result = await gw.complete('m', [])
+    expect(!result.ok && result.error.kind).toBe('no-model-active')
+  })
+})

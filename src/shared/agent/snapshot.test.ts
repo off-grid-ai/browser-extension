@@ -123,7 +123,8 @@ describe('performAction', () => {
     document.querySelector('button')?.addEventListener('click', onClick)
     expect(performAction(document, { tool: 'click', id: 1 })).toEqual({
       ok: true,
-      message: 'Clicked "Go".'
+      message: 'Clicked "Go".',
+      label: 'Go'
     })
     expect(onClick).toHaveBeenCalledOnce()
   })
@@ -137,7 +138,11 @@ describe('performAction', () => {
     input.addEventListener('input', onInput)
     document.querySelector('form')?.addEventListener('submit', onSubmit)
     const result = performAction(document, { tool: 'type', id: 1, text: 'boots', submit: true })
-    expect(result).toEqual({ ok: true, message: 'Typed into "Search" and submitted.' })
+    expect(result).toEqual({
+      ok: true,
+      message: 'Typed into "Search" and submitted.',
+      label: 'Search'
+    })
     expect(input.value).toBe('boots')
     expect(onInput).toHaveBeenCalled()
     expect(onSubmit).toHaveBeenCalledOnce()
@@ -184,6 +189,12 @@ describe('performAction', () => {
     page('<button>B</button>')
     snapshotPage(document, all)
     expect(performAction(document, { tool: 'select', id: 1, value: 'x' }).ok).toBe(false)
+  })
+
+  it('omits the label for an unnamed element', () => {
+    page('<button></button>')
+    snapshotPage(document, all)
+    expect('label' in performAction(document, { tool: 'click', id: 1 })).toBe(false)
   })
 
   it('reports a stale id', () => {

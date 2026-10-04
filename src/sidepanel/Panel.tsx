@@ -69,7 +69,8 @@ export function Panel() {
     [submit]
   )
 
-  const lastAnswerIsImage = Boolean(chat.messages.at(-1)?.image)
+  const lastAnswer = chat.messages.at(-1)
+  const regenerateMode = lastAnswer?.image ? 'image' : lastAnswer?.steps?.length ? 'agent' : null
 
   return (
     <main className="relative flex h-full flex-col bg-background font-mono text-text">
@@ -131,7 +132,7 @@ export function Panel() {
             onRegenerate={() =>
               chat.regenerate({
                 model: gateway.modelId,
-                ...(lastAnswerIsImage ? { mode: 'image' as const } : {})
+                ...(regenerateMode ? { mode: regenerateMode } : {})
               })
             }
             renderActions={(message, key) =>

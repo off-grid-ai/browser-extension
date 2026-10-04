@@ -33,6 +33,9 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   voices: () => settings.voices(),
   transcribe: (r) => media.transcribe(r.audio),
   // Answers are markdown; strip it here, once, so no caller can forget.
+  // Content-script-only requests: the worker never acts on them, whoever sends them.
+  'agent.snapshot': async () => undefined,
+  'agent.act': async () => undefined,
   speak: (r) => media.speak(speakableText(r.text), r.voice)
 }
 

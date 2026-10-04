@@ -40,7 +40,7 @@ export function useSubmit(
         model: modelId,
         ...(pageText === undefined ? {} : { pageText }),
         ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
-        ...(request.mode === 'image' ? { mode: 'image' as const } : {})
+        ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
       })
       return true
     },

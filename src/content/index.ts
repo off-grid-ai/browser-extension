@@ -9,6 +9,7 @@
 import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
+import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
@@ -21,6 +22,13 @@ if (!self_[FLAG]) {
 
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
     const req = parseRequest(raw)
+    if (req?.type === 'agent.snapshot') {
+      const snapshot = snapshotPage(document)
+      return envelope({ text: formatSnapshot(snapshot), title: snapshot.title })
+    }
+    if (req?.type === 'agent.act') {
+      return envelope(performAction(document, req.action))
+    }
     if (req?.type !== 'pageText') {
       return undefined
     }

@@ -6,7 +6,13 @@
 // path leaves the four messages a user is most likely to see completely unverified.
 
 import { createServer, type Server } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createManagementState, handleManagement, type ManagementState } from './management'
+import { agentReply } from './agent-script'
+
+const PAGES = resolve(dirname(fileURLToPath(import.meta.url)), 'pages')
 
 export type Scenario =
   | 'ok'
@@ -16,6 +22,7 @@ export type Scenario =
   | 'slow' // holds the stream open, so cancellation is observable
   | 'vision' // advertises a vision-capable model, so the screenshot control appears
   | 'no-projector' // model is active but has no mmproj, the real no-vision failure
+  | 'agent' // non-streaming tool-call completions that drive a scripted agent run
 
 export interface StubGateway {
   readonly port: number
@@ -45,6 +52,23 @@ export async function startStubGateway(
 
   const server: Server = createServer((req, res) => {
     if (scenario !== 'no-model' && handleManagement(req, res, management)) {
+      return
+    }
+    // Synthetic pages, served on loopback so the agent and autofill have a real tab to work in.
+    const page = /^\/pages\/([\w-]+\.html)$/.exec(req.url ?? '')?.[1]
+    if (page) {
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end(readFileSync(resolve(PAGES, page)))
+      return
+    }
+    if (scenario === 'agent' && req.url?.endsWith('/v1/chat/completions')) {
+      let raw = ''
+      req.on('data', (c) => (raw += String(c)))
+      req.on('end', () => {
+        chatBodies.push(raw)
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(agentReply(raw)))
+      })
       return
     }
     if (req.url?.endsWith('/v1/models')) {

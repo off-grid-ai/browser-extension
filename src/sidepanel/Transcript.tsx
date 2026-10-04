@@ -7,7 +7,17 @@
 import { useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowClockwise, Browser, Camera, Check, Copy, DownloadSimple } from '@phosphor-icons/react'
+import {
+  ArrowClockwise,
+  Browser,
+  Camera,
+  Check,
+  CheckCircle,
+  Copy,
+  DownloadSimple,
+  XCircle
+} from '@phosphor-icons/react'
+import type { AgentStep } from './chat-state'
 import type { Message } from './useChat'
 import { IconButton } from './IconButton'
 
@@ -79,6 +89,7 @@ function AssistantTurn(props: {
   const settled = !message.streaming && (message.content.length > 0 || Boolean(message.image))
   return (
     <li className="flex flex-col gap-1" aria-label="Off Grid">
+      {message.steps && message.steps.length > 0 && <Steps steps={message.steps} />}
       {message.image && <GeneratedImage src={message.image} />}
       <div className="og-md text-h3 leading-relaxed text-text-secondary">
         {message.content ? (
@@ -103,6 +114,29 @@ function AssistantTurn(props: {
         </div>
       )}
     </li>
+  )
+}
+
+/** What the agent did, live: one line per step, spinner while running. */
+function Steps({ steps }: { steps: readonly AgentStep[] }) {
+  return (
+    <ol
+      aria-label="Agent steps"
+      className="mb-1 flex flex-col gap-1 border-l border-border-light pl-2.5"
+    >
+      {steps.map((step) => (
+        <li key={step.id} className="flex items-center gap-1.5 text-meta text-text-muted">
+          {step.status === 'running' && (
+            <span className="inline-block h-2.5 w-2.5 animate-spin rounded-full border border-text-muted border-t-transparent" />
+          )}
+          {step.status === 'done' && <CheckCircle size={12} className="text-primary" />}
+          {step.status === 'failed' && <XCircle size={12} />}
+          <span className={step.status === 'running' ? 'text-text-secondary' : ''}>
+            {step.label}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

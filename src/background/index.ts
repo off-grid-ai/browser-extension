@@ -11,6 +11,7 @@ import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/mess
 import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
 import { gateway as client, handleRequest, media } from './requests'
 import { reencode } from './tab-access'
+import { runAgentMode } from './agent'
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.
@@ -101,6 +102,9 @@ async function runImage({ command, controller, send }: RunContext): Promise<void
 async function run(context: RunContext): Promise<void> {
   if (context.command.mode === 'image') {
     return runImage(context)
+  }
+  if (context.command.mode === 'agent') {
+    return runAgentMode(context.command, context.controller, context.send)
   }
   return runChat(context)
 }

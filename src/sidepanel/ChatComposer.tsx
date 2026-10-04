@@ -2,7 +2,8 @@
 // voice input. Owns the draft and those toggles; sending goes through the panel's submit.
 
 import { useCallback, useEffect, useState } from 'react'
-import { ImageSquare, Microphone, Stop as StopIcon } from '@phosphor-icons/react'
+import { CursorClick, ImageSquare, Microphone, Stop as StopIcon } from '@phosphor-icons/react'
+import type { ChatMode } from '@shared/messaging/port'
 import type { CaptureResult } from '@shared/messaging/contracts'
 import { Chip, Composer } from './Composer'
 import { IconButton } from './IconButton'
@@ -25,7 +26,11 @@ export function ChatComposer(props: ChatComposerProps) {
   const [draft, setDraft] = useState('')
   const [usePage, setUsePage] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
-  const [imageMode, setImageMode] = useState(false)
+  const [mode, setMode] = useState<ChatMode>('chat')
+  const imageMode = mode === 'image'
+  const agentMode = mode === 'agent'
+  const special = mode !== 'chat'
+  const toggleMode = (next: ChatMode) => setMode((m) => (m === next ? 'chat' : next))
   const { onNotice } = props
 
   const recorder = useRecorder(
@@ -50,7 +55,7 @@ export function ChatComposer(props: ChatComposerProps) {
     const result = await rpc<CaptureResult>({ type: 'capture' })
     if (result?.ok) {
       setPending(result.dataUrl)
-      setImageMode(false)
+      setMode('chat')
     } else {
       onNotice(result?.reason ?? 'Could not capture this tab.')
     }
@@ -59,15 +64,15 @@ export function ChatComposer(props: ChatComposerProps) {
   const send = useCallback(async () => {
     const sent = await props.submit({
       text: draft,
-      withPage: usePage && !imageMode,
-      ...(pending && !imageMode ? { image: pending } : {}),
-      ...(imageMode ? { mode: 'image' as const } : {})
+      withPage: usePage && !special,
+      ...(pending && !special ? { image: pending } : {}),
+      ...(special ? { mode } : {})
     })
     if (sent) {
       setDraft('')
       setPending(null)
     }
-  }, [props, draft, usePage, pending, imageMode])
+  }, [props, draft, usePage, pending, special, mode])
 
   return (
     <Composer
@@ -77,10 +82,10 @@ export function ChatComposer(props: ChatComposerProps) {
       busy={props.busy}
       onCancel={props.onCancel}
       canSend={Boolean(draft.trim()) && props.canSend}
-      usePage={usePage && !imageMode}
+      usePage={usePage && !special}
       onUsePageChange={setUsePage}
-      canAttachImage={props.canAttachImage && !imageMode}
-      pendingImage={imageMode ? null : pending}
+      canAttachImage={props.canAttachImage && !special}
+      pendingImage={special ? null : pending}
       onAttachImage={() => void attachScreenshot()}
       onRemoveImage={() => setPending(null)}
       enterToSend={props.enterToSend}
@@ -89,24 +94,33 @@ export function ChatComposer(props: ChatComposerProps) {
           ? 'Listening...'
           : imageMode
             ? 'Describe an image'
-            : 'Ask anything'
+            : agentMode
+              ? 'What should I do on this page?'
+              : 'Ask anything'
       }
       menuItems={[
         {
           label: 'Create image',
           icon: <ImageSquare size={16} />,
           checked: imageMode,
-          onSelect: () => setImageMode((v) => !v)
+          onSelect: () => toggleMode('image')
+        },
+        {
+          label: 'Agent',
+          icon: <CursorClick size={16} />,
+          checked: agentMode,
+          onSelect: () => toggleMode('agent')
         }
       ]}
       chips={
-        imageMode && (
-          <Chip
-            label="Image"
-            icon={<ImageSquare size={12} />}
-            onRemove={() => setImageMode(false)}
-          />
-        )
+        <>
+          {imageMode && (
+            <Chip label="Image" icon={<ImageSquare size={12} />} onRemove={() => setMode('chat')} />
+          )}
+          {agentMode && (
+            <Chip label="Agent" icon={<CursorClick size={12} />} onRemove={() => setMode('chat')} />
+          )}
+        </>
       }
       trailing={
         <MicButton state={recorder.state} onStart={recorder.start} onStop={recorder.stop} />

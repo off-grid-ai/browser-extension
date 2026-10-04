@@ -11,6 +11,7 @@ import type { GatewayResult } from '../gateway/call'
 import type { DownloadProgress, ModelInventory } from '../gateway/models'
 import type { LlmSettings, SettingsPatch } from '../gateway/settings'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
+import { parseToolCall, type AgentAction } from '../agent/tools'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
 
@@ -58,6 +59,9 @@ export type Request =
   | { readonly type: 'settings.get' }
   | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
   | { readonly type: 'voices' }
+  // Agent hands, worker -> content script only.
+  | { readonly type: 'agent.snapshot' }
+  | { readonly type: 'agent.act'; readonly action: AgentAction }
   // Voice in, voice out.
   | { readonly type: 'transcribe'; readonly audio: string }
   | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
@@ -94,7 +98,8 @@ const BARE_TYPES = new Set([
   'capture',
   'models.inventory',
   'settings.get',
-  'voices'
+  'voices',
+  'agent.snapshot'
 ])
 
 const ID_TYPES = new Set(['models.pull', 'models.progress', 'models.cancel', 'models.delete'])
@@ -143,6 +148,16 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'settings.update': (p) => {
     const patch = parsePatch(p.patch)
     return patch ? { type: 'settings.update', patch } : null
+  },
+  // Re-validated with the same parser the worker applied to the model's call, so the content
+  // script never acts on an action the worker would have refused.
+  'agent.act': (p) => {
+    const action = p.action as { tool?: unknown } | null
+    if (typeof action !== 'object' || action === null) {
+      return null
+    }
+    const parsed = parseToolCall(action.tool, action)
+    return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
   },
   transcribe: (p) =>
     typeof p.audio === 'string' && isAudioDataUrl(p.audio)

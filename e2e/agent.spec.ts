@@ -1,0 +1,59 @@
+import { test, expect, type BrowserContext } from '@playwright/test'
+import type { StubGateway } from './fixtures/gateway'
+import { extensionId, launch, send } from './fixtures/extension'
+
+// Agent mode on a real tab: the panel (in its own window, as a detached panel would be)
+// drives a synthetic store page through the worker and content script. The "model" is the
+// stub's scripted tool calls; the tools, validation, injection and DOM actions are real.
+
+test.describe('agent mode', () => {
+  let context: BrowserContext
+  let gateway: StubGateway | null
+
+  test.afterEach(async () => {
+    await context?.close()
+    await gateway?.close()
+  })
+
+  test('reads the page, types into the search box, submits, and reports back', async () => {
+    ;({ context, gateway } = await launch('agent'))
+    const shop = await context.newPage()
+    await shop.goto('http://127.0.0.1:7878/pages/shop.html')
+
+    const id = await extensionId(context)
+    const [worker] = context.serviceWorkers()
+    const panelPromise = context.waitForEvent('page')
+    await worker?.evaluate(
+      (url) => chrome.windows.create({ url, type: 'popup', width: 400, height: 700 }),
+      `chrome-extension://${id}/src/sidepanel/index.html`
+    )
+    const panel = await panelPromise
+    await panel.waitForLoadState()
+
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await expect(panel.getByLabel('Message')).toHaveAttribute(
+      'placeholder',
+      'What should I do on this page?'
+    )
+    await send(panel, 'Search this store for boots')
+
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
+    const steps = panel.getByRole('list', { name: 'Agent steps' })
+    await expect(steps.getByRole('listitem')).toHaveCount(3)
+    await expect(steps).toContainText('Reading the page')
+    await expect(steps).toContainText('Typing into "Search products"')
+    await panel.setViewportSize({ width: 400, height: 700 })
+    await panel.screenshot({ path: 'e2e/screenshots/agent-steps.png' })
+
+    // The page really changed.
+    await expect(shop.getByText('Results for boots')).toBeVisible()
+    await shop.screenshot({ path: 'e2e/screenshots/agent-shop-result.png' })
+
+    // The page text went to the model fenced as untrusted content.
+    const second = JSON.parse(gateway?.chatBodies()[1] ?? '{}') as {
+      messages: Array<{ role: string; content: string }>
+    }
+    expect(second.messages.find((m) => m.role === 'tool')?.content).toMatch(/^<page-content>/)
+  })
+})

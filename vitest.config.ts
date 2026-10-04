@@ -64,6 +64,7 @@ export default defineConfig({
         // useChat wires a port to the reducer in chat-state.ts.
         'src/background/transport.ts',
         'src/background/requests.ts',
+        'src/background/agent.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
         'src/sidepanel/library-store.ts',
