@@ -1,5 +1,5 @@
-// The conversation: user turns as right-aligned bubbles, answers as full-width markdown with
-// an action row underneath (copy, read aloud, regenerate) — ChatGPT's layout.
+// The conversation, the way Off Grid AI Desktop lays it out: user turns right-aligned as plain
+// text (no bubble), answers as full-width markdown with an action row (copy, read aloud, regenerate).
 //
 // Presentational. Markdown goes through react-markdown, which renders no raw HTML by
 // default: a model echoing a page's <script> must come out as text, never as markup.
@@ -73,7 +73,7 @@ function UserTurn({ message }: { message: Message }) {
       )}
       <div
         aria-label="You"
-        className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-surface-light px-3 py-2 text-h3 leading-relaxed text-text"
+        className="max-w-[85%] whitespace-pre-wrap py-1 text-h3 leading-relaxed text-text"
       >
         {message.content}
       </div>

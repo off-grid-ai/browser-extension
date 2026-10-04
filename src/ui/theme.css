@@ -95,3 +95,19 @@ a {
     animation-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Keyboard focus, like Off Grid AI Desktop: a 2px accent ring for keyboard users only.
+ * Mouse and touch focus stay clean.
+ */
+:focus-visible {
+  outline: 2px solid rgb(var(--og-rgb-primary));
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+textarea:focus-visible,
+input:focus-visible {
+  outline: none;
+}

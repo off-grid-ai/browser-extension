@@ -11,6 +11,7 @@ import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
 import type { ClassifiedError, Model, ProbeResult } from '@shared/messaging/contracts'
 import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
+import { Mark } from '@/ui/Mark'
 
 type Probe =
   | { status: 'checking' }
@@ -97,8 +98,11 @@ export function App() {
 
   return (
     <main className="flex flex-col gap-4 bg-background p-4 font-mono">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-h2 font-light tracking-tight text-text">Off Grid AI</h1>
+      <header className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-h2 font-light tracking-tight text-text">
+          <Mark size={20} />
+          Off Grid AI
+        </h1>
         <GatewayBadge state={STATE[probe.status]} />
       </header>
 

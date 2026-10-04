@@ -63,7 +63,9 @@ export function EmptyState(props: {
   return (
     <div className="flex h-full flex-col justify-end gap-5 pb-1">
       <div className="og-rise flex flex-col items-start gap-3 px-1">
-        <Mark size={28} />
+        <span className="grid size-12 place-items-center rounded-2xl border border-border bg-surface shadow-sm">
+          <Mark size={26} />
+        </span>
         <div>
           <h2 className="text-[18px] font-light tracking-tight text-text">What can I help with?</h2>
           <p className="mt-1 text-meta leading-relaxed text-text-muted">

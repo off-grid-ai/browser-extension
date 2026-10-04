@@ -15,6 +15,8 @@ export async function launch(
   const context = await chromium.launchPersistentContext('', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',
+    // Dark, Off Grid's primary theme; the theme spec flips it to check light and system.
+    colorScheme: 'dark',
     // Opt-in override for environments whose preinstalled Chromium differs from the pinned
     // Playwright build (e.g. cloud containers). Unset everywhere else.
     ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
