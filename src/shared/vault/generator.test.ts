@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   AMBIGUOUS,
   CHARSETS,
+  DEFAULT_RANDOM,
+  DEFAULT_SPEC,
   MAX_LENGTH,
   MIN_LENGTH,
   classAlphabet,
@@ -252,5 +254,11 @@ describe('WORDLIST', () => {
     for (const w of WORDLIST) {
       expect(w).toMatch(/^[a-z]{3,8}$/)
     }
+  })
+})
+
+describe('DEFAULT_SPEC', () => {
+  it('is a random password with the default options', () => {
+    expect(DEFAULT_SPEC).toEqual({ mode: 'random', ...DEFAULT_RANDOM })
   })
 })

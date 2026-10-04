@@ -17,8 +17,6 @@ import { rpc } from '../rpc'
 import { PillTabs, Row, Screen, Slider, Toggle } from '../ui'
 import { StrengthBar } from './VaultItemView'
 
-export const DEFAULT_SPEC: GeneratorSpec = { mode: 'random', ...DEFAULT_RANDOM }
-
 type Mode = GeneratorSpec['mode']
 const MODES: readonly { id: Mode; label: string }[] = [
   { id: 'random', label: 'Random' },

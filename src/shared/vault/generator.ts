@@ -64,6 +64,9 @@ export const DEFAULT_RANDOM: RandomOptions = {
   avoidAmbiguous: false
 }
 
+/** What the generator starts on: a random 20-character password. */
+export const DEFAULT_SPEC: GeneratorSpec = { mode: 'random', ...DEFAULT_RANDOM }
+
 export const DEFAULT_PASSPHRASE: PassphraseOptions = {
   words: 5,
   separator: '-',

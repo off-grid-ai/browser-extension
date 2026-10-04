@@ -12,13 +12,13 @@ import {
   type FieldSpec
 } from '@shared/vault/edit'
 import { generate } from '@shared/vault/generator'
+import { DEFAULT_SPEC } from '@shared/vault/generator'
 import { strength } from '@shared/vault/strength'
 import { previewTotp } from '@shared/vault/totp'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { Screen, Spinner } from '../ui'
 import { vaultCall } from './useVault'
-import { DEFAULT_SPEC } from './VaultGenerator'
 
 export interface VaultItemViewProps {
   readonly uuid?: string
