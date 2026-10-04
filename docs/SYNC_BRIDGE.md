@@ -1,9 +1,12 @@
 # The private extension - desktop link
 
-Status: **built on both sides.** Extension half is in this repo. Desktop half is additive
-(new folder plus a 4-line route mount) and kept as a patch in
-[`desktop-patches/extension-bridge.patch`](desktop-patches/extension-bridge.patch) until it
-lands in `off-grid-ai/desktop`.
+Status: **built on both sides.** Extension half is in this repo. Desktop half is on
+`feat/win-pro-reflect` in both desktop repos:
+
+- `off-grid-ai/OGAD`: `src/main/extension-bridge/` plus a 4-line route mount in
+  `model-server.ts`, and the `HOOKS.extensionVaultRequest` hook name.
+- `off-grid-ai/desktop-pro`: `main/vault/extension-vault.ts` answers that hook from the KDBX
+  vault (Pro only), pinned by OGAD's `pro` submodule.
 
 ## Why not the phone's sync transport
 
@@ -55,7 +58,7 @@ the vault screen. It never decides entitlement itself.
 
 ## Where things live
 
-| Concern                    | Extension                              | Desktop (patch)                            |
+| Concern                    | Extension                              | Desktop (OGAD)                             |
 | -------------------------- | -------------------------------------- | ------------------------------------------ |
 | Protocol                   | `src/shared/bridge/protocol.ts`        | `extension-bridge/bridge-protocol.ts`      |
 | Service (pair, sealed RPC) | `src/shared/bridge/service.ts` (tests) | `extension-bridge/bridge-service.ts`       |
@@ -89,16 +92,22 @@ protocol v1: the bridge. Otherwise the panel says the desktop is not running. Se
 Desktop offers an opt-in **Demo desktop** with sample data for trying the vault, synced
 chats and tools before the desktop half ships. It is off by default and labelled.
 
-## Applying the desktop half
+## The Pro vault over the link
 
-```
-cd off-grid-ai/desktop
-git apply ../browser-extension/docs/desktop-patches/extension-bridge.patch
-```
+`desktop-pro` maps the extension's vault protocol onto the KDBX vault:
 
-Then wire `vault.extensionRequest` in the Pro vault (the hook name is defined in
-`bridge-electron.ts`). Until then a Pro desktop reports `vault: false` and the extension
-says the vault is not set up.
+| Extension      | KDBX vault     | Notes                                             |
+| -------------- | -------------- | ------------------------------------------------- |
+| login          | `login`, `app` | An app stays an app when edited                   |
+| note           | `secure-note`  |                                                   |
+| card, identity | none           | Refused with `unsupported_kind`, worded in the UI |
+| (not exposed)  | `key`, `file`  | Never listed or returned                          |
+
+The desktop is the authority on fills. It answers only while unlocked. It reveals a password
+only to an https page (http only on loopback) whose host matches the entry exactly; `www.`
+is the one allowed difference. That is stricter than the extension's own same-site offer, on
+purpose. Unlock requests bring the desktop forward on its vault screen. The vault stores no
+TOTP secrets yet, so `generateTotp` is refused.
 
 Open item: confirm Firefox sends `Origin: moz-extension://...` on the worker's POST to the
 pair route. If it does not, pairing from Firefox is refused (safe, but it needs the origin
