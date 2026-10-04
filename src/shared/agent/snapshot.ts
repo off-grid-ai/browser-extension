@@ -7,6 +7,7 @@
 
 import { extractPage } from '../extract/page-text'
 import type { AgentAction } from './tools'
+import { setInputValue } from '../dom/input'
 
 export const ID_ATTR = 'data-offgrid-id'
 
@@ -179,19 +180,6 @@ function find(doc: Document, id: number): HTMLElement | null {
   return doc.querySelector<HTMLElement>(`[${ID_ATTR}="${id}"]`)
 }
 
-/** Set a value the way a person typing would, so React/Vue-controlled inputs see it. */
-function setValue(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
-  const proto = Object.getPrototypeOf(el) as object
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
-  if (setter) {
-    setter.call(el, text)
-  } else {
-    el.value = text
-  }
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  el.dispatchEvent(new Event('change', { bubbles: true }))
-}
-
 function pressEnter(el: HTMLElement) {
   for (const type of ['keydown', 'keypress', 'keyup']) {
     el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true }))
@@ -222,7 +210,7 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
       return { ok: false, message: 'Refused: the agent does not type passwords. Ask the user.' }
     }
     el.focus()
-    setValue(el as HTMLInputElement, action.text)
+    setInputValue(el as HTMLInputElement, action.text)
     if (action.submit) {
       pressEnter(el)
     }

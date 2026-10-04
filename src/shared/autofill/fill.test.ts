@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { CardItem, LoginItem } from '../vault/types'
+import type { FillableElement } from './fields'
+import { fillItem, fillNewPassword, scanForms } from './fill'
+import type { FieldSnapshot } from './safety'
+
+// jsdom has no layout, so geometry comes from this: visible unless the element is marked.
+function snapshot(el: FillableElement): FieldSnapshot {
+  const hidden = el.dataset.test === 'hidden'
+  const covered = el.dataset.test === 'covered'
+  return {
+    rect: hidden ? { x: 0, y: 0, width: 0, height: 0 } : { x: 10, y: 10, width: 200, height: 30 },
+    viewport: { width: 1000, height: 800 },
+    display: 'block',
+    visibility: 'visible',
+    effectiveOpacity: 1,
+    elementAtCentreIsSelf: !covered,
+    disabled: el.disabled,
+    readOnly: false
+  }
+}
+
+const user = { trigger: 'user-action' as const, isTrusted: true, snapshot }
+
+const login: LoginItem = {
+  kind: 'login',
+  title: 'Demo',
+  urls: ['https://shop.test'],
+  username: 'demo@offgrid.test',
+  password: 'correct-horse-battery'
+}
+
+const card: CardItem = {
+  kind: 'card',
+  title: 'Demo card',
+  cardholder: 'Sam Demo',
+  number: '4111111111111111',
+  expMonth: 4,
+  expYear: 2030,
+  cvv: '123'
+}
+
+function page(html: string) {
+  document.body.innerHTML = html
+}
+
+const value = (sel: string) => (document.querySelector(sel) as HTMLInputElement).value
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('fillItem', () => {
+  it('fills a login form', () => {
+    page(
+      `<form><input name="email" autocomplete="username"><input type="password" autocomplete="current-password"></form>`
+    )
+    expect(fillItem(document, login, user)).toEqual({ ok: true, filled: 2, formKind: 'login' })
+    expect(value('[name=email]')).toBe('demo@offgrid.test')
+    expect(value('[type=password]')).toBe('correct-horse-battery')
+  })
+
+  it('fills a one-time code when given one', () => {
+    page(`<form><input autocomplete="one-time-code" name="otp"></form>`)
+    expect(fillItem(document, login, { ...user, totp: '123456' }).ok).toBe(true)
+    expect(value('[name=otp]')).toBe('123456')
+  })
+
+  it('fills a card form and picks it over an unrelated form', () => {
+    page(`
+      <form id="news"><input name="email" autocomplete="email"></form>
+      <form id="pay">
+        <input autocomplete="cc-name" name="n"><input autocomplete="cc-number" name="num">
+        <input autocomplete="cc-exp" name="exp"><input autocomplete="cc-csc" name="cvc">
+      </form>`)
+    const out = fillItem(document, card, user)
+    expect(out).toMatchObject({ ok: true, formKind: 'card' })
+    expect(value('[name=num]')).toBe('4111111111111111')
+    expect(value('[name=email]')).toBe('')
+  })
+
+  it('reports no matching form', () => {
+    page('<form><input name="search"></form>')
+    expect(fillItem(document, card, user)).toEqual({ ok: false, reason: 'no_matching_form' })
+  })
+
+  // Clickjacking negatives: each must leave every field EMPTY.
+  it('refuses the whole fill when one field is hidden', () => {
+    page(
+      `<form><input autocomplete="username" name="u"><input type="password" data-test="hidden"></form>`
+    )
+    expect(fillItem(document, login, user)).toEqual({ ok: false, reason: 'field_zero_size' })
+    expect(value('[name=u]')).toBe('')
+  })
+
+  it('refuses when a field is covered by an overlay', () => {
+    page(
+      `<form><input autocomplete="username" data-test="covered" name="u"><input type="password"></form>`
+    )
+    expect(fillItem(document, login, user)).toEqual({ ok: false, reason: 'field_covered' })
+    expect(value('[name=u]')).toBe('')
+  })
+
+  it('refuses a synthetic event', () => {
+    page(`<form><input autocomplete="username" name="u"><input type="password"></form>`)
+    expect(fillItem(document, login, { ...user, isTrusted: false })).toEqual({
+      ok: false,
+      reason: 'untrusted_event'
+    })
+  })
+
+  it('refuses anything but a user action', () => {
+    page(`<form><input autocomplete="username" name="u"><input type="password"></form>`)
+    expect(fillItem(document, login, { ...user, trigger: 'page-load' })).toEqual({
+      ok: false,
+      reason: 'not_user_initiated'
+    })
+  })
+
+  it('refuses a form that posts to another site', () => {
+    page(
+      `<form action="https://evil.example/steal"><input autocomplete="username" name="u"><input type="password"></form>`
+    )
+    expect(fillItem(document, login, user)).toEqual({
+      ok: false,
+      reason: 'cross_origin_form_action'
+    })
+    expect(value('[name=u]')).toBe('')
+  })
+})
+
+describe('fillNewPassword', () => {
+  it('fills the new and confirm boxes of a sign-up form, never the username', () => {
+    page(`<form>
+      <input autocomplete="username" name="u">
+      <input type="password" autocomplete="new-password" name="p1">
+      <input type="password" name="p2" placeholder="Confirm password">
+    </form>`)
+    expect(fillNewPassword(document, 'Gen-3rated!pw', user)).toMatchObject({ ok: true, filled: 2 })
+    expect(value('[name=p1]')).toBe('Gen-3rated!pw')
+    expect(value('[name=p2]')).toBe('Gen-3rated!pw')
+    expect(value('[name=u]')).toBe('')
+  })
+
+  it('does not put a new password into a login form', () => {
+    page(
+      `<form><input autocomplete="username"><input type="password" autocomplete="current-password"></form>`
+    )
+    expect(fillNewPassword(document, 'x', user)).toEqual({ ok: false, reason: 'no_matching_form' })
+  })
+})
+
+describe('scanForms', () => {
+  it('lists the fillable forms, ignoring unknown ones', () => {
+    page(
+      `<form><input autocomplete="username"><input type="password"></form><form><input name="q"></form>`
+    )
+    expect(scanForms(document)).toEqual(['login'])
+  })
+})
