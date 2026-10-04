@@ -33,8 +33,18 @@ export const FIELD_ROLES = [
 ] as const
 export type FieldRole = (typeof FIELD_ROLES)[number]
 
-/** Input types we will ever classify. Everything else (hidden, checkbox, submit, ...) is ignored. */
-const TEXTUAL_TYPES = new Set(['', 'text', 'email', 'tel', 'password', 'number', 'search', 'url'])
+/**
+ * Input types we will ever classify. Everything else (hidden, checkbox, submit, search, url,
+ * date, ...) is ignored, as Bitwarden does: a search or URL box is never a sign-in field.
+ */
+const TEXTUAL_TYPES = new Set(['', 'text', 'email', 'tel', 'password', 'number'])
+
+/** Fields that are never filled, whatever else they say: captchas, search, forgot links. */
+const IGNORED = /\b(?:captcha|find.?anything|forgot|search|query|find)\b/
+
+/** Named like a password on a type=text box (a "show password" toggle), but not a hint. */
+const PASSWORD_HINT = /\b(?:pass.?word|passwd|pwd|pass.?phrase)\b/
+const NOT_A_PASSWORD = /\b(?:hint|reminder|captcha|forgot|strength)\b/
 
 /** autocomplete tokens that map to a role under a different name. */
 const AUTOCOMPLETE_ALIASES: Readonly<Record<string, FieldRole>> = {
@@ -75,8 +85,10 @@ export function roleFromAutocomplete(value: string | null): FieldRole | null {
 }
 
 /** Heuristic patterns, tried in order. First match wins, so specific beats generic. */
+const ONE_TIME_CODE = /\b(?:otp|one.?time|2fa|mfa|totp|verification.?code|auth.?code)\b/
+
 const HINT_PATTERNS: readonly (readonly [FieldRole, RegExp])[] = [
-  ['one-time-code', /\b(?:otp|one.?time|2fa|mfa|totp|verification.?code|auth.?code)\b/],
+  ['one-time-code', ONE_TIME_CODE],
   ['cc-csc', /\b(?:cvv2?|cvc2?|csc|security.?code|card.?code|ccv)\b/],
   ['cc-number', /\b(?:card.?number|cc.?num(?:ber)?|credit.?card|card.?no|ccnumber|cardnumber)\b/],
   ['cc-exp-month', /\b(?:exp(?:iry|iration)?.?(?:month|mm)|cc.?month|card.?month)\b/],
@@ -181,10 +193,21 @@ export function classifyField(el: Element): FieldRole | null {
     return null
   }
   const hints = fieldHints(el)
+  const fromAc = roleFromAutocomplete(el.getAttribute('autocomplete'))
+  if (fromAc === null && IGNORED.test(hints)) {
+    return null
+  }
+  // TOTP keywords make a code field, never a password (name=totp_password). A masked box
+  // named like a code is neither: no password goes into it, and no code without the token.
+  if (fromAc === 'one-time-code') {
+    return 'one-time-code'
+  }
+  if (ONE_TIME_CODE.test(hints)) {
+    return inputType(el) === 'password' ? null : 'one-time-code'
+  }
   if (inputType(el) === 'password') {
     return passwordRole(el, hints)
   }
-  const fromAc = roleFromAutocomplete(el.getAttribute('autocomplete'))
   // A non-password input may still carry a password token: "show password" toggles flip
   // type=password to type=text and keep autocomplete. Trust the token there.
   if (fromAc !== null) {
@@ -192,6 +215,9 @@ export function classifyField(el: Element): FieldRole | null {
   }
   if (inputType(el) === 'email') {
     return 'email'
+  }
+  if (PASSWORD_HINT.test(hints) && !NOT_A_PASSWORD.test(hints)) {
+    return passwordRole(el, hints)
   }
   for (const [role, re] of HINT_PATTERNS) {
     if (re.test(hints)) {

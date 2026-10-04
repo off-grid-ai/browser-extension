@@ -153,3 +153,52 @@ describe('isPasswordRole', () => {
     expect(isPasswordRole('username')).toBe(false)
   })
 })
+
+describe('Bitwarden corner cases (docs/AUTOFILL_CORNER_CASES.md)', () => {
+  it.each([
+    ['<input type="search" name="username">', null],
+    ['<input type="url" name="login">', null],
+    ['<input type="date" name="username">', null]
+  ])('#1 skips non-login input types: %s', (html, role) => {
+    expect(classifyField(el(html))).toBe(role)
+  })
+
+  it.each([
+    ['<input name="loginEmailAddress">', 'email'],
+    ['<input id="user-id">', 'username'],
+    ['<input name="userid">', 'username']
+  ])('#14 normalises keywords: %s -> %s', (html, role) => {
+    expect(classifyField(el(html))).toBe(role)
+  })
+
+  it.each([
+    ['<input type="text" name="user_password">', 'password'],
+    ['<input type="text" id="newPwd">', 'new-password'],
+    ['<input type="text" name="passwordHint">', null],
+    ['<input type="text" name="password_reminder">', null]
+  ])('#17 a type=text box named like a password: %s -> %s', (html, role) => {
+    expect(classifyField(el(html))).toBe(role)
+  })
+
+  it.each([
+    '<input name="captcha_code">',
+    '<input id="siteSearchQuery">',
+    '<input name="find" placeholder="Find anything">',
+    '<input type="password" name="forgot_password">'
+  ])('#18/#19 never fills captcha, search or forgot fields: %s', (html) => {
+    expect(classifyField(el(html))).toBeNull()
+  })
+
+  it('#18 still trusts an explicit autocomplete token over a search-like name', () => {
+    expect(classifyField(el('<input name="query" autocomplete="username">'))).toBe('username')
+  })
+
+  it.each([
+    ['<input type="text" name="totp_password">', 'one-time-code'],
+    ['<input type="password" name="otp">', null],
+    ['<input type="password" autocomplete="one-time-code">', 'one-time-code'],
+    ['<input name="recovery_code">', null]
+  ])('#20/#21 TOTP keywords make a code field, not a password: %s -> %s', (html, role) => {
+    expect(classifyField(el(html))).toBe(role)
+  })
+})
