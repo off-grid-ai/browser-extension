@@ -85,6 +85,40 @@ the vault screen. It never decides entitlement itself.
 - **The private key cannot be read**, not even by the extension: it is a non-extractable
   `CryptoKey` in IndexedDB.
 
+## Web tasks in this browser (the live link)
+
+OGAD's web_use normally runs in OGAD's own browser. With **Tasks > Web Use > Browser: Default
+browser** in OGAD, and **Let Off Grid AI tasks use this browser** on in the extension
+(Settings > Desktop), a task runs in a tab of its own in the user's browser, signed in as them.
+
+```
+extension worker                         desktop gateway
+  WS /v1/extension/socket?d=<deviceId>  ->  loopback peer + extension Origin only
+  sealed hello {nonce, ts}              ->  stale / replayed / unknown device: closed
+                                        <-  sealed answer {nonce}, bound to the browser nonce
+  sealed frames, numbered per direction <-> commands down, replies + CDP events up
+```
+
+- **Same keys, same guarantees** as the RPC: AES-GCM under the pairing's session key. Every
+  frame's AAD names the device, this link (both nonces), the direction and the sequence
+  number, so a repeated, reordered, reflected or foreign frame drops the link. Shared code:
+  `src/shared/bridge/socket.ts` = OGAD `extension-bridge/bridge-socket-protocol.ts`.
+- **Same Playwright loop.** OGAD presents the browser tab to its existing CDP relay as a page
+  (`browser/extension-tab-pages.ts`), so the semantic loop, guard, task history, progress
+  and Stop are the in-app ones (`browser/extension-browser-host.ts`). A page that needs the
+  visual fallback ends the task with that reason.
+- **The tab fence** (`shared/bridge/socket-client.ts`): the desktop may drive only tabs it
+  opened on this link, only http(s) pages, and those tabs are released when the link ends.
+  The user's other tabs are never reachable (asserted in e2e).
+- **Permission.** `debugger` is an optional, Chrome-only permission, granted from the switch
+  and revocable there. Chrome shows its "is debugging this browser" bar while a task runs.
+  The manifest guard allows exactly this optional permission and still refuses any other
+  powerful one. `alarms` wakes the worker once a minute to reconnect.
+- **When it connects:** paired, the desktop reports `browserTasks`, and the permission is
+  granted. Otherwise no socket is open. A sealed ping every 20 s keeps an idle link (and the
+  MV3 worker) alive.
+- **Firefox** has no `chrome.debugger`; a page-snapshot driver for it is the next stage.
+
 ## When the desktop is not there
 
 `select.ts` probes `/v1/extension/info` (cached 5 s) on each call. Desktop up and speaking
