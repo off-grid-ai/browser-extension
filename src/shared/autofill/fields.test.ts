@@ -370,3 +370,36 @@ describe('snapshotField', () => {
     expect(s.effectiveOpacity).toBe(0)
   })
 })
+
+describe('Bitwarden discovery cases', () => {
+  it('#4 finds a login inside open shadow roots, but not past four levels', () => {
+    document.body.innerHTML = '<div id="host"></div>'
+    let root: ShadowRoot = (document.getElementById('host') as HTMLElement).attachShadow({
+      mode: 'open'
+    })
+    root.innerHTML = '<form><input name="username"><input type="password" name="password"></form>'
+    expect(detectForms(document.body).map((f) => f.kind)).toEqual(['login'])
+
+    document.body.innerHTML = '<div id="h0"></div>'
+    let host = document.getElementById('h0') as HTMLElement
+    for (let depth = 1; depth <= 5; depth += 1) {
+      root = host.attachShadow({ mode: 'open' })
+      root.innerHTML = `<div id="h${depth}"></div>`
+      host = root.getElementById(`h${depth}`) as HTMLElement
+    }
+    host.innerHTML = '<input type="password" name="password">'
+    expect(detectForms(document.body)).toEqual([])
+  })
+
+  it('#27 a newsletter form is dropped; an email-first sign-in stays (as an unknown step)', () => {
+    document.body.innerHTML = `
+      <form><p>Get our newsletter</p><input type="email" name="email"><button>Subscribe</button></form>`
+    expect(detectForms(document.body)).toEqual([])
+    document.body.innerHTML = `
+      <form><h2>Sign in</h2><input type="email" name="email"><button>Next</button></form>`
+    expect(detectForms(document.body).map((f) => f.kind)).toEqual(['unknown'])
+    document.body.innerHTML = `
+      <form><h2>Sign in to manage your subscription</h2><input type="email" name="email"></form>`
+    expect(detectForms(document.body).map((f) => f.kind)).toEqual(['unknown'])
+  })
+})

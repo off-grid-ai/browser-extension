@@ -139,11 +139,48 @@ function analyse(form: HTMLFormElement | null, els: readonly FillableElement[]):
       fields.push({ el: c.el, role: c.role })
     }
   }
-  return { form, kind: classifyForm(fields.map((f) => f.role)), fields }
+  const roles = fields.map((f) => f.role)
+  if (isNewsletter(form, roles)) {
+    return { form, kind: 'unknown', fields: [] }
+  }
+  return { form, kind: classifyForm(roles), fields }
 }
 
-function candidateElements(root: ParentNode): FillableElement[] {
-  return Array.from(root.querySelectorAll<FillableElement>('input, select'))
+/** Open shadow roots are searched this deep, as Bitwarden does (#4). */
+export const MAX_SHADOW_DEPTH = 4
+
+function candidateElements(root: ParentNode, depth = 0): FillableElement[] {
+  const found = Array.from(root.querySelectorAll<FillableElement>('input, select'))
+  if (depth >= MAX_SHADOW_DEPTH) {
+    return found
+  }
+  for (const host of Array.from(root.querySelectorAll('*'))) {
+    if (host.shadowRoot) {
+      found.push(...candidateElements(host.shadowRoot, depth + 1))
+    }
+  }
+  return found
+}
+
+// No word boundaries: textContent runs adjacent elements together ("newsletterSubscribe").
+const NEWSLETTER = /newsletter|subscri(?:be|ption)|mailing.?list/i
+const SIGN_IN_WORDS = /sign.?in|log.?in|password/i
+
+/**
+ * A footer "get our newsletter" form is an email box and a button, like an email-first
+ * sign-in. Its own words tell them apart (Bitwarden #27): newsletter words and no sign-in
+ * words means it is not a login.
+ */
+function isNewsletter(form: HTMLFormElement | null, roles: readonly FieldRole[]): boolean {
+  if (form === null || roles.some((r) => r !== 'email' && r !== 'username')) {
+    return false
+  }
+  const words = `${form.textContent ?? ''} ${form.getAttribute('action') ?? ''} ${form.id} ${form.className}`
+  const buttons = Array.from(form.querySelectorAll('input[type=submit], button'))
+    .map((b) => (b as HTMLInputElement).value ?? '')
+    .join(' ')
+  const text = `${words} ${buttons}`
+  return NEWSLETTER.test(text) && !SIGN_IN_WORDS.test(text)
 }
 
 /**
