@@ -1,8 +1,9 @@
 // Playwright MCP's page contract, answered from the content script. Off Grid AI Desktop drives
-// a web task with Playwright MCP tools (browser_snapshot, browser_click, ...). Where the
-// browser has a debugger protocol, Playwright runs them itself. Where it does not (Firefox),
-// the desktop sends the same tool calls here (`page.call`) and this answers them in the same
-// shape, so the desktop's semantic loop runs unchanged.
+// a web task with Playwright MCP tools (browser_snapshot, browser_click, ...). In its own
+// browser Playwright runs them itself; in this one there is no debugger to give it (Chrome
+// will not offer the permission as optional), so the desktop sends the same tool calls here
+// (`page.call`) and this answers them in the same shape. The desktop's semantic loop runs
+// unchanged.
 //
 // Built on the agent's own snapshot and hands (./snapshot.ts): element ids become Playwright
 // refs (`e12`). Pure over a Document, so jsdom tests cover it. Password values are never

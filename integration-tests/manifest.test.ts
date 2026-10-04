@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error — .mjs build script, intentionally untyped and shared with node scripts
 import {
   buildManifest,
-  CHROME_ONLY_OPTIONAL_PERMISSIONS,
   CHROME_ONLY_PERMISSIONS,
   GATEWAY_ORIGINS,
   PERMISSIONS
@@ -141,13 +140,11 @@ describe('target differences', () => {
     expect(firefox.permissions.filter((p: string) => !chrome.permissions.includes(p))).toEqual([])
   })
 
-  it('asks for debugger only as an optional, Chrome-only permission', () => {
-    // Web tasks in the user's own browser (Tasks > Web Use > Default browser). Asked for at
-    // runtime from a switch in the panel; never granted by installing the extension.
-    expect(CHROME_ONLY_OPTIONAL_PERMISSIONS).toEqual(['debugger'])
-    expect(chrome.optional_permissions).toEqual(['debugger'])
-    expect(chrome.permissions).not.toContain('debugger')
+  it('asks for no optional API permission, and never debugger', () => {
+    // Chrome refuses debugger as optional and drops it; web tasks use all-sites access.
+    expect(chrome.optional_permissions).toBeUndefined()
     expect(firefox.optional_permissions).toBeUndefined()
+    expect(chrome.permissions).not.toContain('debugger')
   })
 
   it('rejects an unknown target rather than emitting a silently-wrong manifest', () => {

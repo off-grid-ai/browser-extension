@@ -4,8 +4,9 @@ import { PRO } from './fixtures/desktop-bridge'
 import { launch, openPanel } from './fixtures/extension'
 
 // Web tasks from Off Grid AI Desktop in this browser (Tasks > Web Use > Default browser),
-// end to end in real Chromium: the sealed live socket, the tab fence, and chrome.debugger
-// driving a real tab. The desktop side is the stub gateway speaking the real protocol.
+// end to end in real Chromium: the sealed live socket, the tab fence, and the extension
+// answering the desktop's Playwright tools in a real tab. The desktop side is the stub
+// gateway speaking the real protocol.
 
 const SHOP = 'http://127.0.0.1:7878/pages/shop.html'
 
@@ -25,66 +26,16 @@ test.describe('web tasks in this browser', () => {
     await gateway?.close()
   })
 
-  test('the desktop opens a tab of its own and drives it through chrome.debugger', async () => {
-    ;({ context, gateway } = await launch('ok', { grantDebugger: true }))
+  test('the desktop opens a tab of its own and drives it with Playwright tools, from the page', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     gateway!.desktop.features = { ...PRO, browserTasks: true }
     const panel = await openPanel(context)
     await pairWithTasks(panel)
+    const desk = await gateway!.desktop.browser()
     await expect(panel.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/browser-tasks-on.png', animations: 'disabled' })
-
-    const desk = await gateway!.desktop.browser()
-    const tab = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
-    await desk.request('cdp.attach', { tabId: tab.tabId })
-    await expect.poll(() => context.pages().some((p) => p.url().startsWith(SHOP))).toBe(true)
-    const shop = context.pages().find((p) => p.url().startsWith(SHOP))!
-    await shop.waitForLoadState()
-
-    // The page's own target, answered by the extension (chrome.debugger has no Target domain).
-    const info = (await desk.request('cdp.send', {
-      tabId: tab.tabId,
-      method: 'Target.getTargetInfo'
-    })) as {
-      targetInfo: { targetId: string; url: string }
-    }
-    expect(info.targetInfo.targetId).toMatch(/\w+/)
-
-    const title = (await desk.request('cdp.send', {
-      tabId: tab.tabId,
-      method: 'Runtime.evaluate',
-      params: { expression: 'document.title', returnByValue: true }
-    })) as { result: { value: string } }
-    expect(title.result.value).toBe('Synthetic Outfitters')
-
-    // Type the way Playwright does: focus, then real input events.
-    await desk.request('cdp.send', {
-      tabId: tab.tabId,
-      method: 'Runtime.evaluate',
-      params: { expression: "document.querySelector('[name=q]').focus()" }
-    })
-    await desk.request('cdp.send', {
-      tabId: tab.tabId,
-      method: 'Input.insertText',
-      params: { text: 'trail boots' }
-    })
-    await expect(shop.getByLabel('Search products')).toHaveValue('trail boots')
-    await shop.screenshot({ path: 'e2e/screenshots/browser-tasks-driven-tab.png' })
-
-    // Events come back for the task's tab.
-    await desk.request('cdp.send', { tabId: tab.tabId, method: 'Page.enable' })
-    await desk.request('cdp.send', { tabId: tab.tabId, method: 'Page.reload' })
-    await expect
-      .poll(() => desk.events.some((e) => e.data.method === 'Page.loadEventFired'))
-      .toBe(true)
-  })
-
-  test('the in-page path Firefox uses: Playwright tools answered by the extension', async () => {
-    ;({ context, gateway } = await launch('ok', { grantDebugger: true }))
-    gateway!.desktop.features = { ...PRO, browserTasks: true }
-    const panel = await openPanel(context)
-    await pairWithTasks(panel)
-    const desk = await gateway!.desktop.browser()
-    expect(await desk.request('browser.caps')).toEqual({ cdp: true })
+    // No debugger: Chrome will not offer it as an optional permission.
+    expect(await desk.request('browser.caps')).toEqual({ cdp: false })
 
     const tab = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
     await expect.poll(() => context.pages().some((p) => p.url().startsWith(SHOP))).toBe(true)
@@ -105,7 +56,7 @@ test.describe('web tasks in this browser', () => {
       isError: false
     })
     await expect(shop.getByLabel('Search products')).toHaveValue('trail boots')
-    await shop.screenshot({ path: 'e2e/screenshots/browser-tasks-page-path.png' })
+    await shop.screenshot({ path: 'e2e/screenshots/browser-tasks-driven-tab.png' })
 
     expect((await call('browser_navigate', { url: `${SHOP}?again=1` })).isError).toBe(false)
     await expect.poll(() => shop.url()).toContain('again=1')
@@ -116,7 +67,7 @@ test.describe('web tasks in this browser', () => {
   })
 
   test("the desktop can never reach the user's other tabs", async () => {
-    ;({ context, gateway } = await launch('ok', { grantDebugger: true }))
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     gateway!.desktop.features = { ...PRO, browserTasks: true }
     const panel = await openPanel(context)
     const mine = await context.newPage()

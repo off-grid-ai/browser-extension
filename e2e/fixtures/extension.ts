@@ -11,31 +11,31 @@ const here = dirname(fileURLToPath(import.meta.url))
 export const EXTENSION_PATH = resolve(here, '../../dist/chrome')
 
 /**
- * A TEST-ONLY copy of the built extension with the optional `debugger` permission already
- * granted, because Playwright cannot click Chrome's permission prompt. The product build is
- * untouched; the manifest guard still checks dist/.
+ * A TEST-ONLY copy of the built extension with all-sites access already granted (as the
+ * optional grant would be), because Playwright cannot click Chrome's permission prompt. The
+ * product build is untouched; the manifest guard still checks dist/.
  */
-function buildWithDebuggerGranted(): string {
-  const dir = resolve(tmpdir(), 'offgrid-e2e-debugger')
+function buildWithAllSitesGranted(): string {
+  const dir = resolve(tmpdir(), 'offgrid-e2e-all-sites')
   rmSync(dir, { recursive: true, force: true })
   cpSync(EXTENSION_PATH, dir, { recursive: true })
   const path = resolve(dir, 'manifest.json')
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
-    permissions: string[]
-    optional_permissions?: string[]
+    host_permissions: string[]
+    optional_host_permissions?: string[]
   }
-  manifest.permissions = [...manifest.permissions, 'debugger']
-  delete manifest.optional_permissions
+  manifest.host_permissions = [...manifest.host_permissions, '<all_urls>']
+  delete manifest.optional_host_permissions
   writeFileSync(path, JSON.stringify(manifest))
   return dir
 }
 
 export async function launch(
   scenario: Scenario | null,
-  opts: { grantDebugger?: boolean } = {}
+  opts: { grantAllSites?: boolean } = {}
 ): Promise<{ context: BrowserContext; gateway: StubGateway | null }> {
   const gateway = scenario ? await startStubGateway(scenario) : null
-  const extension = opts.grantDebugger ? buildWithDebuggerGranted() : EXTENSION_PATH
+  const extension = opts.grantAllSites ? buildWithAllSitesGranted() : EXTENSION_PATH
   const context = await chromium.launchPersistentContext('', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',

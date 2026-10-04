@@ -51,13 +51,9 @@ export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
 //               "Allow on this site" does.
 export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 
-// API permissions the user can grant at runtime, never at install, on Chrome only (Firefox has
-// no chrome.debugger).
-//
-//   debugger (optional) — let Off Grid AI Desktop run a web task in a tab it opens in this
-//               browser (Tasks > Web Use > Default browser). Asked for from a switch in the
-//               panel. Chrome shows its "is debugging this browser" bar while a task runs.
-export const CHROME_ONLY_OPTIONAL_PERMISSIONS = ['debugger']
+// No optional API permissions. `debugger` was one, for web tasks; Chrome refuses it as
+// optional ("cannot be listed as optional") and drops it, and as a required permission it
+// would warn every user at install. Web tasks use <all_urls> above instead.
 
 export const COMMANDS = {
   'open-panel': {
@@ -129,7 +125,6 @@ export function buildManifest(target) {
     return {
       ...base,
       permissions: [...PERMISSIONS, ...CHROME_ONLY_PERMISSIONS],
-      optional_permissions: CHROME_ONLY_OPTIONAL_PERMISSIONS,
       background: { service_worker: 'background.js', type: 'module' },
       side_panel: { default_path: 'src/sidepanel/index.html' }
     }

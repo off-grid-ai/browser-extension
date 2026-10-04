@@ -39,7 +39,7 @@ export interface TabInfo {
 
 /**
  * What the desktop's commands do in the browser. The shell wires chrome.tabs and, where the
- * browser has one, chrome.debugger.
+ * browser has one, chrome.debugger (this build reports none: see shared/bridge/task-access.ts).
  */
 export interface TabDriver {
   /** True when attach/detach/send drive the debugger protocol; false means page() only. */

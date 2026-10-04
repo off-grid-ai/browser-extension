@@ -110,23 +110,23 @@ extension worker                         desktop gateway
 - **The tab fence** (`shared/bridge/socket-client.ts`): the desktop may drive only tabs it
   opened on this link, only http(s) pages, and those tabs are released when the link ends.
   The user's other tabs are never reachable (asserted in e2e).
-- **Two ways to drive the tab** (`shared/bridge/task-access.ts`). Chromium: the optional
-  `debugger` permission, and OGAD's Playwright drives the tab over it; Chrome shows its "is
-  debugging this browser" bar while a task runs. Firefox has no debugger API for extensions,
-  so OGAD sends the same Playwright MCP tools down as `page.call` and the extension answers
-  them in the tab (`shared/agent/aria.ts`): Playwright's snapshot format with `[ref=eN]`
-  refs, the same tool names and arguments. OGAD's `openTaskSession` picks from
-  `browser.caps`, so its semantic loop, guard and evidence checks are the same in both.
-  Password values are never read and never typed on either path.
-- **Permission.** Debugger on Chromium, all-sites access on Firefox, asked for from the one
-  switch and revocable there. The manifest guard allows exactly the optional `debugger`
-  permission and still refuses any other powerful one. `alarms` wakes the worker once a
-  minute to reconnect.
+- **Driven from the page.** OGAD sends its Playwright MCP tools down as `page.call` and the
+  extension answers them in the task tab (`shared/agent/aria.ts`): Playwright's snapshot
+  format with `[ref=eN]` refs, the same tool names and arguments, so OGAD's semantic loop,
+  guard and evidence checks are the ones it runs in its own browser. Password values are
+  never read and never typed. The protocol still carries `cdp.*` ops and OGAD still has its
+  Playwright-over-CDP session, but this extension reports `browser.caps` `{ cdp: false }`:
+  Chrome refuses `debugger` as an optional permission ("cannot be listed as optional") and
+  drops it, and as a required one it would warn every user at install.
+- **Permission.** All-sites access, the same optional grant page reading and the in-field
+  vault use, asked for from the one switch and revocable there. The manifest asks for no
+  optional API permission at all, and the guard keeps it that way. `alarms` wakes the
+  worker once a minute to reconnect.
 - **When it connects:** paired, the desktop reports `browserTasks`, and the permission is
   granted. Otherwise no socket is open. A sealed ping every 20 s keeps an idle link (and the
   MV3 worker) alive.
-- **Not on the page path:** dragging, and the visual fallback; a page that needs either ends
-  the task with that reason.
+- **Not available:** dragging, and the visual fallback; a page that needs either ends the
+  task with that reason.
 
 ## When the desktop is not there
 
