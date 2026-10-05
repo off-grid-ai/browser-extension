@@ -231,3 +231,15 @@ const NAVIGATING: ReadonlySet<ToolName> = new Set(['click', 'type', 'select'])
 
 /** After one of these, the run waits for any page it opened before the next step. */
 export const actionMayNavigate = (action: AgentAction): boolean => NAVIGATING.has(action.tool)
+
+/** Actions that act on the page, and so need ids from a snapshot taken after the last one. */
+const PAGE_ACTIONS: ReadonlySet<ToolName> = new Set([
+  'click',
+  'type',
+  'select',
+  'scroll',
+  'navigate',
+  'go_back'
+])
+
+export const isPageAction = (action: AgentAction): boolean => PAGE_ACTIONS.has(action.tool)

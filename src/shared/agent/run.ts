@@ -14,12 +14,13 @@ import {
   MAX_AGENT_STEPS,
   OUT_OF_STEPS,
   PAGE_ELIDED,
+  STALE_BATCH,
   STUCK_PROMPT,
   toolResult,
   type AgentMessage,
   type Completion
 } from './loop'
-import { parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
+import { isPageAction, parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
 import { stepSummary } from './step-summary'
 import { boundHistory } from '../chat/prompt'
 import { RepeatGuard, REPEAT_REFUSED } from './repeat-guard'
@@ -70,10 +71,26 @@ export type AgentResult =
 
 const ABORTED: AgentResult = { ok: false, kind: 'aborted', message: 'Stopped.' }
 
+type CallContext = {
+  readonly stepId: string
+  readonly guard: RepeatGuard
+  readonly batch: { acted: boolean }
+}
+
+/** Why a valid call must not run now, or null. */
+function refusal(action: AgentAction, { guard, batch }: CallContext): string | null {
+  // One page action per fresh observation, as the desktop's web loop does.
+  if (batch.acted && isPageAction(action)) {
+    return STALE_BATCH
+  }
+  batch.acted ||= isPageAction(action)
+  return guard.refuse(action) ? REPEAT_REFUSED : null
+}
+
 async function runCall(
   deps: AgentDeps,
   call: { id: string; name: string; arguments: string },
-  ctx: { readonly stepId: string; readonly guard: RepeatGuard }
+  ctx: CallContext
 ): Promise<AgentMessage> {
   const { stepId, guard } = ctx
   const parsed =
@@ -83,9 +100,10 @@ async function runCall(
     deps.step({ id: stepId, label: `Skipped ${call.name}`, status: 'failed' })
     return toolResult(call.id, `Error: ${parsed.reason}`, false)
   }
-  if (guard.refuse(parsed.action)) {
+  const refused = refusal(parsed.action, ctx)
+  if (refused) {
     deps.step({ id: stepId, label: stepLabel(parsed.action), status: 'failed' })
-    return toolResult(call.id, REPEAT_REFUSED, false)
+    return toolResult(call.id, refused, false)
   }
   deps.step({ id: stepId, label: stepLabel(parsed.action), status: 'running' })
   const now = deps.now ?? Date.now
@@ -180,12 +198,14 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
       continue
     }
     messages.push(assistantToolTurn(completion))
+    const batch = { acted: false }
     for (const call of completion.toolCalls) {
       if (deps.aborted()) {
         return ABORTED
       }
       steps++
-      const index = messages.push(await runCall(deps, call, { stepId: `step-${steps}`, guard })) - 1
+      const index =
+        messages.push(await runCall(deps, call, { stepId: `step-${steps}`, guard, batch })) - 1
       if (call.name === 'read_page') {
         lastPage = keepLatestPage(messages, lastPage, index)
       }

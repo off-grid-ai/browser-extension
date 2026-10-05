@@ -6,6 +6,7 @@ import {
   NO_ANSWER,
   OUT_OF_STEPS,
   PAGE_ELIDED,
+  STALE_BATCH,
   STUCK_PROMPT,
   type AgentMessage,
   type Completion
@@ -306,5 +307,31 @@ describe('runAgent', () => {
     expect(h.seen[3]?.at(-1)).toMatchObject({ role: 'tool', content: REPEAT_REFUSED })
     expect(h.steps.filter((e) => e.status === 'failed')).toHaveLength(2)
     expect(h.seen.at(-1)?.at(-1)).toEqual({ role: 'user', content: STUCK_PROMPT })
+  })
+
+  it('runs one page action per batch; later ones wait for a fresh read_page', async () => {
+    const h = harness([
+      {
+        ok: true,
+        value: {
+          content: '',
+          toolCalls: [
+            { id: 'a', name: 'click', arguments: '{"id":1}' },
+            { id: 'b', name: 'click', arguments: '{"id":2}' },
+            { id: 'c', name: 'search_chats', arguments: '{"query":"x"}' }
+          ]
+        }
+      },
+      say('ok')
+    ])
+    await runAgent(h.deps, { task: 'x', history: [] })
+    // The second click used ids the first may have changed; the chat search is not a page action.
+    expect(h.actions).toEqual([
+      { tool: 'click', id: 1 },
+      { tool: 'search_chats', query: 'x' }
+    ])
+    expect(h.seen[1]?.find((m) => m.role === 'tool' && m.tool_call_id === 'b')).toMatchObject({
+      content: STALE_BATCH
+    })
   })
 })

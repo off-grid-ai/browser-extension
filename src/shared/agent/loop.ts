@@ -156,3 +156,7 @@ export const PAGE_ELIDED = '[An earlier page snapshot, replaced by the newer rea
 /** Asked, with tools off, once the model keeps repeating an action that changes nothing. */
 export const STUCK_PROMPT =
   'You are repeating an action that changes nothing. Do not call any tool. In plain text, state what was completed and what remains.'
+
+/** A page action after another in the same batch: its ids may point at a page that is gone. */
+export const STALE_BATCH =
+  'Skipped: an earlier action in this turn may have changed the page. Call read_page, then act on the fresh ids.'
