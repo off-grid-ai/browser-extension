@@ -5,7 +5,7 @@
 // default: a model echoing a page's <script> must come out as text, never as markup.
 
 import { useState } from 'react'
-import { Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
+import { ArrowClockwise, Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
 import { ToolRows } from './ToolRows'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -169,7 +169,20 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
       {message.steps && message.steps.length > 0 && <ToolRows steps={message.steps} />}
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
-      {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
+      {message.error && (
+        <span className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
+          {message.error}
+          {props.handlers.onRegenerate && (
+            <button
+              type="button"
+              onClick={props.handlers.onRegenerate}
+              className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-0.5 text-text-secondary hover:text-text"
+            >
+              <ArrowClockwise size={12} aria-hidden="true" /> Retry
+            </button>
+          )}
+        </span>
+      )}
       {settled && <MessageActions message={message} handlers={props.handlers} />}
     </li>
   )

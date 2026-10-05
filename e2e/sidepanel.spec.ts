@@ -213,6 +213,12 @@ test.describe('side panel chat', () => {
       page.getByText(/dropped mid-response|connection to Off Grid AI Desktop/i)
     ).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-stream-interrupted.png' })
+
+    // Retry sits beside the error and asks the question again, in place.
+    const before = gateway?.chatBodies().length ?? 0
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect.poll(() => gateway?.chatBodies().length).toBe(before + 1)
+    await expect(page.getByLabel('You')).toHaveCount(1)
   })
 
   test('recovers the good tokens from a stream containing a malformed frame', async () => {
