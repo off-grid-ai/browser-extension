@@ -10,7 +10,7 @@ import type { CaptureResult } from '@shared/messaging/contracts'
 import { Chip, Composer } from './Composer'
 import { IconButton } from './IconButton'
 import { rpc } from './rpc'
-import type { SubmitRequest } from './useSubmit'
+import { modeRequest, type SubmitRequest } from './useSubmit'
 import { useRecorder } from './useRecorder'
 import { Spinner } from './ui'
 import type { NoticeSink } from './Banner'
@@ -26,7 +26,8 @@ export interface ChatComposerProps {
   readonly onNotice: NoticeSink
   readonly submit: (request: SubmitRequest) => Promise<boolean>
   /** Text to put in the composer (a message's Edit); a new `at` applies it again. */
-  readonly prefill?: { readonly text: string; readonly at: number } | null
+  /** The mode on the chip (chat, Agent, Image), as it changes. */
+  readonly onModeChange?: (mode: ChatMode) => void
 }
 
 export function ChatComposer(props: ChatComposerProps) {
@@ -38,13 +39,12 @@ export function ChatComposer(props: ChatComposerProps) {
   const special = mode !== 'chat'
   const toggleMode = (next: ChatMode) => setMode((m) => (m === next ? 'chat' : next))
   const { onNotice, features } = props
-  useEffect(() => {
-    if (props.prefill) {
-      setDraft(props.prefill.text)
-    }
-  }, [props.prefill])
   // Permissive for vision on purpose: the gateway under-reports it (see mayAcceptImages).
   const canAttachImage = features.vision !== 'no'
+
+  // The panel sends Edit and Resend in the mode shown here.
+  const { onModeChange } = props
+  useEffect(() => onModeChange?.(mode), [mode, onModeChange])
 
   // Leave a mode the current models cannot serve (e.g. switched to a model without tools).
   useEffect(() => {
@@ -94,9 +94,8 @@ export function ChatComposer(props: ChatComposerProps) {
       text: draft,
       // The page goes along whenever it can be read, as ChatGPT's extension does; the model
       // decides whether the question is about it.
-      withPage: special ? false : 'auto',
-      ...(pending && !special ? { image: pending } : {}),
-      ...(special ? { mode } : {})
+      ...modeRequest(mode),
+      ...(pending && !special ? { image: pending } : {})
     })
     if (sent) {
       setDraft('')

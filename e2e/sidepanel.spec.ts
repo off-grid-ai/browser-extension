@@ -70,6 +70,59 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
   })
 
+  test('Edit changes the message in place and asks again from it', async () => {
+    // Reported: Edit sent a new message at the end instead of editing the old one.
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'First question')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await send(page, 'Second question')
+    await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Message actions' }).first().click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    await page.getByRole('textbox', { name: 'Edit message' }).fill('Edited question')
+    await page.getByRole('button', { name: 'Save and send' }).click()
+
+    // Everything after the edited message is gone; one exchange, asked as edited.
+    await expect(page.getByLabel('You')).toHaveCount(1)
+    await expect(page.getByLabel('You')).toHaveText('Edited question')
+    await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    const last = JSON.parse(gateway?.chatBodies().at(-1) ?? '{}') as {
+      messages: Array<{ role: string; content: unknown }>
+    }
+    expect(JSON.stringify(last.messages)).not.toContain('Second question')
+  })
+
+  test('Resend asks that message again in place, not as a copy at the end', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Only question')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await page.getByRole('button', { name: 'Message actions' }).first().click()
+    await page.getByRole('menuitem', { name: 'Resend' }).click()
+    await expect.poll(() => gateway?.chatBodies().length).toBe(2)
+    await expect(page.getByLabel('You')).toHaveCount(1)
+    await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(1)
+  })
+
+  test("the last answer's menu opens upward, inside the chat, not cut off", async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Say hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    const menu = page.getByRole('menu', { name: 'Message actions' })
+    const area = page.locator('[data-scroll-area]')
+    const [m, a] = [await menu.boundingBox(), await area.boundingBox()]
+    expect(m && a && m.y + m.height <= a.y + a.height + 1).toBe(true)
+    expect(m && a && m.x + m.width <= a.x + a.width + 1).toBe(true)
+  })
+
   test('every chat carries the desktop Text settings: budget, Max output, sampling, prompt', async () => {
     // The desktop's gateway forwards requests as sent; its own chat sends these, so must we.
     ;({ context, gateway } = await launch('ok'))

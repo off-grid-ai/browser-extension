@@ -37,6 +37,8 @@ export type ChatAction =
   | { type: 'again'; at?: number }
   /** Show another version of the answer at `index`. */
   | { type: 'show'; index: number; version: number }
+  /** Drop the user message at `index` and everything after it: Edit and Resend ask from there. */
+  | { type: 'rewind'; index: number }
 
 /**
  * Fold an action into state.
@@ -102,9 +104,19 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case 'show':
       return state.busy ? state : { ...state, messages: showVersion(state.messages, action) }
 
+    case 'rewind':
+      return rewind(state, action.index)
+
     default:
       return state
   }
+}
+
+/** Back to before the user message at `index`, so it can be asked again in place. */
+function rewind(state: ChatState, index: number): ChatState {
+  return state.busy || state.messages[index]?.role !== 'user'
+    ? state
+    : { ...state, messages: state.messages.slice(0, index) }
 }
 
 function again(state: ChatState, at: number | undefined): ChatState {

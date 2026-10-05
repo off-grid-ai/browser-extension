@@ -415,3 +415,30 @@ describe('reasoning', () => {
     ])
   })
 })
+
+describe('rewind: Edit and Resend act on the original message', () => {
+  const chat: ChatState = {
+    ...initialState,
+    messages: [
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'one' },
+      { role: 'user', content: 'second' },
+      { role: 'assistant', content: 'two' }
+    ]
+  }
+
+  it('drops that message and everything after it, so it is asked again in place', () => {
+    // Reported: Edit and Resend sent a new message at the end instead.
+    expect(reduce(chat, { type: 'rewind', index: 0 }).messages).toEqual([])
+    expect(reduce(chat, { type: 'rewind', index: 2 }).messages).toEqual(chat.messages.slice(0, 2))
+  })
+
+  it('does nothing while an answer streams, or for an answer or a missing index', () => {
+    expect(reduce({ ...chat, busy: true }, { type: 'rewind', index: 2 })).toEqual({
+      ...chat,
+      busy: true
+    })
+    expect(reduce(chat, { type: 'rewind', index: 1 })).toBe(chat)
+    expect(reduce(chat, { type: 'rewind', index: 9 })).toBe(chat)
+  })
+})

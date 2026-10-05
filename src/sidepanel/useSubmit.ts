@@ -9,6 +9,15 @@ import { rpc } from './rpc'
 import type { UseChat } from './useChat'
 import type { NoticeInput, NoticeSink } from './Banner'
 
+/**
+ * What a send carries for the composer's mode, for a new message and for Edit and Resend alike:
+ * in chat the page goes along whenever it can be read; Agent and Image read nothing up front
+ * and say their mode.
+ */
+export function modeRequest(mode: ChatMode): Pick<SubmitRequest, 'withPage' | 'mode'> {
+  return mode === 'chat' ? { withPage: 'auto' } : { withPage: false, mode }
+}
+
 export interface SubmitRequest {
   readonly text: string
   /**
@@ -18,6 +27,8 @@ export interface SubmitRequest {
   readonly withPage: boolean | 'auto'
   readonly image?: string
   readonly mode?: ChatMode
+  /** Ask again from the user message at this index (Edit, Resend), dropping what follows. */
+  readonly from?: number
 }
 
 export function useSubmit(
@@ -44,12 +55,17 @@ export function useSubmit(
           return false
         }
       }
-      chat.send(request.text, {
+      const options = {
         model: modelId,
         ...(pageText === undefined ? {} : { pageText }),
         ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
         ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
-      })
+      }
+      if (request.from === undefined) {
+        chat.send(request.text, options)
+      } else {
+        chat.askAgainFrom(request.from, request.text, options)
+      }
       return true
     },
     [chat, modelId, onNotice]

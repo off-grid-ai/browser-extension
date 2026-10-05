@@ -40,6 +40,8 @@ export interface UseChat extends ChatState {
   readonly origins: ChatOrigins
   send(prompt: string, options: SendOptions): void
   regenerate(options: SendOptions): void
+  /** Ask the user message at `index` again, as `prompt`, dropping everything after it. */
+  askAgainFrom(index: number, prompt: string, options: SendOptions): void
   /** Show another version of a regenerated answer. */
   showVersion(index: number, version: number): void
   cancel(): void
@@ -184,6 +186,21 @@ export function useChat(): UseChat {
     [post]
   )
 
+  const askAgainFrom = useCallback<UseChat['askAgainFrom']>(
+    (index, prompt, options) => {
+      const current = stateRef.current
+      const trimmed = prompt.trim()
+      const base = reduce(current, { type: 'rewind', index })
+      if (trimmed && base !== current) {
+        post(trimmed, options, {
+          base,
+          next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
+        })
+      }
+    },
+    [post]
+  )
+
   const showVersion = useCallback((index: number, version: number) => {
     dirtyRef.current = true
     setState((s) => reduce(s, { type: 'show', index, version }))
@@ -235,6 +252,7 @@ export function useChat(): UseChat {
     origins,
     send,
     regenerate,
+    askAgainFrom,
     showVersion,
     cancel,
     newChat,

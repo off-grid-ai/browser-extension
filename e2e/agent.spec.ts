@@ -56,6 +56,34 @@ test.describe('agent mode', () => {
     }
     expect(second.messages.find((m) => m.role === 'tool')?.content).toMatch(/^<page-content>/)
   })
+  test('Resend with the Agent chip on runs as the agent, not as a chat', async () => {
+    // Reported: with Agent selected, Resend and Edit answered from the page as a plain chat.
+    ;({ context, gateway } = await launch('agent'))
+    const shop = await context.newPage()
+    await shop.goto('http://127.0.0.1:7878/pages/shop.html')
+    const id = await extensionId(context)
+    const [worker] = context.serviceWorkers()
+    const panelPromise = context.waitForEvent('page')
+    await worker?.evaluate(
+      (url) => chrome.windows.create({ url, type: 'popup', width: 400, height: 700 }),
+      `chrome-extension://${id}/src/sidepanel/index.html`
+    )
+    const panel = await panelPromise
+    await panel.waitForLoadState()
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, 'Search this store for boots')
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
+    const before = gateway?.chatBodies().length ?? 0
+
+    await panel.getByRole('button', { name: 'Message actions' }).first().click()
+    await panel.getByRole('menuitem', { name: 'Resend' }).click()
+    await expect.poll(() => (gateway?.chatBodies().length ?? 0) > before).toBe(true)
+    const resent = JSON.parse(gateway?.chatBodies()[before] ?? '{}') as { tools?: unknown[] }
+    expect(resent.tools?.length).toBeGreaterThan(0)
+    await expect(panel.getByLabel('You')).toHaveCount(1)
+  })
+
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')

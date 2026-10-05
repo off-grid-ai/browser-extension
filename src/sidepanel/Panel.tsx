@@ -27,7 +27,8 @@ import { usePendingPrompt } from './usePendingPrompt'
 import { usePrefs } from './usePrefs'
 import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
-import { useSubmit } from './useSubmit'
+import { modeRequest, useSubmit } from './useSubmit'
+import type { ChatMode } from '@shared/messaging/port'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
@@ -36,7 +37,8 @@ type View = 'chat' | 'models' | 'settings' | 'vault'
 export function Panel() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // Edit puts a sent prompt back in the composer; `at` makes the same text re-apply.
-  const [prefill, setPrefill] = useState<{ text: string; at: number } | null>(null)
+  // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
+  const [composerMode, setComposerMode] = useState<ChatMode>('chat')
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   const [prefs, setPrefs] = usePrefs()
@@ -149,7 +151,7 @@ export function Panel() {
           />
         )}
 
-        <div className="flex-1 overflow-y-auto px-3 py-3">
+        <div data-scroll-area className="flex-1 overflow-y-auto px-3 py-3">
           {chat.messages.length === 0 ? (
             gateway.state !== 'down' && (
               <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
@@ -166,8 +168,7 @@ export function Panel() {
                 })
               }
               onVersion={chat.showVersion}
-              onResend={(text) => void submit({ text, withPage: 'auto' })}
-              onEdit={(text) => setPrefill({ text, at: Date.now() })}
+              onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(composerMode) })}
               speechFor={(message, key) =>
                 gateway.features.speech
                   ? {
@@ -200,7 +201,7 @@ export function Panel() {
             setView('models')
           }}
           enterToSend={prefs.enterToSend}
-          prefill={prefill}
+          onModeChange={setComposerMode}
           onNotice={setNotice}
           submit={submit}
         />

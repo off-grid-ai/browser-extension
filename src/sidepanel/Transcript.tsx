@@ -4,6 +4,7 @@
 // Presentational. Markdown goes through react-markdown, which renders no raw HTML by
 // default: a model echoing a page's <script> must come out as text, never as markup.
 
+import { useState } from 'react'
 import { Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
 import { ToolRows } from './ToolRows'
 import { ThinkingBlock } from './ThinkingBlock'
@@ -19,9 +20,9 @@ export interface TranscriptProps {
   /** Show another version of the answer at `index`. */
   readonly onVersion?: (index: number, version: number) => void
   /** Send a prompt again as a new message. */
-  readonly onResend?: (text: string) => void
+  /** Ask the user message at `index` again as `text` (Resend, or a saved Edit), in place. */
+  readonly onAskAgain?: (index: number, text: string) => void
   /** Put a prompt back in the composer. */
-  readonly onEdit?: (text: string) => void
   /** Read-aloud for one answer, keyed per chat so it does not leak across chats. */
   readonly speechFor?: (message: Message, key: string) => MessageActionHandlers['speech']
   /** Distinguishes messages across chats, so per-message state (speaking) does not leak. */
@@ -37,10 +38,9 @@ export function Transcript(props: TranscriptProps) {
           <UserTurn
             key={i}
             message={message}
-            handlers={{
-              ...(props.onResend && !props.busy ? { onResend: props.onResend } : {}),
-              ...(props.onEdit ? { onEdit: props.onEdit } : {})
-            }}
+            {...(props.onAskAgain && !props.busy
+              ? { askAgain: (text: string) => props.onAskAgain?.(i, text) }
+              : {})}
           />
         ) : (
           <AssistantTurn
@@ -70,7 +70,12 @@ function speech(props: TranscriptProps, message: Message, i: number) {
   return control ? { speech: control } : {}
 }
 
-function UserTurn({ message, handlers }: { message: Message; handlers: MessageActionHandlers }) {
+function UserTurn(props: { message: Message; askAgain?: (text: string) => void }) {
+  const { message, askAgain } = props
+  const [editing, setEditing] = useState(false)
+  const handlers: MessageActionHandlers = askAgain
+    ? { onResend: (text) => askAgain(text), onEdit: () => setEditing(true) }
+    : {}
   return (
     <li className="flex flex-col items-end gap-1">
       {message.context && (message.context.page || message.context.image) && (
@@ -87,14 +92,62 @@ function UserTurn({ message, handlers }: { message: Message; handlers: MessageAc
           )}
         </div>
       )}
-      <div
-        aria-label="You"
-        className="max-w-[85%] whitespace-pre-wrap py-1 text-h3 leading-relaxed text-text"
-      >
-        {message.content}
-      </div>
-      <MessageActions message={message} handlers={handlers} />
+      {editing && askAgain ? (
+        <EditMessage
+          initial={message.content}
+          onCancel={() => setEditing(false)}
+          onSave={(text) => {
+            setEditing(false)
+            askAgain(text)
+          }}
+        />
+      ) : (
+        <div
+          aria-label="You"
+          className="max-w-[85%] whitespace-pre-wrap py-1 text-h3 leading-relaxed text-text"
+        >
+          {message.content}
+        </div>
+      )}
+      {!editing && <MessageActions message={message} handlers={handlers} />}
     </li>
+  )
+}
+
+/** Edit in place, as the desktop does: saving replaces the message and asks again from it. */
+function EditMessage(props: {
+  initial: string
+  onSave: (text: string) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState(props.initial)
+  return (
+    <div className="flex w-full flex-col gap-2 rounded-md border border-border-light p-2">
+      <textarea
+        aria-label="Edit message"
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        className="field-sizing-content min-h-12 w-full resize-none bg-transparent text-h3 leading-relaxed text-text focus:outline-none"
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={props.onCancel}
+          className="rounded-md px-2.5 py-1 text-meta text-text-secondary hover:text-text"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={!draft.trim()}
+          onClick={() => props.onSave(draft)}
+          className="rounded-md bg-primary px-2.5 py-1 text-meta text-background disabled:opacity-40"
+        >
+          Save and send
+        </button>
+      </div>
+    </div>
   )
 }
 
