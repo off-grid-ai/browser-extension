@@ -19,7 +19,7 @@ import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
 import type { ContentPointerRequest } from '@shared/messaging/contracts'
-import { hidePointer, pointTo } from './agent-pointer'
+import { hidePointer, pointTo, showPointer } from './agent-pointer'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -32,6 +32,8 @@ type Of<T extends ContentRequest['type']> = Extract<ContentRequest, { type: T }>
 async function pointFirst(req: ContentPointerRequest): Promise<void> {
   const el = pointerTarget(document, req)
   if (!el) {
+    // A step on no element (a scroll, a key, a read) still shows the agent is here.
+    showPointer()
     return
   }
   el.scrollIntoView?.({ block: 'center' })
@@ -44,6 +46,7 @@ async function pointFirst(req: ContentPointerRequest): Promise<void> {
 // isTrusted rides along to the safety gate.
 const HANDLERS = {
   'agent.snapshot': () => {
+    showPointer()
     const snapshot = snapshotPage(document)
     return { text: formatSnapshot(snapshot), title: snapshot.title }
   },

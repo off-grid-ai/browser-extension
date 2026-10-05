@@ -95,6 +95,17 @@ function pulse(l: Layer, p: Point) {
     .finished.finally(() => ring.remove())
 }
 
+/**
+ * Shows the pointer where it last was, or at its starting corner on a page it has not been
+ * on: the agent is working here. The desktop shows its cursor the same way, from the first
+ * step on a page rather than the first click.
+ */
+export function showPointer(): void {
+  mount().cursor.classList.remove('hidden')
+  window.clearTimeout(idle)
+  idle = window.setTimeout(hidePointer, IDLE_HIDE_MS)
+}
+
 /** Glides to `to` and, for a press, pulses there and marks it; resolves once it has arrived. */
 export async function pointTo(to: Point, press: boolean): Promise<void> {
   const l = mount()

@@ -182,9 +182,15 @@ test.describe('agent mode', () => {
     await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
     await send(panel, 'Search this store for boots')
 
-    // After it types into the search box, the pointer sits on the page, marking where it acted.
+    // From the first read of the page, before any click or typing, as the desktop shows it.
     const pointer = shop.locator('offgrid-agent-pointer')
     await expect(pointer).toHaveCount(1, { timeout: 20_000 })
+    await expect(shop.getByLabel('Search products')).toHaveValue('')
+    await shop.bringToFront()
+    await shop.screenshot({ path: 'e2e/screenshots/agent-pointer-start.png' })
+    // Then it goes to the search box and types there.
+    await expect(shop.getByLabel('Search products')).toHaveValue('boots', { timeout: 20_000 })
+    await expect(pointer).toHaveCount(1)
     await shop.bringToFront()
     await shop.screenshot({ path: 'e2e/screenshots/agent-pointer.png' })
 
