@@ -94,6 +94,18 @@ describe('parseCompletion (gateway contract: OpenAI tool_calls)', () => {
     expect(parseCompletion(completion({ content: '{"tool": click' })).toolCalls).toEqual([])
   })
 
+  it('reads a tagged text call and hides thinking from the answer', () => {
+    // Before: only a fence or content starting with { counted, and thinking showed.
+    expect(
+      parseCompletion(
+        completion({ content: '<tool_call>{"name":"click","arguments":{"id":2}}</tool_call>' })
+      ).toolCalls
+    ).toEqual([{ id: 'inline-0', name: 'click', arguments: '{"id":2}' }])
+    expect(parseCompletion(completion({ content: '<think>hm</think>Two items.' })).content).toBe(
+      'Two items.'
+    )
+  })
+
   it('throws on a body with no message', () => {
     expect(() => parseCompletion('{"choices":[]}')).toThrow()
   })

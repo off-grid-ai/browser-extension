@@ -4,6 +4,7 @@
 // The worker runs the loop (call model, run tools, repeat); every choice it makes is here.
 
 import { toolsForRequest } from './tools'
+import { parseTextCalls, visibleAnswer } from './text-calls'
 
 export const MAX_AGENT_STEPS = 15
 
@@ -63,37 +64,6 @@ export interface Completion {
   readonly toolCalls: readonly ToolCall[]
 }
 
-/**
- * A tool call written as JSON in the text, for models whose chat template does not emit
- * native tool calls: `{"tool": "click", "args": {"id": 3}}`, optionally in a ```json fence.
- */
-function inlineToolCall(content: string): ToolCall | null {
-  const fenced = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/.exec(content)?.[1]
-  const candidate = fenced ?? (content.trim().startsWith('{') ? content.trim() : null)
-  if (!candidate) {
-    return null
-  }
-  try {
-    const parsed = JSON.parse(candidate) as {
-      tool?: unknown
-      name?: unknown
-      args?: unknown
-      arguments?: unknown
-    }
-    const name = parsed.tool ?? parsed.name
-    if (typeof name !== 'string') {
-      return null
-    }
-    return {
-      id: 'inline-0',
-      name,
-      arguments: JSON.stringify(parsed.args ?? parsed.arguments ?? {})
-    }
-  } catch {
-    return null
-  }
-}
-
 /** Parse an OpenAI-format non-streaming completion. Throws on a body with no choice. */
 export function parseCompletion(body: string): Completion {
   const parsed = JSON.parse(body) as {
@@ -119,12 +89,17 @@ export function parseCompletion(body: string): Completion {
     })
   }
   if (calls.length === 0) {
-    const inline = inlineToolCall(content)
-    if (inline) {
-      return { content: '', toolCalls: [inline] }
+    // A model that wrote its call as text (shared/agent/text-calls.ts).
+    const inline = parseTextCalls(content).map((c, index) => ({
+      id: `inline-${index}`,
+      name: c.name,
+      arguments: JSON.stringify(c.args)
+    }))
+    if (inline.length) {
+      return { content: '', toolCalls: inline }
     }
   }
-  return { content: content.trim(), toolCalls: calls }
+  return { content: visibleAnswer(content), toolCalls: calls }
 }
 
 /** The assistant turn that requested tools, echoed back as OpenAI expects. */
