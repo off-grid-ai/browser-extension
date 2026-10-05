@@ -15,6 +15,7 @@ import { buildMessages, type ChatTurn } from '@shared/chat/prompt'
 import { requestOptions } from '@shared/gateway/text-settings'
 import { gateway as client, handleRequest, media, settings } from './requests'
 import { reencode } from './tab-access'
+import { keepAliveWhile } from '@shared/messaging/keep-alive'
 import { runAgentMode } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
@@ -123,7 +124,21 @@ async function runImage({ command, controller, send }: RunContext): Promise<void
   send({ type: 'done' })
 }
 
-async function run(context: RunContext): Promise<void> {
+/** Every run keeps the worker alive while it is in flight (shared/messaging/keep-alive.ts). */
+function run(context: RunContext): Promise<void> {
+  return keepAliveWhile(
+    {
+      tick: () => void browser.runtime.getPlatformInfo().catch(() => undefined),
+      every: (ms, fn) => {
+        const id = setInterval(fn, ms)
+        return () => clearInterval(id)
+      }
+    },
+    () => runMode(context)
+  )
+}
+
+async function runMode(context: RunContext): Promise<void> {
   if (context.command.mode === 'image') {
     return runImage(context)
   }
