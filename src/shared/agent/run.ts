@@ -144,6 +144,20 @@ function keepLatestPage(messages: AgentMessage[], previous: number, latest: numb
   return latest
 }
 
+/** Steps left at which the model is told to finish. */
+const FINISH_WARNING = 3
+
+/** Near the end of the budget, tells the model so on the turn's last tool result. */
+function countStep(messages: AgentMessage[], step: number, limit: number): void {
+  const last = messages.at(-1)
+  if (last?.role === 'tool' && limit - step <= FINISH_WARNING) {
+    messages[messages.length - 1] = {
+      ...last,
+      content: `${last.content}\n[Step ${Math.min(step, limit)} of ${limit}. Finish soon.]`
+    }
+  }
+}
+
 /** At the step limit or when stuck: one call, tools off, for what was and was not done. */
 async function finalAnswer(
   deps: AgentDeps,
@@ -210,6 +224,7 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
         lastPage = keepLatestPage(messages, lastPage, index)
       }
     }
+    countStep(messages, steps, limit)
   }
   return finalAnswer(deps, messages, guard.stuck ? STUCK_PROMPT : FINAL_ANSWER_PROMPT)
 }

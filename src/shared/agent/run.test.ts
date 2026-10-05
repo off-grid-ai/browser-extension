@@ -334,4 +334,13 @@ describe('runAgent', () => {
       content: STALE_BATCH
     })
   })
+
+  it('tells the model when its step budget is nearly spent, and not before', async () => {
+    const early = harness([call('read_page', {}), say('ok')])
+    await runAgent(early.deps, { task: 'x', history: [], maxSteps: 10 })
+    expect(early.seen[1]?.at(-1)?.content).not.toMatch(/Step/)
+    const late = harness([call('read_page', {}), say('ok')])
+    await runAgent(late.deps, { task: 'x', history: [], maxSteps: 4 })
+    expect(late.seen[1]?.at(-1)?.content).toMatch(/\[Step 1 of 4\. Finish soon\.\]$/)
+  })
 })

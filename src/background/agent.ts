@@ -127,7 +127,12 @@ export async function runAgentMode(
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
     },
-    { task: command.prompt, history: command.history ?? [] }
+    {
+      task: command.prompt,
+      history: command.history ?? [],
+      // The desktop's Maximum tool calls, as its own chat uses it.
+      ...(read?.ok && read.value.maxToolCalls ? { maxSteps: read.value.maxToolCalls } : {})
+    }
   )
   if (result.ok) {
     send({ type: 'delta', content: result.answer, reasoning: '' })
