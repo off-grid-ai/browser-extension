@@ -442,3 +442,30 @@ describe('rewind: Edit and Resend act on the original message', () => {
     expect(reduce(chat, { type: 'rewind', index: 9 })).toBe(chat)
   })
 })
+
+describe('a reopened chat shows what it showed', () => {
+  it('stores and restores thinking, steps, timing and chips, but never sends them to the model', () => {
+    // The desktop keeps these across a reload; the extension showed bare text.
+    const s: ChatState = {
+      ...initialState,
+      messages: [
+        { role: 'user', content: 'q', createdAt: 1, context: { page: true, image: false } },
+        {
+          role: 'assistant',
+          content: 'a',
+          reasoning: 'hm',
+          createdAt: 2,
+          generationMs: 30,
+          metrics: { promptTokens: 3 },
+          steps: [{ id: 's', label: 'Reading the page', status: 'done' }]
+        }
+      ]
+    }
+    const back = reduce(initialState, { type: 'restore', turns: transcriptFor(s) })
+    expect(back.messages).toEqual(s.messages)
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a' }
+    ])
+  })
+})

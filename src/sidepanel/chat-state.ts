@@ -65,11 +65,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       // Restored turns are always settled — nothing was streaming when the panel closed.
       return {
         ...initialState,
-        messages: action.turns.map((t) => ({
-          role: t.role,
-          content: t.content,
-          ...((t as PersistedTurn).image ? { image: (t as PersistedTurn).image as string } : {})
-        }))
+        messages: action.turns.map(restored)
       }
 
     case 'event': {
@@ -117,6 +113,12 @@ function rewind(state: ChatState, index: number): ChatState {
   return state.busy || state.messages[index]?.role !== 'user'
     ? state
     : { ...state, messages: state.messages.slice(0, index) }
+}
+
+/** A stored turn back as a message, with what it showed: image, thinking, steps, timing. */
+function restored(t: HistoryTurn | PersistedTurn): Message {
+  const { role, content, ...shown } = t as PersistedTurn
+  return { role, content, ...shown }
 }
 
 function again(state: ChatState, at: number | undefined, index?: number): ChatState {

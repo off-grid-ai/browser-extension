@@ -41,7 +41,10 @@ export function trimTurns(turns: readonly PersistedTurn[]): PersistedTurn[] {
 }
 
 function chatChars(chat: { readonly turns: readonly PersistedTurn[] }): number {
-  return chat.turns.reduce((n, t) => n + t.content.length + (t.image?.length ?? 0), 0)
+  return chat.turns.reduce(
+    (n, t) => n + t.content.length + (t.image?.length ?? 0) + (t.reasoning?.length ?? 0),
+    0
+  )
 }
 
 /**
@@ -89,7 +92,12 @@ export function toDesktopConversation(
     createdAt: chat.createdAt,
     updatedAt: chat.updatedAt,
     origin,
-    turns: chat.turns
+    // What the desktop's chat list holds, as before: the display details stay in the browser.
+    turns: chat.turns.map((t) => ({
+      role: t.role,
+      content: t.content,
+      ...(t.image ? { image: t.image } : {})
+    }))
   }
 }
 

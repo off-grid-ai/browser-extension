@@ -168,3 +168,27 @@ describe('conversions', () => {
     expect(trimTurns(turns)).toEqual(turns)
   })
 })
+
+describe('toDesktopConversation sends the desktop text, not the display details', () => {
+  it('keeps role, content and image only', () => {
+    const chat = {
+      id: 'c',
+      title: 't',
+      createdAt: 1,
+      updatedAt: 2,
+      turns: [
+        {
+          role: 'user' as const,
+          content: 'q',
+          createdAt: 1,
+          context: { page: true, image: false }
+        },
+        { role: 'assistant' as const, content: 'a', reasoning: 'hm', generationMs: 5 }
+      ]
+    }
+    expect(toDesktopConversation(chat, 'browser').turns).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a' }
+    ])
+  })
+})

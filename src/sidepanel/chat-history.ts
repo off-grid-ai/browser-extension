@@ -3,7 +3,7 @@
 
 import type { HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import type { ChatState } from './chat-types'
+import type { ChatState, Message } from './chat-types'
 
 /** What the model is told about a generated-image turn in place of the image. */
 export const IMAGE_PLACEHOLDER = '[Generated an image for the request above.]'
@@ -28,7 +28,7 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
       if (m.image) {
         out.push(
           keepImages
-            ? { role: 'assistant', content: '', image: m.image }
+            ? { role: 'assistant', content: '', image: m.image, ...details(m) }
             : { role: 'assistant', content: IMAGE_PLACEHOLDER }
         )
         continue
@@ -38,7 +38,7 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
       out.pop()
       continue
     }
-    out.push({ role: m.role, content: m.content })
+    out.push({ role: m.role, content: m.content, ...(keepImages ? details(m) : {}) })
   }
 
   // Never end on a user turn. Skipping a streaming assistant above leaves its question
@@ -48,6 +48,18 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
     out.pop()
   }
   return out
+}
+
+/** What is stored for display only: thinking, steps, timing, chips. The model never sees it. */
+function details(m: Message): Partial<PersistedTurn> {
+  return {
+    ...(m.reasoning ? { reasoning: m.reasoning } : {}),
+    ...(m.steps?.length ? { steps: m.steps } : {}),
+    ...(m.createdAt !== undefined ? { createdAt: m.createdAt } : {}),
+    ...(m.generationMs !== undefined ? { generationMs: m.generationMs } : {}),
+    ...(m.metrics ? { metrics: m.metrics } : {}),
+    ...(m.context ? { context: m.context } : {})
+  }
 }
 
 /** The settled turns to replay to the model on the next request. */

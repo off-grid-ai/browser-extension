@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromPersisted, type PersistedTurn } from './persisted'
+import { fromPersisted, MAX_STORED_CHARS, MAX_STORED_STEPS, type PersistedTurn } from './persisted'
 
 const turn = (role: PersistedTurn['role'], content: string): PersistedTurn => ({ role, content })
 
@@ -67,5 +67,52 @@ describe('fromPersisted — images', () => {
   ])('drops an unsafe or oversized image but keeps the turn: %#', (image) => {
     const out = fromPersisted({ version: 1, turns: [{ role: 'assistant', content: 'x', image }] })
     expect(out).toEqual([{ role: 'assistant', content: 'x' }])
+  })
+})
+
+describe('fromPersisted — turn details, kept so a reopened chat looks as it did', () => {
+  // The desktop keeps reasoning, tool rows and timing across a reload; the extension lost them.
+  const turn = {
+    role: 'assistant',
+    content: 'Done.',
+    reasoning: 'Thinking about it.',
+    createdAt: 1000,
+    generationMs: 2500,
+    metrics: { promptTokens: 10, completionTokens: 5, tokensPerSecond: 12.5, model: 'm' },
+    steps: [{ id: 's1', label: 'Reading the page', status: 'done', summary: 'Read it.', ms: 30 }],
+    context: { page: true, image: false }
+  }
+
+  it('keeps valid details', () => {
+    expect(fromPersisted({ version: 1, turns: [turn] })?.[0]).toEqual(turn)
+  })
+
+  it('drops malformed details and keeps the turn', () => {
+    const bad = {
+      role: 'assistant',
+      content: 'x',
+      reasoning: 5,
+      createdAt: -1,
+      generationMs: 'slow',
+      metrics: { promptTokens: 'a' },
+      steps: [{ id: 's', label: 'L', status: 'exploded' }, 'nope'],
+      context: { page: 'yes' }
+    }
+    expect(fromPersisted({ version: 1, turns: [bad] })?.[0]).toEqual({
+      role: 'assistant',
+      content: 'x'
+    })
+  })
+
+  it('caps long reasoning and many steps', () => {
+    const long = {
+      role: 'assistant',
+      content: 'x',
+      reasoning: 'r'.repeat(MAX_STORED_CHARS + 50),
+      steps: Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, label: 'L', status: 'done' }))
+    }
+    const out = fromPersisted({ version: 1, turns: [long] })?.[0]
+    expect(out?.reasoning?.length).toBe(MAX_STORED_CHARS)
+    expect(out?.steps).toHaveLength(MAX_STORED_STEPS)
   })
 })
