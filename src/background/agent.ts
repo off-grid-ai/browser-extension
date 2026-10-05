@@ -159,6 +159,7 @@ export async function runAgentMode(
   // The desktop's Text settings, shaped for short tool decisions.
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
+  const start = await startingTab()
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -171,7 +172,9 @@ export async function runAgentMode(
           browserTools: !namesTaskTool(command.prompt),
           ...options
         }),
-      run: toolsFor(await startingTab(), controller.signal),
+      run: toolsFor(start, controller.signal),
+      // The open tab's page comes with the task, so the model starts from what the user sees.
+      ...(start ? { observe: () => readPage(start) } : {}),
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
     },

@@ -55,6 +55,11 @@ export interface AgentDeps {
   aborted(): boolean
   /** Clock for step durations; Date.now when absent. */
   now?(): number
+  /**
+   * Read the tab before the first step, as the desktop's web loop gives the page every step:
+   * a model left to call read_page itself answered that it had no access to the page.
+   */
+  observe?(): Promise<ToolOutcome>
   /** Names of tools that run on the desktop, offered alongside the browser tools. */
   readonly desktopTools?: ReadonlySet<string>
 }
@@ -173,18 +178,33 @@ async function finalAnswer(
   return { ok: true, answer: summary || OUT_OF_STEPS }
 }
 
+/** The task, with the open tab's page when it could be read (fenced as untrusted). */
+async function firstTurn(deps: AgentDeps, task: string, guard: RepeatGuard): Promise<string> {
+  if (!deps.observe) {
+    return task
+  }
+  deps.step({ id: 'step-0', label: 'Reading the page', status: 'running' })
+  const page = await deps.observe().catch(() => null)
+  deps.step({ id: 'step-0', label: 'Reading the page', status: page?.ok ? 'done' : 'failed' })
+  if (!page?.ok) {
+    return task
+  }
+  guard.observe(page.output)
+  return `${task}\n\nThe page the user has open:\n${toolResult('', page.output, true).content}`
+}
+
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
+  const guard = new RepeatGuard()
   const messages: AgentMessage[] = [
     { role: 'system', content: AGENT_SYSTEM_PROMPT },
     // The recent turns only, as chat does: a long chat would crowd out the run's own steps.
     ...boundHistory(input.history).map((t) => ({ role: t.role, content: t.content })),
-    { role: 'user', content: input.task }
+    { role: 'user', content: await firstTurn(deps, input.task, guard) }
   ]
   const limit = input.maxSteps ?? MAX_AGENT_STEPS
   let steps = 0
   let nudged = false
   let lastPage = -1
-  const guard = new RepeatGuard()
 
   while (steps < limit && !guard.stuck) {
     if (deps.aborted()) {

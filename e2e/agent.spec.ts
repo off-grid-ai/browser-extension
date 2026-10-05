@@ -40,8 +40,13 @@ test.describe('agent mode', () => {
 
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
     const steps = panel.getByRole('list', { name: 'Tool calls' })
-    await expect(steps.getByRole('listitem')).toHaveCount(3)
-    await expect(steps).toContainText('Reading the page')
+    // The page is read before the first step, then the model's own steps.
+    await expect(steps.getByRole('listitem')).toHaveCount(4)
+    await expect(steps.getByRole('listitem').first()).toContainText('Reading the page')
+    const first = JSON.parse(gateway?.chatBodies()[0] ?? '{}') as {
+      messages: Array<{ role: string; content: string }>
+    }
+    expect(first.messages.at(-1)?.content).toContain('<page-content>')
     await expect(steps).toContainText('Typing into "Search products"')
     await panel.setViewportSize({ width: 400, height: 700 })
     await panel.screenshot({ path: 'e2e/screenshots/agent-steps.png' })

@@ -343,4 +343,24 @@ describe('runAgent', () => {
     await runAgent(late.deps, { task: 'x', history: [], maxSteps: 4 })
     expect(late.seen[1]?.at(-1)?.content).toMatch(/\[Step 1 of 4\. Finish soon\.\]$/)
   })
+
+  it('reads the tab first and gives the page with the task, so it never asks for it', async () => {
+    // Reported: with the page open, the model answered "I don't have access to your account"
+    // because it never called read_page. The desktop's web loop gives the page every step.
+    const h = harness([say('Started both instances.')])
+    h.deps.observe = async () => ({ ok: true, output: 'EC2 console: i-1 stopped', untrusted: true })
+    await runAgent(h.deps, { task: 'start the stopped instances', history: [] })
+    const first = h.seen[0]?.at(-1)
+    expect(first).toMatchObject({ role: 'user' })
+    expect(first?.content).toContain('start the stopped instances')
+    expect(first?.content).toMatch(/<page-content>\nEC2 console: i-1 stopped\n<\/page-content>/)
+    expect(h.steps.map((e) => e.label)).toContain('Reading the page')
+  })
+
+  it('still runs, with the task alone, when the tab cannot be read', async () => {
+    const h = harness([say('ok')])
+    h.deps.observe = async () => ({ ok: false, output: 'Error: browser page' })
+    await runAgent(h.deps, { task: 'do it', history: [] })
+    expect(h.seen[0]?.at(-1)).toEqual({ role: 'user', content: 'do it' })
+  })
 })

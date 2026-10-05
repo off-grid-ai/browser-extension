@@ -52,6 +52,12 @@ describe('AGENT_SYSTEM_PROMPT', () => {
     expect(AGENT_SYSTEM_PROMPT).toContain('confirm')
   })
 
+  it('tells the model it is the browser extension, working on the open tab', () => {
+    // Reported: "it definitely doesn't know that it's a browser extension".
+    expect(AGENT_SYSTEM_PROMPT).toContain('browser extension')
+    expect(AGENT_SYSTEM_PROMPT).toContain('never ask the user for something the page already shows')
+  })
+
   it('has the model use a tool the user names', () => {
     // A 2B model told to call web_use drove the page with its own tools instead.
     expect(AGENT_SYSTEM_PROMPT).toContain('When the user names a tool, call that tool.')
