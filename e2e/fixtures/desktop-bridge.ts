@@ -27,6 +27,7 @@ import {
 import { createStubLink } from '../../src/shared/desktop/stub-link'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
 import { createStubSettings } from '../../src/shared/desktop/stub-settings'
+import { createScriptedWebTask, type ScriptedWebTask } from './desktop-web-task'
 
 export const PRO: BridgeFeatures = {
   pro: true,
@@ -59,6 +60,8 @@ export interface StubDesktopBridge {
   readonly wire: string[]
   features: BridgeFeatures
   approve: boolean
+  /** The desktop's web_use, scripted: what it does with a task the panel hands it. */
+  readonly webTask: ScriptedWebTask
   /** The desktop's chat list, to assert what the browser sent it. */
   conversations(): Promise<readonly { id: string; title: string; origin: string }[]>
   handle(req: IncomingMessage, res: ServerResponse): boolean
@@ -82,7 +85,8 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     conversations: () => demo.listConversations(),
     handle: () => false,
     browser: () => linked,
-    upgrade: () => false
+    upgrade: () => false,
+    webTask: createScriptedWebTask(() => linked)
   }
   let onLinked: (side: DesktopSide) => void = () => undefined
   const linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
@@ -106,8 +110,16 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       putConversation: (c) => demo.putConversation(c as DesktopConversation),
       deleteConversation: (id) => demo.deleteConversation(id),
       listTools: () => demo.tools(),
-      runTool: (name, args) => demo.runTool(name, args),
-      latestTask: (_browser, since) => demo.latestTask(since),
+      // web_use with the chat's tab: the desktop's web task, scripted (desktop-web-task.ts).
+      runTool: async (name, args, _browser, tabId) => {
+        if (name === 'web_use' && tabId !== undefined) {
+          bridge.webTask.start(tabId, String(args.goal ?? ''))
+          return { ok: true, output: 'Web task started in your browser.' }
+        }
+        return demo.runTool(name, args)
+      },
+      latestTask: async (_browser, since) => bridge.webTask.latest(since),
+      stopTask: async (_browser, taskId) => bridge.webTask.stop(taskId),
       readSettings: async (section) => settings.read(section),
       writeSettings: async (section, patch) => settings.write(section, patch),
       vault: (request) => demo.vault(request as never)

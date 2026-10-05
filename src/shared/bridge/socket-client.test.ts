@@ -16,7 +16,8 @@ import {
   socketUrl,
   type BrowserSocket,
   type TabDriver,
-  type WebSocketLike
+  type WebSocketLike,
+  fenceOf
 } from './socket-client'
 
 const DEVICE = 'device000001'
@@ -54,6 +55,10 @@ function recordingDriver(cdp = true): TabDriver & { log: string[] } {
     create: async (url) => {
       log.push(`create ${url}`)
       return { tabId: ++next, url, title: '' }
+    },
+    adopt: async (id, url) => {
+      log.push(`adopt ${id}${url ? ` ${url}` : ''}`)
+      return { tabId: id, url: url ?? 'https://mine.test/', title: '' }
     },
     close: async (id) => void log.push(`close ${id}`),
     attach: async (id) => void log.push(`attach ${id}`),
@@ -210,21 +215,61 @@ describe('connectBrowserSocket', () => {
   })
 })
 
+describe('runCommand: the tab the chat offered', () => {
+  it('lets the desktop take the offered tab once, and hands it back instead of closing it', async () => {
+    const driver = recordingDriver(false)
+    let offered: number | null = 42
+    const fence = fenceOf(new Set(), () => {
+      const t = offered
+      offered = null
+      return t
+    })
+    expect(
+      await runCommand({ id: 1, op: 'tab.adopt', args: { tabId: 42 } }, driver, fence)
+    ).toEqual({ tabId: 42, url: 'https://mine.test/', title: '' })
+    expect([...fence.owned]).toEqual([42])
+    await runCommand({ id: 2, op: 'tab.close', args: { tabId: 42 } }, driver, fence)
+    expect(driver.log).toEqual(['adopt 42'])
+    expect(fence.owned.size).toBe(0)
+    await expect(
+      runCommand({ id: 3, op: 'tab.adopt', args: { tabId: 42 } }, driver, fence)
+    ).rejects.toThrow('not offered')
+  })
+
+  it('refuses any tab but the one offered, and a page that is not on the web', async () => {
+    const driver = recordingDriver(false)
+    const adopt = (args: Record<string, unknown>, offer: number | null) =>
+      runCommand(
+        { id: 1, op: 'tab.adopt', args },
+        driver,
+        fenceOf(new Set(), () => offer)
+      )
+    await expect(adopt({ tabId: 7 }, 42)).rejects.toThrow('not offered')
+    await expect(adopt({ tabId: 7 }, null)).rejects.toThrow('not offered')
+    await expect(adopt({}, 42)).rejects.toThrow('not offered')
+    await expect(adopt({ tabId: 42, url: 'file:///etc/passwd' }, 42)).rejects.toThrow('web pages')
+    expect(await adopt({ tabId: 42, url: 'https://x.com/' }, 42)).toMatchObject({ tabId: 42 })
+    expect(driver.log).toEqual(['adopt 42 https://x.com/'])
+  })
+})
+
 describe('runCommand', () => {
   it('lists only task tabs and refuses a malformed CDP call', async () => {
     const owned = new Set([5])
     const driver = recordingDriver()
-    expect(await runCommand({ id: 1, op: 'tabs.list', args: {} }, driver, owned)).toEqual([5])
+    expect(await runCommand({ id: 1, op: 'tabs.list', args: {} }, driver, fenceOf(owned))).toEqual([
+      5
+    ])
     await expect(
-      runCommand({ id: 2, op: 'cdp.send', args: { tabId: 5 } }, driver, owned)
+      runCommand({ id: 2, op: 'cdp.send', args: { tabId: 5 } }, driver, fenceOf(owned))
     ).rejects.toThrow('invalid')
-    await runCommand({ id: 3, op: 'tab.close', args: { tabId: 5 } }, driver, owned)
+    await runCommand({ id: 3, op: 'tab.close', args: { tabId: 5 } }, driver, fenceOf(owned))
     expect(owned.size).toBe(0)
   })
 
   it('says whether this browser drives tabs over the debugger', async () => {
     const run = (cdp: boolean) =>
-      runCommand({ id: 1, op: 'browser.caps', args: {} }, recordingDriver(cdp), new Set())
+      runCommand({ id: 1, op: 'browser.caps', args: {} }, recordingDriver(cdp), fenceOf(new Set()))
     expect(await run(true)).toEqual({ cdp: true })
     expect(await run(false)).toEqual({ cdp: false })
   })
@@ -233,7 +278,7 @@ describe('runCommand', () => {
     const owned = new Set([5])
     const driver = recordingDriver(false)
     const call = (args: Record<string, unknown>) =>
-      runCommand({ id: 1, op: 'page.call', args }, driver, owned)
+      runCommand({ id: 1, op: 'page.call', args }, driver, fenceOf(owned))
     expect(await call({ tabId: 5, tool: 'browser_click', args: { target: 'e1' } })).toEqual({
       text: '- button "Go" [ref=e1]',
       isError: false

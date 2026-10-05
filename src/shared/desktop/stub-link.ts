@@ -131,6 +131,7 @@ export function createStubLink(
         : { ok: false, output: `${DEMO_PREFIX} This browser is not paired with the desktop.` },
     // The demo desktop runs no long tasks; its tools answer at once.
     latestTask: async () => null,
+    stopTask: async () => false,
     settings: async (section) => ((await isPaired()) ? settings.read(section) : null),
     setSettings: async (section, patch) => {
       await requirePaired()

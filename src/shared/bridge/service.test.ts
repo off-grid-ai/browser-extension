@@ -48,9 +48,23 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       calls.push(`delete:${id}`)
     },
     listTools: async () => [{ name: 'notion_search' }],
-    runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    runTool: async (name, _args, _browser, tabId) => ({
+      ok: true,
+      output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`
+    }),
     latestTask: async (_browser, since) =>
-      since > 5_000_000_000_000 ? null : { status: 'done', summary: 'Synthetic Outfitters' },
+      since > 5_000_000_000_000
+        ? null
+        : {
+            taskId: 'task-1',
+            status: 'done',
+            summary: 'Synthetic Outfitters',
+            plan: ['Open the shop'],
+            phase: 0,
+            steps: ['opened the shop'],
+            action: ''
+          },
+    stopTask: async (_browser, taskId) => taskId === 'task-1',
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async () => ({ type: 'status', state: 'unlocked' })
@@ -256,6 +270,38 @@ describe('sealed rpc', () => {
       ok: false,
       error: 'invalid'
     })
+    // A web task can name the chat's tab to start in; anything but a tab id is refused.
+    expect(
+      (await pro.call('device000001', 'tools.run', { name: 'web_use', args: {}, tabId: 42 })).body
+    ).toMatchObject({ ok: true, result: { output: 'ran web_use in tab 42' } })
+    for (const tabId of [-1, 1.5, '42', null]) {
+      expect(
+        (await pro.call('device000001', 'tools.run', { name: 'web_use', args: {}, tabId })).body
+      ).toMatchObject({ ok: false, error: 'invalid' })
+    }
+  })
+
+  it("tasks.latest reports this browser's task with its plan and steps; tasks.stop stops it", async () => {
+    const pro = await setup({ features: PRO })
+    await pro.pair()
+    expect((await pro.call('device000001', 'tasks.latest', { since: 1 })).body).toMatchObject({
+      ok: true,
+      result: { status: 'done', plan: ['Open the shop'], phase: 0, steps: ['opened the shop'] }
+    })
+    expect((await pro.call('device000001', 'tasks.stop', { taskId: 'task-1' })).body).toMatchObject(
+      { ok: true, result: true }
+    )
+    for (const taskId of [3, '', 'a b', 'x'.repeat(200)]) {
+      expect((await pro.call('device000001', 'tasks.stop', { taskId })).body).toMatchObject({
+        ok: false,
+        error: 'invalid'
+      })
+    }
+    const free = await setup()
+    await free.pair()
+    expect(
+      (await free.call('device000001', 'tasks.stop', { taskId: 'task-1' })).body
+    ).toMatchObject({ ok: false, error: 'pro_required' })
   })
 
   it('unpair removes the browser; its key stops working', async () => {

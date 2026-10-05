@@ -48,9 +48,23 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       },
       { name: 'bad name!' }
     ],
-    runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    runTool: async (name, _args, _browser, tabId) => ({
+      ok: true,
+      output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`
+    }),
     latestTask: async (_browser, since) =>
-      since > 5_000_000_000_000 ? null : { status: 'done', summary: 'Synthetic Outfitters' },
+      since > 5_000_000_000_000
+        ? null
+        : {
+            taskId: 'task-1',
+            status: 'running',
+            summary: '',
+            plan: ['Open the shop', 'Search for boots'],
+            phase: 1,
+            steps: ['opened the shop'],
+            action: 'Typing boots'
+          },
+    stopTask: async (_browser, taskId) => taskId === 'task-1',
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async (request) => ({
@@ -210,14 +224,34 @@ describe('BridgeLink against the real bridge service', () => {
       state: 'unlocked'
     })
     expect(await w.link.runTool('mail_send', {})).toEqual({ ok: true, output: 'ran mail_send' })
+    // web_use carries the chat's tab, so the desktop works there.
+    expect(await w.link.runTool('web_use', { goal: 'x' }, 42)).toEqual({
+      ok: true,
+      output: 'ran web_use in tab 42'
+    })
   })
 
   it('asks for the latest desktop task over the sealed link, and Free gets none', async () => {
     // web_use answers "started" at once: the agent waits on this for the result.
     const w = await paired(PRO)
-    expect(await w.link.latestTask(1)).toEqual({ status: 'done', summary: 'Synthetic Outfitters' })
+    expect(await w.link.latestTask(1)).toEqual({
+      taskId: 'task-1',
+      status: 'running',
+      summary: '',
+      plan: ['Open the shop', 'Search for boots'],
+      phase: 1,
+      steps: ['opened the shop'],
+      action: 'Typing boots'
+    })
     expect(await w.link.latestTask(6_000_000_000_000)).toBeNull()
     expect(await (await paired(FREE)).link.latestTask(1)).toBeNull()
+  })
+
+  it('stops a desktop task it started, and says when it could not', async () => {
+    const w = await paired(PRO)
+    expect(await w.link.stopTask('task-1')).toBe(true)
+    expect(await w.link.stopTask('other')).toBe(false)
+    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(false)
   })
 
   it('reads and changes the desktop settings over the sealed link', async () => {

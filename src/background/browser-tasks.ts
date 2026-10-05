@@ -17,6 +17,7 @@ import {
   type TabDriver
 } from '@shared/bridge/socket-client'
 import { ALL_SITES } from '@shared/bridge/task-access'
+import { createTabOffer } from '@shared/bridge/start-tab'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
@@ -78,6 +79,16 @@ const DRIVER: TabDriver = {
     const tab = await browser.tabs.create({ url, active: true })
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
+  // The chat's own tab, offered for this task (the fence checked the offer).
+  async adopt(tabId, url) {
+    if (url) {
+      const loaded = waitForLoad(tabId, SETTLE_MS)
+      await browser.tabs.update(tabId, { url })
+      await loaded
+    }
+    const tab = await browser.tabs.get(tabId)
+    return { tabId, url: tab.url ?? url ?? '', title: tab.title ?? '' }
+  },
   close: async (tabId) => void (await browser.tabs.remove(tabId)),
   attach: noDebugger,
   // The desktop is done with the tab: the pointer it drove leaves the page.
@@ -91,6 +102,11 @@ const DRIVER: TabDriver = {
 
 let socket: BrowserSocket | null = null
 let connecting = false
+/** Tasks the panel handed to the desktop, running now: the link stays open for them. */
+let handedOver = 0
+
+/** The chat's tab, offered to the desktop for the task the panel is about to hand it. */
+export const tabOffer = createTabOffer(Date.now)
 
 async function wanted(): Promise<boolean> {
   if (!(await browser.permissions.contains(ALL_SITES))) {
@@ -104,9 +120,16 @@ async function wanted(): Promise<boolean> {
 export async function syncBrowserTasks(): Promise<void> {
   const want = await wanted().catch(() => false)
   if (!want) {
-    socket?.close()
+    if (handedOver === 0) {
+      socket?.close()
+    }
     return
   }
+  await openLink()
+}
+
+/** Opens the live link to the desktop if it is not open. */
+async function openLink(): Promise<void> {
   if (socket || connecting) {
     return
   }
@@ -120,6 +143,7 @@ export async function syncBrowserTasks(): Promise<void> {
       baseUrl: DEFAULT_GATEWAY,
       ...creds,
       driver: DRIVER,
+      takeOffer: tabOffer.take,
       connect: (url) => new WebSocket(url),
       now: Date.now
     })
@@ -128,6 +152,24 @@ export async function syncBrowserTasks(): Promise<void> {
     })
   } finally {
     connecting = false
+  }
+}
+
+/**
+ * Keeps the live link open for one task the panel hands to the desktop, whatever Tasks > Web
+ * Use says (the desktop runs a browser's own task in that browser). True once it is open.
+ */
+export async function holdLinkFor<T>(work: (linked: boolean) => Promise<T>): Promise<T> {
+  handedOver++
+  try {
+    const allowed = await browser.permissions.contains(ALL_SITES).catch(() => false)
+    if (allowed) {
+      await openLink().catch(() => undefined)
+    }
+    return await work(allowed && socket !== null)
+  } finally {
+    handedOver--
+    void syncBrowserTasks()
   }
 }
 

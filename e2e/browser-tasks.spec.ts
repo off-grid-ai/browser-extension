@@ -165,6 +165,10 @@ test.describe('web tasks in this browser', () => {
     await expect(desk.request('tab.create', { url: 'chrome://settings' })).rejects.toThrow(
       'Only web pages can be opened.'
     )
+    // Nor take one over: only the tab a chat offered for its own task.
+    await expect(desk.request('tab.adopt', { tabId: theirs })).rejects.toThrow(
+      'That tab was not offered for this task.'
+    )
     expect(await desk.request('tabs.list')).toEqual([])
   })
 })

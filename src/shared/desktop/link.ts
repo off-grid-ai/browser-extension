@@ -42,9 +42,19 @@ export type LinkState = {
 export type ToolSource = 'native' | 'connector'
 
 /** A desktop task's state as the desktop reports it: running, waiting, done, failed, stopped. */
+/** A desktop task this browser started, as tasks.latest reports it (task-state.ts). */
 export interface DesktopTaskState {
+  readonly taskId: string
   readonly status: string
   readonly summary: string
+  /** Phase titles in order; empty before the plan is made (or from an older desktop). */
+  readonly plan: readonly string[]
+  /** Index into `plan` of the phase in progress, or -1. */
+  readonly phase: number
+  /** The last few steps, newest last. */
+  readonly steps: readonly string[]
+  /** What it is doing right now. */
+  readonly action: string
 }
 
 export interface DesktopTool {
@@ -86,9 +96,12 @@ export interface DesktopLink {
   deleteConversation(id: string): Promise<void>
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
   tools(): Promise<DesktopTool[]>
-  runTool(name: string, args: Record<string, unknown>): Promise<ToolRun>
+  /** `tabId`: for web_use, the chat's tab the task should work in (shared/bridge/start-tab.ts). */
+  runTool(name: string, args: Record<string, unknown>, tabId?: number): Promise<ToolRun>
   /** This browser's latest desktop task started at or after `since` (ms); null when none yet. */
   latestTask(since: number): Promise<DesktopTaskState | null>
+  /** Stops a task this browser started. False when it could not. */
+  stopTask(taskId: string): Promise<boolean>
   /** One section of the desktop's settings. Null when not paired or the desktop is away. */
   settings<S extends SettingsSection>(section: S): Promise<SettingsBySection[S] | null>
   /** Change it; resolves to the section as the desktop saved it. Rejects with its reason. */

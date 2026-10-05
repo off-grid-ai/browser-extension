@@ -6,6 +6,8 @@
 // the vault and native tools need Pro; chats and connectors are core.
 
 import type { Transport } from '../gateway/client'
+import { parseTaskState } from './task-state'
+import { parseFeatures, parseTool } from './wire'
 import { DEFAULT_GATEWAY } from '../gateway/client'
 import {
   BRIDGE_VERSION,
@@ -28,7 +30,6 @@ import type {
   DesktopConversation,
   DesktopLink,
   DesktopTool,
-  LinkFeatures,
   DesktopTaskState,
   LinkState,
   ToolRun
@@ -72,24 +73,6 @@ const readable = (error: unknown) => {
 
 const DESKTOP_NAME = 'Off Grid AI Desktop'
 
-function parseFeatures(raw: unknown): LinkFeatures | null {
-  if (typeof raw !== 'object' || raw === null) {
-    return null
-  }
-  const f = raw as Record<string, unknown>
-  const keys = ['pro', 'chats', 'tools', 'connectors', 'vault'] as const
-  return keys.every((k) => typeof f[k] === 'boolean')
-    ? ({
-        pro: f.pro,
-        chats: f.chats,
-        tools: f.tools,
-        connectors: f.connectors,
-        vault: f.vault,
-        ...(f.browserTasks === true ? { browserTasks: true } : {})
-      } as LinkFeatures)
-    : null
-}
-
 /** The paired device id and session key, for the live socket. Null before pairing. */
 export async function linkCredentials(
   keys: BridgeKeyStore
@@ -105,27 +88,6 @@ export async function linkCredentials(
         key: await deriveSessionKey(id.keyPair.privateKey, peer, id.deviceId)
       }
     : null
-}
-
-function parseTool(raw: unknown): DesktopTool | null {
-  if (typeof raw !== 'object' || raw === null) {
-    return null
-  }
-  const t = raw as Record<string, unknown>
-  if (typeof t.name !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(t.name)) {
-    return null
-  }
-  const source = t.source === 'native' ? 'native' : 'connector'
-  return {
-    name: t.name,
-    description: typeof t.description === 'string' ? t.description.slice(0, 2000) : '',
-    parameters:
-      typeof t.parameters === 'object' && t.parameters !== null
-        ? (t.parameters as Record<string, unknown>)
-        : { type: 'object', properties: {} },
-    source,
-    ...(source === 'connector' && typeof t.connector === 'string' ? { connector: t.connector } : {})
-  }
 }
 
 export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
@@ -308,9 +270,13 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           .filter((t): t is DesktopTool => t !== null)
       }),
 
-    async runTool(name, args): Promise<ToolRun> {
+    async runTool(name, args, tabId): Promise<ToolRun> {
       try {
-        const r = (await rpc('tools.run', { name, args })) as { ok?: unknown; output?: unknown }
+        const r = (await rpc('tools.run', {
+          name,
+          args,
+          ...(tabId === undefined ? {} : { tabId })
+        })) as { ok?: unknown; output?: unknown }
         const output = typeof r.output === 'string' ? r.output : ''
         return r.ok === true ? { ok: true, output } : { ok: false, output }
       } catch (error) {
@@ -320,15 +286,17 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
 
     async latestTask(since): Promise<DesktopTaskState | null> {
       try {
-        const r = (await rpc('tasks.latest', { since })) as {
-          status?: unknown
-          summary?: unknown
-        } | null
-        return r && typeof r.status === 'string'
-          ? { status: r.status, summary: typeof r.summary === 'string' ? r.summary : '' }
-          : null
+        return parseTaskState(await rpc('tasks.latest', { since }))
       } catch {
         return null
+      }
+    },
+
+    async stopTask(taskId): Promise<boolean> {
+      try {
+        return (await rpc('tasks.stop', { taskId })) === true
+      } catch {
+        return false
       }
     },
 

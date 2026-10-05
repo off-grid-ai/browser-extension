@@ -45,6 +45,8 @@ export interface TabDriver {
   /** True when attach/detach/send drive the debugger protocol; false means page() only. */
   readonly cdp: boolean
   create(url: string): Promise<TabInfo>
+  /** The user's tab offered for this task (start-tab.ts), at `url` when the task names one. */
+  adopt(tabId: number, url?: string): Promise<TabInfo>
   close(tabId: number): Promise<void>
   attach(tabId: number): Promise<void>
   detach(tabId: number): Promise<void>
@@ -72,7 +74,23 @@ export interface ConnectOptions {
   now(): number
   /** Keep-alive interval. Chrome lets an extension worker sleep after 30 s of silence. */
   readonly pingMs?: number
+  /** The tab offered for the next task (start-tab.ts); none when absent. */
+  takeOffer?(): number | null
 }
+
+/** What the desktop may touch: the tabs it opened, plus the one the user's chat offered. */
+export interface TabFence {
+  readonly owned: Set<number>
+  /** Offered tabs among `owned`: the user's own, so the desktop never closes them. */
+  readonly adopted: Set<number>
+  takeOffer(): number | null
+}
+
+export const fenceOf = (owned: Set<number>, takeOffer = (): number | null => null): TabFence => ({
+  owned,
+  adopted: new Set(),
+  takeOffer
+})
 
 const HTTP_URL = /^https?:\/\//
 
@@ -89,8 +107,9 @@ const tabIdOf = (args: Record<string, unknown>): number =>
 export async function runCommand(
   cmd: SocketCommand,
   driver: TabDriver,
-  owned: Set<number>
+  fence: TabFence
 ): Promise<unknown> {
+  const { owned } = fence
   if (cmd.op === 'browser.caps') {
     return { cdp: driver.cdp } satisfies BrowserCaps
   }
@@ -107,12 +126,28 @@ export async function runCommand(
     return tab
   }
   const tabId = tabIdOf(cmd.args)
+  if (cmd.op === 'tab.adopt') {
+    return adoptTab(cmd.args, tabId, { driver, fence })
+  }
   if (!owned.has(tabId)) {
     throw new Error('That tab is not part of this task.')
   }
+  return runInTaskTab(cmd, tabId, { driver, fence })
+}
+
+/** A command on one tab the task owns (the fence already checked it). */
+async function runInTaskTab(
+  cmd: SocketCommand,
+  tabId: number,
+  ctx: { driver: TabDriver; fence: TabFence }
+): Promise<unknown> {
+  const { driver, fence } = ctx
   if (cmd.op === 'tab.close') {
-    owned.delete(tabId)
-    await driver.close(tabId)
+    fence.owned.delete(tabId)
+    // The user's own tab is handed back, never closed.
+    if (!fence.adopted.delete(tabId)) {
+      await driver.close(tabId)
+    }
     return {}
   }
   if (cmd.op === 'cdp.attach') {
@@ -136,6 +171,25 @@ export async function runCommand(
       typeof params === 'object' && params !== null ? (params as Record<string, unknown>) : {},
     ...(typeof sessionId === 'string' ? { sessionId } : {})
   })
+}
+
+/** Only the tab this browser offered for the task, once; at a web page when one is named. */
+async function adoptTab(
+  args: Record<string, unknown>,
+  tabId: number,
+  ctx: { driver: TabDriver; fence: TabFence }
+): Promise<TabInfo> {
+  if (tabId < 0 || ctx.fence.takeOffer() !== tabId) {
+    throw new Error('That tab was not offered for this task.')
+  }
+  const url = typeof args.url === 'string' ? args.url : undefined
+  if (url !== undefined && !HTTP_URL.test(url)) {
+    throw new Error('Only web pages can be opened.')
+  }
+  const tab = await ctx.driver.adopt(tabId, url)
+  ctx.fence.owned.add(tab.tabId)
+  ctx.fence.adopted.add(tab.tabId)
+  return tab
 }
 
 const isPageTool = (v: unknown): v is PageTool => (PAGE_TOOLS as readonly unknown[]).includes(v)
@@ -198,6 +252,7 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
     role: 'browser'
   })
   const owned = new Set<number>()
+  const fence = fenceOf(owned, () => opts.takeOffer?.() ?? null)
   let done = (): void => undefined
   const closed = new Promise<void>((resolve) => (done = resolve))
   const send = (message: unknown): void => {
@@ -222,7 +277,7 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
         return
       }
       try {
-        send({ id: cmd.id, ok: true, result: await runCommand(cmd, opts.driver, owned) })
+        send({ id: cmd.id, ok: true, result: await runCommand(cmd, opts.driver, fence) })
       } catch (error) {
         send({ id: cmd.id, ok: false, error: error instanceof Error ? error.message : 'failed' })
       }
