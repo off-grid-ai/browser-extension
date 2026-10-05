@@ -117,3 +117,42 @@ test('chats with the real model, inside the thinking budget set in the panel', a
     })
   }
 })
+
+test('a desktop web task runs in a tab of this browser, driven through the extension', async () => {
+  // The real loop: the model calls the desktop's web_use, the desktop plans the task and drives
+  // a tab here over the live link (page path: the extension answers its Playwright tools in
+  // the page). Needs Pro on the desktop (web_use is a Pro tool).
+  test.setTimeout(900_000)
+  await panel.getByRole('button', { name: 'Settings' }).click()
+  const screen = panel.getByRole('region', { name: 'Settings' })
+  await screen.getByRole('tab', { name: 'Tasks' }).click()
+  const target = screen.getByLabel('Web Use browser')
+  const original = await target.inputValue()
+  try {
+    await target.selectOption('default_browser')
+    await expect(screen.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible({
+      timeout: 120_000
+    })
+    await panel.getByRole('button', { name: 'Back' }).click()
+
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(
+      panel,
+      'Call the web_use tool with the goal: open https://example.com and report the main heading.'
+    )
+    // The desktop opened its own tab here and read the page through the extension.
+    await expect
+      .poll(() => context.pages().some((p) => p.url().startsWith('https://example.com')), {
+        timeout: 600_000
+      })
+      .toBe(true)
+    await expect(panel.getByLabel('Off Grid').last()).toContainText(/Example Domain/i, {
+      timeout: 600_000
+    })
+  } finally {
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await screen.getByRole('tab', { name: 'Tasks' }).click()
+    await screen.getByLabel('Web Use browser').selectOption(original)
+  }
+})
