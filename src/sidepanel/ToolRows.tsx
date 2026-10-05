@@ -52,7 +52,7 @@ function Rows({ steps }: { steps: readonly AgentStep[] }) {
             <span className="min-w-0 flex-1">
               <span className="block text-meta text-text-secondary">{step.label}</span>
               <span className="mt-0.5 block text-[10px] leading-relaxed text-text-muted">
-                {step.status === 'running' ? 'In progress.' : (step.summary ?? 'Step finished.')}
+                {step.summary ?? (step.status === 'running' ? 'In progress.' : 'Step finished.')}
               </span>
             </span>
             <span className="shrink-0 text-[9px] tabular-nums text-text-muted">

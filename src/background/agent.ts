@@ -4,6 +4,8 @@
 import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
+import { canHandOff, HANDOFF_TOOL, runHandoff } from '@shared/agent/handoff'
+import { holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
@@ -116,9 +118,16 @@ async function runDesktop(
   return { ok: true, output, untrusted: true }
 }
 
+interface RunContext {
+  readonly signal: AbortSignal
+  readonly send: (event: ChatEvent) => void
+  /** A paired Pro desktop does web tasks: web_use goes to it, in this run's tab. */
+  readonly desktopWeb: boolean
+}
+
 function toolsFor(
   start: browser.Tabs.Tab | null,
-  signal: AbortSignal
+  ctx: RunContext
 ): { run: (action: AgentAction) => Promise<ToolOutcome>; tab: () => browser.Tabs.Tab | null } {
   let tab = start
   const run = async (action: AgentAction): Promise<ToolOutcome> => {
@@ -126,7 +135,9 @@ function toolsFor(
       return searchPreviousChats(action.query)
     }
     if (action.tool === 'desktop') {
-      return runDesktop(action, signal)
+      return action.name === HANDOFF_TOOL && ctx.desktopWeb && tab?.id !== undefined
+        ? webUseHere(action, { tab: { ...tab, id: tab.id }, ctx })
+        : runDesktop(action, ctx.signal)
     }
     if (!tab?.id && action.tool === 'navigate') {
       tab = await openTab(action.url)
@@ -149,14 +160,68 @@ function toolsFor(
   return { run, tab: () => tab }
 }
 
+/**
+ * web_use in this run's tab: the desktop plans and does it there, through this extension, and
+ * its plan and steps show as they happen (shared/agent/handoff.ts). Its result is the tool's
+ * output, which the model answers from, as in the desktop's own chat.
+ */
+async function webUseHere(
+  action: Extract<AgentAction, { tool: 'desktop' }>,
+  run: { tab: browser.Tabs.Tab & { id: number }; ctx: RunContext }
+): Promise<ToolOutcome> {
+  const { tab, ctx } = run
+  const goal = typeof action.args.goal === 'string' ? action.args.goal : ''
+  const result = await holdLinkFor((linked) =>
+    linked
+      ? runHandoff(
+          {
+            start: (g) => {
+              tabOffer.offer(tab.id)
+              return desktop.runTool(HANDOFF_TOOL, { ...action.args, goal: g }, tab.id)
+            },
+            latest: (since) => desktop.latestTask(since),
+            stop: (taskId) => desktop.stopTask(taskId),
+            step: (e) => ctx.send({ type: 'step', ...e }),
+            sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+            aborted: () => ctx.signal.aborted,
+            now: Date.now
+          },
+          goal
+        )
+      : Promise.resolve(null)
+  )
+  if (!result) {
+    // No live link (all-sites access is off): the desktop runs it in its own browser.
+    return runDesktop(action, ctx.signal)
+  }
+  return result.ok
+    ? { ok: true, untrusted: true, output: `The web task finished: ${result.answer}` }
+    : { ok: false, untrusted: true, output: `The web task did not finish: ${result.message}` }
+}
+
+/** Whether a paired Pro desktop does this run's web tasks (it offers web_use, over the link). */
+async function desktopDoesWeb(tab: browser.Tabs.Tab | null): Promise<boolean> {
+  if (tab?.id === undefined) {
+    return false
+  }
+  const state = await desktop.state().catch(() => null)
+  const tools = await desktop.tools().catch(() => [])
+  return canHandOff({ paired: state?.mode === 'sync' && state.paired, tools })
+}
+
 export async function runAgentMode(
   command: Start,
   controller: AbortController,
   send: (event: ChatEvent) => void
 ): Promise<void> {
   send({ type: 'accepted', usedPageText: true, usedImage: false })
-  // The desktop's tools that fit this task join the browser tools for this run.
-  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt)
+  const start = await startingTab(command.tabId)
+  const desktopWeb = await desktopDoesWeb(start)
+  // The desktop's tools that fit this task join the run; with a desktop doing web tasks, as in
+  // its own chat: web_use does the web work and the extension's page tools step aside.
+  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt, {
+    webInDesktop: desktopWeb
+  })
   const extraTools = catalog.map((t) => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.parameters }
@@ -164,8 +229,7 @@ export async function runAgentMode(
   // The desktop's Text settings, shaped for short tool decisions.
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
-  const start = await startingTab(command.tabId)
-  const tools = toolsFor(start, controller.signal)
+  const tools = toolsFor(start, { signal: controller.signal, send, desktopWeb })
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -175,7 +239,7 @@ export async function runAgentMode(
           extraTools,
           sampling,
           // A run the user gave to web_use or computer_use is that tool's alone.
-          browserTools: !namesTaskTool(command.prompt),
+          browserTools: !desktopWeb && !namesTaskTool(command.prompt),
           ...options
         }),
       run: tools.run,
@@ -188,6 +252,7 @@ export async function runAgentMode(
     {
       task: command.prompt,
       history: command.history ?? [],
+      desktopWeb,
       // The desktop's Maximum tool calls, as its own chat uses it.
       ...(read?.ok && read.value.maxToolCalls ? { maxSteps: read.value.maxToolCalls } : {})
     }

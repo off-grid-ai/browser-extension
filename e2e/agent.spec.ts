@@ -211,6 +211,49 @@ test.describe('agent mode', () => {
     expect(await announced()).toBe(false)
   })
 
+  test('with the desktop paired, a web task goes to its web_use, in this tab, step by step', async () => {
+    // Asked for: "why isn't it just using what OGAD does?" The desktop plans and does the task
+    // in the chat's own tab; the panel shows its plan and steps and answers from its result.
+    ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
+    const { page: shop, panel } = await pageWithPanel(
+      context,
+      'http://127.0.0.1:7878/pages/shop.html'
+    )
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: 'Back' }).click()
+    gateway!.desktop.webTask.pace.stepMs = 900
+    const tabsBefore = context.pages().length
+
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, 'Search this store for boots')
+
+    // The desktop's plan, then each phase as it gets there, live.
+    const rows = panel.getByRole('list', { name: 'Tool calls' })
+    await expect(rows).toContainText('Search the shop for boots', { timeout: 20_000 })
+    // What the desktop is doing right now, under the phase in progress.
+    await expect(rows).toContainText(/Finding the search box|Typing boots/)
+    await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
+    await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use.png' })
+
+    await expect(panel.getByText('The first result is Trail boots.')).toBeVisible({
+      timeout: 30_000
+    })
+    // It worked in this tab: the search happened here, and no tab was opened.
+    await expect(shop.getByText('Results for boots')).toBeVisible()
+    expect(context.pages().length).toBe(tabsBefore)
+    // The model handed over the goal, with the extension's page tools out of the way.
+    const first = JSON.parse(gateway?.chatBodies()[0] ?? '{}') as {
+      tools?: Array<{ function: { name: string } }>
+    }
+    const names = (first.tools ?? []).map((t) => t.function.name)
+    expect(names).toContain('web_use')
+    expect(names).not.toContain('click')
+  })
+
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
