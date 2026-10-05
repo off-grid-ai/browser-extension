@@ -15,6 +15,19 @@ beforeEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('formatAriaSnapshot notices', () => {
+  it('tells the desktop when controls were left out', () => {
+    const text = formatAriaSnapshot({
+      url: 'u',
+      title: 't',
+      text: '',
+      elements: [],
+      moreElements: 3
+    })
+    expect(text).toContain('3 more controls not listed')
+  })
+})
+
 describe('browser_snapshot', () => {
   it("prints Playwright MCP's page state, with refs the desktop loop acts on", () => {
     page(`

@@ -44,6 +44,10 @@ export interface PageSnapshot {
   readonly title: string
   readonly text: string
   readonly elements: readonly SnapshotElement[]
+  /** Visible controls past MAX_ELEMENTS, left out of `elements`. */
+  readonly moreElements?: number
+  /** True when the page text was longer than the snapshot keeps. */
+  readonly textCut?: boolean
 }
 
 export type VisibilityCheck = (el: Element) => boolean
@@ -133,11 +137,13 @@ function describe(el: Element, id: number): SnapshotElement {
 export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendered): PageSnapshot {
   doc.querySelectorAll(`[${ID_ATTR}]`).forEach((el) => el.removeAttribute(ID_ATTR))
   const elements: SnapshotElement[] = []
+  let moreElements = 0
   for (const el of Array.from(doc.querySelectorAll(INTERACTIVE))) {
-    if (elements.length >= MAX_ELEMENTS) {
-      break
-    }
     if (!visible(el)) {
+      continue
+    }
+    if (elements.length >= MAX_ELEMENTS) {
+      moreElements++
       continue
     }
     const id = elements.length + 1
@@ -145,12 +151,23 @@ export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendere
     elements.push(describe(el, id))
   }
   const page = extractPage(doc)
+  const textCut = page.text.length > PAGE_TEXT_CHARS
   return {
     url: doc.location?.href ?? '',
     title: doc.title,
     text: page.text.slice(0, PAGE_TEXT_CHARS),
-    elements
+    elements,
+    ...(moreElements ? { moreElements } : {}),
+    ...(textCut ? { textCut } : {})
   }
+}
+
+/** What a snapshot left out, said to the model so it scrolls instead of assuming. */
+export function snapshotNotices(s: PageSnapshot): string[] {
+  return [
+    s.moreElements ? `(${s.moreElements} more controls not listed; scroll to reach them.)` : '',
+    s.textCut ? '(Page text was cut; scroll for the rest.)' : ''
+  ].filter(Boolean)
 }
 
 /** Snapshot as compact text for the model: one element per line. */
@@ -166,7 +183,8 @@ export function formatSnapshot(s: PageSnapshot): string {
     ]
     return bits.filter(Boolean).join(' ')
   })
-  return `URL: ${s.url}\nTitle: ${s.title}\n\nInteractive elements:\n${lines.join('\n') || '(none)'}\n\nPage text:\n${s.text}`
+  const notices = snapshotNotices(s)
+  return `URL: ${s.url}\nTitle: ${s.title}\n\nInteractive elements:\n${lines.join('\n') || '(none)'}\n\nPage text:\n${s.text}${notices.length ? `\n\n${notices.join('\n')}` : ''}`
 }
 
 export interface ActResult {

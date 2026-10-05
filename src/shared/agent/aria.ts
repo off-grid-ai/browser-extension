@@ -13,6 +13,7 @@ import type { PageToolResult } from '../bridge/socket'
 import {
   isRendered,
   performAction,
+  snapshotNotices,
   snapshotPage,
   type PageSnapshot,
   type SnapshotElement,
@@ -85,7 +86,8 @@ export function formatAriaSnapshot(s: PageSnapshot): string {
     '```yaml',
     ...s.elements.map(elementLine),
     ...text,
-    '```'
+    '```',
+    ...snapshotNotices(s)
   ].join('\n')
 }
 

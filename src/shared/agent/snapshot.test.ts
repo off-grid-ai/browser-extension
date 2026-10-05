@@ -90,6 +90,29 @@ describe('elementLabel', () => {
   })
 })
 
+describe('snapshot limits are said, never silent', () => {
+  it('counts the elements past the cap and marks cut text', () => {
+    page(
+      Array.from({ length: MAX_ELEMENTS + 5 }, (_, i) => `<button>B${i}</button>`).join('') +
+        `<p>${'word '.repeat(2000)}</p>`
+    )
+    const snap = snapshotPage(document, all)
+    expect(snap.elements).toHaveLength(MAX_ELEMENTS)
+    expect(snap.moreElements).toBe(5)
+    expect(snap.textCut).toBe(true)
+    const text = formatSnapshot(snap)
+    expect(text).toContain('5 more controls not listed')
+    expect(text).toContain('Page text was cut')
+  })
+
+  it('adds no notice when everything fits', () => {
+    page('<button>One</button><p>Short.</p>')
+    const snap = snapshotPage(document, all)
+    expect(snap.moreElements ?? 0).toBe(0)
+    expect(formatSnapshot(snap)).not.toMatch(/not listed|was cut/)
+  })
+})
+
 describe('formatSnapshot', () => {
   it('renders one line per element plus the page text', () => {
     const text = formatSnapshot({
