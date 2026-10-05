@@ -225,3 +225,9 @@ export function stepLabel(action: AgentAction, elementLabel?: string): string {
       return 'Working'
   }
 }
+
+/** Page actions that can open another page (a link, a submit, a select's onchange). */
+const NAVIGATING: ReadonlySet<ToolName> = new Set(['click', 'type', 'select'])
+
+/** After one of these, the run waits for any page it opened before the next step. */
+export const actionMayNavigate = (action: AgentAction): boolean => NAVIGATING.has(action.tool)

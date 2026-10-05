@@ -4,12 +4,20 @@
 import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
-import { stepLabel } from '@shared/agent/tools'
+import { actionMayNavigate, stepLabel } from '@shared/agent/tools'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
 import { fetchTransport } from './transport'
-import { goBackActiveTab, messageActiveTab, navigateActiveTab } from './tab-access'
+import {
+  activeTab,
+  actInTab,
+  goBackTab,
+  messageTab,
+  navigateTab,
+  SETTLE_MS,
+  tabSettled
+} from './tab-access'
 import { desktop } from './desktop'
 import { settings } from './requests'
 import { agentOptions } from '@shared/gateway/text-settings'
@@ -31,33 +39,60 @@ async function searchPreviousChats(query: string): Promise<ToolOutcome> {
   return { ok: true, untrusted: true, output: `Matching previous chats:\n${lines.join('\n')}` }
 }
 
-async function runTool(action: AgentAction): Promise<ToolOutcome> {
-  switch (action.tool) {
-    case 'read_page': {
-      const r = await messageActiveTab<{ text: string }>({ type: 'agent.snapshot' })
-      return r.ok
-        ? { ok: true, untrusted: true, output: r.value.text }
-        : { ok: false, output: `Error: ${r.reason}` }
-    }
-    case 'navigate':
-      return { ok: true, output: await navigateActiveTab(action.url) }
-    case 'go_back':
-      return { ok: true, output: await goBackActiveTab() }
-    case 'search_chats':
+type PageReply = { ok: boolean; message: string; label?: string }
+
+/** A page action in the run's tab, waiting for any page it opens (tab-access actInTab). */
+async function act(tab: browser.Tabs.Tab, action: AgentAction): Promise<ToolOutcome> {
+  const tabId = tab.id ?? -1
+  const { reply, navigated } = await actInTab(tabId, actionMayNavigate(action), async () => {
+    const r = await messageTab<PageReply>(tab, { type: 'agent.act', action })
+    return r.ok ? r.value : null
+  })
+  if (reply) {
+    return { ok: reply.ok, output: reply.message, label: stepLabel(action, reply.label) }
+  }
+  // The action left the page before it could answer: it did happen.
+  return navigated
+    ? { ok: true, output: 'Done. The page changed; call read_page to see it.' }
+    : { ok: false, output: 'Error: The page did not answer.' }
+}
+
+async function readPage(tab: browser.Tabs.Tab): Promise<ToolOutcome> {
+  await tabSettled(tab.id ?? -1, SETTLE_MS)
+  // The tab's current URL, so a page opened by the last step is the one read.
+  const current = await browser.tabs.get(tab.id ?? -1).catch(() => tab)
+  const r = await messageTab<{ text: string }>(current, { type: 'agent.snapshot' })
+  return r.ok
+    ? { ok: true, untrusted: true, output: r.value.text }
+    : { ok: false, output: `Error: ${r.reason}` }
+}
+
+/**
+ * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
+ * agent onto whatever the user is looking at now.
+ */
+function toolsFor(tab: browser.Tabs.Tab | null): (action: AgentAction) => Promise<ToolOutcome> {
+  return async (action) => {
+    if (action.tool === 'search_chats') {
       return searchPreviousChats(action.query)
-    case 'desktop': {
+    }
+    if (action.tool === 'desktop') {
       // Runs on Off Grid AI Desktop, behind its own approval rules.
       const run = await desktop.runTool(action.name, action.args)
       return { ok: run.ok, output: run.output, untrusted: true }
     }
-    default: {
-      const r = await messageActiveTab<{ ok: boolean; message: string; label?: string }>({
-        type: 'agent.act',
-        action
-      })
-      return r.ok
-        ? { ok: r.value.ok, output: r.value.message, label: stepLabel(action, r.value.label) }
-        : { ok: false, output: `Error: ${r.reason}` }
+    if (!tab?.id) {
+      return { ok: false, output: 'Error: No active tab.' }
+    }
+    switch (action.tool) {
+      case 'read_page':
+        return readPage(tab)
+      case 'navigate':
+        return { ok: true, output: await navigateTab(tab.id, action.url) }
+      case 'go_back':
+        return { ok: true, output: await goBackTab(tab.id) }
+      default:
+        return act(await browser.tabs.get(tab.id).catch(() => tab), action)
     }
   }
 }
@@ -87,7 +122,7 @@ export async function runAgentMode(
           sampling,
           ...options
         }),
-      run: runTool,
+      run: toolsFor(await activeTab()),
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
     },

@@ -21,12 +21,9 @@ import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
-import { navigationStarts, tabSettled, waitForLoad } from './tab-access'
+import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
 
 const ALARM = 'offgrid-browser-tasks'
-const NAVIGATION_MS = 45_000
-/** How long after an action a navigation it caused may take to begin. */
-const NAVIGATION_GRACE_MS = 600
 
 /** One Playwright tool in the tab: navigation here, everything else in the page. */
 async function pageTool(
@@ -36,7 +33,7 @@ async function pageTool(
 ): Promise<PageToolResult> {
   if (tool === 'browser_navigate') {
     const url = String(args.url)
-    const loaded = waitForLoad(tabId, NAVIGATION_MS)
+    const loaded = waitForLoad(tabId, SETTLE_MS)
     await browser.tabs.update(tabId, { url })
     return { text: (await loaded) ? `Navigated to ${url}.` : `Loading ${url}.`, isError: false }
   }
@@ -46,15 +43,16 @@ async function pageTool(
   // The desktop calls the next tool as soon as the last returns, so the tab may still be
   // loading: a page it just opened, or one the last click is navigating to. Answer from the
   // page that is there once it has loaded, never from an empty or half-gone one.
-  await tabSettled(tabId, NAVIGATION_MS)
-  const navigated = mayNavigate(tool) ? navigationStarts(tabId, NAVIGATION_GRACE_MS) : null
-  const reply = await inPage(tabId, tool, args).catch(() => null)
-  if (navigated && (await navigated)) {
-    await tabSettled(tabId, NAVIGATION_MS)
-    // The action left the page before it could answer; it did happen.
-    return reply ?? { text: 'Done. The page changed.', isError: false }
+  const { reply, navigated } = await actInTab(tabId, mayNavigate(tool), () =>
+    inPage(tabId, tool, args)
+  )
+  if (reply) {
+    return reply
   }
-  return reply ?? { text: 'The page did not answer.', isError: true }
+  // The action left the page before it could answer; it did happen.
+  return navigated
+    ? { text: 'Done. The page changed.', isError: false }
+    : { text: 'The page did not answer.', isError: true }
 }
 
 async function inPage(

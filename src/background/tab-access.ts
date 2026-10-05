@@ -19,7 +19,7 @@ import { browserPageFailure, classifyTabFailure, isBrowserPage } from '@shared/a
  * opened as a tab or a detached window), the user means the page they came from, so fall back
  * to the active tab of a normal browser window.
  */
-async function activeTab(): Promise<browser.Tabs.Tab | null> {
+export async function activeTab(): Promise<browser.Tabs.Tab | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
   // A tab whose URL we cannot see is one we have no access to (or our own page in a detached
   // panel window); either way the user means a page they are browsing.
@@ -41,13 +41,17 @@ async function activeTab(): Promise<browser.Tabs.Tab | null> {
  * Shared by page-text extraction and the agent. Programmatic injection under activeTab (or the
  * user's opt-in site access), never a declared content script.
  */
-export async function messageActiveTab<T>(
-  request: Request
-): Promise<
-  { ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string; needsAccess?: true }
-> {
+export async function messageActiveTab<T>(request: Request): Promise<TabReply<T>> {
   const tab = await activeTab()
-  if (!tab?.id) {
+  return tab ? messageTab<T>(tab, request) : { ok: false, reason: 'No active tab.' }
+}
+
+export type TabReply<T> =
+  { ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string; needsAccess?: true }
+
+/** messageActiveTab for a tab the caller already holds (an agent run's own tab). */
+export async function messageTab<T>(tab: browser.Tabs.Tab, request: Request): Promise<TabReply<T>> {
+  if (!tab.id) {
     return { ok: false, reason: 'No active tab.' }
   }
   if (isBrowserPage(tab.url)) {
@@ -67,25 +71,41 @@ export async function messageActiveTab<T>(
   }
 }
 
-/** Load a URL in the active tab and wait for it to finish (or give up after a timeout). */
-export async function navigateActiveTab(url: string, timeoutMs = 20_000): Promise<string> {
-  const tab = await activeTab()
-  if (!tab?.id) {
-    return 'No active tab.'
+/** How long a page may take to load before an action answers from what is there. */
+export const SETTLE_MS = 45_000
+/** How long after an action a navigation it caused may take to begin. */
+const NAVIGATION_GRACE_MS = 600
+
+/**
+ * One page action, timed against navigation: it runs once the tab has loaded, and when it
+ * starts a navigation (a link, a submit) the call waits for the new page. A reply lost to
+ * that navigation is null with navigated true: the action did happen.
+ */
+export async function actInTab<T>(
+  tabId: number,
+  mayNavigate: boolean,
+  act: () => Promise<T | null>
+): Promise<{ reply: T | null; navigated: boolean }> {
+  await tabSettled(tabId, SETTLE_MS)
+  const watching = mayNavigate ? navigationStarts(tabId, NAVIGATION_GRACE_MS) : null
+  const reply = await act().catch(() => null)
+  const navigated = watching ? await watching : false
+  if (navigated) {
+    await tabSettled(tabId, SETTLE_MS)
   }
-  const tabId = tab.id
+  return { reply, navigated }
+}
+
+/** Load a URL in a tab and wait for it to finish (or give up after a timeout). */
+export async function navigateTab(tabId: number, url: string, timeoutMs = 20_000): Promise<string> {
   const loaded = waitForLoad(tabId, timeoutMs)
   await browser.tabs.update(tabId, { url })
   return (await loaded) ? `Opened ${url}.` : `Started loading ${url}; it is still loading.`
 }
 
-export async function goBackActiveTab(timeoutMs = 20_000): Promise<string> {
-  const tab = await activeTab()
-  if (!tab?.id) {
-    return 'No active tab.'
-  }
-  const loaded = waitForLoad(tab.id, timeoutMs)
-  await browser.tabs.goBack(tab.id)
+export async function goBackTab(tabId: number, timeoutMs = 20_000): Promise<string> {
+  const loaded = waitForLoad(tabId, timeoutMs)
+  await browser.tabs.goBack(tabId)
   return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
 }
 

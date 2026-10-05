@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_TOOLS, parseToolCall, stepLabel, toolsForRequest, type AgentAction } from './tools'
+import {
+  AGENT_TOOLS,
+  parseToolCall,
+  stepLabel,
+  toolsForRequest,
+  type AgentAction,
+  actionMayNavigate
+} from './tools'
 
 describe('toolsForRequest', () => {
   it('emits OpenAI function tools for every agent tool', () => {
@@ -80,5 +87,15 @@ describe('stepLabel', () => {
 
   it('falls back for an unexpected action', () => {
     expect(stepLabel({ tool: 'mystery' } as unknown as AgentAction)).toBe('Working')
+  })
+})
+
+describe('actionMayNavigate', () => {
+  it('waits after clicks, typing and selects, not after reading or scrolling', () => {
+    expect(actionMayNavigate({ tool: 'click', id: 1 })).toBe(true)
+    expect(actionMayNavigate({ tool: 'type', id: 1, text: 'x', submit: true })).toBe(true)
+    expect(actionMayNavigate({ tool: 'select', id: 1, value: 'a' })).toBe(true)
+    expect(actionMayNavigate({ tool: 'read_page' })).toBe(false)
+    expect(actionMayNavigate({ tool: 'scroll', direction: 'down' })).toBe(false)
   })
 })
