@@ -39,6 +39,10 @@ test.describe('agent mode', () => {
     await send(panel, 'Search this store for boots')
 
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
+    // Settled work folds under how it ended, as the desktop's rows do; it opens on a click.
+    const work = panel.getByRole('button', { name: 'Work done' })
+    await expect(work).toHaveAttribute('aria-expanded', 'false')
+    await work.click()
     const steps = panel.getByRole('list', { name: 'Tool calls' })
     // The page is read before the first step, then the model's own steps.
     await expect(steps.getByRole('listitem')).toHaveCount(4)
@@ -92,6 +96,12 @@ test.describe('agent mode', () => {
     await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
     await send(panel, 'Search this store for boots')
 
+    // While live the rows are open under "Working".
+    await expect(panel.getByRole('button', { name: 'Working' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    await expect(panel.getByRole('list', { name: 'Tool calls' })).toBeVisible()
     // Mid-run, the user opens another site and looks at it.
     await expect.poll(() => gateway?.chatBodies().length).toBeGreaterThan(0)
     const other = await context.newPage()
@@ -118,6 +128,7 @@ test.describe('agent mode', () => {
     await send(panel, "What's on my calendar today?")
 
     await expect(panel.getByText('From your desktop calendar: demo events found.')).toBeVisible()
+    await panel.getByRole('button', { name: 'Work done' }).click()
     await expect(panel.getByRole('list', { name: 'Tool calls' })).toContainText(
       'Off Grid AI Desktop: calendar list events'
     )

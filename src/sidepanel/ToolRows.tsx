@@ -1,8 +1,11 @@
 // What the agent did, laid out like Off Grid AI Desktop's tool rows (ChatToolRows): a timeline
-// line, a status mark per step, the step, its one-line result, and "120 ms · complete".
+// line, a status mark per step, the step, its one-line result, and "120 ms · complete". The
+// rows sit under "Working", open while live, and fold under how the work ended once it settles.
 
 import { Check, Circle, X } from '@phosphor-icons/react'
 import type { AgentStep } from './chat-state'
+import { LiveDisclosure } from './LiveDisclosure'
+import { WORK_LABEL, type WorkState } from './work-state'
 
 const STATUS_WORD: Record<AgentStep['status'], string> = {
   running: 'running',
@@ -22,7 +25,18 @@ function StatusMark({ status }: { status: AgentStep['status'] }) {
   )
 }
 
-export function ToolRows({ steps }: { steps: readonly AgentStep[] }) {
+export function ToolRows(props: { steps: readonly AgentStep[]; state: WorkState }) {
+  return (
+    <LiveDisclosure
+      live={props.state === 'working'}
+      summary={<span>{WORK_LABEL[props.state]}</span>}
+    >
+      <Rows steps={props.steps} />
+    </LiveDisclosure>
+  )
+}
+
+function Rows({ steps }: { steps: readonly AgentStep[] }) {
   return (
     <ol aria-label="Tool calls" className="mb-1 ml-1 border-l border-border-light">
       {steps.map((step) => (

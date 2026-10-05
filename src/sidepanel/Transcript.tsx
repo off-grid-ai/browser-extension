@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { ArrowClockwise, Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
 import { ToolRows } from './ToolRows'
+import { workState } from './work-state'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
 import { LoadingDots } from '@/ui/LoadingDots'
@@ -166,7 +167,9 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
           live={Boolean(message.streaming)}
         />
       )}
-      {message.steps && message.steps.length > 0 && <ToolRows steps={message.steps} />}
+      {message.steps && message.steps.length > 0 && (
+        <ToolRows steps={message.steps} state={workState(message)} />
+      )}
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
       {message.error && (
