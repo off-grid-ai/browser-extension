@@ -49,3 +49,27 @@ export function readProbe(status: number, body: string): ToolSupport {
   // overloaded, restarting) says nothing about tools, so it is not cached.
   return status >= 400 && NO_TOOLS.test(body) ? 'no' : 'unknown'
 }
+
+/** A cached "no" is asked again after this long: a model update or a one-off bad answer. */
+export const NO_TOOLS_TTL_MS = 24 * 60 * 60 * 1000
+
+export interface CachedSupport {
+  readonly answer: 'yes' | 'no'
+  readonly at: number
+}
+
+/** The remembered answer still in force, or null to probe again. */
+export function cachedSupport(entry: unknown, now: number): ToolSupport | null {
+  if (entry === 'yes') {
+    // Stored before answers carried a time.
+    return 'yes'
+  }
+  if (typeof entry !== 'object' || entry === null) {
+    return null
+  }
+  const { answer, at } = entry as Partial<CachedSupport>
+  if (answer === 'yes') {
+    return 'yes'
+  }
+  return answer === 'no' && typeof at === 'number' && now - at < NO_TOOLS_TTL_MS ? 'no' : null
+}

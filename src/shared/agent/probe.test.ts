@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { probeBody, readProbe } from './probe'
+import { probeBody, readProbe, cachedSupport, NO_TOOLS_TTL_MS } from './probe'
 
 const reply = (message: unknown) => JSON.stringify({ choices: [{ message }] })
 
@@ -53,5 +53,25 @@ describe('readProbe', () => {
 describe('probe thinking', () => {
   it('turns thinking off so a reasoning model answers with the tool call', () => {
     expect(JSON.parse(probeBody('qwen')).chat_template_kwargs).toEqual({ enable_thinking: false })
+  })
+})
+
+describe('cachedSupport', () => {
+  const now = 1_000_000_000
+  it('keeps a yes', () => {
+    expect(cachedSupport({ answer: 'yes', at: 0 }, now)).toBe('yes')
+    expect(cachedSupport('yes', now)).toBe('yes')
+  })
+
+  it('keeps a no for a day, then asks again', () => {
+    expect(cachedSupport({ answer: 'no', at: now - 1000 }, now)).toBe('no')
+    expect(cachedSupport({ answer: 'no', at: now - NO_TOOLS_TTL_MS }, now)).toBeNull()
+  })
+
+  it('asks again for a no stored without a time, or anything else', () => {
+    // Before, a single "no" hid Agent mode for that model for good.
+    for (const entry of ['no', undefined, null, 3, { answer: 'maybe', at: now }]) {
+      expect(cachedSupport(entry, now)).toBeNull()
+    }
   })
 })
