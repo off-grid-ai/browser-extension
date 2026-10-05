@@ -68,10 +68,17 @@ export async function startStubGateway(
       return
     }
     // Synthetic pages, served on loopback so the agent and autofill have a real tab to work in.
-    const page = /^\/pages\/([\w-]+\.html)$/.exec(req.url ?? '')?.[1]
+    // `?slow=ms` answers late, the way a real site does, for tests about load timing.
+    const pageMatch = /^\/pages\/([\w-]+\.html)(?:\?slow=(\d{1,4}))?$/.exec(req.url ?? '')
+    const page = pageMatch?.[1]
     if (page) {
-      res.writeHead(200, { 'content-type': 'text/html' })
-      res.end(readFileSync(resolve(PAGES, page)))
+      setTimeout(
+        () => {
+          res.writeHead(200, { 'content-type': 'text/html' })
+          res.end(readFileSync(resolve(PAGES, page)))
+        },
+        Number(pageMatch?.[2] ?? 0)
+      )
       return
     }
     if (scenario === 'chat-only' && req.url?.endsWith('/v1/chat/completions')) {

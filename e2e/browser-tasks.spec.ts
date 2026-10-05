@@ -108,6 +108,36 @@ test.describe('web tasks in this browser', () => {
     expect((await call('browser_drag')).isError).toBe(true)
   })
 
+  test('drives a tab at the desktop pace: no waiting for loads between calls', async () => {
+    // OGAD calls the next tool as soon as the last returns. A tab it just opened, or a page a
+    // click is navigating away from, is still loading then; the extension must wait for it
+    // rather than answer from an empty or half-gone page.
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    gateway!.desktop.features = PRO
+    const panel = await openPanel(context)
+    await pairWithTasks(panel)
+    const desk = await gateway!.desktop.browser()
+    // Both pages answer late, like real sites, so each call can land mid-load.
+    const tab = (await desk.request('tab.create', { url: `${SHOP}?slow=800` })) as {
+      tabId: number
+    }
+    const call = (tool: string, args: Record<string, unknown> = {}) =>
+      desk.request('page.call', { tabId: tab.tabId, tool, args }) as Promise<{
+        text: string
+        isError: boolean
+      }>
+
+    const first = await call('browser_snapshot')
+    expect(first.isError).toBe(false)
+    expect(first.text).toContain('- Page Title: Synthetic Outfitters')
+    const link = /link "Your account" \[ref=(e\d+)\]/.exec(first.text)?.[1]
+    expect(link).toBeTruthy()
+    expect((await call('browser_click', { target: link })).isError).toBe(false)
+    const next = await call('browser_snapshot')
+    expect(next.isError).toBe(false)
+    expect(next.text).toContain('- Page Title: Synthetic sign in')
+  })
+
   test("the desktop can never reach the user's other tabs", async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     gateway!.desktop.features = PRO

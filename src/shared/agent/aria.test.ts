@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatAriaSnapshot, refId, roleOf, runPageTool } from './aria'
+import { formatAriaSnapshot, mayNavigate, refId, roleOf, runPageTool } from './aria'
 
 const all = () => true
 
@@ -156,5 +156,21 @@ describe('acting on refs', () => {
     expect(refId('12')).toBeNull()
     expect(refId('e1; drop')).toBeNull()
     expect(refId(5)).toBeNull()
+  })
+})
+
+describe('mayNavigate', () => {
+  it('flags the actions that can open another page, so the next call waits for it', () => {
+    for (const tool of [
+      'browser_click',
+      'browser_type',
+      'browser_select_option',
+      'browser_press_key'
+    ]) {
+      expect(mayNavigate(tool)).toBe(true)
+    }
+    for (const tool of ['browser_snapshot', 'browser_hover', 'browser_navigate']) {
+      expect(mayNavigate(tool)).toBe(false)
+    }
   })
 })

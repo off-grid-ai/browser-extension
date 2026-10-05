@@ -89,6 +89,33 @@ export async function goBackActiveTab(timeoutMs = 20_000): Promise<string> {
   return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
 }
 
+/** Resolves once the tab has finished loading (now, or within `timeoutMs`). */
+export function tabSettled(tabId: number, timeoutMs: number): Promise<boolean> {
+  const loaded = waitForLoad(tabId, timeoutMs)
+  return browser.tabs
+    .get(tabId)
+    .then((tab) => (tab.status === 'complete' ? true : loaded))
+    .catch(() => false)
+}
+
+/** True if the tab starts loading a page within `graceMs`. Listen before acting. */
+export function navigationStarts(tabId: number, graceMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (value: boolean) => {
+      clearTimeout(timer)
+      browser.tabs.onUpdated.removeListener(listener)
+      resolve(value)
+    }
+    const listener = (id: number, info: browser.Tabs.OnUpdatedChangeInfoType) => {
+      if (id === tabId && info.status === 'loading') {
+        done(true)
+      }
+    }
+    const timer = setTimeout(() => done(false), graceMs)
+    browser.tabs.onUpdated.addListener(listener)
+  })
+}
+
 export function waitForLoad(tabId: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const done = (value: boolean) => {

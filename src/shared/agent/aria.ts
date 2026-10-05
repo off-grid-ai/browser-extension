@@ -177,5 +177,16 @@ export function runPageTool(
     : BY_REF[tool](doc, id, args)
 }
 
+/** Tools whose action can start a navigation (a link, a submit, Enter, a select's onchange). */
+const MAY_NAVIGATE: ReadonlySet<string> = new Set([
+  'browser_click',
+  'browser_type',
+  'browser_select_option',
+  'browser_press_key'
+])
+
+/** After one of these, the next call must wait for the page it may have opened. */
+export const mayNavigate = (tool: string): boolean => MAY_NAVIGATE.has(tool)
+
 export const isInPageTool = (tool: string): tool is InPageTool =>
   (IN_PAGE_TOOLS as readonly string[]).includes(tool)
