@@ -13,6 +13,8 @@ import { launch, openPanel, send } from './fixtures/extension'
 // beyond the prompts below, and nothing here is captured into e2e/screenshots.
 
 test.describe.configure({ mode: 'serial' })
+// A hang names the step instead of waiting out a whole test's timeout.
+test.use({ actionTimeout: 30_000 })
 test.skip(!process.env.OFFGRID_REAL_DESKTOP, 'needs a real Off Grid AI Desktop')
 
 let context: BrowserContext
@@ -90,6 +92,23 @@ test('Models shows what the desktop has installed, with its active model', async
   await panel.getByRole('button', { name: 'Back' }).click()
 })
 
+/** Runs body with the desktop's thinking budget at budget, then puts the original back. */
+async function withThinkingBudget(budget: number, body: () => Promise<void>): Promise<void> {
+  const original = (await desktopJson('/v1/settings')).reasoningBudget
+  const set = (reasoningBudget: unknown) =>
+    fetch('http://127.0.0.1:7878/v1/settings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reasoningBudget })
+    })
+  try {
+    await set(budget)
+    await body()
+  } finally {
+    await set(original)
+  }
+}
+
 test('chats with the real model, inside the thinking budget set in the panel', async () => {
   // The whole path: the budget is chosen in the panel, saved on the desktop, read back by the
   // worker and sent with the chat; the engine stops thinking at it and answers. Without a
@@ -122,7 +141,13 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
   // The real loop: the model calls the desktop's web_use, the desktop plans the task and drives
   // a tab here over the live link (page path: the extension answers its Playwright tools in
   // the page). Needs Pro on the desktop (web_use is a Pro tool).
+  // The desktop plans the task with thinking on, inside the user's budget: bounded here so a
+  // CPU-only machine finishes in minutes.
   test.setTimeout(900_000)
+  await withThinkingBudget(512, webTask)
+})
+
+async function webTask(): Promise<void> {
   await panel.getByRole('button', { name: 'Settings' }).click()
   const screen = panel.getByRole('region', { name: 'Settings' })
   await screen.getByRole('tab', { name: 'Tasks' }).click()
@@ -155,4 +180,4 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
     await screen.getByRole('tab', { name: 'Tasks' }).click()
     await screen.getByLabel('Web Use browser').selectOption(original)
   }
-})
+}
