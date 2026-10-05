@@ -27,7 +27,8 @@ export type InlineMatches =
   | { readonly state: 'ready'; readonly site: string; readonly accounts: readonly InlineAccount[] }
   | { readonly state: Exclude<VaultGate, 'unlocked'> }
 
-const UUID = /^[A-Za-z0-9_-]{1,128}$/
+/** A vault id: the desktop's KeePass ids are base64, so / + and = belong. Never a path (no dots). */
+const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 
 export function parseInlineRequest(raw: unknown): InlineRequest | null {
   if (typeof raw !== 'object' || raw === null) {

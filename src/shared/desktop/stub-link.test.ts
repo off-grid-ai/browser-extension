@@ -8,6 +8,7 @@ import {
   STUB_DESKTOP_NAME,
   STUB_LINK_KEY,
   createStubLink,
+  keepassId,
   pairingCode,
   parseLinkRecord
 } from './stub-link'
@@ -151,5 +152,11 @@ describe('stub link: paired', () => {
     const { link } = await pairedLink()
     const res = await link.vault({ id: 'm', type: 'match', origin: 'https://github.com' })
     expect(res).toMatchObject({ type: 'matches', entries: [{ title: 'GitHub (demo)' }] })
+  })
+})
+
+describe('keepassId', () => {
+  it('is shaped like the desktop vault ids: 24 base64 characters ending in ==', () => {
+    expect(keepassId()).toMatch(/^[A-Za-z0-9+/]{22}==$/)
   })
 })

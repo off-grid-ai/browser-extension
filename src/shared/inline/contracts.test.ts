@@ -34,6 +34,20 @@ describe('parseInlineRequest', () => {
   })
 })
 
+describe("parseInlineRequest: the desktop vault's real ids", () => {
+  it('accepts a KeePass id, which is base64 with / + and =', () => {
+    // Found against the real desktop: these were refused, so every in-field pick did nothing
+    // while Fill in the panel (which accepts them) worked.
+    for (const uuid of ['7d1/6q3lgW198mizNN6hog==', 'a+b/c==']) {
+      expect(parseInlineRequest(envelope({ type: 'inline.fill', uuid, isTrusted: true }))).toEqual({
+        type: 'inline.fill',
+        uuid,
+        isTrusted: true
+      })
+    }
+  })
+})
+
 describe('filterAccounts', () => {
   const accounts = [
     { uuid: '1', title: 'Google', username: 'mac@boringmarketing.test' },

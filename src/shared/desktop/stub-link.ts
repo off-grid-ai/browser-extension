@@ -69,13 +69,18 @@ export function pairingCode(rng: RandomSource): string {
   )
 }
 
+/** Ids shaped like the desktop's: KeePass uuids are base64 (/ + and =), not hex. */
+export function keepassId(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+}
+
 export function createStubLink(
   store: KeyValueStore,
   now: () => number,
   opts: StubLinkOptions = {}
 ): DesktopLink {
   const rng = opts.rng ?? cryptoRandom
-  const newId = opts.newId ?? (() => crypto.randomUUID())
+  const newId = opts.newId ?? keepassId
   const deviceName = opts.deviceName ?? DEFAULT_DEVICE_NAME
   const serial = createSerialQueue()
 
