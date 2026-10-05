@@ -59,17 +59,8 @@ test.describe('agent mode', () => {
   test('Resend with the Agent chip on runs as the agent, not as a chat', async () => {
     // Reported: with Agent selected, Resend and Edit answered from the page as a plain chat.
     ;({ context, gateway } = await launch('agent'))
-    const shop = await context.newPage()
-    await shop.goto('http://127.0.0.1:7878/pages/shop.html')
-    const id = await extensionId(context)
-    const [worker] = context.serviceWorkers()
-    const panelPromise = context.waitForEvent('page')
-    await worker?.evaluate(
-      (url) => chrome.windows.create({ url, type: 'popup', width: 400, height: 700 }),
-      `chrome-extension://${id}/src/sidepanel/index.html`
-    )
-    const panel = await panelPromise
-    await panel.waitForLoadState()
+    // The shared fixture waits for the worker's APIs before opening the panel.
+    const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
     await panel.getByRole('button', { name: 'Add' }).click()
     await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
     await send(panel, 'Search this store for boots')
