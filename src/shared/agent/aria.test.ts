@@ -124,6 +124,29 @@ describe('acting on refs', () => {
     expect(over).toHaveBeenCalled()
   })
 
+  it('words a missing ref so the desktop re-snapshots instead of ending the task', () => {
+    // The desktop's isStaleReference (browser-playwright-task-support.ts): only text naming a
+    // ref or element AND stale / not found / not exist / snapshot / resolve gets a fresh
+    // snapshot; any other error ends the web task.
+    const isStale = (text: string) =>
+      /ref|element/.test(text.toLowerCase()) &&
+      /stale|not found|not exist|snapshot|resolve/.test(text.toLowerCase())
+    page(
+      '<button>B</button><input aria-label="Q"><select aria-label="S"><option>a</option></select>'
+    )
+    snap()
+    for (const [tool, args] of [
+      ['browser_click', { target: 'e99' }],
+      ['browser_type', { target: 'e99', text: 'x' }],
+      ['browser_select_option', { target: 'e99', values: ['a'] }],
+      ['browser_hover', { target: 'e99' }]
+    ] as const) {
+      const result = runPageTool(document, { tool, args })
+      expect(result.isError).toBe(true)
+      expect(isStale(result.text)).toBe(true)
+    }
+  })
+
   it('refuses, with a reason the model can act on', () => {
     page(`<input type="password" aria-label="Password"><select aria-label="Size"></select>`)
     snap()

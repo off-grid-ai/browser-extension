@@ -244,7 +244,10 @@ export function performAction(doc: Document, action: AgentAction): ActResult {
   }
   const el = find(doc, action.id)
   if (!el) {
-    return { ok: false, message: `No element ${action.id}. Call read_page for fresh ids.` }
+    return {
+      ok: false,
+      message: `Element ${action.id} not found, the id is stale. Call read_page for a fresh snapshot.`
+    }
   }
   const label = elementLabel(el)
   return { ...actOn(el, action), ...(label ? { label } : {}) }
