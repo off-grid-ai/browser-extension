@@ -211,6 +211,18 @@ describe('performAction', () => {
     expect(performAction(document, { tool: 'type', id: 1, text: 'x', submit: false }).ok).toBe(true)
   })
 
+  it('types into a rich-text editor (contenteditable), firing input', () => {
+    page('<div contenteditable="true" aria-label="Message body"></div>')
+    snapshotPage(document, all)
+    const editor = document.querySelector('div') as HTMLDivElement
+    const typed: string[] = []
+    editor.addEventListener('input', (e) => typed.push((e as InputEvent).data ?? ''))
+    const result = performAction(document, { tool: 'type', id: 1, text: 'Hello', submit: false })
+    expect(result).toMatchObject({ ok: true, message: 'Typed into "Message body".' })
+    expect(editor.textContent).toBe('Hello')
+    expect(typed).toEqual(['Hello'])
+  })
+
   it('refuses to type into a non-field', () => {
     page('<button>B</button>')
     snapshotPage(document, all)

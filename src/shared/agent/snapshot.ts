@@ -229,12 +229,31 @@ function isSensitiveField(el: HTMLInputElement): boolean {
   return SENSITIVE.test(described)
 }
 
+/** A rich-text editor (mail and chat composers): contenteditable, not a form field. */
+const isEditable = (el: HTMLElement): boolean =>
+  ['', 'true', 'plaintext-only'].includes(el.getAttribute('contenteditable') ?? 'none')
+
+/** Replaces the editor's text and fires input, which editors listen for to update state. */
+function typeIntoEditor(el: HTMLElement, text: string, label: string): ActResult {
+  el.focus()
+  el.textContent = text
+  const View = el.ownerDocument.defaultView
+  const event = View?.InputEvent
+    ? new View.InputEvent('input', { bubbles: true, inputType: 'insertText', data: text })
+    : new Event('input', { bubbles: true })
+  el.dispatchEvent(event)
+  return { ok: true, message: `Typed into "${label}".` }
+}
+
 function actOn(el: HTMLElement, action: ElementAction): ActResult {
   const label = elementLabel(el) || el.tagName.toLowerCase()
   if (action.tool === 'click') {
     el.scrollIntoView?.({ block: 'center' })
     el.click()
     return { ok: true, message: `Clicked "${label}".` }
+  }
+  if (action.tool === 'type' && isEditable(el)) {
+    return typeIntoEditor(el, action.text, label)
   }
   if (action.tool === 'type') {
     if (
