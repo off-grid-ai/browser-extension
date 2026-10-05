@@ -137,7 +137,13 @@ test.describe('capabilities from the gateway', () => {
     const thought = page.getByRole('button', { name: /Thought process/ })
     await expect(thought).toBeVisible()
     await thought.click()
-    await expect(page.getByText('The user wants a greeting. Keep it short.')).toBeVisible()
+    const reasoning = page.getByText('The user wants a greeting. Keep it short.')
+    await expect(reasoning).toBeVisible()
+    // The whole thought reads in the chat's own scroll: no capped box with a scroll of its own,
+    // which in a 400px panel showed a few lines at a time.
+    const box = reasoning.locator('xpath=ancestor::div[contains(@class,"border-l-2")][1]')
+    expect(await box.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('none')
+    expect(await box.evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible')
     await page.screenshot({ path: 'e2e/screenshots/chat-thinking.png', animations: 'disabled' })
   })
 })
