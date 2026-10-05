@@ -243,3 +243,6 @@ const PAGE_ACTIONS: ReadonlySet<ToolName> = new Set([
 ])
 
 export const isPageAction = (action: AgentAction): boolean => PAGE_ACTIONS.has(action.tool)
+
+/** A tab the agent may drive: a web page, never the panel or any browser or extension page. */
+export const canDriveTab = (url: string | undefined): boolean => /^https?:\/\//i.test(url ?? '')

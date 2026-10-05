@@ -5,7 +5,8 @@ import {
   stepLabel,
   toolsForRequest,
   type AgentAction,
-  actionMayNavigate
+  actionMayNavigate,
+  canDriveTab
 } from './tools'
 
 describe('toolsForRequest', () => {
@@ -97,5 +98,15 @@ describe('actionMayNavigate', () => {
     expect(actionMayNavigate({ tool: 'select', id: 1, value: 'a' })).toBe(true)
     expect(actionMayNavigate({ tool: 'read_page' })).toBe(false)
     expect(actionMayNavigate({ tool: 'scroll', direction: 'down' })).toBe(false)
+  })
+})
+
+describe('canDriveTab', () => {
+  it('drives web pages only, never the panel or browser pages', () => {
+    expect(canDriveTab('https://example.com/')).toBe(true)
+    expect(canDriveTab('http://127.0.0.1:7878/pages/shop.html')).toBe(true)
+    expect(canDriveTab('chrome-extension://abc/src/sidepanel/index.html')).toBe(false)
+    expect(canDriveTab('chrome://settings')).toBe(false)
+    expect(canDriveTab(undefined)).toBe(false)
   })
 })

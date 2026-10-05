@@ -4,7 +4,7 @@
 import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
-import { actionMayNavigate, stepLabel } from '@shared/agent/tools'
+import { actionMayNavigate, canDriveTab, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask } from '@shared/agent/desktop-tools'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
@@ -68,11 +68,25 @@ async function readPage(tab: browser.Tabs.Tab): Promise<ToolOutcome> {
     : { ok: false, output: `Error: ${r.reason}` }
 }
 
+/** The run's tab: the web page the user is on, or none (never the panel's own tab). */
+async function startingTab(): Promise<browser.Tabs.Tab | null> {
+  const tab = await activeTab()
+  return tab && canDriveTab(tab.url) ? tab : null
+}
+
+/** With no web page open, navigate opens one in a new tab, which the run then keeps. */
+async function openTab(url: string): Promise<browser.Tabs.Tab> {
+  const tab = await browser.tabs.create({ url, active: true })
+  await tabSettled(tab.id ?? -1, SETTLE_MS)
+  return tab
+}
+
 /**
  * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
  * agent onto whatever the user is looking at now.
  */
-function toolsFor(tab: browser.Tabs.Tab | null): (action: AgentAction) => Promise<ToolOutcome> {
+function toolsFor(start: browser.Tabs.Tab | null): (action: AgentAction) => Promise<ToolOutcome> {
+  let tab = start
   return async (action) => {
     if (action.tool === 'search_chats') {
       return searchPreviousChats(action.query)
@@ -82,8 +96,12 @@ function toolsFor(tab: browser.Tabs.Tab | null): (action: AgentAction) => Promis
       const run = await desktop.runTool(action.name, action.args)
       return { ok: run.ok, output: run.output, untrusted: true }
     }
+    if (!tab?.id && action.tool === 'navigate') {
+      tab = await openTab(action.url)
+      return { ok: true, output: `Opened ${action.url} in a new tab.` }
+    }
     if (!tab?.id) {
-      return { ok: false, output: 'Error: No active tab.' }
+      return { ok: false, output: 'Error: No web page is open. Use navigate to open one.' }
     }
     switch (action.tool) {
       case 'read_page':
@@ -93,7 +111,7 @@ function toolsFor(tab: browser.Tabs.Tab | null): (action: AgentAction) => Promis
       case 'go_back':
         return { ok: true, output: await goBackTab(tab.id) }
       default:
-        return act(await browser.tabs.get(tab.id).catch(() => tab), action)
+        return act(await browser.tabs.get(tab.id).catch(() => tab as browser.Tabs.Tab), action)
     }
   }
 }
@@ -123,7 +141,7 @@ export async function runAgentMode(
           sampling,
           ...options
         }),
-      run: toolsFor(await activeTab()),
+      run: toolsFor(await startingTab()),
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
     },
