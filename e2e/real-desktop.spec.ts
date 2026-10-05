@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
-import { launch, openPanel, send } from './fixtures/extension'
+import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 
 // Against a REAL Off Grid AI Desktop on 127.0.0.1:7878, not the stub: the real gateway, the
 // real bridge and settings store, a real model. Opt-in and never in CI:
@@ -181,3 +181,45 @@ async function webTask(): Promise<void> {
     await screen.getByLabel('Web Use browser').selectOption(original)
   }
 }
+
+// The vault: made in the desktop with one synthetic login (scratchpad vault-setup.mjs, through
+// the desktop's own vault IPC), for a synthetic sign-in page served on another loopback port.
+const VAULT_SITE = process.env.OFFGRID_REAL_VAULT_SITE
+
+test('the vault made in the desktop lists here and fills a sign-in page from the panel', async () => {
+  test.skip(!VAULT_SITE, 'needs a vault with the demo login in the desktop')
+  const { page, panel: vault } = await pageWithPanel(context, VAULT_SITE ?? '')
+  await vault.getByRole('button', { name: 'Vault', exact: true }).click()
+  const site = vault.getByRole('region', { name: 'On this site' })
+  await expect(site).toContainText('Demo login', { timeout: 30_000 })
+  await site
+    .getByRole('button', { name: /^Fill / })
+    .first()
+    .click()
+  await expect(page.getByLabel('Username')).toHaveValue('demo@example.test')
+  await expect(page.getByLabel('Password')).toHaveValue('demo-pass-1')
+  await vault.close()
+})
+
+test('the key icon in the sign-in field fills from the real vault', async () => {
+  test.skip(!VAULT_SITE, 'needs a vault with the demo login in the desktop')
+  const page = await context.newPage()
+  await page.goto(VAULT_SITE ?? '')
+  const user = page.getByLabel('Username')
+  await user.click()
+  const box = await user.boundingBox()
+  if (!box) {
+    throw new Error('no field box')
+  }
+  // The list opens under the field; its first account row, as the stub test picks it.
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+        return user.inputValue()
+      },
+      { timeout: 30_000 }
+    )
+    .toBe('demo@example.test')
+  await expect(page.getByLabel('Password')).toHaveValue('demo-pass-1')
+})
