@@ -174,3 +174,6 @@ export const NO_ANSWER =
 /** Asked at the step limit, with tools off, so the user learns what was and was not done. */
 export const FINAL_ANSWER_PROMPT =
   'The step limit is reached. Do not call any tool. In plain text, state what was completed and what remains.'
+
+/** Replaces a page snapshot once a newer one is read: its ids are stale and it costs context. */
+export const PAGE_ELIDED = '[An earlier page snapshot, replaced by the newer read_page result.]'

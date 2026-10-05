@@ -5,6 +5,7 @@ import {
   FINAL_ANSWER_PROMPT,
   NO_ANSWER,
   OUT_OF_STEPS,
+  PAGE_ELIDED,
   type AgentMessage,
   type Completion
 } from './loop'
@@ -242,5 +243,28 @@ describe('runAgent', () => {
       answer: NO_ANSWER
     })
     expect(h.seen).toHaveLength(2)
+  })
+
+  it('keeps only the latest page snapshot in the conversation', async () => {
+    let n = 0
+    const h = harness(
+      [
+        call('read_page', {}, 'a'),
+        call('click', { id: 1 }, 'b'),
+        call('read_page', {}, 'c'),
+        say('ok')
+      ],
+      async (a) =>
+        a.tool === 'read_page'
+          ? { ok: true, output: `snapshot ${++n}`, untrusted: true }
+          : { ok: true, output: 'Clicked' }
+    )
+    await runAgent(h.deps, { task: 'x', history: [] })
+    const tools = (h.seen.at(-1) ?? []).filter((m) => m.role === 'tool')
+    expect(tools.map((m) => m.content)).toEqual([
+      PAGE_ELIDED,
+      'Clicked',
+      expect.stringContaining('snapshot 2')
+    ])
   })
 })

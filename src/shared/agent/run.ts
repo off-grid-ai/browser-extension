@@ -13,6 +13,7 @@ import {
   NO_ANSWER,
   MAX_AGENT_STEPS,
   OUT_OF_STEPS,
+  PAGE_ELIDED,
   toolResult,
   type AgentMessage,
   type Completion
@@ -100,6 +101,18 @@ async function runCall(
   return toolResult(call.id, outcome.output, outcome.untrusted === true)
 }
 
+/**
+ * Only the newest page snapshot stays in the conversation. Every read_page result otherwise
+ * stays for the whole run, and a small model's context fills within a few steps.
+ */
+function keepLatestPage(messages: AgentMessage[], previous: number, latest: number): number {
+  const old = messages[previous]
+  if (old?.role === 'tool') {
+    messages[previous] = { role: 'tool', tool_call_id: old.tool_call_id, content: PAGE_ELIDED }
+  }
+  return latest
+}
+
 /** At the step limit: one call with tools off for a summary of what was and was not done. */
 async function finalAnswer(deps: AgentDeps, messages: AgentMessage[]): Promise<AgentResult> {
   if (deps.aborted()) {
@@ -120,6 +133,7 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
   const limit = input.maxSteps ?? MAX_AGENT_STEPS
   let steps = 0
   let nudged = false
+  let lastPage = -1
 
   while (steps < limit) {
     if (deps.aborted()) {
@@ -152,7 +166,10 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
         return ABORTED
       }
       steps++
-      messages.push(await runCall(deps, call, `step-${steps}`))
+      const index = messages.push(await runCall(deps, call, `step-${steps}`)) - 1
+      if (call.name === 'read_page') {
+        lastPage = keepLatestPage(messages, lastPage, index)
+      }
     }
   }
   return finalAnswer(deps, messages)
