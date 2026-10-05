@@ -119,9 +119,9 @@ async function runDesktop(
 function toolsFor(
   start: browser.Tabs.Tab | null,
   signal: AbortSignal
-): (action: AgentAction) => Promise<ToolOutcome> {
+): { run: (action: AgentAction) => Promise<ToolOutcome>; tab: () => browser.Tabs.Tab | null } {
   let tab = start
-  return async (action) => {
+  const run = async (action: AgentAction): Promise<ToolOutcome> => {
     if (action.tool === 'search_chats') {
       return searchPreviousChats(action.query)
     }
@@ -146,6 +146,7 @@ function toolsFor(
         return act(await browser.tabs.get(tab.id).catch(() => tab as browser.Tabs.Tab), action)
     }
   }
+  return { run, tab: () => tab }
 }
 
 export async function runAgentMode(
@@ -164,6 +165,7 @@ export async function runAgentMode(
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
   const start = await startingTab(command.tabId)
+  const tools = toolsFor(start, controller.signal)
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -176,7 +178,7 @@ export async function runAgentMode(
           browserTools: !namesTaskTool(command.prompt),
           ...options
         }),
-      run: toolsFor(start, controller.signal),
+      run: tools.run,
       // The tab's page comes with the task, so the model starts from what the user sees; or,
       // when it cannot be read (a new tab), a note saying so (run.ts unreadableTab).
       ...(start ? { observe: () => readPage(start) } : {}),
@@ -190,6 +192,11 @@ export async function runAgentMode(
       ...(read?.ok && read.value.maxToolCalls ? { maxSteps: read.value.maxToolCalls } : {})
     }
   )
+  // The run is over, however it ended: its pointer leaves the page.
+  const last = tools.tab()
+  if (last) {
+    void messageTab(last, { type: 'agent.end' }).catch(() => undefined)
+  }
   if (result.ok) {
     send({ type: 'delta', content: result.answer, reasoning: '' })
     send({ type: 'done' })

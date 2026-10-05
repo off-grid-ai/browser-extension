@@ -17,10 +17,27 @@ import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { inlineTarget, startInlineVault } from './inline'
 import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
+import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
+import type { ContentPointerRequest } from '@shared/messaging/contracts'
+import { hidePointer, pointTo } from './agent-pointer'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
 type Of<T extends ContentRequest['type']> = Extract<ContentRequest, { type: T }>
+
+/**
+ * The agent's pointer goes to the element first, as the desktop's web_use pointer does, so
+ * whoever watches the tab sees what is being done. Best effort: it never blocks the action.
+ */
+async function pointFirst(req: ContentPointerRequest): Promise<void> {
+  const el = pointerTarget(document, req)
+  if (!el) {
+    return
+  }
+  el.scrollIntoView?.({ block: 'center' })
+  const view = { width: window.innerWidth, height: window.innerHeight }
+  await pointTo(aimAt(el.getBoundingClientRect(), view), pointerPresses(req)).catch(() => undefined)
+}
 
 // What the content script answers, one line each. Fills are only ever asked for by the
 // worker after a click in extension UI; the trigger is a user action and the click's
@@ -30,8 +47,18 @@ const HANDLERS = {
     const snapshot = snapshotPage(document)
     return { text: formatSnapshot(snapshot), title: snapshot.title }
   },
-  'agent.act': (req: Of<'agent.act'>) => performAction(document, req.action),
-  'page.call': (req: Of<'page.call'>) => runPageTool(document, req),
+  'agent.act': async (req: Of<'agent.act'>) => {
+    await pointFirst(req)
+    return performAction(document, req.action)
+  },
+  'page.call': async (req: Of<'page.call'>) => {
+    await pointFirst(req)
+    return runPageTool(document, req)
+  },
+  'agent.end': () => {
+    hidePointer()
+    return { ok: true }
+  },
   'autofill.fill': (req: Of<'autofill.fill'>) => {
     const within = req.inField ? inlineTarget() : null
     return fillItem(document, req.item, {
@@ -105,6 +132,6 @@ if (!self_[FLAG]) {
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
     const req = parseRequest(raw)
     const handle = req ? (HANDLERS[req.type as keyof typeof HANDLERS] as Handler | undefined) : null
-    return handle && req ? envelope(handle(req as never)) : undefined
+    return handle && req ? envelope(await handle(req as never)) : undefined
   })
 }

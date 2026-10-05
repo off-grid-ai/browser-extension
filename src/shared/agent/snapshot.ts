@@ -227,7 +227,8 @@ export interface ActResult {
   readonly label?: string
 }
 
-function find(doc: Document, id: number): HTMLElement | null {
+/** The element the last snapshot numbered `id`, or null when the id is stale. */
+export function findById(doc: Document, id: number): HTMLElement | null {
   return doc.querySelector<HTMLElement>(`[${ID_ATTR}="${id}"]`)
 }
 
@@ -334,7 +335,7 @@ export function performAction(doc: Document, action: AgentAction): ActResult {
   if (action.tool !== 'click' && action.tool !== 'type' && action.tool !== 'select') {
     return { ok: false, message: `${action.tool} is not a page action.` }
   }
-  const el = find(doc, action.id)
+  const el = findById(doc, action.id)
   if (!el) {
     return {
       ok: false,

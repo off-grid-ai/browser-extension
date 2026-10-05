@@ -60,6 +60,7 @@ export default defineConfig({
         'src/content/index.ts',
         'src/content/inline.ts',
         'src/content/inline-view.ts',
+        'src/content/agent-pointer.ts',
         // browser.* shells. Their decisions live in shared/ and ARE measured:
         // transport satisfies the Transport seam (a second impl is in the tests),
         // tab-access defers to shared/extract + shared/screenshot,

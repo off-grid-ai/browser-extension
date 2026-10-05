@@ -170,6 +170,28 @@ test.describe('agent mode', () => {
     await panel.screenshot({ path: 'e2e/screenshots/agent-from-new-tab.png' })
   })
 
+  test('shows its pointer on the page while it works, and takes it away after', async () => {
+    // Asked for: "the same web_use type cursor movement, so people can see what is happening".
+    ;({ context, gateway } = await launch('agent'))
+    const { page: shop, panel } = await pageWithPanel(
+      context,
+      'http://127.0.0.1:7878/pages/shop.html'
+    )
+    gateway!.pace.agentDelayMs = 1200
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, 'Search this store for boots')
+
+    // After it types into the search box, the pointer sits on the page, marking where it acted.
+    const pointer = shop.locator('offgrid-agent-pointer')
+    await expect(pointer).toHaveCount(1, { timeout: 20_000 })
+    await shop.bringToFront()
+    await shop.screenshot({ path: 'e2e/screenshots/agent-pointer.png' })
+
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
+    await expect(pointer).toHaveCount(0)
+  })
+
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
@@ -194,7 +216,11 @@ test.describe('agent mode', () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
     const closed = panel.waitForEvent('close')
-    await panel.getByRole('button', { name: 'Close', exact: true }).click()
+    // The click closes the page it is in; Playwright may report that as the target closing.
+    await panel
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+      .catch(() => undefined)
     await closed
     expect(panel.isClosed()).toBe(true)
   })

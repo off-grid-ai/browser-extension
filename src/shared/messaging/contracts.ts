@@ -62,6 +62,8 @@ export type Request =
   // Agent hands, worker -> content script only.
   | { readonly type: 'agent.snapshot' }
   | { readonly type: 'agent.act'; readonly action: AgentAction }
+  /** The run is over: the agent's pointer leaves the page. */
+  | { readonly type: 'agent.end' }
   /** A desktop web task's in-page Playwright tool (Firefox), worker -> content script only. */
   | {
       readonly type: 'page.call'
@@ -112,6 +114,9 @@ export type Request =
   | { readonly type: 'transcribe'; readonly audio: string }
   | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
 
+/** The requests that act on an element, which the agent's pointer goes to first. */
+export type ContentPointerRequest = Extract<Request, { type: 'agent.act' | 'page.call' }>
+
 /** Result of a `pageText` request. */
 export type PageTextResult =
   | {
@@ -146,6 +151,7 @@ const BARE_TYPES = new Set([
   'settings.get',
   'voices',
   'agent.snapshot',
+  'agent.end',
   'vault.site',
   'desktop.state',
   'desktop.pair',

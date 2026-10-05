@@ -80,7 +80,12 @@ const DRIVER: TabDriver = {
   },
   close: async (tabId) => void (await browser.tabs.remove(tabId)),
   attach: noDebugger,
-  detach: async () => undefined,
+  // The desktop is done with the tab: the pointer it drove leaves the page.
+  detach: async (tabId) => {
+    await browser.tabs
+      .sendMessage(tabId, envelope({ type: 'agent.end' }), { frameId: 0 })
+      .catch(() => undefined)
+  },
   send: noDebugger
 }
 
