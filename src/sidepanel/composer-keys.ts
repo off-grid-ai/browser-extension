@@ -1,7 +1,10 @@
-// What a key press in the composer does. Pure.
+// What a key press in the composer does, and which mode it is in. Pure.
 //
 // Enter sends; while a reply is running it queues instead, and Cmd+Enter (Ctrl+Enter on
 // Windows and Linux) sends now: the running reply stops and what is queued goes at once.
+
+import type { ChatMode } from '@shared/messaging/port'
+import type { Support } from '@shared/features'
 
 export type KeyAction = 'none' | 'send' | 'queue' | 'sendNow'
 
@@ -77,4 +80,23 @@ export function composerPlaceholder(p: {
     agent: 'What should I do on this page?'
   }
   return byMode[p.mode]
+}
+
+/**
+ * The composer's mode. Agent by default in a browser extension, once the model is known to
+ * call tools; until the user picks, that default follows the model. A pick sticks, but a mode
+ * the model cannot serve shows as chat.
+ */
+export function composerMode(
+  chosen: ChatMode | null,
+  can: { readonly tools: Support; readonly imageGeneration: boolean }
+): ChatMode {
+  if (chosen === 'image') {
+    return can.imageGeneration ? 'image' : 'chat'
+  }
+  if (chosen === 'agent' || chosen === null) {
+    const agent = chosen === null ? can.tools === 'yes' : can.tools !== 'no'
+    return agent ? 'agent' : 'chat'
+  }
+  return 'chat'
 }

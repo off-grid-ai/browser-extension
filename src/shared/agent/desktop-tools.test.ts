@@ -71,12 +71,3 @@ describe('namesTaskTool', () => {
     expect(namesTaskTool('find boots on this page')).toBe(false)
   })
 })
-
-describe('desktopToolsForTask with a desktop doing web tasks', () => {
-  it('always offers web_use, first, as the desktop chat does', () => {
-    const out = desktopToolsForTask(CATALOG, 'go to x.com and search for open weight models', {
-      webInDesktop: true
-    })
-    expect(out[0]?.name).toBe('web_use')
-  })
-})

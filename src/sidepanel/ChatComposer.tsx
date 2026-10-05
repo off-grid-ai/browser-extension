@@ -9,7 +9,7 @@ import type { Features } from '@shared/features'
 import type { CaptureResult } from '@shared/messaging/contracts'
 import { Chip, Composer } from './Composer'
 import { QueuedMessages } from './QueuedMessages'
-import { composerPlaceholder, sendNowKeys, type Queued } from './composer-keys'
+import { composerMode, composerPlaceholder, sendNowKeys, type Queued } from './composer-keys'
 import { IconButton } from './IconButton'
 import { rpc } from './rpc'
 import { modeRequest, type SubmitRequest } from './useSubmit'
@@ -42,28 +42,20 @@ export interface ChatComposerProps {
 export function ChatComposer(props: ChatComposerProps) {
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState<string | null>(null)
-  const [mode, setMode] = useState<ChatMode>('chat')
+  const { onNotice, features } = props
+  // Null until the user picks: Agent by default when the model calls tools (composer-keys.ts).
+  const [chosen, setChosen] = useState<ChatMode | null>(null)
+  const mode = composerMode(chosen, features)
   const imageMode = mode === 'image'
   const agentMode = mode === 'agent'
   const special = mode !== 'chat'
-  const toggleMode = (next: ChatMode) => setMode((m) => (m === next ? 'chat' : next))
-  const { onNotice, features } = props
+  const toggleMode = (next: ChatMode) => setChosen(mode === next ? 'chat' : next)
   // Permissive for vision on purpose: the gateway under-reports it (see mayAcceptImages).
   const canAttachImage = features.vision !== 'no'
 
   // The panel sends Edit and Resend in the mode shown here.
   const { onModeChange } = props
   useEffect(() => onModeChange?.(mode), [mode, onModeChange])
-
-  // Leave a mode the current models cannot serve (e.g. switched to a model without tools).
-  useEffect(() => {
-    if (
-      (mode === 'image' && !features.imageGeneration) ||
-      (mode === 'agent' && features.tools === 'no')
-    ) {
-      setMode('chat')
-    }
-  }, [mode, features.imageGeneration, features.tools])
 
   const recorder = useRecorder(
     useCallback((text: string) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text)), [])
@@ -87,7 +79,7 @@ export function ChatComposer(props: ChatComposerProps) {
     const result = await rpc<CaptureResult>({ type: 'capture' })
     if (result?.ok) {
       setPending(result.dataUrl)
-      setMode('chat')
+      setChosen('chat')
     } else {
       const text = result?.reason ?? 'Could not capture this tab.'
       onNotice(
@@ -189,10 +181,18 @@ export function ChatComposer(props: ChatComposerProps) {
       chips={
         <>
           {imageMode && (
-            <Chip label="Image" icon={<ImageSquare size={12} />} onRemove={() => setMode('chat')} />
+            <Chip
+              label="Image"
+              icon={<ImageSquare size={12} />}
+              onRemove={() => setChosen('chat')}
+            />
           )}
           {agentMode && (
-            <Chip label="Agent" icon={<CursorClick size={12} />} onRemove={() => setMode('chat')} />
+            <Chip
+              label="Agent"
+              icon={<CursorClick size={12} />}
+              onRemove={() => setChosen('chat')}
+            />
           )}
         </>
       }

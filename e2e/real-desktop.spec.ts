@@ -179,8 +179,9 @@ async function webTask(): Promise<void> {
     })
     await panel.getByRole('button', { name: 'Back' }).click()
 
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(
       panel,
       `Call the web_use tool with the goal: open ${PAGES}/shop.html and report the main heading.`

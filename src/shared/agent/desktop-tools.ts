@@ -40,30 +40,19 @@ function relevance(tool: DesktopTool, task: Set<string>): number {
   return score
 }
 
-function allowed(tool: DesktopTool, task: string, webInDesktop: boolean): boolean {
-  const onRequest = ON_REQUEST.has(tool.name) && !webInDesktop
-  if (NEVER.has(tool.name) || (onRequest && !task.includes(tool.name))) {
+function allowed(tool: DesktopTool, task: string): boolean {
+  if (NEVER.has(tool.name) || (ON_REQUEST.has(tool.name) && !task.includes(tool.name))) {
     return false
   }
   return tool.name !== 'computer_use' || COMPUTER.test(task)
 }
 
-/**
- * The tools for this task: any the user named, then the most relevant, descriptions capped.
- * `webInDesktop`: the desktop does this run's web tasks, so web_use is always among them, as
- * in the desktop's own chat (the extension's page tools are not offered then).
- */
-export function desktopToolsForTask(
-  catalog: readonly DesktopTool[],
-  task: string,
-  opts: { readonly webInDesktop?: boolean } = {}
-): DesktopTool[] {
-  const webInDesktop = opts.webInDesktop === true
+/** The tools for this task: any the user named, then the most relevant, descriptions capped. */
+export function desktopToolsForTask(catalog: readonly DesktopTool[], task: string): DesktopTool[] {
   const taskWords = words(task)
-  const named = (t: DesktopTool) =>
-    task.includes(t.name) || (webInDesktop && ON_REQUEST.has(t.name))
+  const named = (t: DesktopTool) => task.includes(t.name)
   const ranked = catalog
-    .filter((t) => allowed(t, task, webInDesktop))
+    .filter((t) => allowed(t, task))
     .map((tool, index) => ({
       tool,
       index,

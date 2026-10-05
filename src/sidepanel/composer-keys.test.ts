@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  composerMode,
   composerPlaceholder,
   keyAction,
   nextToSend,
@@ -88,5 +89,29 @@ describe('composerPlaceholder', () => {
   })
   it('says it is listening while recording, above all', () => {
     expect(composerPlaceholder({ ...base, busy: true, recording: true })).toBe('Listening...')
+  })
+})
+
+describe('composerMode', () => {
+  const tools = (t: 'yes' | 'maybe' | 'no', imageGeneration = true) => ({
+    tools: t,
+    imageGeneration
+  })
+
+  it('is Agent by default once the model calls tools, chat until it is known', () => {
+    expect(composerMode(null, tools('yes'))).toBe('agent')
+    expect(composerMode(null, tools('maybe'))).toBe('chat')
+    expect(composerMode(null, tools('no'))).toBe('chat')
+  })
+
+  it("keeps the user's pick", () => {
+    expect(composerMode('chat', tools('yes'))).toBe('chat')
+    expect(composerMode('agent', tools('maybe'))).toBe('agent')
+    expect(composerMode('image', tools('yes'))).toBe('image')
+  })
+
+  it('shows chat for a mode the model cannot serve', () => {
+    expect(composerMode('agent', tools('no'))).toBe('chat')
+    expect(composerMode('image', tools('yes', false))).toBe('chat')
   })
 })
