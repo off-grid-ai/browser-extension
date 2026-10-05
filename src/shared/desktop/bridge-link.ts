@@ -29,6 +29,7 @@ import type {
   DesktopLink,
   DesktopTool,
   LinkFeatures,
+  DesktopTaskState,
   LinkState,
   ToolRun
 } from './link'
@@ -314,6 +315,20 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         return r.ok === true ? { ok: true, output } : { ok: false, output }
       } catch (error) {
         return { ok: false, output: readable(error) }
+      }
+    },
+
+    async latestTask(since): Promise<DesktopTaskState | null> {
+      try {
+        const r = (await rpc('tasks.latest', { since })) as {
+          status?: unknown
+          summary?: unknown
+        } | null
+        return r && typeof r.status === 'string'
+          ? { status: r.status, summary: typeof r.summary === 'string' ? r.summary : '' }
+          : null
+      } catch {
+        return null
       }
     },
 

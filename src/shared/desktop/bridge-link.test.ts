@@ -49,6 +49,8 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       { name: 'bad name!' }
     ],
     runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    latestTask: async (_browser, since) =>
+      since > 5_000_000_000_000 ? null : { status: 'done', summary: 'Synthetic Outfitters' },
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async (request) => ({
@@ -208,6 +210,14 @@ describe('BridgeLink against the real bridge service', () => {
       state: 'unlocked'
     })
     expect(await w.link.runTool('mail_send', {})).toEqual({ ok: true, output: 'ran mail_send' })
+  })
+
+  it('asks for the latest desktop task over the sealed link, and Free gets none', async () => {
+    // web_use answers "started" at once: the agent waits on this for the result.
+    const w = await paired(PRO)
+    expect(await w.link.latestTask(1)).toEqual({ status: 'done', summary: 'Synthetic Outfitters' })
+    expect(await w.link.latestTask(6_000_000_000_000)).toBeNull()
+    expect(await (await paired(FREE)).link.latestTask(1)).toBeNull()
   })
 
   it('reads and changes the desktop settings over the sealed link', async () => {

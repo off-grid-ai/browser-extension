@@ -49,6 +49,8 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     listTools: async () => [{ name: 'notion_search' }],
     runTool: async (name) => ({ ok: true, output: `ran ${name}` }),
+    latestTask: async (_browser, since) =>
+      since > 5_000_000_000_000 ? null : { status: 'done', summary: 'Synthetic Outfitters' },
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async () => ({ type: 'status', state: 'unlocked' })

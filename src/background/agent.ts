@@ -6,6 +6,7 @@ import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
 import { actionMayNavigate, canDriveTab, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
+import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
@@ -85,16 +86,43 @@ async function openTab(url: string): Promise<browser.Tabs.Tab> {
  * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
  * agent onto whatever the user is looking at now.
  */
-function toolsFor(start: browser.Tabs.Tab | null): (action: AgentAction) => Promise<ToolOutcome> {
+/**
+ * A desktop tool, behind the desktop's own approval rules. web_use and computer_use answer
+ * "started" at once, so the run waits for the task's result (shared/agent/desktop-task-wait).
+ */
+async function runDesktop(
+  action: Extract<AgentAction, { tool: 'desktop' }>,
+  signal: AbortSignal
+): Promise<ToolOutcome> {
+  // A little before now: the desktop may stamp the task as it accepts the call.
+  const since = Date.now() - 5000
+  const run = await desktop.runTool(action.name, action.args)
+  if (!run.ok || !TASK_TOOLS.has(action.name)) {
+    return { ok: run.ok, output: run.output, untrusted: true }
+  }
+  const output = await awaitDesktopTask(
+    {
+      latest: () => desktop.latestTask(since),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      aborted: () => signal.aborted,
+      now: Date.now
+    },
+    run.output
+  )
+  return { ok: true, output, untrusted: true }
+}
+
+function toolsFor(
+  start: browser.Tabs.Tab | null,
+  signal: AbortSignal
+): (action: AgentAction) => Promise<ToolOutcome> {
   let tab = start
   return async (action) => {
     if (action.tool === 'search_chats') {
       return searchPreviousChats(action.query)
     }
     if (action.tool === 'desktop') {
-      // Runs on Off Grid AI Desktop, behind its own approval rules.
-      const run = await desktop.runTool(action.name, action.args)
-      return { ok: run.ok, output: run.output, untrusted: true }
+      return runDesktop(action, signal)
     }
     if (!tab?.id && action.tool === 'navigate') {
       tab = await openTab(action.url)
@@ -143,7 +171,7 @@ export async function runAgentMode(
           browserTools: !namesTaskTool(command.prompt),
           ...options
         }),
-      run: toolsFor(await startingTab()),
+      run: toolsFor(await startingTab(), controller.signal),
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
     },

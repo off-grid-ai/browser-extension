@@ -107,6 +107,7 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       deleteConversation: (id) => demo.deleteConversation(id),
       listTools: () => demo.tools(),
       runTool: (name, args) => demo.runTool(name, args),
+      latestTask: (_browser, since) => demo.latestTask(since),
       readSettings: async (section) => settings.read(section),
       writeSettings: async (section, patch) => settings.write(section, patch),
       vault: (request) => demo.vault(request as never)

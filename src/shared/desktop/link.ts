@@ -41,6 +41,12 @@ export type LinkState = {
 
 export type ToolSource = 'native' | 'connector'
 
+/** A desktop task's state as the desktop reports it: running, waiting, done, failed, stopped. */
+export interface DesktopTaskState {
+  readonly status: string
+  readonly summary: string
+}
+
 export interface DesktopTool {
   readonly name: string
   readonly description: string
@@ -81,6 +87,8 @@ export interface DesktopLink {
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
   tools(): Promise<DesktopTool[]>
   runTool(name: string, args: Record<string, unknown>): Promise<ToolRun>
+  /** This browser's latest desktop task started at or after `since` (ms); null when none yet. */
+  latestTask(since: number): Promise<DesktopTaskState | null>
   /** One section of the desktop's settings. Null when not paired or the desktop is away. */
   settings<S extends SettingsSection>(section: S): Promise<SettingsBySection[S] | null>
   /** Change it; resolves to the section as the desktop saved it. Rejects with its reason. */

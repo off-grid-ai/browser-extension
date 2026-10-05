@@ -132,9 +132,12 @@ test('chats with the real model, inside the thinking budget set in the panel', a
     await panel.getByRole('button', { name: 'Back' }).click()
 
     await send(panel, 'Reply with exactly these three words: hello from OGAD')
-    await expect(panel.getByLabel('Off Grid').last()).toContainText(/hello from OGAD/i, {
-      timeout: 200_000
-    })
+    await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
+      /hello from OGAD/i,
+      {
+        timeout: 200_000
+      }
+    )
   } finally {
     // Leave the desktop as it was.
     await fetch('http://127.0.0.1:7878/v1/settings', {
@@ -185,9 +188,12 @@ async function webTask(): Promise<void> {
         timeout: 2_000_000
       })
       .toBe(true)
-    await expect(panel.getByLabel('Off Grid').last()).toContainText(/Synthetic Outfitters/i, {
-      timeout: 2_000_000
-    })
+    await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
+      /Synthetic Outfitters/i,
+      {
+        timeout: 2_000_000
+      }
+    )
   } finally {
     await panel.getByRole('button', { name: 'Settings' }).click()
     await screen.getByRole('tab', { name: 'Tasks' }).click()
