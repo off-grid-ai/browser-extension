@@ -267,4 +267,17 @@ describe('runAgent', () => {
       expect.stringContaining('snapshot 2')
     ])
   })
+
+  it('carries only the recent chat history into a run', async () => {
+    const h = harness([say('ok')])
+    const history = Array.from({ length: 30 }, (_, i) => ({
+      role: i % 2 ? ('assistant' as const) : ('user' as const),
+      content: `turn ${i}`
+    }))
+    await runAgent(h.deps, { task: 'x', history })
+    const sent = h.seen[0] ?? []
+    expect(sent.length).toBeLessThan(history.length)
+    expect(sent[1]).toMatchObject({ role: 'user' })
+    expect(sent.at(-2)).toMatchObject({ content: 'turn 29' })
+  })
 })

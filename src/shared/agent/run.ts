@@ -20,6 +20,7 @@ import {
 } from './loop'
 import { parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
 import { stepSummary } from './step-summary'
+import { boundHistory } from '../chat/prompt'
 
 export interface StepEvent {
   readonly id: string
@@ -127,7 +128,8 @@ async function finalAnswer(deps: AgentDeps, messages: AgentMessage[]): Promise<A
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
   const messages: AgentMessage[] = [
     { role: 'system', content: AGENT_SYSTEM_PROMPT },
-    ...input.history.map((t) => ({ role: t.role, content: t.content })),
+    // The recent turns only, as chat does: a long chat would crowd out the run's own steps.
+    ...boundHistory(input.history).map((t) => ({ role: t.role, content: t.content })),
     { role: 'user', content: input.task }
   ]
   const limit = input.maxSteps ?? MAX_AGENT_STEPS
