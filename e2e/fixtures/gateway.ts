@@ -40,6 +40,8 @@ export interface StubGateway {
   chatBodies(): string[]
   /** Model, settings and media routes: state plus a request log. */
   readonly management: ManagementState
+  /** How long the scripted agent waits before each reply, in ms. */
+  readonly pace: { agentDelayMs: number }
   /** The desktop's extension bridge: real pairing and sealed calls over demo data. */
   readonly desktop: StubDesktopBridge
   close(): Promise<void>
@@ -52,6 +54,7 @@ export async function startStubGateway(
   scenario: Scenario = 'ok',
   port = 7878
 ): Promise<StubGateway> {
+  const pace = { agentDelayMs: 0 }
   const chatBodies: string[] = []
   const management = createManagementState()
   const desktop = await createStubDesktopBridge()
@@ -104,8 +107,11 @@ export async function startStubGateway(
       req.on('data', (c) => (raw += String(c)))
       req.on('end', () => {
         chatBodies.push(raw)
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify(agentReply(raw)))
+        // Paced on request, so a spec can act (switch tabs) while a step is in flight.
+        setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(agentReply(raw)))
+        }, pace.agentDelayMs)
       })
       return
     }
@@ -242,6 +248,7 @@ export async function startStubGateway(
     // Tool-support probes are excluded: specs assert on the conversation requests.
     chatBodies: () => chatBodies.filter((b) => !b.includes('"tool_choice":"required"')),
     management,
+    pace,
     desktop,
     close: () =>
       new Promise<void>((resolve) => {

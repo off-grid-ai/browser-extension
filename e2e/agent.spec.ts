@@ -80,6 +80,30 @@ test.describe('agent mode', () => {
     await expect(panel.getByLabel('You')).toHaveCount(1)
   })
 
+  test('keeps working in the tab it started on when the user switches tabs', async () => {
+    // Reported: "I start the task and navigate to other tabs, you need to handle that".
+    ;({ context, gateway } = await launch('agent'))
+    const { page: shop, panel } = await pageWithPanel(
+      context,
+      'http://127.0.0.1:7878/pages/shop.html'
+    )
+    gateway!.pace.agentDelayMs = 800
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, 'Search this store for boots')
+
+    // Mid-run, the user opens another site and looks at it.
+    await expect.poll(() => gateway?.chatBodies().length).toBeGreaterThan(0)
+    const other = await context.newPage()
+    await other.goto('http://127.0.0.1:7878/pages/login.html')
+    await other.bringToFront()
+
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
+    await expect(shop.getByText('Results for boots')).toBeVisible()
+    await expect(other).toHaveURL(/login\.html$/)
+    await expect(other.getByText('Results for boots')).toHaveCount(0)
+  })
+
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
