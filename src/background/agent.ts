@@ -5,6 +5,7 @@ import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
 import { actionMayNavigate, stepLabel } from '@shared/agent/tools'
+import { desktopToolsForTask } from '@shared/agent/desktop-tools'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
@@ -103,8 +104,8 @@ export async function runAgentMode(
   send: (event: ChatEvent) => void
 ): Promise<void> {
   send({ type: 'accepted', usedPageText: true, usedImage: false })
-  // The desktop's tools (native and connectors) join the browser tools for this run.
-  const catalog = await desktop.tools().catch(() => [])
+  // The desktop's tools that fit this task join the browser tools for this run.
+  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt)
   const extraTools = catalog.map((t) => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.parameters }
