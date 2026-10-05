@@ -28,6 +28,7 @@ import { usePrefs } from './usePrefs'
 import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { modeRequest, useSubmit } from './useSubmit'
+import { promptFor } from './chat-state'
 import type { ChatMode } from '@shared/messaging/port'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
@@ -83,8 +84,9 @@ export function Panel() {
   const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
   const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
 
-  const lastAnswer = chat.messages.at(-1)
-  const regenerateMode = lastAnswer?.image ? 'image' : lastAnswer?.steps?.length ? 'agent' : null
+  /** Re-runs go in the composer's mode, as in the desktop; an image answer stays an image. */
+  const rerunMode = (answer?: number): ChatMode =>
+    answer !== undefined && chat.messages[answer]?.image ? 'image' : composerMode
 
   const chatHeader = () => (
     <Header
@@ -161,14 +163,15 @@ export function Panel() {
               messages={chat.messages}
               busy={chat.busy}
               chatKey={chat.chatId ?? ''}
-              onRegenerate={() =>
-                chat.regenerate({
-                  model: gateway.modelId,
-                  ...(regenerateMode ? { mode: regenerateMode } : {})
+              onRegenerate={(answer) =>
+                void submit({
+                  text: promptFor(chat, answer) ?? '',
+                  regenerate: answer,
+                  ...modeRequest(rerunMode(answer))
                 })
               }
               onVersion={chat.showVersion}
-              onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(composerMode) })}
+              onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(rerunMode()) })}
               speechFor={(message, key) =>
                 gateway.features.speech
                   ? {

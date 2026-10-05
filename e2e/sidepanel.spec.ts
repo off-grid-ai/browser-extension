@@ -70,6 +70,27 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
   })
 
+  test('Regenerate works on an earlier answer and drops what came after it', async () => {
+    // The desktop offers Regenerate on every answer, not just the last.
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'First question')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await send(page, 'Second question')
+    await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(2)
+
+    const answers = page.getByLabel('Off Grid', { exact: true })
+    await answers.first().getByRole('button', { name: 'Message actions' }).click()
+    await page.getByRole('menuitem', { name: 'Regenerate' }).click()
+
+    await expect(page.getByLabel('You')).toHaveCount(1)
+    await expect(answers).toHaveCount(1)
+    await expect(page.getByText('2/2')).toBeVisible()
+    const last = JSON.parse(gateway?.chatBodies().at(-1) ?? '{}') as { messages: unknown[] }
+    expect(JSON.stringify(last.messages)).not.toContain('Second question')
+  })
+
   test('Edit changes the message in place and asks again from it', async () => {
     // Reported: Edit sent a new message at the end instead of editing the old one.
     ;({ context, gateway } = await launch('ok'))

@@ -29,6 +29,8 @@ export interface SubmitRequest {
   readonly mode?: ChatMode
   /** Ask again from the user message at this index (Edit, Resend), dropping what follows. */
   readonly from?: number
+  /** Regenerate the answer at this index as a new version (`text` is its question). */
+  readonly regenerate?: number
 }
 
 export function useSubmit(
@@ -61,10 +63,12 @@ export function useSubmit(
         ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
         ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
       }
-      if (request.from === undefined) {
-        chat.send(request.text, options)
-      } else {
+      if (request.regenerate !== undefined) {
+        chat.regenerate(options, request.regenerate)
+      } else if (request.from !== undefined) {
         chat.askAgainFrom(request.from, request.text, options)
+      } else {
+        chat.send(request.text, options)
       }
       return true
     },

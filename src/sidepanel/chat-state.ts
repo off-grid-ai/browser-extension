@@ -31,10 +31,10 @@ export type ChatAction =
   | { type: 'event'; event: ChatEvent; at?: number }
   | { type: 'disconnected' }
   | { type: 'clear' }
-  /** Drop the last exchange (question and answer), so it can be asked again. */
-  | { type: 'retract' }
-  /** Ask the last question again, keeping the current answer as an earlier version. */
-  | { type: 'again'; at?: number }
+  /** Drop an exchange (by its answer's index, the last by default) and everything after it. */
+  | { type: 'retract'; index?: number }
+  /** Ask an answer's question again (the last by default), keeping it as an earlier version. */
+  | { type: 'again'; at?: number; index?: number }
   /** Show another version of the answer at `index`. */
   | { type: 'show'; index: number; version: number }
   /** Drop the user message at `index` and everything after it: Edit and Resend ask from there. */
@@ -96,10 +96,10 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return initialState
 
     case 'retract':
-      return state.busy ? state : { ...state, messages: dropLastExchange(state.messages) }
+      return state.busy ? state : { ...state, messages: dropExchange(state.messages, action.index) }
 
     case 'again':
-      return again(state, action.at)
+      return again(state, action.at, action.index)
 
     case 'show':
       return state.busy ? state : { ...state, messages: showVersion(state.messages, action) }
@@ -119,9 +119,10 @@ function rewind(state: ChatState, index: number): ChatState {
     : { ...state, messages: state.messages.slice(0, index) }
 }
 
-function again(state: ChatState, at: number | undefined): ChatState {
-  const last = state.messages.at(-1)
-  if (state.busy || last?.role !== 'assistant') {
+function again(state: ChatState, at: number | undefined, index?: number): ChatState {
+  const target = index ?? state.messages.length - 1
+  const answer = state.messages[target]
+  if (state.busy || answer?.role !== 'assistant') {
     return state
   }
   return {
@@ -129,19 +130,33 @@ function again(state: ChatState, at: number | undefined): ChatState {
     busy: true,
     usedPageText: false,
     usedImage: false,
-    messages: [...state.messages.slice(0, -1), nextVersion(last, at)]
+    // Everything after this answer goes, as in the desktop: the new version answers anew.
+    messages: [...state.messages.slice(0, target), nextVersion(answer, at)]
   }
 }
 
-function dropLastExchange(messages: readonly Message[]): Message[] {
-  let lastUser = -1
-  for (let i = messages.length - 1; i >= 0; i--) {
+function dropExchange(messages: readonly Message[], answerIndex?: number): Message[] {
+  const from = (answerIndex ?? messages.length) - 1
+  for (let i = from; i >= 0; i--) {
     if (messages[i]?.role === 'user') {
-      lastUser = i
-      break
+      return messages.slice(0, i)
     }
   }
-  return lastUser === -1 ? [...messages] : messages.slice(0, lastUser)
+  return [...messages]
+}
+
+/** The question behind the answer at `index`: what Regenerate on it asks again. */
+export function promptFor(state: ChatState, index: number): string | null {
+  if (state.messages[index]?.role !== 'assistant') {
+    return null
+  }
+  for (let i = index - 1; i >= 0; i--) {
+    const m = state.messages[i]
+    if (m?.role === 'user') {
+      return m.content
+    }
+  }
+  return null
 }
 
 /** The question behind the last answer: what Regenerate asks again. */

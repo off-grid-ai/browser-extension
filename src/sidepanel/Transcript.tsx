@@ -16,7 +16,8 @@ import { MessageActions, type MessageActionHandlers } from './MessageActions'
 export interface TranscriptProps {
   readonly messages: readonly Message[]
   readonly busy: boolean
-  readonly onRegenerate: () => void
+  /** Regenerate the answer at this index (any answer, failed ones too). */
+  readonly onRegenerate: (index: number) => void
   /** Show another version of the answer at `index`. */
   readonly onVersion?: (index: number, version: number) => void
   /** Send a prompt again as a new message. */
@@ -30,7 +31,6 @@ export interface TranscriptProps {
 }
 
 export function Transcript(props: TranscriptProps) {
-  const lastAssistant = props.messages.map((m) => m.role).lastIndexOf('assistant')
   return (
     <ul className="flex flex-col gap-5">
       {props.messages.map((message, i) =>
@@ -47,7 +47,7 @@ export function Transcript(props: TranscriptProps) {
             key={i}
             message={message}
             handlers={{
-              ...(i === lastAssistant && !props.busy ? { onRegenerate: props.onRegenerate } : {}),
+              ...(props.busy ? {} : { onRegenerate: () => props.onRegenerate(i) }),
               ...versions(props, i),
               ...speech(props, message, i)
             }}
@@ -153,7 +153,10 @@ function EditMessage(props: {
 
 function AssistantTurn(props: { message: Message; handlers: MessageActionHandlers }) {
   const { message } = props
-  const settled = !message.streaming && (message.content.length > 0 || Boolean(message.image))
+  // A failed answer keeps its actions too, so it can be regenerated, as in the desktop.
+  const settled =
+    !message.streaming &&
+    (message.content.length > 0 || Boolean(message.image) || Boolean(message.error))
   return (
     <li className="flex flex-col gap-1" aria-label="Off Grid">
       {message.reasoning && (

@@ -11,7 +11,7 @@ import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import {
   historyFor,
   initialState,
-  lastPrompt,
+  promptFor,
   reduce,
   transcriptFor,
   type ChatState
@@ -39,7 +39,8 @@ export interface UseChat extends ChatState {
   /** Where chats started, for the history list. */
   readonly origins: ChatOrigins
   send(prompt: string, options: SendOptions): void
-  regenerate(options: SendOptions): void
+  /** Ask the answer at `index` (the last by default) again as a new version. */
+  regenerate(options: SendOptions, index?: number): void
   /** Ask the user message at `index` again, as `prompt`, dropping everything after it. */
   askAgainFrom(index: number, prompt: string, options: SendOptions): void
   /** Show another version of a regenerated answer. */
@@ -172,14 +173,15 @@ export function useChat(): UseChat {
   )
 
   const regenerate = useCallback<UseChat['regenerate']>(
-    (options) => {
+    (options, index) => {
       const current = stateRef.current
-      const prompt = lastPrompt(current)
+      const answer = index ?? current.messages.length - 1
+      const prompt = promptFor(current, answer)
       if (prompt && !current.busy) {
-        // The current answer stays as an earlier version (‹ 1/2 ›), not in the history.
+        // That answer stays as an earlier version (‹ 1/2 ›); what came after it goes.
         post(prompt, options, {
-          base: reduce(current, { type: 'retract' }),
-          next: reduce(current, { type: 'again', at: Date.now() })
+          base: reduce(current, { type: 'retract', index: answer }),
+          next: reduce(current, { type: 'again', at: Date.now(), index: answer })
         })
       }
     },

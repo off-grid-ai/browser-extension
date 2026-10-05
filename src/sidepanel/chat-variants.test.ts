@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatEvent } from '@shared/messaging/port'
-import { historyFor, initialState, reduce, transcriptFor, type ChatState } from './chat-state'
+import {
+  historyFor,
+  initialState,
+  promptFor,
+  reduce,
+  transcriptFor,
+  type ChatState
+} from './chat-state'
 
 const ev = (event: ChatEvent, at?: number) => ({
   type: 'event' as const,
@@ -71,5 +78,46 @@ describe('answer versions', () => {
     expect(reduce(busy, { type: 'show', index: 1, version: 0 })).toEqual(busy)
     expect(reduce(busy, { type: 'again' })).toEqual(busy)
     expect(reduce(initialState, { type: 'again' })).toEqual(initialState)
+  })
+})
+
+describe('Regenerate on any answer, as the desktop allows', () => {
+  const chat = {
+    ...initialState,
+    messages: [
+      { role: 'user' as const, content: 'first' },
+      { role: 'assistant' as const, content: 'one' },
+      { role: 'user' as const, content: 'second' },
+      { role: 'assistant' as const, content: 'two' }
+    ]
+  }
+
+  it('asks an earlier answer again as a new version and drops what came after it', () => {
+    const next = reduce(chat, { type: 'again', at: 5, index: 1 })
+    expect(next.messages.map((m) => m.content)).toEqual(['first', ''])
+    expect(next.messages[1]).toMatchObject({ streaming: true, variantIndex: 1 })
+    expect(next.busy).toBe(true)
+    // The conversation the model sees ends before that answer's question.
+    expect(reduce(chat, { type: 'retract', index: 1 }).messages).toEqual([])
+    expect(promptFor(chat, 1)).toBe('first')
+    expect(promptFor(chat, 3)).toBe('second')
+  })
+
+  it('regenerates a failed answer too', () => {
+    const failed = {
+      ...chat,
+      messages: [
+        { role: 'user' as const, content: 'q' },
+        { role: 'assistant' as const, content: '', error: 'The model stopped.' }
+      ]
+    }
+    expect(reduce(failed, { type: 'again', at: 1, index: 1 }).messages[1]).toMatchObject({
+      streaming: true
+    })
+  })
+
+  it('ignores an index that is not an answer', () => {
+    expect(reduce(chat, { type: 'again', index: 0 })).toBe(chat)
+    expect(promptFor(chat, 0)).toBeNull()
   })
 })
