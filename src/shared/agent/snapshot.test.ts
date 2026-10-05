@@ -164,6 +164,30 @@ describe('performAction', () => {
     expect((document.querySelector('input') as HTMLInputElement).value).toBe('')
   })
 
+  it.each([
+    ['a one-time code by autocomplete', '<input autocomplete="one-time-code" aria-label="Code">'],
+    ['a card number by autocomplete', '<input autocomplete="cc-number" aria-label="Number">'],
+    ['a CVV by label', '<input aria-label="CVV">'],
+    ['a verification code by placeholder', '<input placeholder="Verification code">'],
+    ['an OTP by name', '<input name="otp" aria-label="Enter it">'],
+    ['a card number by label', '<input aria-label="Card number">'],
+    ['a CAPTCHA by id', '<input id="captcha-answer" aria-label="Answer">']
+  ])('refuses to type into %s, leaving it to the user', (_label, html) => {
+    // The prompt alone asked for this; a small model ignores prompts. Code enforces it, as the
+    // desktop does (browser-playwright-actions.ts isPrivateSemanticTarget).
+    page(html)
+    snapshotPage(document, all)
+    const result = performAction(document, { tool: 'type', id: 1, text: '123456', submit: false })
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('Ask the user') })
+    expect((document.querySelector('input') as HTMLInputElement).value).toBe('')
+  })
+
+  it('still types into an ordinary field that mentions none of these', () => {
+    page('<input aria-label="Search products" name="q">')
+    snapshotPage(document, all)
+    expect(performAction(document, { tool: 'type', id: 1, text: 'x', submit: false }).ok).toBe(true)
+  })
+
   it('refuses to type into a non-field', () => {
     page('<button>B</button>')
     snapshotPage(document, all)

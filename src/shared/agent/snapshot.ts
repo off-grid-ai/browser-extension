@@ -192,6 +192,25 @@ function pressEnter(el: HTMLElement) {
 
 type ElementAction = Extract<AgentAction, { id: number }>
 
+/** Codes, cards and CAPTCHAs, as the desktop matches them (isPrivateSemanticTarget). */
+const SENSITIVE =
+  /password|passcode|one[- ]?time|verification code|\botp\b|captcha|card number|cvv|cvc|security code/i
+const SENSITIVE_AUTOCOMPLETE = /one-time-code|cc-(number|csc|exp)|current-password|new-password/
+
+/** Fields whose entry stays with the user, whatever the model asks. */
+function isSensitiveField(el: HTMLInputElement): boolean {
+  if (el.type === 'password' || SENSITIVE_AUTOCOMPLETE.test(el.autocomplete ?? '')) {
+    return true
+  }
+  const described = [
+    elementLabel(el),
+    el.name,
+    el.id.replace(/[-_]/g, ' '),
+    el.placeholder ?? ''
+  ].join(' ')
+  return SENSITIVE.test(described)
+}
+
 function actOn(el: HTMLElement, action: ElementAction): ActResult {
   const label = elementLabel(el) || el.tagName.toLowerCase()
   if (action.tool === 'click') {
@@ -206,8 +225,11 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
     ) {
       return { ok: false, message: `Element ${action.id} is not a text field.` }
     }
-    if ((el as HTMLInputElement).type === 'password') {
-      return { ok: false, message: 'Refused: the agent does not type passwords. Ask the user.' }
+    if (isSensitiveField(el as HTMLInputElement)) {
+      return {
+        ok: false,
+        message: 'Refused: the agent does not type passwords, codes or card details. Ask the user.'
+      }
     }
     el.focus()
     setInputValue(el as HTMLInputElement, action.text)
