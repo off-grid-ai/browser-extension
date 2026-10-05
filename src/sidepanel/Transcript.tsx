@@ -162,7 +162,8 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
       {message.reasoning && (
         <ThinkingBlock
           content={message.reasoning}
-          live={Boolean(message.streaming) && !message.content}
+          // Open as "Thinking…" for the whole reply, as the desktop does; collapsed once settled.
+          live={Boolean(message.streaming)}
         />
       )}
       {message.steps && message.steps.length > 0 && <ToolRows steps={message.steps} />}
