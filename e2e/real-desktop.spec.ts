@@ -94,9 +94,12 @@ test('Models shows what the desktop has installed, with its active model', async
   await panel.getByRole('button', { name: 'Models' }).click()
   const screen = panel.getByRole('region', { name: 'Models' })
   await expect(screen.getByRole('listitem').first()).toContainText('Active')
-  await expect(screen.getByRole('listitem')).toHaveCount(installed.length)
+  // Each installed model is listed once, under its own kind: text here, Kev and UI-Mate under
+  // Computer Use.
+  const text = await screen.getByRole('listitem').count()
   await screen.getByRole('tab', { name: 'Computer Use' }).click()
   await expect(screen).not.toContainText(/did not|not reachable/i)
+  await expect(screen.getByRole('listitem')).toHaveCount(installed.length - text)
   await panel.getByRole('button', { name: 'Back' }).click()
 })
 
