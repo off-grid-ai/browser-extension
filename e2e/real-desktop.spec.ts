@@ -1,0 +1,119 @@
+import { execSync } from 'node:child_process'
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { launch, openPanel, send } from './fixtures/extension'
+
+// Against a REAL Off Grid AI Desktop on 127.0.0.1:7878, not the stub: the real gateway, the
+// real bridge and settings store, a real model. Opt-in and never in CI:
+//
+//   OFFGRID_REAL_DESKTOP=1                 run these at all
+//   OFFGRID_APPROVE_PAIR='<command>'        clicks Pair in the desktop's own dialog (e.g. an
+//                                          xdotool script for a virtual display)
+//
+// Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
+// beyond the prompts below, and nothing here is captured into e2e/screenshots.
+
+test.describe.configure({ mode: 'serial' })
+test.skip(!process.env.OFFGRID_REAL_DESKTOP, 'needs a real Off Grid AI Desktop')
+
+let context: BrowserContext
+let panel: Page
+
+test.beforeAll(async () => {
+  ;({ context } = await launch(null, { grantAllSites: true }))
+  panel = await openPanel(context)
+})
+
+test.afterAll(async () => {
+  await context?.close()
+})
+
+test('pairs with the real desktop through its own confirm dialog', async () => {
+  test.setTimeout(150_000)
+  await panel.getByRole('button', { name: 'Settings' }).click()
+  await panel.getByRole('tab', { name: 'Desktop' }).click()
+  await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+  await expect(panel.getByText('Waiting for the desktop')).toBeVisible()
+  const approve = process.env.OFFGRID_APPROVE_PAIR
+  if (approve) {
+    execSync(approve, { stdio: 'inherit', timeout: 60_000 })
+  }
+  await expect(panel.getByText('Paired', { exact: true })).toBeVisible({ timeout: 120_000 })
+  await panel.getByRole('button', { name: 'Back' }).click()
+})
+
+const desktopJson = async (path: string): Promise<Record<string, unknown>> =>
+  (await (await fetch(`http://127.0.0.1:7878${path}`)).json()) as Record<string, unknown>
+
+test('every Settings tab reads the real desktop, with nothing failing to load', async () => {
+  test.setTimeout(120_000)
+  const real = await desktopJson('/v1/settings')
+  await panel.getByRole('button', { name: 'Settings' }).click()
+  const screen = panel.getByRole('region', { name: 'Settings' })
+  await screen.getByRole('tab', { name: 'Text' }).click()
+  await expect(screen.getByLabel('Temperature')).toHaveValue(String(real.temperature))
+  await expect(screen.getByLabel('Context window')).toHaveValue(String(real.ctxSize))
+  await expect(screen.getByLabel('Thinking budget')).toHaveValue(String(real.reasoningBudget))
+
+  const failure = /did not|not reachable|could not|failed/i
+  for (const tab of ['Image', 'Voice', 'Transcription', 'Remote', 'Tasks', 'Tools', 'Connectors']) {
+    await screen.getByRole('tab', { name: tab }).click()
+    await expect(screen.getByRole('status').filter({ hasText: /Loading/ })).toHaveCount(0, {
+      timeout: 20_000
+    })
+    await expect(screen).not.toContainText(failure)
+  }
+  // Tasks: the desktop's own pickers, filled from its store.
+  await screen.getByRole('tab', { name: 'Tasks' }).click()
+  await expect(screen.getByLabel('Web Use browser')).toBeVisible()
+  // A picker when a Computer Use model is installed, otherwise the way to get one.
+  await expect(
+    screen
+      .getByLabel('Grounding specialist model')
+      .or(screen.getByText('Install a Computer Use model in Models first'))
+  ).toBeVisible()
+  // Tools: the desktop's tool list.
+  await screen.getByRole('tab', { name: 'Tools' }).click()
+  await expect(screen.getByRole('switch').first()).toBeVisible()
+  await panel.getByRole('button', { name: 'Back' }).click()
+})
+
+test('Models shows what the desktop has installed, with its active model', async () => {
+  const installed = (await desktopJson('/v1/models/installed')).installed as string[]
+  expect(installed.length).toBeGreaterThan(0)
+  await panel.getByRole('button', { name: 'Chat history' }).click()
+  await panel.getByRole('button', { name: 'Models' }).click()
+  const screen = panel.getByRole('region', { name: 'Models' })
+  await expect(screen.getByRole('listitem').first()).toContainText('Active')
+  await expect(screen.getByRole('listitem')).toHaveCount(installed.length)
+  await screen.getByRole('tab', { name: 'Computer Use' }).click()
+  await expect(screen).not.toContainText(/did not|not reachable/i)
+  await panel.getByRole('button', { name: 'Back' }).click()
+})
+
+test('chats with the real model, inside the thinking budget set in the panel', async () => {
+  // The whole path: the budget is chosen in the panel, saved on the desktop, read back by the
+  // worker and sent with the chat; the engine stops thinking at it and answers. Without a
+  // budget a small model on a slow machine can think until the context fills.
+  test.setTimeout(240_000)
+  const original = (await desktopJson('/v1/settings')).reasoningBudget
+  try {
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    const screen = panel.getByRole('region', { name: 'Settings' })
+    await screen.getByRole('tab', { name: 'Text' }).click()
+    await screen.getByLabel('Thinking budget').selectOption('512')
+    await expect.poll(async () => (await desktopJson('/v1/settings')).reasoningBudget).toBe(512)
+    await panel.getByRole('button', { name: 'Back' }).click()
+
+    await send(panel, 'Reply with exactly these three words: hello from OGAD')
+    await expect(panel.getByLabel('Off Grid').last()).toContainText(/hello from OGAD/i, {
+      timeout: 200_000
+    })
+  } finally {
+    // Leave the desktop as it was.
+    await fetch('http://127.0.0.1:7878/v1/settings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reasoningBudget: original })
+    })
+  }
+})
