@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { portFrame, type ChatEvent } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import { createChatSessions, type SessionDeps } from './chat-sessions'
+import { createChatSessions, tabIdOf, type SessionDeps } from './chat-sessions'
 import { initialState, reduce } from './chat-state'
 
 /** A fake worker link per tab: records what was posted, and lets a test push events back. */
@@ -176,5 +176,19 @@ describe('chat sessions, one per tab', () => {
     h.sessions.adopt('', '5')
     expect(h.sessions.get('5').state.messages[0]?.content).toBe('b')
     expect(h.sessions.get('').state.messages[0]?.content).toBe('a')
+  })
+
+  it("sends the chat's tab with each run, so an agent drives that tab", () => {
+    const h = harness()
+    sendIn(h, '42', 'q')
+    sendIn(h, 'panel', 'q')
+    expect(h.links[0]?.posted[0]).toMatchObject({ frame: { type: 'start', tabId: 42 } })
+    expect(h.links[1]?.posted[0]).not.toMatchObject({ frame: { tabId: expect.anything() } })
+  })
+
+  it('takes a tab id only from a browser tab key', () => {
+    expect(tabIdOf('7')).toEqual({ tabId: 7 })
+    expect(tabIdOf('panel')).toEqual({})
+    expect(tabIdOf('')).toEqual({})
   })
 })

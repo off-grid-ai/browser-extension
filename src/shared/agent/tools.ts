@@ -244,5 +244,9 @@ const PAGE_ACTIONS: ReadonlySet<ToolName> = new Set([
 
 export const isPageAction = (action: AgentAction): boolean => PAGE_ACTIONS.has(action.tool)
 
-/** A tab the agent may drive: a web page, never the panel or any browser or extension page. */
-export const canDriveTab = (url: string | undefined): boolean => /^https?:\/\//i.test(url ?? '')
+/**
+ * The extension's own page (the panel opened as a tab or window): never a run's tab. Any other
+ * tab is, a new tab included; one it cannot read, it navigates.
+ */
+export const isOwnPage = (url: string | undefined, extensionBase: string): boolean =>
+  Boolean(url && extensionBase && url.startsWith(extensionBase))

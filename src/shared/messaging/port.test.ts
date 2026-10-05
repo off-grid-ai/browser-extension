@@ -146,6 +146,20 @@ describe('parseCommand — image mode', () => {
   })
 })
 
+describe("parseCommand — the chat's tab", () => {
+  it('carries the tab the chat belongs to', () => {
+    expect(parseCommand(start({ tabId: 42 }))).toMatchObject({ tabId: 42 })
+  })
+
+  it('omits it when absent', () => {
+    expect('tabId' in (parseCommand(start({})) as object)).toBe(false)
+  })
+
+  it.each([-1, 1.5, '42', null, Number.MAX_SAFE_INTEGER + 1])('rejects tabId %j', (tabId) => {
+    expect(parseCommand(start({ tabId }))).toBeNull()
+  })
+})
+
 describe('parseEvent — agent steps', () => {
   it('parses a step', () => {
     expect(

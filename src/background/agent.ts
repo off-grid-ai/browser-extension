@@ -4,7 +4,7 @@
 import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
-import { actionMayNavigate, canDriveTab, stepLabel } from '@shared/agent/tools'
+import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
@@ -69,13 +69,17 @@ async function readPage(tab: browser.Tabs.Tab): Promise<ToolOutcome> {
     : { ok: false, output: `Error: ${r.reason}` }
 }
 
-/** The run's tab: the web page the user is on, or none (never the panel's own tab). */
-async function startingTab(): Promise<browser.Tabs.Tab | null> {
-  const tab = await activeTab()
-  return tab && canDriveTab(tab.url) ? tab : null
+/**
+ * The run's tab: the one its chat belongs to, else the active one. Never the panel's own page.
+ * A new tab or a browser page is still the run's: navigate opens the site in it.
+ */
+async function startingTab(tabId: number | undefined): Promise<browser.Tabs.Tab | null> {
+  const tab =
+    tabId === undefined ? await activeTab() : await browser.tabs.get(tabId).catch(() => null)
+  return tab?.id !== undefined && !isOwnPage(tab.url, browser.runtime.getURL('')) ? tab : null
 }
 
-/** With no web page open, navigate opens one in a new tab, which the run then keeps. */
+/** With no tab at all, navigate opens one, which the run then keeps. */
 async function openTab(url: string): Promise<browser.Tabs.Tab> {
   const tab = await browser.tabs.create({ url, active: true })
   await tabSettled(tab.id ?? -1, SETTLE_MS)
@@ -129,7 +133,7 @@ function toolsFor(
       return { ok: true, output: `Opened ${action.url} in a new tab.` }
     }
     if (!tab?.id) {
-      return { ok: false, output: 'Error: No web page is open. Use navigate to open one.' }
+      return { ok: false, output: 'Error: No tab is open. Use navigate to open one.' }
     }
     switch (action.tool) {
       case 'read_page':
@@ -159,7 +163,7 @@ export async function runAgentMode(
   // The desktop's Text settings, shaped for short tool decisions.
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
-  const start = await startingTab()
+  const start = await startingTab(command.tabId)
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -173,7 +177,8 @@ export async function runAgentMode(
           ...options
         }),
       run: toolsFor(start, controller.signal),
-      // The open tab's page comes with the task, so the model starts from what the user sees.
+      // The tab's page comes with the task, so the model starts from what the user sees; or,
+      // when it cannot be read (a new tab), a note saying so (run.ts unreadableTab).
       ...(start ? { observe: () => readPage(start) } : {}),
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted

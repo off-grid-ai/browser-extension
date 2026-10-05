@@ -40,6 +40,10 @@ interface Live {
   snap: Session
 }
 
+/** A browser tab's key carries its id to the worker, so a run drives the chat's own tab. */
+export const tabIdOf = (tab: string): { tabId?: number } =>
+  /^\d{1,15}$/.test(tab) ? { tabId: Number(tab) } : {}
+
 const EMPTY: Session = { chatId: null, state: initialState }
 
 export interface ChatSessions {
@@ -157,7 +161,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       }
       s.dirty = true
       s.state = next
-      linkFor(s).post(portFrame({ type: 'start', ...command }))
+      linkFor(s).post(portFrame({ type: 'start', ...command, ...tabIdOf(tab) }))
       notify(s)
     },
 

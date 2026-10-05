@@ -6,7 +6,7 @@ import {
   toolsForRequest,
   type AgentAction,
   actionMayNavigate,
-  canDriveTab
+  isOwnPage
 } from './tools'
 
 describe('toolsForRequest', () => {
@@ -101,12 +101,16 @@ describe('actionMayNavigate', () => {
   })
 })
 
-describe('canDriveTab', () => {
-  it('drives web pages only, never the panel or browser pages', () => {
-    expect(canDriveTab('https://example.com/')).toBe(true)
-    expect(canDriveTab('http://127.0.0.1:7878/pages/shop.html')).toBe(true)
-    expect(canDriveTab('chrome-extension://abc/src/sidepanel/index.html')).toBe(false)
-    expect(canDriveTab('chrome://settings')).toBe(false)
-    expect(canDriveTab(undefined)).toBe(false)
+describe('isOwnPage', () => {
+  const base = 'chrome-extension://abc/'
+  it("is the extension's own page, which a run never drives", () => {
+    expect(isOwnPage('chrome-extension://abc/src/sidepanel/index.html', base)).toBe(true)
+  })
+  it('is not a web page, a new tab, or a tab whose address is hidden', () => {
+    expect(isOwnPage('https://x.com/', base)).toBe(false)
+    expect(isOwnPage('chrome://newtab/', base)).toBe(false)
+    expect(isOwnPage('chrome-extension://other/page.html', base)).toBe(false)
+    expect(isOwnPage(undefined, base)).toBe(false)
+    expect(isOwnPage('https://x.com/', '')).toBe(false)
   })
 })

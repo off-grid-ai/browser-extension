@@ -43,6 +43,8 @@ export type ChatCommand =
       readonly imageDataUrl?: string
       /** 'image' generates a picture from the prompt instead of a chat reply. */
       readonly mode?: ChatMode
+      /** The tab this chat belongs to: an agent run drives that tab, not whichever is active. */
+      readonly tabId?: number
     }
   | { readonly type: 'cancel' }
 
@@ -153,13 +155,14 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     ...(history === undefined ? {} : { history }),
     ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
     ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl as string }),
-    ...(frame.mode === 'image' || frame.mode === 'agent' ? { mode: frame.mode } : {})
+    ...(frame.mode === 'image' || frame.mode === 'agent' ? { mode: frame.mode } : {}),
+    ...(frame.tabId === undefined ? {} : { tabId: frame.tabId as number })
   }
 }
 
 const MODES = new Set(['chat', 'image', 'agent'])
 
-/** The scalar optional fields of a start frame: page text, attached image, mode. */
+/** The scalar optional fields of a start frame: page text, attached image, mode, tab. */
 function optionalFieldsValid(frame: Record<string, unknown>): boolean {
   if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
     return false
@@ -170,6 +173,12 @@ function optionalFieldsValid(frame: Record<string, unknown>): boolean {
   if (
     frame.imageDataUrl !== undefined &&
     (typeof frame.imageDataUrl !== 'string' || !IMAGE_DATA_URL.test(frame.imageDataUrl))
+  ) {
+    return false
+  }
+  if (
+    frame.tabId !== undefined &&
+    !(Number.isSafeInteger(frame.tabId) && Number(frame.tabId) >= 0)
   ) {
     return false
   }
