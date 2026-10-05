@@ -8,6 +8,9 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 //   OFFGRID_REAL_DESKTOP=1                 run these at all
 //   OFFGRID_APPROVE_PAIR='<command>'        clicks Pair in the desktop's own dialog (e.g. an
 //                                          xdotool script for a virtual display)
+//   OFFGRID_REAL_PAGES=http://127.0.0.1:N   e2e/fixtures/pages served on another loopback port
+//                                          (the desktop holds 7878): synthetic pages only
+//   OFFGRID_REAL_VAULT=1                    the desktop's vault holds the demo login for them
 //
 // Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
 // beyond the prompts below, and nothing here is captured into e2e/screenshots.
@@ -16,6 +19,8 @@ test.describe.configure({ mode: 'serial' })
 // A hang names the step instead of waiting out a whole test's timeout.
 test.use({ actionTimeout: 30_000 })
 test.skip(!process.env.OFFGRID_REAL_DESKTOP, 'needs a real Off Grid AI Desktop')
+
+const PAGES = process.env.OFFGRID_REAL_PAGES ?? ''
 
 let context: BrowserContext
 let panel: Page
@@ -143,6 +148,7 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
   // the page). Needs Pro on the desktop (web_use is a Pro tool).
   // The desktop plans the task with thinking on, inside the user's budget: bounded here so a
   // CPU-only machine finishes in minutes.
+  test.skip(!PAGES, 'needs the synthetic pages on loopback')
   test.setTimeout(900_000)
   await withThinkingBudget(512, webTask)
 })
@@ -164,15 +170,15 @@ async function webTask(): Promise<void> {
     await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
     await send(
       panel,
-      'Call the web_use tool with the goal: open https://example.com and report the main heading.'
+      `Call the web_use tool with the goal: open ${PAGES}/shop.html and report the main heading.`
     )
     // The desktop opened its own tab here and read the page through the extension.
     await expect
-      .poll(() => context.pages().some((p) => p.url().startsWith('https://example.com')), {
+      .poll(() => context.pages().some((p) => p.url().startsWith(`${PAGES}/shop.html`)), {
         timeout: 600_000
       })
       .toBe(true)
-    await expect(panel.getByLabel('Off Grid').last()).toContainText(/Example Domain/i, {
+    await expect(panel.getByLabel('Off Grid').last()).toContainText(/Synthetic Outfitters/i, {
       timeout: 600_000
     })
   } finally {
@@ -182,9 +188,9 @@ async function webTask(): Promise<void> {
   }
 }
 
-// The vault: made in the desktop with one synthetic login (scratchpad vault-setup.mjs, through
-// the desktop's own vault IPC), for a synthetic sign-in page served on another loopback port.
-const VAULT_SITE = process.env.OFFGRID_REAL_VAULT_SITE
+// The vault: made in the desktop with one synthetic login for the synthetic sign-in page (added
+// through the desktop's own vault IPC).
+const VAULT_SITE = process.env.OFFGRID_REAL_VAULT && PAGES ? `${PAGES}/login.html` : undefined
 
 test('the vault made in the desktop lists here and fills a sign-in page from the panel', async () => {
   test.skip(!VAULT_SITE, 'needs a vault with the demo login in the desktop')
