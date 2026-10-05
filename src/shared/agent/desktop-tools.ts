@@ -13,8 +13,12 @@ export const MAX_DESCRIPTION = 240
 
 /** open_url opens the OS default browser without control; the agent's navigate does more. */
 const NEVER = new Set(['open_url'])
-/** Always offered: web tasks are what a browser run is for. */
-const ALWAYS = new Set(['web_use'])
+/**
+ * web_use drives a browser from the desktop. A run here is already in the browser, so its own
+ * navigate and page tools do web tasks; offering web_use on every run made the model hand "go
+ * to x.com" to the desktop. It is offered when the user names it.
+ */
+const ON_REQUEST = new Set(['web_use'])
 /** computer_use drives the whole screen, so only when the task is about the computer. */
 const COMPUTER = /computer[_ ]?use|\bscreen\b|\bdesktop\b|\bmy (computer|mac|pc|laptop)\b/i
 
@@ -37,16 +41,16 @@ function relevance(tool: DesktopTool, task: Set<string>): number {
 }
 
 function allowed(tool: DesktopTool, task: string): boolean {
-  if (NEVER.has(tool.name)) {
+  if (NEVER.has(tool.name) || (ON_REQUEST.has(tool.name) && !task.includes(tool.name))) {
     return false
   }
   return tool.name !== 'computer_use' || COMPUTER.test(task)
 }
 
-/** The tools for this task: always web_use, then the most relevant, descriptions capped. */
+/** The tools for this task: any the user named, then the most relevant, descriptions capped. */
 export function desktopToolsForTask(catalog: readonly DesktopTool[], task: string): DesktopTool[] {
   const taskWords = words(task)
-  const named = (t: DesktopTool) => ALWAYS.has(t.name) || task.includes(t.name)
+  const named = (t: DesktopTool) => task.includes(t.name)
   const ranked = catalog
     .filter((t) => allowed(t, task))
     .map((tool, index) => ({

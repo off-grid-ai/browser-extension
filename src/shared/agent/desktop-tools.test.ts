@@ -38,7 +38,14 @@ describe('desktopToolsForTask', () => {
   })
 
   it('adds the tools whose words match the task, and only those', () => {
-    expect(names('create a calendar event for lunch')).toEqual(['web_use', 'calendar_create_event'])
+    expect(names('create a calendar event for lunch')).toEqual(['calendar_create_event'])
+  })
+
+  it('keeps web_use for when the user names it: the run is already in the browser', () => {
+    // Reported: "go to x.com and search" went to the desktop's browser task instead of
+    // navigating the tab the user was on.
+    expect(names('go to x.com and search the web for open weight models')).not.toContain('web_use')
+    expect(names('use web_use to search the web')).toContain('web_use')
   })
 
   it('keeps a tool the task names, even with no other overlap', () => {
@@ -49,7 +56,7 @@ describe('desktopToolsForTask', () => {
     const many = Array.from({ length: 20 }, (_, i) =>
       tool(`event_${i}`, `Event tool ${'x'.repeat(400)}`)
     )
-    const out = desktopToolsForTask([tool('web_use'), ...many], 'add an event')
+    const out = desktopToolsForTask([tool('web_use'), ...many], 'web_use: add an event')
     expect(out).toHaveLength(MAX_DESKTOP_TOOLS)
     expect(out[0]?.name).toBe('web_use')
     expect(Math.max(...out.map((t) => t.description.length))).toBe(MAX_DESCRIPTION)

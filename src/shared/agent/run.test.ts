@@ -12,7 +12,7 @@ import {
   type Completion
 } from './loop'
 import { REPEAT_REFUSED } from './repeat-guard'
-import { runAgent, type AgentDeps, type StepEvent, type ToolOutcome } from './run'
+import { runAgent, unreadableTab, type AgentDeps, type StepEvent, type ToolOutcome } from './run'
 import type { AgentAction } from './tools'
 
 // A scripted model: each call returns the next completion. The loop under test is the real
@@ -357,10 +357,21 @@ describe('runAgent', () => {
     expect(h.steps.map((e) => e.label)).toContain('Reading the page')
   })
 
-  it('still runs, with the task alone, when the tab cannot be read', async () => {
+  it('says where it stands when the tab cannot be read, so it navigates there itself', async () => {
+    // Reported from a new tab: "go to x.com and search" and the model did not know it was in
+    // the browser. It now hears that its tab is blank and that navigate opens sites in it.
     const h = harness([say('ok')])
-    h.deps.observe = async () => ({ ok: false, output: 'Error: browser page' })
-    await runAgent(h.deps, { task: 'do it', history: [] })
-    expect(h.seen[0]?.at(-1)).toEqual({ role: 'user', content: 'do it' })
+    h.deps.observe = async () => ({ ok: false, output: 'Error: Browser pages cannot be read.' })
+    await runAgent(h.deps, { task: 'go to x.com', history: [] })
+    const first = h.seen[0]?.at(-1)?.content ?? ''
+    expect(first).toMatch(/^go to x\.com\n\n/)
+    expect(first).toContain("The user's tab cannot be read (Browser pages cannot be read).")
+    expect(first).toContain('call navigate with its URL: it opens in this tab')
+    expect(first).not.toContain('<page-content>')
+    expect(h.steps.at(1)).toMatchObject({ status: 'done', summary: 'Nothing to read in this tab.' })
+  })
+
+  it('words an unreadable tab without a reason, too', () => {
+    expect(unreadableTab(undefined)).toMatch(/^The user's tab cannot be read\. It may be a new tab/)
   })
 })

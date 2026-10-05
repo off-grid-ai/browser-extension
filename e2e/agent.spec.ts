@@ -145,6 +145,31 @@ test.describe('agent mode', () => {
     await panel.screenshot({ path: 'e2e/screenshots/tab-chats-back.png' })
   })
 
+  test('from a new tab it opens the site in that same tab, and searches there', async () => {
+    // Reported: "go to x.com and search" from a new tab, and the agent did not act like it was
+    // in the browser. ChatGPT's panel opens the site in the tab the user is on; so does this.
+    ;({ context, gateway } = await launch('agent'))
+    const { page: blank, panel } = await pageWithPanel(context, 'about:blank')
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    const before = context.pages().length
+    await send(panel, 'Go to the shop and search for boots')
+
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
+    await expect(blank).toHaveURL(/\/pages\/shop\.html/)
+    await expect(blank.getByText('Results for boots')).toBeVisible()
+    expect(context.pages().length).toBe(before)
+    // The model heard where it stood, and was not offered the desktop's browser task.
+    const first = JSON.parse(gateway?.chatBodies()[0] ?? '{}') as {
+      messages: Array<{ role: string; content: string }>
+      tools?: Array<{ function: { name: string } }>
+    }
+    expect(first.messages.at(-1)?.content).toContain("The user's tab cannot be read")
+    expect((first.tools ?? []).map((t) => t.function.name)).not.toContain('web_use')
+    await panel.getByRole('button', { name: 'Work done' }).click()
+    await panel.screenshot({ path: 'e2e/screenshots/agent-from-new-tab.png' })
+  })
+
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')

@@ -179,15 +179,34 @@ async function finalAnswer(
 }
 
 /** The task, with the open tab's page when it could be read (fenced as untrusted). */
+/**
+ * Where the run stands when its tab cannot be read: a new tab, a browser page, or a site
+ * without access. Said plainly so the model opens the site itself instead of guessing or
+ * handing a web task to the desktop. The reason is the extension's own wording, never page text.
+ */
+export function unreadableTab(output: string | undefined): string {
+  const reason = (output ?? '').replace(/^Error:\s*/i, '').trim()
+  return [
+    `The user's tab cannot be read${reason ? ` (${reason.replace(/\.$/, '')})` : ''}.`,
+    'It may be a new tab or a browser page. To visit a website, call navigate with its URL: it opens in this tab.'
+  ].join(' ')
+}
+
 async function firstTurn(deps: AgentDeps, task: string, guard: RepeatGuard): Promise<string> {
   if (!deps.observe) {
     return task
   }
   deps.step({ id: 'step-0', label: 'Reading the page', status: 'running' })
   const page = await deps.observe().catch(() => null)
-  deps.step({ id: 'step-0', label: 'Reading the page', status: page?.ok ? 'done' : 'failed' })
+  // A new tab has nothing to read: that is where the run stands, not a failed step.
+  deps.step({
+    id: 'step-0',
+    label: 'Reading the page',
+    status: 'done',
+    ...(page?.ok ? {} : { summary: 'Nothing to read in this tab.' })
+  })
   if (!page?.ok) {
-    return task
+    return `${task}\n\n${unreadableTab(page?.output)}`
   }
   guard.observe(page.output)
   return `${task}\n\nThe page the user has open:\n${toolResult('', page.output, true).content}`

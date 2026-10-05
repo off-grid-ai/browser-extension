@@ -58,12 +58,19 @@ export function agentReply(rawBody: string): unknown {
       (body.tools ?? []).map((t) => t.function.name)
     )
   }
-  switch (toolResults.length) {
+  // Started from a blank tab: the run is told its tab cannot be read, so it opens the shop in
+  // that tab first, then searches as from the page.
+  const fromBlank = task.includes("The user's tab cannot be read")
+  if (fromBlank && toolResults.length === 0) {
+    return toolCall('navigate', { url: 'http://127.0.0.1:7878/pages/shop.html' })
+  }
+  const results = fromBlank ? toolResults.slice(1) : toolResults
+  switch (results.length) {
     case 0:
       return toolCall('read_page', {})
     case 1: {
       // Find the search box id in the snapshot, the way a model would.
-      const id = /\[(\d+)\] input:text "Search products"/.exec(toolResults[0]?.content ?? '')?.[1]
+      const id = /\[(\d+)\] input:text "Search products"/.exec(results[0]?.content ?? '')?.[1]
       return toolCall('type', { id: Number(id ?? 0), text: 'boots', submit: true })
     }
     case 2:
