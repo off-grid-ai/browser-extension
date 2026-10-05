@@ -1,3 +1,4 @@
+import { WORKING_BANNER } from '../src/shared/agent/pointer'
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { extensionId, launch, pageWithPanel, send } from './fixtures/extension'
@@ -186,6 +187,17 @@ test.describe('agent mode', () => {
     const pointer = shop.locator('offgrid-agent-pointer')
     await expect(pointer).toHaveCount(1, { timeout: 20_000 })
     await expect(shop.getByLabel('Search products')).toHaveValue('')
+    // With a bar across the top saying so, as ChatGPT's agent shows one.
+    // Read from the browser's accessibility tree: the bar sits in a closed shadow root, which
+    // page scripts (and so Playwright locators) cannot reach.
+    const cdp = await context.newCDPSession(shop)
+    const announced = async () => {
+      const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as {
+        nodes: Array<{ name?: { value?: unknown } }>
+      }
+      return nodes.some((n) => String(n.name?.value ?? '').includes(WORKING_BANNER))
+    }
+    await expect.poll(announced).toBe(true)
     await shop.bringToFront()
     await shop.screenshot({ path: 'e2e/screenshots/agent-pointer-start.png' })
     // Then it goes to the search box and types there.
@@ -196,6 +208,7 @@ test.describe('agent mode', () => {
 
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
     await expect(pointer).toHaveCount(0)
+    expect(await announced()).toBe(false)
   })
 
   test('calls a desktop tool once paired, alongside the browser tools', async () => {

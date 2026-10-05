@@ -59,6 +59,9 @@ export function glideMs(from: Point, to: Point): number {
   return Math.round(Math.min(MAX_GLIDE_MS, Math.max(MIN_GLIDE_MS, 105 + distance * 0.16)))
 }
 
+/** The bar across the top of a page Off Grid AI is driving, with the pointer. */
+export const WORKING_BANNER = 'Off Grid AI is working in this tab'
+
 /** Where the pointer starts on a page it has not been on yet. */
 export const POINTER_START: Point = { x: 32, y: 32 }
 

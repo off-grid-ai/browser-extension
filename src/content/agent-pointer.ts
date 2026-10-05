@@ -1,4 +1,6 @@
-// Draws the agent's pointer on the page: where it goes and how long it glides are decided in
+// Draws the agent's pointer on the page, and a bar across the top saying Off Grid AI is working
+// here (the browser's own "is debugging this browser" bar needs the debugger, which this
+// extension does not ask for). Where the pointer goes and how long it glides are decided in
 // shared/agent/pointer.ts. One closed shadow root above the page with a z-index ceiling, so the
 // page can neither restyle it nor read it (CLAUDE.md "Content-script UI must not fight the host
 // page"). A shell: excluded from coverage, covered by e2e.
@@ -8,6 +10,7 @@ import {
   pointerImage,
   POINTER_START,
   POINTER_VISUAL,
+  WORKING_BANNER,
   type Point
 } from '@shared/agent/pointer'
 
@@ -28,6 +31,17 @@ const CSS = `
 .pulse { position: fixed; width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box;
   border: 1.5px solid ${v.action}; border-radius: 9999px; }
 .hidden { opacity: 0; }
+.banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex;
+  align-items: center; gap: 8px; padding: 7px 14px; border-radius: 9999px;
+  background: rgba(10,10,10,.92); color: #fafafa; border: 1px solid rgba(52,211,153,.45);
+  box-shadow: 0 6px 24px rgba(0,0,0,.25); white-space: nowrap;
+  font: 500 12px/1.2 Menlo, ui-monospace, SFMono-Regular, monospace;
+  animation: drop 220ms cubic-bezier(.22,1,.36,1); }
+.dot { width: 7px; height: 7px; border-radius: 9999px; background: ${v.action};
+  box-shadow: 0 0 6px ${v.action}; animation: beat 1.4s ease-in-out infinite; }
+@keyframes drop { from { opacity: 0; transform: translate(-50%, -6px); } }
+@keyframes beat { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .banner, .dot { animation: none; } }
 `
 
 interface Layer {
@@ -54,10 +68,16 @@ function mount(): Layer {
   root.adoptedStyleSheets = [sheet]
   const box = document.createElement('div')
   box.className = 'layer'
-  box.setAttribute('aria-hidden', 'true')
   const cursor = document.createElement('div')
   cursor.className = 'cursor'
-  box.append(cursor)
+  cursor.setAttribute('aria-hidden', 'true')
+  const banner = document.createElement('div')
+  banner.className = 'banner'
+  banner.setAttribute('role', 'status')
+  const dot = document.createElement('span')
+  dot.className = 'dot'
+  banner.append(dot, document.createTextNode(WORKING_BANNER))
+  box.append(banner, cursor)
   root.append(box)
   document.documentElement.append(host)
   layer = { host, root, cursor, marker: null }
