@@ -16,7 +16,7 @@ import { requestOptions } from '@shared/gateway/text-settings'
 import { gateway as client, handleRequest, media, settings } from './requests'
 import { reencode } from './tab-access'
 import { keepAliveWhile } from '@shared/messaging/keep-alive'
-import { runAgentMode } from './agent'
+import { registerWorkingTabs, runAgentMode } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
 import { handleInline } from './inline'
@@ -27,6 +27,7 @@ registerShortcuts()
 registerToolbarClick()
 registerInlineVault()
 registerBrowserTasks()
+registerWorkingTabs()
 
 // One in-flight generation per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.

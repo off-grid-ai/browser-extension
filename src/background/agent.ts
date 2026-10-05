@@ -3,8 +3,16 @@
 
 import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
-import { runAgent, type ToolOutcome } from '@shared/agent/run'
-import { canHandOff, HANDOFF_TOOL, runHandoff } from '@shared/agent/handoff'
+import { runAgent, type AgentResult, type ToolOutcome } from '@shared/agent/run'
+import {
+  DESKTOP_LABEL,
+  HANDOFF_TOOL,
+  HERE_LABEL,
+  NO_LINK,
+  routeAgent,
+  runHandoff,
+  type AgentRoute
+} from '@shared/agent/handoff'
 import { holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
@@ -118,16 +126,9 @@ async function runDesktop(
   return { ok: true, output, untrusted: true }
 }
 
-interface RunContext {
-  readonly signal: AbortSignal
-  readonly send: (event: ChatEvent) => void
-  /** A paired Pro desktop does web tasks: web_use goes to it, in this run's tab. */
-  readonly desktopWeb: boolean
-}
-
 function toolsFor(
   start: browser.Tabs.Tab | null,
-  ctx: RunContext
+  signal: AbortSignal
 ): { run: (action: AgentAction) => Promise<ToolOutcome>; tab: () => browser.Tabs.Tab | null } {
   let tab = start
   const run = async (action: AgentAction): Promise<ToolOutcome> => {
@@ -135,9 +136,7 @@ function toolsFor(
       return searchPreviousChats(action.query)
     }
     if (action.tool === 'desktop') {
-      return action.name === HANDOFF_TOOL && ctx.desktopWeb && tab?.id !== undefined
-        ? webUseHere(action, { tab: { ...tab, id: tab.id }, ctx })
-        : runDesktop(action, ctx.signal)
+      return runDesktop(action, signal)
     }
     if (!tab?.id && action.tool === 'navigate') {
       tab = await openTab(action.url)
@@ -160,68 +159,49 @@ function toolsFor(
   return { run, tab: () => tab }
 }
 
+type Send = (event: ChatEvent) => void
+
 /**
- * web_use in this run's tab: the desktop plans and does it there, through this extension, and
- * its plan and steps show as they happen (shared/agent/handoff.ts). Its result is the tool's
- * output, which the model answers from, as in the desktop's own chat.
+ * The task to Off Grid AI Desktop's web_use, as it is, in the chat's tab: the desktop plans it,
+ * decides each step and checks the page; the panel shows its plan and steps live and gives its
+ * summary as the answer (shared/agent/handoff.ts). Null when the live link cannot open.
  */
-async function webUseHere(
-  action: Extract<AgentAction, { tool: 'desktop' }>,
-  run: { tab: browser.Tabs.Tab & { id: number }; ctx: RunContext }
-): Promise<ToolOutcome> {
-  const { tab, ctx } = run
-  const goal = typeof action.args.goal === 'string' ? action.args.goal : ''
-  const result = await holdLinkFor((linked) =>
+function handOff(
+  command: Start,
+  run: { tab: browser.Tabs.Tab & { id: number }; controller: AbortController },
+  send: Send
+): Promise<AgentResult | null> {
+  const { tab, controller } = run
+  return holdLinkFor((linked) =>
     linked
       ? runHandoff(
           {
-            start: (g) => {
+            start: (goal) => {
               tabOffer.offer(tab.id)
-              return desktop.runTool(HANDOFF_TOOL, { ...action.args, goal: g }, tab.id)
+              return desktop.runTool(HANDOFF_TOOL, { goal }, tab.id)
             },
             latest: (since) => desktop.latestTask(since),
             stop: (taskId) => desktop.stopTask(taskId),
-            step: (e) => ctx.send({ type: 'step', ...e }),
+            step: (e) => send({ type: 'step', ...e }),
             sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-            aborted: () => ctx.signal.aborted,
+            aborted: () => controller.signal.aborted,
             now: Date.now
           },
-          goal
+          command.prompt
         )
       : Promise.resolve(null)
   )
-  if (!result) {
-    // No live link (all-sites access is off): the desktop runs it in its own browser.
-    return runDesktop(action, ctx.signal)
-  }
-  return result.ok
-    ? { ok: true, untrusted: true, output: `The web task finished: ${result.answer}` }
-    : { ok: false, untrusted: true, output: `The web task did not finish: ${result.message}` }
 }
 
-/** Whether a paired Pro desktop does this run's web tasks (it offers web_use, over the link). */
-async function desktopDoesWeb(tab: browser.Tabs.Tab | null): Promise<boolean> {
-  if (tab?.id === undefined) {
-    return false
-  }
-  const state = await desktop.state().catch(() => null)
-  const tools = await desktop.tools().catch(() => [])
-  return canHandOff({ paired: state?.mode === 'sync' && state.paired, tools })
-}
-
-export async function runAgentMode(
+/** The extension's own loop: no paired Pro desktop, no tab, or no live link. */
+async function runHere(
   command: Start,
-  controller: AbortController,
-  send: (event: ChatEvent) => void
-): Promise<void> {
-  send({ type: 'accepted', usedPageText: true, usedImage: false })
-  const start = await startingTab(command.tabId)
-  const desktopWeb = await desktopDoesWeb(start)
-  // The desktop's tools that fit this task join the run; with a desktop doing web tasks, as in
-  // its own chat: web_use does the web work and the extension's page tools step aside.
-  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt, {
-    webInDesktop: desktopWeb
-  })
+  run: { start: browser.Tabs.Tab | null; controller: AbortController },
+  send: Send
+): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
+  const { start, controller } = run
+  // The desktop's tools that fit this task join the browser tools for this run.
+  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt)
   const extraTools = catalog.map((t) => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.parameters }
@@ -229,7 +209,7 @@ export async function runAgentMode(
   // The desktop's Text settings, shaped for short tool decisions.
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
-  const tools = toolsFor(start, { signal: controller.signal, send, desktopWeb })
+  const tools = toolsFor(start, controller.signal)
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -239,7 +219,7 @@ export async function runAgentMode(
           extraTools,
           sampling,
           // A run the user gave to web_use or computer_use is that tool's alone.
-          browserTools: !desktopWeb && !namesTaskTool(command.prompt),
+          browserTools: !namesTaskTool(command.prompt),
           ...options
         }),
       run: tools.run,
@@ -252,20 +232,80 @@ export async function runAgentMode(
     {
       task: command.prompt,
       history: command.history ?? [],
-      desktopWeb,
       // The desktop's Maximum tool calls, as its own chat uses it.
       ...(read?.ok && read.value.maxToolCalls ? { maxSteps: read.value.maxToolCalls } : {})
     }
   )
-  // The run is over, however it ended: its pointer leaves the page.
-  const last = tools.tab()
-  if (last) {
-    void messageTab(last, { type: 'agent.end' }).catch(() => undefined)
+  return { result, tab: tools.tab() }
+}
+
+async function route(tab: browser.Tabs.Tab | null): Promise<AgentRoute> {
+  const state = await desktop.state().catch(() => null)
+  const tools = await desktop.tools().catch(() => [])
+  return routeAgent({
+    paired: state?.mode === 'sync' && state.paired,
+    tools,
+    tab: tab?.id !== undefined
+  })
+}
+
+/** Runs the task where the route says, and says so as the first row. */
+async function runRouted(
+  command: Start,
+  run: { start: browser.Tabs.Tab | null; controller: AbortController },
+  send: Send
+): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
+  const { start } = run
+  const path = await route(start)
+  if (path.desktop && start?.id !== undefined) {
+    send({ type: 'step', id: 'route', label: DESKTOP_LABEL, status: 'running' })
+    const handed = await handOff(command, { tab: { ...start, id: start.id }, ...run }, send)
+    if (handed) {
+      const status = handed.ok ? 'done' : 'failed'
+      send({ type: 'step', id: 'route', label: DESKTOP_LABEL, status })
+      return { result: handed, tab: start }
+    }
+    send({ type: 'step', id: 'route', label: HERE_LABEL, status: 'done', summary: NO_LINK })
+  } else if (!path.desktop) {
+    send({ type: 'step', id: 'route', label: HERE_LABEL, status: 'done', summary: path.why })
   }
-  if (result.ok) {
-    send({ type: 'delta', content: result.answer, reasoning: '' })
+  return runHere(command, run, send)
+}
+
+export async function runAgentMode(
+  command: Start,
+  controller: AbortController,
+  send: Send
+): Promise<void> {
+  send({ type: 'accepted', usedPageText: true, usedImage: false })
+  const start = await startingTab(command.tabId)
+  if (start?.id !== undefined) {
+    workingTabs.add(start.id)
+  }
+  const ran = await runRouted(command, { start, controller }, send).finally(() => {
+    if (start?.id !== undefined) {
+      workingTabs.delete(start.id)
+    }
+  })
+  // The run is over, however it ended: its pointer and bar leave the page.
+  if (ran.tab) {
+    void messageTab(ran.tab, { type: 'agent.end' }).catch(() => undefined)
+  }
+  if (ran.result.ok) {
+    send({ type: 'delta', content: ran.result.answer, reasoning: '' })
     send({ type: 'done' })
   } else {
-    send({ type: 'error', kind: result.kind, message: result.message })
+    send({ type: 'error', kind: ran.result.kind, message: ran.result.message })
   }
+}
+
+/** Tabs a run is working in now: a page that loads there gets the working bar back at once. */
+const workingTabs = new Set<number>()
+
+export function registerWorkingTabs(): void {
+  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.status === 'complete' && workingTabs.has(tabId)) {
+      void messageTab(tab, { type: 'agent.show' }).catch(() => undefined)
+    }
+  })
 }

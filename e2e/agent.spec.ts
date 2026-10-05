@@ -31,8 +31,9 @@ test.describe('agent mode', () => {
     const panel = await panelPromise
     await panel.waitForLoadState()
 
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await expect(panel.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
       'placeholder',
       'What should I do on this page?'
@@ -45,9 +46,13 @@ test.describe('agent mode', () => {
     await expect(work).toHaveAttribute('aria-expanded', 'false')
     await work.click()
     const steps = panel.getByRole('list', { name: 'Tool calls' })
-    // The page is read before the first step, then the model's own steps.
-    await expect(steps.getByRole('listitem')).toHaveCount(4)
-    await expect(steps.getByRole('listitem').first()).toContainText('Reading the page')
+    // First, who runs it and why; then the page is read, then the model's own steps.
+    await expect(steps.getByRole('listitem')).toHaveCount(5)
+    await expect(steps.getByRole('listitem').first()).toContainText('Running in this browser')
+    await expect(steps.getByRole('listitem').first()).toContainText(
+      'Off Grid AI Desktop is not paired.'
+    )
+    await expect(steps.getByRole('listitem').nth(1)).toContainText('Reading the page')
     const first = JSON.parse(gateway?.chatBodies()[0] ?? '{}') as {
       messages: Array<{ role: string; content: string }>
     }
@@ -71,8 +76,8 @@ test.describe('agent mode', () => {
     ;({ context, gateway } = await launch('agent'))
     // The shared fixture waits for the worker's APIs before opening the panel.
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible()
     const before = gateway?.chatBodies().length ?? 0
@@ -93,8 +98,8 @@ test.describe('agent mode', () => {
       'http://127.0.0.1:7878/pages/shop.html'
     )
     gateway!.pace.agentDelayMs = 800
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
 
     // While live the rows are open under "Working".
@@ -125,8 +130,8 @@ test.describe('agent mode', () => {
       'http://127.0.0.1:7878/pages/shop.html'
     )
     gateway!.pace.agentDelayMs = 800
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
     await expect.poll(() => gateway?.chatBodies().length).toBeGreaterThan(0)
 
@@ -151,8 +156,8 @@ test.describe('agent mode', () => {
     // in the browser. ChatGPT's panel opens the site in the tab the user is on; so does this.
     ;({ context, gateway } = await launch('agent'))
     const { page: blank, panel } = await pageWithPanel(context, 'about:blank')
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     const before = context.pages().length
     await send(panel, 'Go to the shop and search for boots')
 
@@ -179,8 +184,8 @@ test.describe('agent mode', () => {
       'http://127.0.0.1:7878/pages/shop.html'
     )
     gateway!.pace.agentDelayMs = 1200
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
 
     // From the first read of the page, before any click or typing, as the desktop shows it.
@@ -212,8 +217,9 @@ test.describe('agent mode', () => {
   })
 
   test('with the desktop paired, a web task goes to its web_use, in this tab, step by step', async () => {
-    // Asked for: "why isn't it just using what OGAD does?" The desktop plans and does the task
-    // in the chat's own tab; the panel shows its plan and steps and answers from its result.
+    // Asked for: "why isn't it just using what OGAD does?" With the desktop paired, Agent mode is
+    // its web_use, as it is: it plans and does the task in the chat's own tab; the panel shows
+    // its plan and steps and answers with its result.
     ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
     const { page: shop, panel } = await pageWithPanel(
       context,
@@ -227,34 +233,36 @@ test.describe('agent mode', () => {
     gateway!.desktop.webTask.pace.stepMs = 900
     const tabsBefore = context.pages().length
 
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
 
-    // The desktop's plan, then each phase as it gets there, live.
+    // Who runs it, then the desktop's plan, then each phase as it gets there, live.
     const rows = panel.getByRole('list', { name: 'Tool calls' })
+    await expect(rows.getByRole('listitem').first()).toContainText('Off Grid AI Desktop: web use')
     await expect(rows).toContainText('Search the shop for boots', { timeout: 20_000 })
     // What the desktop is doing right now, under the phase in progress.
     await expect(rows).toContainText(/Finding the search box|Typing boots/)
     await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use.png' })
 
+    // The search loaded a new page: the working bar is back on it before the next step.
+    await expect(shop.getByText('Results for boots')).toBeVisible({ timeout: 20_000 })
+    await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1)
+
     await expect(panel.getByText('The first result is Trail boots.')).toBeVisible({
       timeout: 30_000
     })
-    // It worked in this tab: the search happened here, and no tab was opened.
-    await expect(shop.getByText('Results for boots')).toBeVisible()
+    // It worked in this tab, and opened none.
     expect(context.pages().length).toBe(tabsBefore)
-    // The model handed over the goal, with the extension's page tools out of the way.
-    const first = JSON.parse(gateway?.chatBodies()[0] ?? '{}') as {
-      tools?: Array<{ function: { name: string } }>
-    }
-    const names = (first.tools ?? []).map((t) => t.function.name)
-    expect(names).toContain('web_use')
-    expect(names).not.toContain('click')
+    // Straight to the desktop: the extension's model was not asked to decide anything.
+    expect(gateway?.chatBodies()).toHaveLength(0)
   })
 
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
+    // Without all-sites access the desktop cannot work in this browser's tabs, so the run is
+    // the extension's own, and the desktop's tools join it.
     ;({ context, gateway } = await launch('agent'))
     const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
     await panel.getByRole('button', { name: 'Settings' }).click()
@@ -263,8 +271,9 @@ test.describe('agent mode', () => {
     await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'Back' }).click()
 
-    await panel.getByRole('button', { name: 'Add' }).click()
-    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    // Agent is on by default once the model calls tools.
+
+    await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, "What's on my calendar today?")
 
     await expect(panel.getByText('From your desktop calendar: demo events found.')).toBeVisible()

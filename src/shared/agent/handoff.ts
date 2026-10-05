@@ -21,6 +21,30 @@ export function canHandOff(desktop: {
   return desktop.paired && desktop.tools.some((t) => t.name === HANDOFF_TOOL)
 }
 
+/** Who runs an Agent task, and, when it is not the desktop, why: said as the run's first row. */
+export type AgentRoute =
+  { readonly desktop: true } | { readonly desktop: false; readonly why: string }
+
+export const HERE_LABEL = 'Running in this browser'
+export const DESKTOP_LABEL = 'Off Grid AI Desktop: web use'
+/** The live link would not open: the desktop cannot reach this browser's tabs. */
+export const NO_LINK =
+  'Allow Off Grid AI on all sites so Off Grid AI Desktop can work in your tabs.'
+
+export function routeAgent(s: {
+  readonly paired: boolean
+  readonly tools: readonly { readonly name: string }[]
+  readonly tab: boolean
+}): AgentRoute {
+  if (!s.paired) {
+    return { desktop: false, why: 'Off Grid AI Desktop is not paired.' }
+  }
+  if (!canHandOff(s)) {
+    return { desktop: false, why: 'Web tasks in Off Grid AI Desktop need Pro.' }
+  }
+  return s.tab ? { desktop: true } : { desktop: false, why: 'There is no tab to work in.' }
+}
+
 const ENDED = new Set(['done', 'failed', 'stopped', 'waiting'])
 
 const numbered = (plan: readonly string[]): string =>

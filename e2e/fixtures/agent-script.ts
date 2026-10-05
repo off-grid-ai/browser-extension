@@ -52,19 +52,6 @@ export function agentReply(rawBody: string): unknown {
   }
   const toolResults = body.messages.filter((m) => m.role === 'tool')
   const task = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? ''
-  const offered = (body.tools ?? []).map((t) => t.function.name)
-  // A paired desktop does the web work: as its chat does, the model hands it the whole goal.
-  if (offered.includes('web_use') && !offered.includes('read_page') && !/calendar/i.test(task)) {
-    if (toolResults.length === 0) {
-      return toolCall('web_use', { goal: 'Search this store for boots' })
-    }
-    const result = toolResults[0]?.content ?? ''
-    return {
-      choices: [
-        { message: { role: 'assistant', content: result.replace(/^.*?finished: /s, '').trim() } }
-      ]
-    }
-  }
   if (/calendar/i.test(task)) {
     return calendarReply(
       toolResults,

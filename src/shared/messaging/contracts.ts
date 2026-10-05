@@ -64,6 +64,8 @@ export type Request =
   | { readonly type: 'agent.act'; readonly action: AgentAction }
   /** The run is over: the agent's pointer leaves the page. */
   | { readonly type: 'agent.end' }
+  /** A page loaded in a tab a run is working in: the working bar shows again. */
+  | { readonly type: 'agent.show' }
   /** A desktop web task's in-page Playwright tool (Firefox), worker -> content script only. */
   | {
       readonly type: 'page.call'
@@ -152,6 +154,7 @@ const BARE_TYPES = new Set([
   'voices',
   'agent.snapshot',
   'agent.end',
+  'agent.show',
   'vault.site',
   'desktop.state',
   'desktop.pair',

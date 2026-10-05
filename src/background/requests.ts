@@ -39,6 +39,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'agent.snapshot': async () => undefined,
   'agent.act': async () => undefined,
   'agent.end': async () => undefined,
+  'agent.show': async () => undefined,
   'page.call': async () => undefined,
   'autofill.fill': async () => undefined,
   'autofill.newPassword': async () => undefined,

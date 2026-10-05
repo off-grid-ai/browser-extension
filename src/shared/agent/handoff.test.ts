@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { DesktopTaskState } from '../desktop/link'
-import { canHandOff, handoffResult, progressRows, runHandoff, type HandoffDeps } from './handoff'
+import {
+  canHandOff,
+  handoffResult,
+  progressRows,
+  routeAgent,
+  runHandoff,
+  type HandoffDeps
+} from './handoff'
 import type { StepEvent } from './run'
 
 const state = (over: Partial<DesktopTaskState> = {}): DesktopTaskState => ({
@@ -23,6 +30,27 @@ describe('canHandOff', () => {
   it('keeps it in the panel without one (unpaired, or Free: no web_use)', () => {
     expect(canHandOff({ paired: false, tools: [{ name: 'web_use' }] })).toBe(false)
     expect(canHandOff({ paired: true, tools: [{ name: 'calendar' }] })).toBe(false)
+  })
+})
+
+describe('routeAgent', () => {
+  const pro = [{ name: 'web_use' }]
+  it('hands a task with a tab to a paired Pro desktop', () => {
+    expect(routeAgent({ paired: true, tools: pro, tab: true })).toEqual({ desktop: true })
+  })
+  it('says why it runs in the browser instead', () => {
+    expect(routeAgent({ paired: false, tools: pro, tab: true })).toEqual({
+      desktop: false,
+      why: 'Off Grid AI Desktop is not paired.'
+    })
+    expect(routeAgent({ paired: true, tools: [], tab: true })).toEqual({
+      desktop: false,
+      why: 'Web tasks in Off Grid AI Desktop need Pro.'
+    })
+    expect(routeAgent({ paired: true, tools: pro, tab: false })).toEqual({
+      desktop: false,
+      why: 'There is no tab to work in.'
+    })
   })
 })
 

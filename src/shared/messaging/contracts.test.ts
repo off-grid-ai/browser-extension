@@ -179,6 +179,7 @@ describe('parseRequest — requests with fields', () => {
   it('accepts agent.snapshot and validated agent actions', () => {
     expect(parseRequest(envelope({ type: 'agent.snapshot' }))).toEqual({ type: 'agent.snapshot' })
     expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
+    expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
     expect(
       parseRequest(envelope({ type: 'agent.act', action: { tool: 'click', id: 3, x: 1 } }))
     ).toEqual({

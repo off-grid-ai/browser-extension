@@ -62,6 +62,10 @@ const HANDLERS = {
     hidePointer()
     return { ok: true }
   },
+  'agent.show': () => {
+    showPointer()
+    return { ok: true }
+  },
   'autofill.fill': (req: Of<'autofill.fill'>) => {
     const within = req.inField ? inlineTarget() : null
     return fillItem(document, req.item, {
