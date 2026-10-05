@@ -30,16 +30,24 @@ export type AgentMessage =
   | { readonly role: 'assistant'; readonly content: string; readonly tool_calls?: unknown[] }
   | { readonly role: 'tool'; readonly tool_call_id: string; readonly content: string }
 
+export interface AgentBodyExtra {
+  /** Desktop tools, offered after the browser tools. */
+  readonly tools?: readonly unknown[]
+  /** Sampling fields (shared/gateway/text-settings agentOptions). */
+  readonly options?: Readonly<Record<string, number>>
+}
+
 /** Browser tools plus any extra (desktop) tools, in OpenAI format. */
 export function agentBody(
   model: string,
   messages: readonly AgentMessage[],
-  extraTools: readonly unknown[] = []
+  extra: AgentBodyExtra = {}
 ): string {
   return JSON.stringify({
+    ...extra.options,
     model,
     messages,
-    tools: [...toolsForRequest(), ...extraTools],
+    tools: [...toolsForRequest(), ...(extra.tools ?? [])],
     tool_choice: 'auto',
     // Thinking off for agent steps: each step is a short decision, and a reasoning model
     // spending its budget thinking returned no tool call at all.

@@ -18,6 +18,19 @@ describe('agentBody', () => {
     expect(body.tool_choice).toBe('auto')
     expect(body.tools.length).toBeGreaterThan(5)
   })
+
+  it('carries the sampling options, without letting them replace the fixed fields', () => {
+    const body = JSON.parse(
+      agentBody('m', [], { options: { temperature: 0.2, max_tokens: 512, stream: 1 } })
+    )
+    expect(body).toMatchObject({ temperature: 0.2, max_tokens: 512, stream: false, model: 'm' })
+  })
+
+  it('appends extra (desktop) tools after the browser tools', () => {
+    const extra = { type: 'function', function: { name: 'web_use' } }
+    const body = JSON.parse(agentBody('m', [], { tools: [extra] }))
+    expect(body.tools.at(-1)).toEqual(extra)
+  })
 })
 
 describe('AGENT_SYSTEM_PROMPT', () => {

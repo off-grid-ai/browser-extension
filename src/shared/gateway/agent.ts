@@ -15,14 +15,21 @@ export class AgentGateway {
   complete(
     model: string,
     messages: readonly AgentMessage[],
-    options: { signal?: AbortSignal; extraTools?: readonly unknown[] } = {}
+    options: {
+      signal?: AbortSignal
+      extraTools?: readonly unknown[]
+      sampling?: Readonly<Record<string, number>>
+    } = {}
   ): Promise<GatewayResult<Completion>> {
-    const { signal, extraTools } = options
+    const { signal, extraTools, sampling } = options
     return call(this.transport, {
       url: `${this.baseUrl}/chat/completions`,
       init: {
         method: 'POST',
-        body: agentBody(model, messages, extraTools),
+        body: agentBody(model, messages, {
+          ...(extraTools ? { tools: extraTools } : {}),
+          ...(sampling ? { options: sampling } : {})
+        }),
         headers: { 'content-type': 'application/json' },
         ...(signal ? { signal } : {})
       },

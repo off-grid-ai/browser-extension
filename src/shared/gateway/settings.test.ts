@@ -17,6 +17,9 @@ import {
   reasoningBudgetOptions,
   speculativeChange,
   requestOptions,
+  agentOptions,
+  AGENT_MAX_TOKENS,
+  AGENT_TEMPERATURE,
   speculativeOptions,
   withBudgetFit
 } from './text-settings'
@@ -312,5 +315,27 @@ describe('requestOptions: the Text tab on every chat request', () => {
     expect(auto).not.toHaveProperty('reasoning_budget_tokens')
     expect(requestOptions(s, false)).not.toHaveProperty('reasoning_budget_tokens')
     expect(requestOptions({}, true)).toEqual({})
+  })
+})
+
+describe('agentOptions: an agent step is a short decision', () => {
+  it('keeps the Text tab sampling but caps temperature low and never thinks', () => {
+    const o = agentOptions({ temperature: 0.9, topP: 0.9, maxTokens: 0, reasoningBudget: 512 })
+    expect(o.temperature).toBe(AGENT_TEMPERATURE)
+    expect(o.top_p).toBe(0.9)
+    expect(o).not.toHaveProperty('reasoning_budget_tokens')
+  })
+
+  it('keeps a lower temperature the user chose', () => {
+    expect(agentOptions({ temperature: 0.1 }).temperature).toBe(0.1)
+  })
+
+  it('caps the reply even when Max output is Auto, or settings are unreadable', () => {
+    expect(agentOptions({ maxTokens: 0 }).max_tokens).toBe(AGENT_MAX_TOKENS)
+    expect(agentOptions(null)).toEqual({
+      temperature: AGENT_TEMPERATURE,
+      max_tokens: AGENT_MAX_TOKENS
+    })
+    expect(agentOptions({ maxTokens: 300 }).max_tokens).toBe(300)
   })
 })

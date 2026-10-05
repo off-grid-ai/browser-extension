@@ -107,3 +107,18 @@ export function requestOptions(
   }
   return out
 }
+
+/** Agent steps are short tool decisions: low temperature, as the desktop's tool rounds use. */
+export const AGENT_TEMPERATURE = 0.3
+/** A step's reply cap when Max output is Auto, so one step cannot run until the context fills. */
+export const AGENT_MAX_TOKENS = 1024
+
+/** The Text tab as agent-step fields: its sampling, capped temperature and reply, no thinking. */
+export function agentOptions(s: LlmSettings | null): Readonly<Record<string, number>> {
+  const base = s ? requestOptions(s, false) : {}
+  return {
+    ...base,
+    temperature: Math.min(base.temperature ?? AGENT_TEMPERATURE, AGENT_TEMPERATURE),
+    max_tokens: base.max_tokens ?? AGENT_MAX_TOKENS
+  }
+}

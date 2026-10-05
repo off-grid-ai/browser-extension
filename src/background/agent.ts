@@ -11,6 +11,8 @@ import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
 import { fetchTransport } from './transport'
 import { goBackActiveTab, messageActiveTab, navigateActiveTab } from './tab-access'
 import { desktop } from './desktop'
+import { settings } from './requests'
+import { agentOptions } from '@shared/gateway/text-settings'
 
 const agentGateway = new AgentGateway(fetchTransport)
 
@@ -72,11 +74,18 @@ export async function runAgentMode(
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.parameters }
   }))
+  // The desktop's Text settings, shaped for short tool decisions.
+  const read = await settings.get().catch(() => null)
+  const sampling = agentOptions(read?.ok ? read.value : null)
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
       complete: (messages) =>
-        agentGateway.complete(command.model, messages, { signal: controller.signal, extraTools }),
+        agentGateway.complete(command.model, messages, {
+          signal: controller.signal,
+          extraTools,
+          sampling
+        }),
       run: runTool,
       step: (e) => send({ type: 'step', ...e }),
       aborted: () => controller.signal.aborted
