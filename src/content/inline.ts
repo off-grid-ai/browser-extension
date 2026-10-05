@@ -19,6 +19,7 @@ import { createInlineView, type InlineView } from './inline-view'
 
 const CACHE_MS = 15_000
 const LIST_HEIGHT = 260
+const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
 
 const rectOf = (el: Element): Rect => {
   const r = el.getBoundingClientRect()
@@ -91,8 +92,9 @@ export function startInlineVault(): void {
         uuid: account.uuid,
         isTrusted: true
       }).then((r) => {
-        if (at && r && !r.ok) {
-          view?.showList(at, { text: r.reason ?? 'Not filled.' })
+        // Never close silently: no answer at all says so too.
+        if (at && (!r || !r.ok)) {
+          view?.showList(at, { text: r?.reason ?? NO_ANSWER })
         }
       })
     },

@@ -15,6 +15,7 @@ import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snaps
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { inlineTarget, startInlineVault } from './inline'
+import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
@@ -85,9 +86,20 @@ const self_ = globalThis as unknown as Record<string, boolean>
 if (!self_[FLAG]) {
   self_[FLAG] = true
 
+  // Before any page script: our presses on the key icon list are caught first (inline-view).
+  installPressGuard()
+
   // The key icon in sign-in fields: web pages only, never a sandboxed or faded-out frame.
-  if (inlineAllowed(frameEnv())) {
-    startInlineVault()
+  // Judged once the document exists; this script starts before it does.
+  const startWhenReady = () => {
+    if (inlineAllowed(frameEnv())) {
+      startInlineVault()
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startWhenReady, { once: true })
+  } else {
+    startWhenReady()
   }
 
   browser.runtime.onMessage.addListener(async (raw: unknown) => {

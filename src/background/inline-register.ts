@@ -9,14 +9,19 @@ const ID = 'offgrid-inline'
 
 async function sync(): Promise<void> {
   const granted = await browser.permissions.contains(ALL_SITES)
-  const registered = (await browser.scripting.getRegisteredContentScripts({ ids: [ID] })).length > 0
+  const [current] = await browser.scripting.getRegisteredContentScripts({ ids: [ID] })
+  // An install from before document_start was registered at document_idle: re-register it.
+  if (current && current.runAt !== 'document_start') {
+    await browser.scripting.unregisterContentScripts({ ids: [ID] })
+  }
+  const registered = current?.runAt === 'document_start'
   if (granted && !registered) {
     await browser.scripting.registerContentScripts([
       {
         id: ID,
         matches: ['<all_urls>'],
         js: ['content.js'],
-        runAt: 'document_idle',
+        runAt: 'document_start',
         allFrames: true
       }
     ])

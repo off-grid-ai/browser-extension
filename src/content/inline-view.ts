@@ -106,19 +106,26 @@ function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
   el.addEventListener('click', act)
 }
 
+/** The view the press guard serves; set when it is created. */
+let guarded: { host: HTMLElement; root: ShadowRoot } | null = null
+
 /**
  * Pages often own every click with a window-level capture handler and stop the ones that land
  * outside their app, so a press on our list never reaches its button ("picked it and nothing
- * happened"). Listeners on the window still run after a page's stopPropagation, so we catch
- * our own presses there too: keep the field focused, keep the press from the page, and run
- * the button under the pointer with the original, trusted event. Keyboard clicks (detail 0)
- * have no position and reach their button directly.
+ * happened"). So we catch our own presses at the window: keep the field focused, keep the press
+ * from the page, and run the button under the pointer with the original, trusted event.
+ * Keyboard clicks (detail 0) have no position and reach their button directly.
+ *
+ * Installed when the content script loads, at document_start, so it is registered before any
+ * of the page's window listeners. Those run in registration order, so even a page that calls
+ * stopImmediatePropagation there can no longer swallow a pick.
  */
-function guardPresses(host: HTMLElement, root: ShadowRoot): void {
+export function installPressGuard(): void {
   const press = (e: MouseEvent) => {
-    if (e.target !== host || e.detail === 0) {
+    if (!guarded || e.target !== guarded.host || e.detail === 0) {
       return
     }
+    const { root } = guarded
     e.stopImmediatePropagation()
     if (e.type !== 'click') {
       e.preventDefault()
@@ -176,7 +183,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   list.setAttribute('role', 'listbox')
   root.append(layer)
   document.documentElement.append(host)
-  guardPresses(host, root)
+  guarded = { host, root }
 
   return {
     showIcon(at) {

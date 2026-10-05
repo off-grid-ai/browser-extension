@@ -10,6 +10,7 @@ const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
 const STEP = 'http://127.0.0.1:7878/pages/signin-step.html'
 const TRAP = 'http://127.0.0.1:7878/pages/signin-click-trap.html'
+const OWNER = 'http://127.0.0.1:7878/pages/signin-click-owner.html'
 const STEP_TWO = 'http://127.0.0.1:7878/pages/signin-password.html'
 
 test.describe('vault and desktop link', () => {
@@ -138,6 +139,28 @@ test.describe('vault and desktop link', () => {
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    const user = page.getByLabel('Username')
+    await user.click()
+    const box = await user.boundingBox()
+    if (!box) {
+      throw new Error('no field box')
+    }
+    await page.waitForTimeout(400)
+    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await expect(user).not.toHaveValue('')
+    await expect(page.getByLabel('Password')).not.toHaveValue('')
+  })
+
+  test('the in-field list fills even where the page stops every click before us', async () => {
+    // The page registers its window handler first and calls stopImmediatePropagation, the
+    // "picked it, the list vanished, nothing filled" report. The registered content script
+    // runs at document_start, so the list's guard is registered first and still gets the pick.
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, OWNER)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    await page.reload()
     const user = page.getByLabel('Username')
     await user.click()
     const box = await user.boundingBox()

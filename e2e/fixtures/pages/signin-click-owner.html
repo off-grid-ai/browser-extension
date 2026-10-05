@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic sign in that owns every click</title>
+    <script>
+      // Like a large single-page sign in: before anything else loads, one capture handler on
+      // the window takes every pointer and click event outside the app and stops it outright
+      // (stopImmediatePropagation), so no later window listener sees it either.
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        window.addEventListener(
+          type,
+          (e) => {
+            const app = document.getElementById('app')
+            if (app && !app.contains(e.target)) {
+              e.stopImmediatePropagation()
+              e.preventDefault()
+            }
+          },
+          true
+        )
+      }
+    </script>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 16rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Sign in</h1>
+      <form action="/session" method="post">
+        <label>Username <input name="username" autocomplete="username" /></label>
+        <label
+          >Password <input type="password" name="password" autocomplete="current-password"
+        /></label>
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+  </body>
+</html>
