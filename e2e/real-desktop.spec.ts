@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process'
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 
 // Against a REAL Off Grid AI Desktop on 127.0.0.1:7878, not the stub: the real gateway, the
@@ -11,6 +11,9 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 //   OFFGRID_REAL_PAGES=http://127.0.0.1:N   e2e/fixtures/pages served on another loopback port
 //                                          (the desktop holds 7878): synthetic pages only
 //   OFFGRID_REAL_VAULT=1                    the desktop's vault holds the demo login for them
+//   OFFGRID_REAL_DECIDER=<id>               run the web task as Decision + Reasoning: this
+//   OFFGRID_REAL_GROUNDER=<id>              Decision model and Grounding specialist, both set
+//                                          from the panel's Tasks pickers
 //
 // Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
 // beyond the prompts below, and nothing here is captured into e2e/screenshots.
@@ -159,8 +162,11 @@ async function webTask(): Promise<void> {
   await screen.getByRole('tab', { name: 'Tasks' }).click()
   const target = screen.getByLabel('Web Use browser')
   const original = await target.inputValue()
+  const strategy = screen.getByLabel('Web Use model strategy')
+  const originalStrategy = await strategy.inputValue()
   try {
     await target.selectOption('default_browser')
+    await useDecisionPlusReasoning(screen)
     await expect(screen.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible({
       timeout: 120_000
     })
@@ -185,7 +191,24 @@ async function webTask(): Promise<void> {
     await panel.getByRole('button', { name: 'Settings' }).click()
     await screen.getByRole('tab', { name: 'Tasks' }).click()
     await screen.getByLabel('Web Use browser').selectOption(original)
+    await screen.getByLabel('Web Use model strategy').selectOption(originalStrategy)
   }
+}
+
+/** Decision + Reasoning: the chat model reasons, the Decision model picks, the specialist grounds. */
+async function useDecisionPlusReasoning(screen: Locator): Promise<void> {
+  const decider = process.env.OFFGRID_REAL_DECIDER
+  const grounder = process.env.OFFGRID_REAL_GROUNDER
+  if (!decider || !grounder) {
+    return
+  }
+  await screen.getByLabel('Grounding specialist model').selectOption(grounder)
+  await screen.getByLabel('Web Use model strategy').selectOption('decision_plus_reasoning')
+  await screen.getByLabel('Web Use decision model').selectOption(decider)
+  // Read back from the desktop: the pickers show what its store now holds.
+  await expect(screen.getByLabel('Web Use model strategy')).toHaveValue('decision_plus_reasoning')
+  await expect(screen.getByLabel('Web Use decision model')).toHaveValue(decider)
+  await expect(screen.getByLabel('Grounding specialist model')).toHaveValue(grounder)
 }
 
 // The vault: made in the desktop with one synthetic login for the synthetic sign-in page (added
