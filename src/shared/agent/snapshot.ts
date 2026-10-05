@@ -48,6 +48,37 @@ export interface PageSnapshot {
   readonly moreElements?: number
   /** True when the page text was longer than the snapshot keeps. */
   readonly textCut?: boolean
+  /** Headings, numbered after the controls: Playwright gives them refs a task can cite. */
+  readonly headings?: readonly SnapshotHeading[]
+}
+
+export interface SnapshotHeading {
+  readonly id: number
+  readonly level: number
+  readonly text: string
+}
+
+const MAX_HEADINGS = 30
+const HEADINGS = 'h1,h2,h3,h4,h5,h6,[role="heading"]'
+
+/** The visible headings, numbered from `firstId`, in document order. */
+function numberHeadings(
+  doc: Document,
+  visible: VisibilityCheck,
+  firstId: number
+): SnapshotHeading[] {
+  const out: SnapshotHeading[] = []
+  for (const el of Array.from(doc.querySelectorAll(HEADINGS))) {
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    if (out.length >= MAX_HEADINGS || !text || el.hasAttribute(ID_ATTR) || !visible(el)) {
+      continue
+    }
+    const id = firstId + out.length
+    el.setAttribute(ID_ATTR, String(id))
+    const level = Number(/^h(\d)$/i.exec(el.tagName)?.[1] ?? el.getAttribute('aria-level') ?? 2)
+    out.push({ id, level, text })
+  }
+  return out
 }
 
 export type VisibilityCheck = (el: Element) => boolean
@@ -150,6 +181,7 @@ export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendere
     el.setAttribute(ID_ATTR, String(id))
     elements.push(describe(el, id))
   }
+  const headings = numberHeadings(doc, visible, elements.length + 1)
   const page = extractPage(doc)
   const textCut = page.text.length > PAGE_TEXT_CHARS
   return {
@@ -158,7 +190,8 @@ export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendere
     text: page.text.slice(0, PAGE_TEXT_CHARS),
     elements,
     ...(moreElements ? { moreElements } : {}),
-    ...(textCut ? { textCut } : {})
+    ...(textCut ? { textCut } : {}),
+    ...(headings.length ? { headings } : {})
   }
 }
 

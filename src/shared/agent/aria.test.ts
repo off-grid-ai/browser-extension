@@ -60,6 +60,20 @@ describe('browser_snapshot', () => {
     expect(lines.at(-1)).toBe('```')
   })
 
+  it('gives headings refs, as Playwright does, so a task can cite one as evidence', () => {
+    // Found against the real desktop: asked for a page's main heading, its model kept acting on
+    // a heading ref this snapshot never had, until the step limit.
+    page('<h1>Synthetic Outfitters</h1><button>Buy</button><h2>Boots</h2>')
+    const r = snap()
+    expect(r.text).toContain('- button "Buy" [ref=e1]')
+    expect(r.text).toContain('- heading "Synthetic Outfitters" [level=1] [ref=e2]')
+    expect(r.text).toContain('- heading "Boots" [level=2] [ref=e3]')
+    // The ref resolves: acting on it is not a stale-ref error.
+    expect(runPageTool(document, { tool: 'browser_click', args: { target: 'e2' } }).isError).toBe(
+      false
+    )
+  })
+
   it('maps tags and input types to roles', () => {
     expect(roleOf({ tag: 'textarea' })).toBe('textbox')
     expect(roleOf({ tag: 'input' })).toBe('textbox')

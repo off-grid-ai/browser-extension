@@ -85,6 +85,9 @@ export function formatAriaSnapshot(s: PageSnapshot): string {
     '- Page Snapshot:',
     '```yaml',
     ...s.elements.map(elementLine),
+    ...(s.headings ?? []).map(
+      (h) => `- heading ${quote(h.text)} [level=${h.level}] [ref=e${h.id}]`
+    ),
     ...text,
     '```',
     ...snapshotNotices(s)
