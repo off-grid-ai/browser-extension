@@ -65,3 +65,6 @@ export function desktopToolsForTask(catalog: readonly DesktopTool[], task: strin
         : tool.description
   }))
 }
+
+/** The user named a desktop task tool: the task is that tool's, so the run offers it alone. */
+export const namesTaskTool = (task: string): boolean => /\b(web_use|computer_use)\b/.test(task)

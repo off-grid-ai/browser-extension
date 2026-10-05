@@ -39,6 +39,8 @@ export interface AgentBodyExtra {
   readonly options?: Readonly<Record<string, number>>
   /** The tools stay listed (the prompt is unchanged) but the model may not call one. */
   readonly noTools?: boolean
+  /** False when the run belongs to a desktop task tool the user named. */
+  readonly browserTools?: boolean
 }
 
 /** Browser tools plus any extra (desktop) tools, in OpenAI format. */
@@ -51,7 +53,7 @@ export function agentBody(
     ...extra.options,
     model,
     messages,
-    tools: [...toolsForRequest(), ...(extra.tools ?? [])],
+    tools: [...(extra.browserTools === false ? [] : toolsForRequest()), ...(extra.tools ?? [])],
     tool_choice: extra.noTools ? 'none' : 'auto',
     // Thinking off for agent steps: each step is a short decision, and a reasoning model
     // spending its budget thinking returned no tool call at all.

@@ -5,7 +5,7 @@ import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type ToolOutcome } from '@shared/agent/run'
 import { actionMayNavigate, canDriveTab, stepLabel } from '@shared/agent/tools'
-import { desktopToolsForTask } from '@shared/agent/desktop-tools'
+import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
@@ -139,6 +139,8 @@ export async function runAgentMode(
           signal: controller.signal,
           extraTools,
           sampling,
+          // A run the user gave to web_use or computer_use is that tool's alone.
+          browserTools: !namesTaskTool(command.prompt),
           ...options
         }),
       run: toolsFor(await startingTab()),

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { DesktopTool } from '../desktop/link'
-import { desktopToolsForTask, MAX_DESCRIPTION, MAX_DESKTOP_TOOLS } from './desktop-tools'
+import {
+  desktopToolsForTask,
+  MAX_DESCRIPTION,
+  MAX_DESKTOP_TOOLS,
+  namesTaskTool
+} from './desktop-tools'
 
 const tool = (name: string, description = `Does ${name}.`): DesktopTool => ({
   name,
@@ -48,5 +53,14 @@ describe('desktopToolsForTask', () => {
     expect(out).toHaveLength(MAX_DESKTOP_TOOLS)
     expect(out[0]?.name).toBe('web_use')
     expect(Math.max(...out.map((t) => t.description.length))).toBe(MAX_DESCRIPTION)
+  })
+})
+
+describe('namesTaskTool', () => {
+  it('is true when the user names a desktop task tool', () => {
+    // Found against the real desktop: told to call web_use, a 2B model used navigate instead.
+    expect(namesTaskTool('Call the web_use tool with the goal: open x')).toBe(true)
+    expect(namesTaskTool('use computer_use to open Settings')).toBe(true)
+    expect(namesTaskTool('find boots on this page')).toBe(false)
   })
 })

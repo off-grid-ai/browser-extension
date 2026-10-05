@@ -32,6 +32,12 @@ describe('agentBody', () => {
     expect(body.tools.length).toBeGreaterThan(5)
   })
 
+  it('can leave the browser tools out, for a run that belongs to a desktop task', () => {
+    const extra = { type: 'function', function: { name: 'web_use' } }
+    const body = JSON.parse(agentBody('m', [], { tools: [extra], browserTools: false }))
+    expect(body.tools).toEqual([extra])
+  })
+
   it('appends extra (desktop) tools after the browser tools', () => {
     const extra = { type: 'function', function: { name: 'web_use' } }
     const body = JSON.parse(agentBody('m', [], { tools: [extra] }))
