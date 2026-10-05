@@ -152,7 +152,8 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
   // The desktop plans the task with thinking on, inside the user's budget: bounded here so a
   // CPU-only machine finishes in minutes.
   test.skip(!PAGES, 'needs the synthetic pages on loopback')
-  test.setTimeout(900_000)
+  // CPU-only machines with three task models swap them per step: minutes each.
+  test.setTimeout(2_400_000)
   await withThinkingBudget(512, webTask)
 })
 
@@ -181,11 +182,11 @@ async function webTask(): Promise<void> {
     // The desktop opened its own tab here and read the page through the extension.
     await expect
       .poll(() => context.pages().some((p) => p.url().startsWith(`${PAGES}/shop.html`)), {
-        timeout: 600_000
+        timeout: 2_000_000
       })
       .toBe(true)
     await expect(panel.getByLabel('Off Grid').last()).toContainText(/Synthetic Outfitters/i, {
-      timeout: 600_000
+      timeout: 2_000_000
     })
   } finally {
     await panel.getByRole('button', { name: 'Settings' }).click()
