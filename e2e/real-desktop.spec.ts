@@ -166,7 +166,7 @@ async function webTask(): Promise<void> {
   const originalStrategy = await strategy.inputValue()
   try {
     await target.selectOption('default_browser')
-    await useDecisionPlusReasoning(screen)
+    await chooseDecisionPlusReasoning(screen)
     await expect(screen.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible({
       timeout: 120_000
     })
@@ -196,7 +196,7 @@ async function webTask(): Promise<void> {
 }
 
 /** Decision + Reasoning: the chat model reasons, the Decision model picks, the specialist grounds. */
-async function useDecisionPlusReasoning(screen: Locator): Promise<void> {
+async function chooseDecisionPlusReasoning(screen: Locator): Promise<void> {
   const decider = process.env.OFFGRID_REAL_DECIDER
   const grounder = process.env.OFFGRID_REAL_GROUNDER
   if (!decider || !grounder) {
