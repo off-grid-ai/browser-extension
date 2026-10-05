@@ -3,7 +3,7 @@
 //
 // Nothing secret is kept here beyond what one open item view shows. Lists carry no secrets.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import type {
@@ -14,6 +14,7 @@ import type {
   VaultResponse
 } from '@shared/vault/protocol'
 import { vaultGate, type VaultGate } from '@shared/vault/gate'
+import { waitForUnlock } from '@shared/vault/wait-unlock'
 import { rpc } from '../rpc'
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
@@ -75,9 +76,33 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     void refresh()
   }, [refresh])
 
+  // Coming back to the panel (after unlocking or locking in the desktop) shows the new state.
+  useEffect(() => {
+    const onFocus = () => void refresh()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refresh])
+
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const unlock = useCallback(async () => {
     await vaultCall({ type: 'requestUnlock' })
-    await refresh()
+    // The password is typed in the desktop's window; follow it there until it unlocks.
+    await waitForUnlock({
+      gate: async () => vaultGate(await vaultCall({ type: 'status' })),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      stopped: () => !mounted.current,
+      now: Date.now
+    })
+    if (mounted.current) {
+      await refresh()
+    }
   }, [refresh])
 
   const lock = useCallback(async () => {
