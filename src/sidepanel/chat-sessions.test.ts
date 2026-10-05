@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest'
+import { portFrame, type ChatEvent } from '@shared/messaging/port'
+import type { PersistedTurn } from '@shared/chat/persisted'
+import { createChatSessions, type SessionDeps } from './chat-sessions'
+import { initialState, reduce } from './chat-state'
+
+/** A fake worker link per tab: records what was posted, and lets a test push events back. */
+function harness() {
+  const links: Array<{
+    posted: unknown[]
+    closed: boolean
+    emit: (e: ChatEvent) => void
+    gone: () => void
+  }> = []
+  const saved: Array<{ chatId: string; turns: readonly PersistedTurn[] }> = []
+  const bound: Record<string, string | null> = {}
+  let ids = 0
+  const deps: SessionDeps = {
+    connect(onEvent, onGone) {
+      const link = {
+        posted: [] as unknown[],
+        closed: false,
+        emit: (e: ChatEvent) => onEvent(portFrame(e)),
+        gone: onGone
+      }
+      links.push(link)
+      return { post: (f) => link.posted.push(f), close: () => (link.closed = true) }
+    },
+    save: (chatId, turns) => saved.push({ chatId, turns }),
+    bind: (tab, chatId) => (bound[tab] = chatId),
+    newId: () => `chat-${++ids}`,
+    now: () => 0
+  }
+  return { sessions: createChatSessions(deps), links, saved, bound }
+}
+
+const sendIn = (h: ReturnType<typeof harness>, tab: string, prompt: string) =>
+  h.sessions.start(
+    tab,
+    { prompt, model: 'm', history: [] },
+    reduce(h.sessions.get(tab).state, { type: 'send', prompt })
+  )
+
+const delta = (content: string): ChatEvent => ({ type: 'delta', content, reasoning: '' })
+
+describe('chat sessions, one per tab', () => {
+  it('a tab nobody used shows a fresh chat', () => {
+    const h = harness()
+    expect(h.sessions.get('7')).toEqual({ chatId: null, state: initialState })
+    expect(h.sessions.has('7')).toBe(false)
+    h.sessions.open('7', null)
+    expect(h.sessions.has('7')).toBe(true)
+  })
+
+  it('keeps a run in its own tab while another tab starts its own', () => {
+    const h = harness()
+    sendIn(h, '1', 'find boots')
+    sendIn(h, '2', 'summarise this')
+    expect(h.links).toHaveLength(2)
+    h.links[0]?.emit(delta('Boots found'))
+    h.links[1]?.emit(delta('A summary'))
+    expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('Boots found')
+    expect(h.sessions.get('2').state.messages.at(-1)?.content).toBe('A summary')
+    expect(h.sessions.get('1').chatId).not.toBe(h.sessions.get('2').chatId)
+  })
+
+  it('binds a tab to its chat on the first send, so reopening the panel finds it', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    expect(h.bound['1']).toBe('chat-1')
+  })
+
+  it('saves a turn once it settles, not mid-stream', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    h.links[0]?.emit(delta('a'))
+    expect(h.saved).toHaveLength(0)
+    h.links[0]?.emit({ type: 'done' })
+    expect(h.saved).toEqual([{ chatId: 'chat-1', turns: expect.any(Array) as unknown }])
+    expect(h.saved[0]?.turns.map((t) => t.content)).toEqual(['q', 'a'])
+  })
+
+  it('opening a saved chat in a tab never re-saves it', () => {
+    const h = harness()
+    h.sessions.open('1', {
+      id: 'old',
+      turns: [
+        { role: 'user', content: 'q' },
+        { role: 'assistant', content: 'a' }
+      ]
+    })
+    expect(h.sessions.get('1').chatId).toBe('old')
+    expect(h.sessions.get('1').state.messages).toHaveLength(2)
+    expect(h.saved).toHaveLength(0)
+    expect(h.bound['1']).toBe('old')
+  })
+
+  it('opening another chat ends the run there, keeps what it had, and ignores late tokens', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    h.links[0]?.emit(delta('partial'))
+    h.sessions.open('1', null)
+    expect(h.links[0]?.closed).toBe(true)
+    expect(h.saved[0]?.turns.map((t) => t.content)).toEqual(['q', 'partial'])
+    h.links[0]?.emit(delta(' late'))
+    expect(h.sessions.get('1').state).toEqual(initialState)
+  })
+
+  it('a closed tab stops its run, saves it and forgets the binding', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    h.links[0]?.emit(delta('a'))
+    h.sessions.drop('1')
+    expect(h.links[0]?.closed).toBe(true)
+    expect(h.saved).toHaveLength(1)
+    expect(h.bound['1']).toBeNull()
+    expect(h.sessions.get('1').chatId).toBeNull()
+    h.sessions.drop('1')
+  })
+
+  it('cancel stops only that tab', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    sendIn(h, '2', 'q')
+    h.sessions.cancel('2')
+    expect(h.links[0]?.posted).toHaveLength(1)
+    expect(h.links[1]?.posted.at(-1)).toEqual(portFrame({ type: 'cancel' }))
+  })
+
+  it('a worker that dies mid-run closes out the turn; an idle one is routine', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    h.links[0]?.gone()
+    expect(h.sessions.get('1').state.busy).toBe(false)
+    expect(h.sessions.get('1').state.messages.at(-1)?.error).toBeTruthy()
+    sendIn(h, '1', 'again')
+    expect(h.links).toHaveLength(2)
+    h.links[1]?.emit({ type: 'done' })
+    const before = h.sessions.get('1')
+    h.links[1]?.gone()
+    expect(h.sessions.get('1')).toBe(before)
+  })
+
+  it('a local edit is saved and seen by subscribers', () => {
+    const h = harness()
+    sendIn(h, '1', 'q')
+    h.links[0]?.emit({ type: 'done' })
+    let seen = 0
+    const off = h.sessions.subscribe(() => seen++)
+    h.sessions.edit('1', { type: 'show', index: 1, version: 0 })
+    off()
+    h.sessions.edit('1', { type: 'show', index: 1, version: 0 })
+    expect(seen).toBe(1)
+    expect(h.saved).toHaveLength(3)
+  })
+
+  it('a chat started before the tab was known moves to that tab, and keeps streaming there', () => {
+    const h = harness()
+    sendIn(h, '', 'early question')
+    h.sessions.adopt('', '5')
+    expect(h.sessions.has('')).toBe(false)
+    expect(h.bound).toEqual({ '': null, '5': 'chat-1' })
+    h.links[0]?.emit(delta('answer'))
+    expect(h.sessions.get('5').state.messages.map((m) => m.content)).toEqual([
+      'early question',
+      'answer'
+    ])
+  })
+
+  it('never adopts over a tab that already has a chat, or from nothing', () => {
+    const h = harness()
+    h.sessions.adopt('', '5')
+    expect(h.sessions.has('5')).toBe(false)
+    sendIn(h, '', 'a')
+    sendIn(h, '5', 'b')
+    h.sessions.adopt('', '5')
+    expect(h.sessions.get('5').state.messages[0]?.content).toBe('b')
+    expect(h.sessions.get('').state.messages[0]?.content).toBe('a')
+  })
+})

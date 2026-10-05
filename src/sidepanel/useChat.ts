@@ -1,21 +1,17 @@
-// The chat hook: owns the port connection and the active chat's place in the library.
+// The chat hook: one chat per browser tab (chat-sessions.ts) and the library around them.
 //
-// A SHELL — it wires a runtime port to the reducer in chat-state.ts and the library store to
-// shared/chat/library.ts, and holds no decisions of its own. Excluded from coverage; the
-// transcript and library logic it drives are unit tested, and the wiring is covered by e2e.
+// A SHELL — it wires runtime ports and the tab the panel is beside to the session store, and
+// the library store to shared/chat/library.ts, and holds no decisions of its own. Excluded
+// from coverage; the sessions, transcript and library logic it drives are unit tested, and
+// the wiring is covered by e2e.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
-import { CHAT_PORT, parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import { CHAT_PORT, type ChatCommand } from '@shared/messaging/port'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
-import {
-  historyFor,
-  initialState,
-  promptFor,
-  reduce,
-  transcriptFor,
-  type ChatState
-} from './chat-state'
+import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
+import { createChatSessions, type ChatSessions, type SessionLink } from './chat-sessions'
+import { useActiveTab } from './useActiveTab'
 import {
   loadLibrary,
   onLibrarySynced,
@@ -25,6 +21,10 @@ import {
   saveChat,
   type ChatOrigins
 } from './library-store'
+
+/** Which chat each tab shows, for as long as the browser session lasts. */
+const TAB_CHATS_KEY = 'offgrid.tabChats'
+type TabChats = Record<string, string>
 
 export type { Message } from './chat-state'
 
@@ -53,62 +53,61 @@ export interface UseChat extends ChatState {
 }
 
 export function useChat(): UseChat {
-  const [state, setState] = useState<ChatState>(initialState)
   const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
-  const [chatId, setChatId] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
   const [origins, setOrigins] = useState<ChatOrigins>({})
-  const portRef = useRef<browser.Runtime.Port | null>(null)
-  // Mirrors, so callbacks can read current values without rebuilding on every token.
-  const stateRef = useRef<ChatState>(initialState)
-  stateRef.current = state
-  const chatIdRef = useRef<string | null>(null)
-  chatIdRef.current = chatId
-  // Set when a turn is sent, cleared when it is saved. Opening an old chat must not re-save
-  // it, or merely reading a conversation would bump it to the top of the history.
-  const dirtyRef = useRef(false)
+  const tabChats = useRef<TabChats | null>(null)
 
-  // Connecting is a function, not a one-shot effect, because an MV3 service worker is
-  // terminated on idle and takes the port with it.
-  const connect = useCallback((): browser.Runtime.Port => {
-    const port = browser.runtime.connect({ name: CHAT_PORT })
-    port.onMessage.addListener((raw: unknown) => {
-      const event = parseEvent(raw)
-      if (event) {
-        setState((s) => reduce(s, { type: 'event', event, at: Date.now() }))
-      }
-    })
-    port.onDisconnect.addListener(() => {
-      portRef.current = null
-      // An idle worker shutdown is routine; only an in-flight turn is worth an error.
-      setState((s) => (s.busy ? reduce(s, { type: 'disconnected' }) : s))
-    })
-    portRef.current = port
-    return port
-  }, [])
+  const sessions = useMemo<ChatSessions>(
+    () =>
+      createChatSessions({
+        connect: (onEvent, onGone): SessionLink => {
+          const port = browser.runtime.connect({ name: CHAT_PORT })
+          port.onMessage.addListener(onEvent)
+          port.onDisconnect.addListener(onGone)
+          return { post: (frame) => port.postMessage(frame), close: () => port.disconnect() }
+        },
+        save: (id, turns) => void saveChat(id, turns).then(setLibrary),
+        bind: (tab, id) => {
+          const next = { ...(tabChats.current ?? {}) }
+          if (id) {
+            next[tab] = id
+          } else {
+            delete next[tab]
+          }
+          tabChats.current = next
+          void browser.storage.session.set({ [TAB_CHATS_KEY]: next }).catch(() => undefined)
+        },
+        newId: () => crypto.randomUUID(),
+        now: () => Date.now()
+      }),
+    []
+  )
 
+  const tab = useActiveTab(useCallback((closed: string) => sessions.drop(closed), [sessions])) ?? ''
+  // Plain state, not useSyncExternalStore: a store change then renders in the same batch as
+  // the composer clearing, instead of a frame with the turn sent and its text still typed.
+  const [session, setSession] = useState(() => sessions.get(tab))
   useEffect(() => {
-    const port = connect()
-    return () => {
-      portRef.current = null
-      port.disconnect()
-    }
-  }, [connect])
+    setSession(sessions.get(tab))
+    return sessions.subscribe(() => setSession(sessions.get(tab)))
+  }, [sessions, tab])
+  const current = useRef(session)
+  current.current = session
 
-  // Load the library and resume the most recent chat, the way reopening ChatGPT lands you
-  // back where you were.
+  // Load the library and which chat each tab had, then bring in the desktop's chats.
   useEffect(() => {
     let cancelled = false
-    void loadLibrary().then((loaded) => {
+    void Promise.all([
+      loadLibrary(),
+      browser.storage.session.get(TAB_CHATS_KEY).catch(() => ({}))
+    ]).then(([lib, stored]) => {
       if (cancelled) {
         return
       }
-      setLibrary(loaded)
-      const latest = loaded.chats[0]
-      if (latest && stateRef.current.messages.length === 0 && chatIdRef.current === null) {
-        setChatId(latest.id)
-        setState(reduce(initialState, { type: 'restore', turns: latest.turns }))
-      }
-      // Then bring in chats from the desktop's list (and from the phone, via the desktop).
+      tabChats.current = ((stored as Record<string, unknown>)[TAB_CHATS_KEY] as TabChats) ?? {}
+      setLibrary(lib)
+      setLoaded(true)
       void pullFromDesktop().then((pulled) => {
         if (!cancelled && pulled) {
           setLibrary(pulled.library)
@@ -120,6 +119,19 @@ export function useChat(): UseChat {
       cancelled = true
     }
   }, [])
+
+  // A tab shows the chat it had; one nobody used yet starts fresh, as ChatGPT's panel does.
+  // Anything sent before the tab was known belongs to it.
+  useEffect(() => {
+    if (tab) {
+      sessions.adopt('', tab)
+    }
+    if (loaded && tab && !sessions.has(tab)) {
+      const id = tabChats.current?.[tab]
+      const chat = id ? library.chats.find((c) => c.id === id) : undefined
+      sessions.open(tab, chat ?? null)
+    }
+  }, [loaded, tab, library, sessions])
 
   useEffect(
     () =>
@@ -134,35 +146,20 @@ export function useChat(): UseChat {
     []
   )
 
-  // Save whenever a turn settles. Gated on `busy` so this writes once per exchange.
-  useEffect(() => {
-    if (!state.busy && dirtyRef.current && state.messages.length > 0 && chatId) {
-      dirtyRef.current = false
-      void saveChat(chatId, transcriptFor(state)).then(setLibrary)
-    }
-  }, [state, chatId])
-
   // `base` is the conversation the model sees (history is computed BEFORE this turn is
   // appended; the worker keeps no state); `next` is what the panel shows once it is sent.
   const post = useCallback(
     (prompt: string, options: SendOptions, turn: { base: ChatState; next: ChatState }) => {
-      const port = portRef.current ?? connect()
-      const history = historyFor(turn.base)
-      if (chatIdRef.current === null) {
-        setChatId(crypto.randomUUID())
-      }
-      dirtyRef.current = true
-      setState(turn.next)
-      port.postMessage(portFrame({ type: 'start', prompt, history, ...options }))
+      sessions.start(tab, { prompt, history: historyFor(turn.base), ...options }, turn.next)
     },
-    [connect]
+    [sessions, tab]
   )
 
   const send = useCallback<UseChat['send']>(
     (prompt, options) => {
       const trimmed = prompt.trim()
       if (trimmed) {
-        const base = stateRef.current
+        const base = current.current.state
         post(trimmed, options, {
           base,
           next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
@@ -174,14 +171,14 @@ export function useChat(): UseChat {
 
   const regenerate = useCallback<UseChat['regenerate']>(
     (options, index) => {
-      const current = stateRef.current
-      const answer = index ?? current.messages.length - 1
-      const prompt = promptFor(current, answer)
-      if (prompt && !current.busy) {
+      const state = current.current.state
+      const answer = index ?? state.messages.length - 1
+      const prompt = promptFor(state, answer)
+      if (prompt && !state.busy) {
         // That answer stays as an earlier version (‹ 1/2 ›); what came after it goes.
         post(prompt, options, {
-          base: reduce(current, { type: 'retract', index: answer }),
-          next: reduce(current, { type: 'again', at: Date.now(), index: answer })
+          base: reduce(state, { type: 'retract', index: answer }),
+          next: reduce(state, { type: 'again', at: Date.now(), index: answer })
         })
       }
     },
@@ -190,10 +187,10 @@ export function useChat(): UseChat {
 
   const askAgainFrom = useCallback<UseChat['askAgainFrom']>(
     (index, prompt, options) => {
-      const current = stateRef.current
+      const state = current.current.state
       const trimmed = prompt.trim()
-      const base = reduce(current, { type: 'rewind', index })
-      if (trimmed && base !== current) {
+      const base = reduce(state, { type: 'rewind', index })
+      if (trimmed && base !== state) {
         post(trimmed, options, {
           base,
           next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
@@ -203,38 +200,26 @@ export function useChat(): UseChat {
     [post]
   )
 
-  const showVersion = useCallback((index: number, version: number) => {
-    dirtyRef.current = true
-    setState((s) => reduce(s, { type: 'show', index, version }))
-  }, [])
-
-  const cancel = useCallback(() => {
-    portRef.current?.postMessage(portFrame({ type: 'cancel' }))
-  }, [])
-
-  const newChat = useCallback(() => {
-    // Cancel anything in flight first, or its deltas land in the fresh transcript.
-    portRef.current?.postMessage(portFrame({ type: 'cancel' }))
-    setChatId(null)
-    setState(initialState)
-  }, [])
+  const showVersion = useCallback(
+    (index: number, version: number) => sessions.edit(tab, { type: 'show', index, version }),
+    [sessions, tab]
+  )
+  const cancel = useCallback(() => sessions.cancel(tab), [sessions, tab])
+  const newChat = useCallback(() => sessions.open(tab, null), [sessions, tab])
 
   const openChat = useCallback(
     (id: string) => {
       const chat = library.chats.find((c) => c.id === id)
-      if (!chat) {
-        return
+      if (chat) {
+        sessions.open(tab, chat)
       }
-      portRef.current?.postMessage(portFrame({ type: 'cancel' }))
-      setChatId(chat.id)
-      setState(reduce(initialState, { type: 'restore', turns: chat.turns }))
     },
-    [library]
+    [library, sessions, tab]
   )
 
   const deleteChat = useCallback(
     (id: string) => {
-      if (id === chatIdRef.current) {
+      if (id === current.current.chatId) {
         newChat()
       }
       void removeChat(id).then(setLibrary)
@@ -248,8 +233,8 @@ export function useChat(): UseChat {
   }, [newChat])
 
   return {
-    ...state,
-    chatId,
+    ...session.state,
+    chatId: session.chatId,
     library,
     origins,
     send,

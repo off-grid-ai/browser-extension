@@ -108,10 +108,41 @@ test.describe('agent mode', () => {
     await other.goto('http://127.0.0.1:7878/pages/login.html')
     await other.bringToFront()
 
+    // The run's answer is in the first tab's chat.
+    await expect(shop.getByText('Results for boots')).toBeVisible({ timeout: 20_000 })
+    await shop.bringToFront()
     await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
-    await expect(shop.getByText('Results for boots')).toBeVisible()
     await expect(other).toHaveURL(/login\.html$/)
     await expect(other.getByText('Results for boots')).toHaveCount(0)
+  })
+
+  test('each tab has its own chat, and a run keeps going in its tab while another is shown', async () => {
+    // Reported: "GPT does this thing where each tab gets a new chat. We should do the same."
+    ;({ context, gateway } = await launch('agent'))
+    const { page: shop, panel } = await pageWithPanel(
+      context,
+      'http://127.0.0.1:7878/pages/shop.html'
+    )
+    gateway!.pace.agentDelayMs = 800
+    await panel.getByRole('button', { name: 'Add' }).click()
+    await panel.getByRole('menuitemcheckbox', { name: 'Agent' }).click()
+    await send(panel, 'Search this store for boots')
+    await expect.poll(() => gateway?.chatBodies().length).toBeGreaterThan(0)
+
+    // Another tab: a fresh chat, with the run nowhere in it.
+    const other = await context.newPage()
+    await other.goto('http://127.0.0.1:7878/pages/login.html')
+    await other.bringToFront()
+    await expect(panel.getByText('Search this store for boots')).toHaveCount(0)
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toBeEnabled()
+    await panel.screenshot({ path: 'e2e/screenshots/tab-chats-other-tab.png' })
+
+    // Back on the first tab: its run finished while the user was away, in its own chat.
+    await shop.bringToFront()
+    await expect(panel.getByText('Search this store for boots')).toBeVisible()
+    await expect(panel.getByText('Searched for boots: 3 results')).toBeVisible({ timeout: 20_000 })
+    await expect(shop.getByText('Results for boots')).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/tab-chats-back.png' })
   })
 
   test('calls a desktop tool once paired, alongside the browser tools', async () => {

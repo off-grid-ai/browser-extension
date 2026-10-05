@@ -78,6 +78,7 @@ export default defineConfig({
         'src/background/browser-tasks.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
+        'src/sidepanel/useActiveTab.ts',
         'src/sidepanel/library-store.ts',
         'src/sidepanel/rpc.ts',
         'src/sidepanel/usePrefs.ts',
