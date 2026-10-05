@@ -8,6 +8,8 @@ import type { CatalogKind } from '@shared/capabilities'
 import type { Features } from '@shared/features'
 import type { CaptureResult } from '@shared/messaging/contracts'
 import { Chip, Composer } from './Composer'
+import { QueuedMessages } from './QueuedMessages'
+import { composerPlaceholder, sendNowKeys, type Queued } from './composer-keys'
 import { IconButton } from './IconButton'
 import { rpc } from './rpc'
 import { modeRequest, type SubmitRequest } from './useSubmit'
@@ -17,7 +19,10 @@ import type { NoticeSink } from './Banner'
 
 export interface ChatComposerProps {
   readonly busy: boolean
+  /** Stops the reply to send something now; what is queued then goes. */
   readonly onCancel: () => void
+  /** The Stop button: the reply stops and the queue waits. */
+  readonly onStop: () => void
   readonly canSend: boolean
   readonly features: Features
   /** Open the Models screen on a tab, for a feature that needs a model installed. */
@@ -25,7 +30,11 @@ export interface ChatComposerProps {
   readonly enterToSend: boolean
   readonly onNotice: NoticeSink
   readonly submit: (request: SubmitRequest) => Promise<boolean>
-  /** Text to put in the composer (a message's Edit); a new `at` applies it again. */
+  /** Messages written while a reply runs, and what can be done with them. */
+  readonly queue: readonly Queued[]
+  readonly onQueue: (text: string, now?: boolean) => void
+  readonly onUnqueue: (index: number) => void
+  readonly onSendQueuedNow: (index: number) => void
   /** The mode on the chip (chat, Agent, Image), as it changes. */
   readonly onModeChange?: (mode: ChatMode) => void
 }
@@ -103,28 +112,50 @@ export function ChatComposer(props: ChatComposerProps) {
     }
   }, [props, draft, pending, special, mode])
 
+  // While a reply runs: Enter queues the draft; Cmd/Ctrl+Enter stops the reply and sends it.
+  const queueDraft = (now: boolean) => {
+    if (draft.trim()) {
+      props.onQueue(draft, now)
+      setDraft('')
+    }
+    if (now) {
+      props.onCancel()
+    }
+  }
+  const keys = sendNowKeys(navigator.platform)
+
   return (
     <Composer
       draft={draft}
+      onQueue={() => queueDraft(false)}
+      onSendNow={() => queueDraft(true)}
+      above={
+        <QueuedMessages
+          queue={props.queue}
+          sendNowKeys={keys}
+          onSendNow={(i) => {
+            props.onSendQueuedNow(i)
+            props.onCancel()
+          }}
+          onRemove={props.onUnqueue}
+        />
+      }
       onDraftChange={setDraft}
       onSubmit={() => void send()}
       busy={props.busy}
-      onCancel={props.onCancel}
+      onCancel={props.onStop}
       canSend={Boolean(draft.trim()) && props.canSend}
       canAttachImage={canAttachImage && !special}
       pendingImage={special ? null : pending}
       onAttachImage={() => void attachScreenshot()}
       onRemoveImage={() => setPending(null)}
       enterToSend={props.enterToSend}
-      placeholder={
-        recorder.state === 'recording'
-          ? 'Listening...'
-          : imageMode
-            ? 'Describe an image'
-            : agentMode
-              ? 'What should I do on this page?'
-              : 'Ask anything'
-      }
+      placeholder={composerPlaceholder({
+        recording: recorder.state === 'recording',
+        busy: props.busy,
+        mode,
+        sendNowKeys: keys
+      })}
       menuItems={[
         features.imageGeneration
           ? {

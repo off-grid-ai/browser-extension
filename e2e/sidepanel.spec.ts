@@ -306,6 +306,70 @@ test.describe('side panel chat', () => {
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-no-projector.png' })
   })
 
+  test('queues messages while a reply runs, and sends them together when it ends', async () => {
+    // Asked for: Enter queues; queued messages have send now and remove; Cmd/Ctrl+Enter sends
+    // now; "so that I can send multiple messages together".
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    gateway!.pace.chatDelayMs = 2500
+    const lastAsked = (n: number) =>
+      (
+        JSON.parse(gateway?.chatBodies()[n] ?? '{}') as { messages?: Array<{ content: string }> }
+      ).messages?.at(-1)?.content
+    const box = page.getByRole('textbox', { name: 'Message' })
+    const queued = page.getByRole('list', { name: 'Queued messages' })
+
+    await send(page, 'first')
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+    for (const text of ['second', 'third', 'never mind']) {
+      await box.fill(text)
+      await box.press('Enter')
+    }
+    await expect(queued.getByRole('listitem')).toHaveCount(3)
+    await queued
+      .getByRole('listitem')
+      .filter({ hasText: 'never mind' })
+      .getByRole('button', { name: 'Remove from queue' })
+      .click()
+    await expect(queued.getByRole('listitem')).toHaveCount(2)
+    await page.screenshot({ path: 'e2e/screenshots/sidepanel-queued.png' })
+
+    // The reply ends: what is queued goes together, as one message.
+    await expect.poll(() => gateway?.chatBodies().length, { timeout: 10_000 }).toBe(2)
+    expect(lastAsked(1)).toBe('second\n\nthird')
+    await expect(queued).toHaveCount(0)
+
+    // Ctrl+Enter (Cmd+Enter on a Mac) sends now: the running reply stops.
+    await box.fill('urgent')
+    await box.press('Control+Enter')
+    await expect.poll(() => gateway?.chatBodies().length, { timeout: 10_000 }).toBe(3)
+    expect(lastAsked(2)).toBe('urgent')
+
+    // A queued message's own send-now button does the same for it.
+    await box.fill('one more')
+    await box.press('Enter')
+    await queued.getByRole('button', { name: /^Send now/ }).click()
+    await expect.poll(() => gateway?.chatBodies().length, { timeout: 10_000 }).toBe(4)
+    expect(lastAsked(3)).toBe('one more')
+  })
+
+  test('Stop leaves what is queued waiting', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    gateway!.pace.chatDelayMs = 2500
+    await send(page, 'first')
+    const box = page.getByRole('textbox', { name: 'Message' })
+    await box.fill('later')
+    await box.press('Enter')
+    await page.getByRole('button', { name: 'Stop' }).click()
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+    await page.waitForTimeout(500)
+    expect(gateway?.chatBodies()).toHaveLength(1)
+    await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('later')
+  })
+
   test('holds context across turns', async () => {
     // The panel replays the transcript on every request because the MV3 worker is terminated
     // on idle. Asserted by inspecting what the stub actually received.

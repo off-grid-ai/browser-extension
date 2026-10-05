@@ -7,12 +7,19 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowUp, Camera, Plus, Stop, X } from '@phosphor-icons/react'
 import { Menu, type MenuItem } from './Menu'
+import { keyAction, type KeyAction } from './composer-keys'
 import { IconButton } from './IconButton'
 
 export interface ComposerProps {
   readonly draft: string
   readonly onDraftChange: (value: string) => void
   readonly onSubmit: () => void
+  /** Enter while a reply runs (composer-keys.ts): the draft waits for it to end. */
+  readonly onQueue?: () => void
+  /** Cmd/Ctrl+Enter while a reply runs: it stops and the draft goes now. */
+  readonly onSendNow?: () => void
+  /** Above the box: the queued messages. */
+  readonly above?: ReactNode
   readonly busy: boolean
   readonly onCancel: () => void
   readonly canSend: boolean
@@ -47,6 +54,7 @@ export function Composer(props: ComposerProps) {
   return (
     <footer className="relative px-2.5 pb-2.5 pt-1">
       {menuOpen && <Menu items={items} onClose={() => setMenuOpen(false)} placement="above" />}
+      {props.above}
       <div className="rounded-md border border-border-light bg-surface px-2 pb-1.5 pt-2 focus-within:border-text-muted">
         {props.pendingImage && (
           <div className="relative mb-2 ml-1 inline-block">
@@ -71,11 +79,25 @@ export function Composer(props: ComposerProps) {
           value={props.draft}
           onChange={(e) => props.onDraftChange(e.target.value)}
           onKeyDown={(e) => {
-            // Enter sends, Shift+Enter newlines — the convention every chat surface uses.
-            const chord = props.enterToSend === false ? e.metaKey || e.ctrlKey : !e.shiftKey
-            if (e.key === 'Enter' && chord && !e.nativeEvent.isComposing) {
+            const action = keyAction(
+              {
+                key: e.key,
+                shift: e.shiftKey,
+                mod: e.metaKey || e.ctrlKey,
+                composing: e.nativeEvent.isComposing
+              },
+              { enterToSend: props.enterToSend !== false, busy: props.busy }
+            )
+            const run: Record<KeyAction, (() => void) | undefined> = {
+              none: undefined,
+              send: props.onSubmit,
+              queue: props.onQueue,
+              sendNow: props.onSendNow
+            }
+            const handler = run[action]
+            if (handler) {
               e.preventDefault()
-              props.onSubmit()
+              handler()
             }
           }}
           placeholder={props.placeholder ?? 'Ask anything'}

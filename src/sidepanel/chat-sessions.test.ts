@@ -46,7 +46,7 @@ const delta = (content: string): ChatEvent => ({ type: 'delta', content, reasoni
 describe('chat sessions, one per tab', () => {
   it('a tab nobody used shows a fresh chat', () => {
     const h = harness()
-    expect(h.sessions.get('7')).toEqual({ chatId: null, state: initialState })
+    expect(h.sessions.get('7')).toEqual({ chatId: null, state: initialState, queue: [] })
     expect(h.sessions.has('7')).toBe(false)
     h.sessions.open('7', null)
     expect(h.sessions.has('7')).toBe(true)
@@ -190,5 +190,40 @@ describe('chat sessions, one per tab', () => {
     expect(tabIdOf('7')).toEqual({ tabId: 7 })
     expect(tabIdOf('panel')).toEqual({})
     expect(tabIdOf('')).toEqual({})
+  })
+
+  it('queues messages per tab, and sends them together once the reply ends', () => {
+    const h = harness()
+    h.sessions.enqueue('1', 'also check sizes')
+    h.sessions.enqueue('1', '   ')
+    h.sessions.enqueue('1', 'and colours')
+    h.sessions.enqueue('2', 'other tab')
+    expect(h.sessions.get('1').queue.map((q) => q.text)).toEqual([
+      'also check sizes',
+      'and colours'
+    ])
+    expect(h.sessions.takeNext('1')).toBe('also check sizes\n\nand colours')
+    expect(h.sessions.get('1').queue).toEqual([])
+    expect(h.sessions.get('2').queue).toHaveLength(1)
+    expect(h.sessions.takeNext('1')).toBeNull()
+  })
+
+  it('removes a queued message, or sends one now on its own', () => {
+    const h = harness()
+    for (const t of ['a', 'b', 'c']) {
+      h.sessions.enqueue('1', t)
+    }
+    h.sessions.unqueue('1', 0)
+    h.sessions.sendQueuedNow('1', 1)
+    expect(h.sessions.takeNext('1')).toBe('c')
+    expect(h.sessions.get('1').queue).toEqual([{ text: 'b' }])
+  })
+
+  it('queues what is sent now from the composer ahead of the rest', () => {
+    const h = harness()
+    h.sessions.enqueue('1', 'later')
+    h.sessions.enqueue('1', 'urgent', true)
+    expect(h.sessions.takeNext('1')).toBe('urgent')
+    expect(h.sessions.takeNext('1')).toBe('later')
   })
 })

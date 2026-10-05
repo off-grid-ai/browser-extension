@@ -40,8 +40,8 @@ export interface StubGateway {
   chatBodies(): string[]
   /** Model, settings and media routes: state plus a request log. */
   readonly management: ManagementState
-  /** How long the scripted agent waits before each reply, in ms. */
-  readonly pace: { agentDelayMs: number }
+  /** How long the scripted agent, and an 'ok' chat reply, wait before answering, in ms. */
+  readonly pace: { agentDelayMs: number; chatDelayMs: number }
   /** The desktop's extension bridge: real pairing and sealed calls over demo data. */
   readonly desktop: StubDesktopBridge
   close(): Promise<void>
@@ -54,7 +54,7 @@ export async function startStubGateway(
   scenario: Scenario = 'ok',
   port = 7878
 ): Promise<StubGateway> {
-  const pace = { agentDelayMs: 0 }
+  const pace = { agentDelayMs: 0, chatDelayMs: 0 }
   const chatBodies: string[] = []
   const management = createManagementState()
   const desktop = await createStubDesktopBridge()
@@ -202,9 +202,17 @@ export async function startStubGateway(
         })
         return
       }
-      res.write(frame(' from the stub'))
-      res.write('data: [DONE]\n\n')
-      res.end()
+      const finish = () => {
+        res.write(frame(' from the stub'))
+        res.write('data: [DONE]\n\n')
+        res.end()
+      }
+      // A reply that takes a while, so a test can act while it runs (the message queue).
+      if (pace.chatDelayMs > 0) {
+        setTimeout(finish, pace.chatDelayMs)
+      } else {
+        finish()
+      }
       return
     }
 

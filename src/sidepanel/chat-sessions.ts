@@ -8,6 +8,7 @@
 import { parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
 import { initialState, reduce, transcriptFor, type ChatAction, type ChatState } from './chat-state'
 import type { PersistedTurn } from '@shared/chat/persisted'
+import { nextToSend, type Queued } from './composer-keys'
 
 /** A run's link to the worker: one per tab, so runs in two tabs never mix. */
 export interface SessionLink {
@@ -28,11 +29,14 @@ export interface SessionDeps {
 export interface Session {
   readonly chatId: string | null
   readonly state: ChatState
+  /** Messages written while a reply runs, sent when it ends (composer-keys.ts nextToSend). */
+  readonly queue: readonly Queued[]
 }
 
 interface Live {
   chatId: string | null
   state: ChatState
+  queue: Queued[]
   link: SessionLink | null
   /** Set when a turn is sent, cleared when it is saved: reading a chat never re-saves it. */
   dirty: boolean
@@ -44,7 +48,7 @@ interface Live {
 export const tabIdOf = (tab: string): { tabId?: number } =>
   /^\d{1,15}$/.test(tab) ? { tabId: Number(tab) } : {}
 
-const EMPTY: Session = { chatId: null, state: initialState }
+const EMPTY: Session = { chatId: null, state: initialState, queue: [] }
 
 export interface ChatSessions {
   get(tab: string): Session
@@ -61,6 +65,14 @@ export interface ChatSessions {
   /** A local change to the transcript (showing another version) that should be saved. */
   edit(tab: string, action: ChatAction): void
   cancel(tab: string): void
+  /** Queues a message written while the reply runs; `now` sends it on its own, first. */
+  enqueue(tab: string, text: string, now?: boolean): void
+  /** Removes one queued message. */
+  unqueue(tab: string, index: number): void
+  /** Marks one queued message to go now, on its own, once the reply stops. */
+  sendQueuedNow(tab: string, index: number): void
+  /** Takes what goes next from the queue (nextToSend), leaving the rest queued. */
+  takeNext(tab: string): string | null
   /** Gives `from`'s chat, run and all, to `to` when `to` has none: a chat started before the
    *  panel knew its tab belongs to that tab. */
   adopt(from: string, to: string): void
@@ -74,7 +86,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
   const listeners = new Set<() => void>()
   const notify = (s?: Live) => {
     if (s) {
-      s.snap = { chatId: s.chatId, state: s.state }
+      s.snap = { chatId: s.chatId, state: s.state, queue: s.queue }
     }
     listeners.forEach((l) => l())
   }
@@ -82,7 +94,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
   const live = (tab: string): Live => {
     let s = sessions.get(tab)
     if (!s) {
-      s = { ...EMPTY, link: null, dirty: false, snap: EMPTY }
+      s = { ...EMPTY, queue: [], link: null, dirty: false, snap: EMPTY }
       sessions.set(tab, s)
     }
     return s
@@ -172,6 +184,37 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
     },
 
     cancel,
+
+    enqueue(tab, text, now = false) {
+      const s = live(tab)
+      if (text.trim()) {
+        s.queue = [...s.queue, now ? { text, now } : { text }]
+        notify(s)
+      }
+    },
+
+    unqueue(tab, index) {
+      const s = live(tab)
+      s.queue = s.queue.filter((_, i) => i !== index)
+      notify(s)
+    },
+
+    sendQueuedNow(tab, index) {
+      const s = live(tab)
+      // One at a time: the one asked for now, the rest in order after it.
+      s.queue = s.queue.map((q, i) =>
+        i === index ? { text: q.text, now: true } : { text: q.text }
+      )
+      notify(s)
+    },
+
+    takeNext(tab) {
+      const s = live(tab)
+      const next = nextToSend(s.queue)
+      s.queue = next?.rest ?? []
+      notify(s)
+      return next?.text ?? null
+    },
 
     adopt(from, to) {
       const s = sessions.get(from)

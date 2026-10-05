@@ -12,6 +12,7 @@ import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, type ChatSessions, type SessionLink } from './chat-sessions'
 import { useActiveTab } from './useActiveTab'
+import type { Queued } from './composer-keys'
 import {
   loadLibrary,
   onLibrarySynced,
@@ -50,6 +51,13 @@ export interface UseChat extends ChatState {
   openChat(id: string): void
   deleteChat(id: string): void
   deleteAllChats(): void
+  /** This tab's queued messages (composer-keys.ts). */
+  readonly queue: readonly Queued[]
+  enqueue(text: string, now?: boolean): void
+  unqueue(index: number): void
+  sendQueuedNow(index: number): void
+  /** What goes next once the reply ends, taken off the queue. */
+  takeNext(): string | null
 }
 
 export function useChat(): UseChat {
@@ -232,8 +240,21 @@ export function useChat(): UseChat {
     void removeAllChats().then(setLibrary)
   }, [newChat])
 
+  const enqueue = useCallback(
+    (text: string, now?: boolean) => sessions.enqueue(tab, text, now),
+    [sessions, tab]
+  )
+  const unqueue = useCallback((i: number) => sessions.unqueue(tab, i), [sessions, tab])
+  const sendQueuedNow = useCallback((i: number) => sessions.sendQueuedNow(tab, i), [sessions, tab])
+  const takeNext = useCallback(() => sessions.takeNext(tab), [sessions, tab])
+
   return {
     ...session.state,
+    queue: session.queue,
+    enqueue,
+    unqueue,
+    sendQueuedNow,
+    takeNext,
     chatId: session.chatId,
     library,
     origins,
