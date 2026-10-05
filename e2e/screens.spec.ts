@@ -85,11 +85,17 @@ test.describe('models and settings', () => {
     await expect(screen.getByLabel('Maximum tool calls')).toHaveValue('25')
     await expect(screen.getByLabel('Thinking budget')).toHaveValue('0')
     await expect(screen.getByLabel('Speculative decoding')).toHaveValue('off')
+    // A change reaches the desktop, not just the screen.
+    await screen.getByLabel('Thinking budget').selectOption('512')
+    await screen.getByLabel('Speculative decoding').selectOption('ngram')
+    await expect
+      .poll(() => gateway?.management.settings)
+      .toMatchObject({ reasoningBudget: 512, speculativeDecoding: 'ngram' })
     await page.screenshot({ path: 'e2e/screenshots/settings-text.png', fullPage: true })
 
     await screen.getByLabel('Temperature').fill('1.2')
+    await expect.poll(() => gateway?.management.settings.temperature).toBe(1.2)
     await expect(screen.getByRole('status')).toHaveText('Saved to Off Grid AI Desktop')
-    expect(gateway?.management.settings.temperature).toBe(1.2)
 
     // A launch-time setting says it restarts the model.
     await screen.getByRole('button', { name: 'q8_0' }).click()

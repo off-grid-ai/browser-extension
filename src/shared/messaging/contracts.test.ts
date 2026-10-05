@@ -118,6 +118,20 @@ describe('parseRequest — requests with fields', () => {
     })
   })
 
+  it('keeps every Text tab control the panel offers, the newer ones included', () => {
+    // These were dropped here, so the panel showed the choice and the desktop never got it.
+    const patch = {
+      reasoningBudget: 512,
+      maxToolCalls: 10,
+      speculativeDecoding: 'ngram',
+      draftModel: 'draft.gguf'
+    }
+    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toEqual({
+      type: 'settings.update',
+      patch
+    })
+  })
+
   it.each([undefined, null, 'x', [1]])('rejects a settings patch of %j', (patch) => {
     expect(parseRequest(envelope({ type: 'settings.update', patch }))).toBeNull()
   })

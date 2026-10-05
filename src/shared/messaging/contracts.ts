@@ -11,7 +11,7 @@ import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
 import type { ModelInventory } from '../gateway/models'
-import type { LlmSettings, SettingsPatch } from '../gateway/settings'
+import { sanitizePatch, type LlmSettings, type SettingsPatch } from '../gateway/settings'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseToolCall, type AgentAction } from '../agent/tools'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
@@ -162,34 +162,16 @@ const isSecret = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 1024
 
 /** Settings fields a patch may carry, and the primitive type each must be. */
-const PATCH_FIELDS: Record<string, 'number' | 'string' | 'boolean'> = {
-  temperature: 'number',
-  topP: 'number',
-  topK: 'number',
-  minP: 'number',
-  repeatPenalty: 'number',
-  gpuLayers: 'number',
-  threads: 'number',
-  batchSize: 'number',
-  ctxSize: 'number',
-  maxTokens: 'number',
-  systemPrompt: 'string',
-  kvCacheType: 'string',
-  flashAttn: 'boolean'
-}
-
+/**
+ * A Text tab patch, through the one validator the gateway client also uses (sanitizePatch):
+ * a field it knows, of the right type, in range. A second list here went stale and dropped the
+ * newer controls. Own keys only, so nothing inherited is read.
+ */
 function parsePatch(raw: unknown): SettingsPatch | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return null
   }
-  const out: Fields = {}
-  for (const [key, value] of Object.entries(raw as Fields)) {
-    // Own known keys only; the gateway client clamps values on top of this.
-    if (Object.hasOwn(PATCH_FIELDS, key) && typeof value === PATCH_FIELDS[key]) {
-      out[key] = value
-    }
-  }
-  return out as SettingsPatch
+  return sanitizePatch(Object.fromEntries(Object.entries(raw)) as SettingsPatch)
 }
 
 /** Validators for the requests that carry fields. Each rebuilds the value it accepts. */
