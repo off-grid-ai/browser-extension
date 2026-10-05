@@ -18,6 +18,7 @@ import {
 import { formatDuration, formatTime, metricsLine } from '@shared/chat/message-meta'
 import type { Message } from './useChat'
 import { Menu, type MenuItem } from './Menu'
+import { menuPlacement, type MenuPlacement } from '@shared/chat/menu-placement'
 
 export interface MessageActionHandlers {
   /** Ask again; the current answer stays as an earlier version. Absent when busy or older. */
@@ -87,6 +88,7 @@ export function MessageActions(props: {
 }) {
   const { message } = props
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<MenuPlacement>('below')
   const [details, setDetails] = useState(false)
   const copy = useCopy(message.content)
   const menu = items(message, props.handlers, copy)
@@ -101,7 +103,22 @@ export function MessageActions(props: {
             type="button"
             aria-label="Message actions"
             aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
+            onClick={(e) => {
+              // Measured as it opens: the chat's scroll area cuts off anything past its edge.
+              const area = e.currentTarget.closest('[data-scroll-area]')
+              const below = area
+                ? area.getBoundingClientRect().bottom -
+                  e.currentTarget.getBoundingClientRect().bottom
+                : Infinity
+              setPlacement(
+                menuPlacement({
+                  spaceBelow: below,
+                  items: menu.length,
+                  alignEnd: message.role === 'user'
+                })
+              )
+              setOpen((v) => !v)
+            }}
             className="rounded-sm px-1 text-text-muted transition-colors hover:text-text"
           >
             <DotsThree size={18} weight="bold" aria-hidden="true" />
@@ -110,7 +127,7 @@ export function MessageActions(props: {
             <Menu
               items={menu}
               onClose={() => setOpen(false)}
-              placement="below"
+              placement={placement}
               label="Message actions"
             />
           )}

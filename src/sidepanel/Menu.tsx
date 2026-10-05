@@ -19,7 +19,12 @@ const PLACEMENT = {
   /** Above the composer, from its left edge. */
   above: 'bottom-full left-3 mb-1 min-w-[200px]',
   /** Under a message's "..." button, from its left edge. */
-  below: 'top-full left-0 mt-1 min-w-[160px]'
+  below: 'top-full left-0 mt-1 min-w-[160px]',
+  /** Over it, when there is no room below (the last message). */
+  up: 'bottom-full left-0 mb-1 min-w-[160px]',
+  /** From its right edge, for the user's own right-aligned messages. */
+  belowEnd: 'top-full right-0 mt-1 min-w-[160px]',
+  upEnd: 'bottom-full right-0 mb-1 min-w-[160px]'
 } as const
 
 export function Menu(props: {
