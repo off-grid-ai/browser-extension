@@ -91,6 +91,26 @@ test.describe('side panel chat', () => {
     expect(JSON.stringify(last.messages)).not.toContain('Second question')
   })
 
+  test('scrolled up, the chat stays put and offers Scroll to latest message', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await page.setViewportSize({ width: 400, height: 500 })
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    for (let n = 1; n <= 6; n++) {
+      await send(page, `Question ${n}`)
+      await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(n)
+    }
+    const area = page.locator('[data-scroll-area]')
+    await area.evaluate((el) => el.scrollTo({ top: 0 }))
+    const latest = page.getByRole('button', { name: 'Scroll to latest message' })
+    await expect(latest).toBeVisible()
+    await latest.click()
+    await expect(latest).toHaveCount(0)
+    await expect
+      .poll(() => area.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+      .toBeLessThan(80)
+  })
+
   test('Edit changes the message in place and asks again from it', async () => {
     // Reported: Edit sent a new message at the end instead of editing the old one.
     ;({ context, gateway } = await launch('ok'))

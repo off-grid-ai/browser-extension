@@ -5,6 +5,7 @@
 // shared/chat/library.ts, request shaping to shared/chat/prompt.ts, model capability to
 // shared/gateway/client.ts. This file only composes the surfaces.
 
+import { ArrowDown } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
@@ -28,6 +29,7 @@ import { usePrefs } from './usePrefs'
 import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { modeRequest, useSubmit } from './useSubmit'
+import { useFollowBottom } from './useFollowBottom'
 import { promptFor } from './chat-state'
 import type { ChatMode } from '@shared/messaging/port'
 
@@ -49,12 +51,9 @@ export function Panel() {
   const chat = useChat()
   const speech = useSpeech(prefs)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
-  const endRef = useRef<HTMLDivElement>(null)
-
-  // Follow the stream, and jump to the end when a chat is opened.
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [chat.messages, chat.chatId])
+  // Follow the stream while at the bottom; opening a chat or sending a message rejoins it.
+  const asked = chat.messages.filter((m) => m.role === 'user').length
+  const follow = useFollowBottom(chat.messages, `${chat.chatId ?? ''}:${asked}`)
 
   useEffect(() => {
     if (speech.error) {
@@ -153,7 +152,12 @@ export function Panel() {
           />
         )}
 
-        <div data-scroll-area className="flex-1 overflow-y-auto px-3 py-3">
+        <div
+          data-scroll-area
+          ref={follow.area}
+          onScroll={follow.onScroll}
+          className="flex-1 overflow-y-auto px-3 py-3"
+        >
           {chat.messages.length === 0 ? (
             gateway.state !== 'down' && (
               <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
@@ -182,7 +186,20 @@ export function Panel() {
               }
             />
           )}
-          <div ref={endRef} />
+          <div ref={follow.end} />
+          {follow.away && chat.messages.length > 0 && (
+            <div className="pointer-events-none sticky bottom-1 flex justify-center">
+              <button
+                type="button"
+                aria-label="Scroll to latest message"
+                title="Scroll to latest message"
+                onClick={follow.toLatest}
+                className="pointer-events-auto rounded-full border border-border-light bg-surface p-1.5 text-text-muted hover:text-text"
+              >
+                <ArrowDown size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Rendered whenever there is a notice, including before the first message. */}
