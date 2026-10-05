@@ -6,9 +6,11 @@ import {
   NO_ANSWER,
   OUT_OF_STEPS,
   PAGE_ELIDED,
+  STUCK_PROMPT,
   type AgentMessage,
   type Completion
 } from './loop'
+import { REPEAT_REFUSED } from './repeat-guard'
 import { runAgent, type AgentDeps, type StepEvent, type ToolOutcome } from './run'
 import type { AgentAction } from './tools'
 
@@ -279,5 +281,30 @@ describe('runAgent', () => {
     expect(sent.length).toBeLessThan(history.length)
     expect(sent[1]).toMatchObject({ role: 'user' })
     expect(sent.at(-2)).toMatchObject({ content: 'turn 29' })
+  })
+
+  it('refuses a repeated action on an unchanged page, then stops and summarises', async () => {
+    const h = harness(
+      [
+        call('read_page', {}),
+        call('click', { id: 2 }),
+        call('click', { id: 2 }),
+        call('click', { id: 2 }),
+        say('The button does nothing, so the order was not placed.')
+      ],
+      async (a) =>
+        a.tool === 'read_page'
+          ? { ok: true, output: 'same', untrusted: true }
+          : { ok: true, output: 'Clicked' }
+    )
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: true,
+      answer: 'The button does nothing, so the order was not placed.'
+    })
+    // The click ran once; the repeats were refused with a reason the model can act on.
+    expect(h.actions).toEqual([{ tool: 'read_page' }, { tool: 'click', id: 2 }])
+    expect(h.seen[3]?.at(-1)).toMatchObject({ role: 'tool', content: REPEAT_REFUSED })
+    expect(h.steps.filter((e) => e.status === 'failed')).toHaveLength(2)
+    expect(h.seen.at(-1)?.at(-1)).toEqual({ role: 'user', content: STUCK_PROMPT })
   })
 })

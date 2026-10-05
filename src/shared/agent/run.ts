@@ -14,6 +14,7 @@ import {
   MAX_AGENT_STEPS,
   OUT_OF_STEPS,
   PAGE_ELIDED,
+  STUCK_PROMPT,
   toolResult,
   type AgentMessage,
   type Completion
@@ -21,6 +22,7 @@ import {
 import { parseDesktopCall, parseToolCall, stepLabel, type AgentAction } from './tools'
 import { stepSummary } from './step-summary'
 import { boundHistory } from '../chat/prompt'
+import { RepeatGuard, REPEAT_REFUSED } from './repeat-guard'
 
 export interface StepEvent {
   readonly id: string
@@ -71,14 +73,19 @@ const ABORTED: AgentResult = { ok: false, kind: 'aborted', message: 'Stopped.' }
 async function runCall(
   deps: AgentDeps,
   call: { id: string; name: string; arguments: string },
-  stepId: string
+  ctx: { readonly stepId: string; readonly guard: RepeatGuard }
 ): Promise<AgentMessage> {
+  const { stepId, guard } = ctx
   const parsed =
     parseDesktopCall(call.name, call.arguments, deps.desktopTools ?? new Set()) ??
     parseToolCall(call.name, call.arguments)
   if (!parsed.ok) {
     deps.step({ id: stepId, label: `Skipped ${call.name}`, status: 'failed' })
     return toolResult(call.id, `Error: ${parsed.reason}`, false)
+  }
+  if (guard.refuse(parsed.action)) {
+    deps.step({ id: stepId, label: stepLabel(parsed.action), status: 'failed' })
+    return toolResult(call.id, REPEAT_REFUSED, false)
   }
   deps.step({ id: stepId, label: stepLabel(parsed.action), status: 'running' })
   const now = deps.now ?? Date.now
@@ -99,6 +106,11 @@ async function runCall(
     summary: stepSummary(parsed.action, outcome),
     ms: Math.max(0, now() - started)
   })
+  if (parsed.action.tool === 'read_page' && outcome.ok) {
+    guard.observe(outcome.output)
+  } else if (outcome.ok) {
+    guard.record(parsed.action)
+  }
   return toolResult(call.id, outcome.output, outcome.untrusted === true)
 }
 
@@ -114,12 +126,16 @@ function keepLatestPage(messages: AgentMessage[], previous: number, latest: numb
   return latest
 }
 
-/** At the step limit: one call with tools off for a summary of what was and was not done. */
-async function finalAnswer(deps: AgentDeps, messages: AgentMessage[]): Promise<AgentResult> {
+/** At the step limit or when stuck: one call, tools off, for what was and was not done. */
+async function finalAnswer(
+  deps: AgentDeps,
+  messages: AgentMessage[],
+  prompt: string
+): Promise<AgentResult> {
   if (deps.aborted()) {
     return ABORTED
   }
-  messages.push({ role: 'user', content: FINAL_ANSWER_PROMPT })
+  messages.push({ role: 'user', content: prompt })
   const result = await deps.complete(messages, { noTools: true })
   const summary = result.ok && result.value.toolCalls.length === 0 ? result.value.content : ''
   return { ok: true, answer: summary || OUT_OF_STEPS }
@@ -136,8 +152,9 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
   let steps = 0
   let nudged = false
   let lastPage = -1
+  const guard = new RepeatGuard()
 
-  while (steps < limit) {
+  while (steps < limit && !guard.stuck) {
     if (deps.aborted()) {
       return ABORTED
     }
@@ -168,11 +185,11 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
         return ABORTED
       }
       steps++
-      const index = messages.push(await runCall(deps, call, `step-${steps}`)) - 1
+      const index = messages.push(await runCall(deps, call, { stepId: `step-${steps}`, guard })) - 1
       if (call.name === 'read_page') {
         lastPage = keepLatestPage(messages, lastPage, index)
       }
     }
   }
-  return finalAnswer(deps, messages)
+  return finalAnswer(deps, messages, guard.stuck ? STUCK_PROMPT : FINAL_ANSWER_PROMPT)
 }

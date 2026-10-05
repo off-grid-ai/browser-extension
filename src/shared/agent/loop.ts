@@ -152,3 +152,7 @@ export const FINAL_ANSWER_PROMPT =
 
 /** Replaces a page snapshot once a newer one is read: its ids are stale and it costs context. */
 export const PAGE_ELIDED = '[An earlier page snapshot, replaced by the newer read_page result.]'
+
+/** Asked, with tools off, once the model keeps repeating an action that changes nothing. */
+export const STUCK_PROMPT =
+  'You are repeating an action that changes nothing. Do not call any tool. In plain text, state what was completed and what remains.'
