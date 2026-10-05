@@ -26,6 +26,12 @@ describe('agentBody', () => {
     expect(body).toMatchObject({ temperature: 0.2, max_tokens: 512, stream: false, model: 'm' })
   })
 
+  it('keeps the tools listed but forbids a call for the final summary', () => {
+    const body = JSON.parse(agentBody('m', [], { noTools: true }))
+    expect(body.tool_choice).toBe('none')
+    expect(body.tools.length).toBeGreaterThan(5)
+  })
+
   it('appends extra (desktop) tools after the browser tools', () => {
     const extra = { type: 'function', function: { name: 'web_use' } }
     const body = JSON.parse(agentBody('m', [], { tools: [extra] }))

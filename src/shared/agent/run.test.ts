@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { GatewayResult } from '../gateway/call'
-import { OUT_OF_STEPS, type AgentMessage, type Completion } from './loop'
+import {
+  EMPTY_REPLY_NUDGE,
+  FINAL_ANSWER_PROMPT,
+  NO_ANSWER,
+  OUT_OF_STEPS,
+  type AgentMessage,
+  type Completion
+} from './loop'
 import { runAgent, type AgentDeps, type StepEvent, type ToolOutcome } from './run'
 import type { AgentAction } from './tools'
 
@@ -132,13 +139,35 @@ describe('runAgent', () => {
     expect(h.seen[1]?.at(-1)).toMatchObject({ content: 'Error: nope' })
   })
 
-  it('stops at the step budget', async () => {
-    const h = harness(Array.from({ length: 10 }, () => call('scroll', { direction: 'down' })))
+  it('at the step budget, asks once for a summary with tools off', async () => {
+    const h = harness([
+      ...Array.from({ length: 3 }, () => call('scroll', { direction: 'down' })),
+      say('Scrolled three times; the price is still not shown.')
+    ])
+    const calls: Array<{ noTools?: boolean } | undefined> = []
+    const complete = h.deps.complete
+    h.deps.complete = (messages, options) => {
+      calls.push(options)
+      return complete(messages, options)
+    }
     expect(await runAgent(h.deps, { task: 'x', history: [], maxSteps: 3 })).toEqual({
       ok: true,
-      answer: OUT_OF_STEPS
+      answer: 'Scrolled three times; the price is still not shown.'
     })
     expect(h.actions).toHaveLength(3)
+    expect(calls.at(-1)).toEqual({ noTools: true })
+    expect(h.seen.at(-1)?.at(-1)).toMatchObject({ role: 'user', content: FINAL_ANSWER_PROMPT })
+  })
+
+  it('falls back to the step-limit message when the summary is empty or a tool call', async () => {
+    for (const last of [say(''), call('scroll', { direction: 'down' })]) {
+      const h = harness([call('scroll', { direction: 'down' }), last])
+      expect(await runAgent(h.deps, { task: 'x', history: [], maxSteps: 1 })).toEqual({
+        ok: true,
+        answer: OUT_OF_STEPS
+      })
+      expect(h.actions).toHaveLength(1)
+    }
   })
 
   it('surfaces a gateway failure', async () => {
@@ -187,11 +216,31 @@ describe('runAgent', () => {
     expect(h.actions).toEqual([{ tool: 'read_page' }])
   })
 
-  it('says Done when the model ends with empty text', async () => {
-    const h = harness([say('')])
+  it('never reports an empty reply as done: it nudges once, then answers', async () => {
+    const h = harness([say(''), say('The cart has 2 items.')])
     expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
       ok: true,
-      answer: 'Done.'
+      answer: 'The cart has 2 items.'
     })
+    // The nudge is a user turn: a late system message breaks some chat templates.
+    expect(h.seen[1]?.at(-1)).toEqual({ role: 'user', content: EMPTY_REPLY_NUDGE })
+  })
+
+  it('a nudged empty reply can still call a tool and carry on', async () => {
+    const h = harness([say(''), call('read_page', {}), say('Read it.')])
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: true,
+      answer: 'Read it.'
+    })
+    expect(h.actions).toEqual([{ tool: 'read_page' }])
+  })
+
+  it('says plainly when the model answers with nothing twice', async () => {
+    const h = harness([say(''), say('  ')])
+    expect(await runAgent(h.deps, { task: 'x', history: [] })).toEqual({
+      ok: true,
+      answer: NO_ANSWER
+    })
+    expect(h.seen).toHaveLength(2)
   })
 })

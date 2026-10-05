@@ -80,11 +80,12 @@ export async function runAgentMode(
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
-      complete: (messages) =>
+      complete: (messages, options) =>
         agentGateway.complete(command.model, messages, {
           signal: controller.signal,
           extraTools,
-          sampling
+          sampling,
+          ...options
         }),
       run: runTool,
       step: (e) => send({ type: 'step', ...e }),

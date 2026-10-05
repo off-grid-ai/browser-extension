@@ -51,6 +51,20 @@ describe('AgentGateway over real HTTP', () => {
     expect(body.tools.length).toBeGreaterThan(0)
   })
 
+  it('sends desktop tools, sampling and a no-tools final call over the wire', async () => {
+    const seen: { body?: string } = {}
+    const gw = await serve(200, { choices: [{ message: { content: 'ok' } }] }, seen)
+    const extra = { type: 'function', function: { name: 'web_use' } }
+    await gw.complete('m', [], {
+      extraTools: [extra],
+      sampling: { temperature: 0.3, max_tokens: 1024 },
+      noTools: true
+    })
+    const body = JSON.parse(seen.body ?? '{}')
+    expect(body).toMatchObject({ temperature: 0.3, max_tokens: 1024, tool_choice: 'none' })
+    expect(body.tools.at(-1)).toEqual(extra)
+  })
+
   it('classifies a gateway failure', async () => {
     const gw = await serve(409, { error: 'no active model' })
     const result = await gw.complete('m', [])

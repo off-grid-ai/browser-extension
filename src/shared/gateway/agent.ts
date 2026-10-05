@@ -19,16 +19,18 @@ export class AgentGateway {
       signal?: AbortSignal
       extraTools?: readonly unknown[]
       sampling?: Readonly<Record<string, number>>
+      noTools?: boolean
     } = {}
   ): Promise<GatewayResult<Completion>> {
-    const { signal, extraTools, sampling } = options
+    const { signal, extraTools, sampling, noTools } = options
     return call(this.transport, {
       url: `${this.baseUrl}/chat/completions`,
       init: {
         method: 'POST',
         body: agentBody(model, messages, {
           ...(extraTools ? { tools: extraTools } : {}),
-          ...(sampling ? { options: sampling } : {})
+          ...(sampling ? { options: sampling } : {}),
+          ...(noTools ? { noTools } : {})
         }),
         headers: { 'content-type': 'application/json' },
         ...(signal ? { signal } : {})

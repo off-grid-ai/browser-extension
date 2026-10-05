@@ -35,6 +35,8 @@ export interface AgentBodyExtra {
   readonly tools?: readonly unknown[]
   /** Sampling fields (shared/gateway/text-settings agentOptions). */
   readonly options?: Readonly<Record<string, number>>
+  /** The tools stay listed (the prompt is unchanged) but the model may not call one. */
+  readonly noTools?: boolean
 }
 
 /** Browser tools plus any extra (desktop) tools, in OpenAI format. */
@@ -48,7 +50,7 @@ export function agentBody(
     model,
     messages,
     tools: [...toolsForRequest(), ...(extra.tools ?? [])],
-    tool_choice: 'auto',
+    tool_choice: extra.noTools ? 'none' : 'auto',
     // Thinking off for agent steps: each step is a short decision, and a reasoning model
     // spending its budget thinking returned no tool call at all.
     chat_template_kwargs: { enable_thinking: false },
@@ -160,3 +162,15 @@ export function toolResult(callId: string, output: string, untrusted: boolean): 
 /** What to say when the step budget runs out without a final answer. */
 export const OUT_OF_STEPS =
   'I stopped after the step limit without finishing. Tell me how to continue, or narrow the task.'
+
+/** Said once when a step comes back with no tool call and no text. */
+export const EMPTY_REPLY_NUDGE =
+  'Your last reply was empty. Call exactly one of the tools, or answer the user in plain text. Answering with nothing is never correct.'
+
+/** When the nudge also came back empty: an honest answer, never a made-up "Done". */
+export const NO_ANSWER =
+  'The model returned no answer, so this may not be finished. Try again, or choose a larger model.'
+
+/** Asked at the step limit, with tools off, so the user learns what was and was not done. */
+export const FINAL_ANSWER_PROMPT =
+  'The step limit is reached. Do not call any tool. In plain text, state what was completed and what remains.'

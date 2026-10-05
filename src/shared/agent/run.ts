@@ -8,6 +8,9 @@ import type { GatewayResult } from '../gateway/call'
 import {
   AGENT_SYSTEM_PROMPT,
   assistantToolTurn,
+  EMPTY_REPLY_NUDGE,
+  FINAL_ANSWER_PROMPT,
+  NO_ANSWER,
   MAX_AGENT_STEPS,
   OUT_OF_STEPS,
   toolResult,
@@ -38,7 +41,10 @@ export interface ToolOutcome {
 }
 
 export interface AgentDeps {
-  complete(messages: readonly AgentMessage[]): Promise<GatewayResult<Completion>>
+  complete(
+    messages: readonly AgentMessage[],
+    options?: { readonly noTools?: boolean }
+  ): Promise<GatewayResult<Completion>>
   run(action: AgentAction): Promise<ToolOutcome>
   step(event: StepEvent): void
   aborted(): boolean
@@ -94,6 +100,17 @@ async function runCall(
   return toolResult(call.id, outcome.output, outcome.untrusted === true)
 }
 
+/** At the step limit: one call with tools off for a summary of what was and was not done. */
+async function finalAnswer(deps: AgentDeps, messages: AgentMessage[]): Promise<AgentResult> {
+  if (deps.aborted()) {
+    return ABORTED
+  }
+  messages.push({ role: 'user', content: FINAL_ANSWER_PROMPT })
+  const result = await deps.complete(messages, { noTools: true })
+  const summary = result.ok && result.value.toolCalls.length === 0 ? result.value.content : ''
+  return { ok: true, answer: summary || OUT_OF_STEPS }
+}
+
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
   const messages: AgentMessage[] = [
     { role: 'system', content: AGENT_SYSTEM_PROMPT },
@@ -102,6 +119,7 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
   ]
   const limit = input.maxSteps ?? MAX_AGENT_STEPS
   let steps = 0
+  let nudged = false
 
   while (steps < limit) {
     if (deps.aborted()) {
@@ -113,7 +131,20 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
     }
     const completion = result.value
     if (completion.toolCalls.length === 0) {
-      return { ok: true, answer: completion.content || 'Done.' }
+      if (completion.content.trim()) {
+        return { ok: true, answer: completion.content }
+      }
+      if (nudged) {
+        return { ok: true, answer: NO_ANSWER }
+      }
+      // An empty reply is the model declining to act, not a finished task: say so once.
+      // As a user turn after an empty assistant one, since some templates need alternation.
+      nudged = true
+      messages.push(
+        { role: 'assistant', content: '' },
+        { role: 'user', content: EMPTY_REPLY_NUDGE }
+      )
+      continue
     }
     messages.push(assistantToolTurn(completion))
     for (const call of completion.toolCalls) {
@@ -124,5 +155,5 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
       messages.push(await runCall(deps, call, `step-${steps}`))
     }
   }
-  return { ok: true, answer: OUT_OF_STEPS }
+  return finalAnswer(deps, messages)
 }
