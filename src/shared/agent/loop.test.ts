@@ -45,6 +45,11 @@ describe('AGENT_SYSTEM_PROMPT', () => {
     expect(AGENT_SYSTEM_PROMPT).toContain('Never enter passwords')
     expect(AGENT_SYSTEM_PROMPT).toContain('confirm')
   })
+
+  it('has the model use a tool the user names', () => {
+    // A 2B model told to call web_use drove the page with its own tools instead.
+    expect(AGENT_SYSTEM_PROMPT).toContain('When the user names a tool, call that tool.')
+  })
 })
 
 describe('parseCompletion (gateway contract: OpenAI tool_calls)', () => {
