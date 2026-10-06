@@ -30,6 +30,8 @@ export interface FillOptions {
   readonly trigger: FillTrigger
   readonly isTrusted: boolean
   readonly totp?: string
+  /** The origin the saved item was released for; the page must still be that origin. */
+  readonly revealedFor?: string
   /** Injected so tests can supply geometry jsdom does not have. */
   readonly snapshot?: (el: FillableElement) => FieldSnapshot
   /** From the in-field list: fill only the form holding this field (Bitwarden #31). */
@@ -150,6 +152,7 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
     topUrl: topPageUrl(doc.defaultView as unknown as FrameWindow | null),
     frameUrl: url,
     formAction: formAction(choice.form.form),
+    ...(options.revealedFor === undefined ? {} : { revealedFor: options.revealedFor }),
     alreadyFilled: false,
     fields: choice.fields.map((f) => f.snap)
   })

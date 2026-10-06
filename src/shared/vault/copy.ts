@@ -41,7 +41,8 @@ const FILL_REFUSAL: Record<string, string> = {
   untrusted_event: 'Not filled: that click did not come from you.',
   not_user_initiated: 'Not filled: filling needs a click from you.',
   already_filled: 'Already filled once. Pick the entry again to fill it again.',
-  no_fields: 'No form on this page fits that entry.'
+  no_fields: 'No form on this page fits that entry.',
+  wrong_site: 'Not filled: the page changed to a different site. Pick the entry again.'
 }
 
 /** What to tell the person when the page refused a fill, for any reason the gate gives. */

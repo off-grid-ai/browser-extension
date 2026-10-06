@@ -101,6 +101,8 @@ export type Request =
       readonly item: VaultItem
       readonly totp?: string
       readonly isTrusted: boolean
+      /** The origin the desktop released the item for; the page must still be that origin. */
+      readonly origin: string
       /** Picked from the in-field list: fill only the focused field's form. */
       readonly inField?: true
     }
@@ -232,7 +234,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       : null,
   'autofill.fill': (p) => {
     const item = parseItem(p.item)
-    if (!item || typeof p.isTrusted !== 'boolean') {
+    if (!item || typeof p.isTrusted !== 'boolean' || typeof p.origin !== 'string' || !p.origin) {
       return null
     }
     const totp = typeof p.totp === 'string' && /^\d{6,8}$/.test(p.totp) ? p.totp : undefined
@@ -240,6 +242,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       type: 'autofill.fill',
       item,
       isTrusted: p.isTrusted,
+      origin: p.origin,
       ...(totp ? { totp } : {}),
       ...(p.inField === true ? { inField: true as const } : {})
     }

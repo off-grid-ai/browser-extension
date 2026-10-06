@@ -71,6 +71,7 @@ const HANDLERS = {
     return fillItem(document, req.item, {
       trigger: 'user-action',
       isTrusted: req.isTrusted,
+      revealedFor: req.origin,
       ...(req.totp ? { totp: req.totp } : {}),
       ...(within ? { within } : {})
     })

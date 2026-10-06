@@ -49,6 +49,11 @@ export interface FillAttempt {
   readonly frameUrl: string
   /** Resolved form action, or null when the fields are not in a form / have no action. */
   readonly formAction: string | null
+  /**
+   * The origin the desktop released this credential for. The fields' frame must be that very
+   * origin, so a tab that changed site while the desktop answered never gets it.
+   */
+  readonly revealedFor?: string
   /** True once this credential has already been used for a fill. */
   readonly alreadyFilled: boolean
   readonly fields: readonly FieldSnapshot[]
@@ -70,6 +75,7 @@ export type RefusalReason =
   | 'field_outside_viewport'
   | 'field_covered'
   | 'field_disabled'
+  | 'wrong_site'
 
 export type Verdict = { readonly ok: true } | { readonly ok: false; readonly reason: RefusalReason }
 
@@ -169,6 +175,14 @@ export function frameVerdict(topUrl: string, frameUrl: string): Verdict {
   return isSameSite(topUrl, frameUrl) ? OK : no('cross_origin_frame')
 }
 
+/** A saved credential goes only to the origin it was released for. */
+export function siteVerdict(frameUrl: string, revealedFor: string | undefined): Verdict {
+  if (revealedFor === undefined) {
+    return OK
+  }
+  return parseOrigin(frameUrl)?.origin === revealedFor ? OK : no('wrong_site')
+}
+
 /** Actions that do not navigate anywhere: the form is submitted by page script, if at all. */
 const NON_NAVIGATING_ACTION = /^(?:javascript:|about:blank$|#)/i
 
@@ -209,6 +223,7 @@ export function canFill(attempt: FillAttempt): Verdict {
     () => onceVerdict(attempt.alreadyFilled),
     () => secureVerdict(attempt.topUrl, attempt.frameUrl),
     () => frameVerdict(attempt.topUrl, attempt.frameUrl),
+    () => siteVerdict(attempt.frameUrl, attempt.revealedFor),
     () => formActionVerdict(attempt.frameUrl, attempt.formAction),
     () => (attempt.fields.length === 0 ? no('no_fields') : OK)
   ]

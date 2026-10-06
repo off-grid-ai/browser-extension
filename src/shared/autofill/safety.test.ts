@@ -12,6 +12,7 @@ import {
   onceVerdict,
   oneShot,
   secureVerdict,
+  siteVerdict,
   triggerVerdict,
   trustedVerdict,
   type FieldSnapshot,
@@ -320,5 +321,20 @@ describe('rule ordering', () => {
       fields: [field({ display: 'none' })]
     }
     expect(reason(canFill(everythingWrong))).toBe('not_user_initiated')
+  })
+})
+
+describe('a saved credential goes only to the site it was released for', () => {
+  it('fills the origin it was released for', () => {
+    expect(canFill({ ...attempt, revealedFor: 'https://example.com' })).toEqual({ ok: true })
+  })
+  it('refuses a page that changed site while the desktop answered', () => {
+    // Review finding: site A's password, asked for on A, landed on B after a tab switch.
+    expect(reason(canFill({ ...attempt, revealedFor: 'https://bank.test' }))).toBe('wrong_site')
+  })
+  it('refuses a sibling subdomain: the match is the exact origin', () => {
+    expect(reason(siteVerdict('https://evil.example.com/x', 'https://example.com'))).toBe(
+      'wrong_site'
+    )
   })
 })
