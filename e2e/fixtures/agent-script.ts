@@ -58,11 +58,16 @@ export function agentReply(rawBody: string): unknown {
   }
   const toolResults = body.messages.filter((m) => m.role === 'tool')
   const task = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? ''
+  const offered = (body.tools ?? []).map((t) => t.function.name)
   if (/calendar/i.test(task)) {
-    return calendarReply(
-      toolResults,
-      (body.tools ?? []).map((t) => t.function.name)
-    )
+    return calendarReply(toolResults, offered)
+  }
+  // A paired Pro desktop offers web_use: a web task goes to it, as the model would choose,
+  // and the answer comes from what the desktop reports.
+  if (offered.includes('web_use')) {
+    return toolResults.length === 0
+      ? toolCall('web_use', { goal: task })
+      : { choices: [{ message: { role: 'assistant', content: toolResults[0]?.content ?? '' } }] }
   }
   // Started from a blank tab: the run is told its tab cannot be read, so it opens the shop in
   // that tab first, then searches as from the page.

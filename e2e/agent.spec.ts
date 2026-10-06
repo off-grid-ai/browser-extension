@@ -272,11 +272,14 @@ test.describe('agent mode', () => {
     await panel.getByRole('button', { name: 'Close full screen' }).click()
     // It worked in this tab, and opened none.
     expect(context.pages().length).toBe(tabsBefore)
-    // Straight to the desktop: the extension's model was not asked to decide anything; at most
-    // it was asked for a next step to offer.
-    expect(
-      gateway?.chatBodies().filter((b) => !b.includes('You suggest the next thing'))
-    ).toHaveLength(0)
+    // The model decided, as in OGAD's chat: offered web_use, it chose it, then answered from
+    // what the desktop reported (a next-step request aside).
+    const asked = (gateway?.chatBodies() ?? []).filter(
+      (b) => !b.includes('You suggest the next thing')
+    )
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toContain('"name":"web_use"')
+    expect(asked[1]).toContain('"tool_call_id":"call-web_use"')
     // That next step is the placeholder, and Tab takes it.
     const box = panel.getByRole('textbox', { name: 'Message' })
     await expect(box).toHaveAttribute('placeholder', 'Add Trail boots to the cart (Tab)', {
