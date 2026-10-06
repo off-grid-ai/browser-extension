@@ -276,9 +276,12 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           name,
           args,
           ...(tabId === undefined ? {} : { tabId })
-        })) as { ok?: unknown; output?: unknown }
+        })) as { ok?: unknown; output?: unknown; taskId?: unknown }
         const output = typeof r.output === 'string' ? r.output : ''
-        return r.ok === true ? { ok: true, output } : { ok: false, output }
+        const taskId = typeof r.taskId === 'string' && r.taskId ? r.taskId : undefined
+        return r.ok === true
+          ? { ok: true, output, ...(taskId ? { taskId } : {}) }
+          : { ok: false, output }
       } catch (error) {
         return { ok: false, output: readable(error) }
       }

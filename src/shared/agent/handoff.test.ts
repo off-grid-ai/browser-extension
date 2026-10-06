@@ -147,6 +147,19 @@ describe('runHandoff', () => {
     expect(d.views.at(-1)).toMatchObject({ goal: 'find boots', action: '' })
   })
 
+  it("follows only the task it started, never another chat's in the same browser", async () => {
+    // Review finding: two chats polled "the latest task" and could show each other's result.
+    const d = fakeDesktop(
+      [
+        state({ taskId: 'other', status: 'done', summary: 'Not this one.' }),
+        state({ taskId: 'mine' }),
+        state({ taskId: 'mine', status: 'done', summary: 'Mine is done.' })
+      ],
+      { start: async () => ({ ok: true, output: 'started', taskId: 'mine' }) }
+    )
+    expect(await runHandoff(d.deps, 'find boots')).toEqual({ ok: true, answer: 'Mine is done.' })
+  })
+
   it('says why when the desktop will not start it', async () => {
     const d = fakeDesktop([], { start: async () => ({ ok: false, output: 'Needs Pro.' }) })
     expect(await runHandoff(d.deps, 'x')).toEqual({

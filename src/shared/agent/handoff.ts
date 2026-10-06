@@ -83,7 +83,12 @@ export function handoffResult(state: DesktopTaskState): AgentResult {
 
 export interface HandoffDeps {
   /** Asks the desktop's web_use for the task, in the chat's tab. */
-  start(goal: string): Promise<{ readonly ok: boolean; readonly output: string }>
+  start(goal: string): Promise<{
+    readonly ok: boolean
+    readonly output: string
+    /** The task it started, when the desktop says; only that task's progress is followed. */
+    readonly taskId?: string
+  }>
   latest(since: number): Promise<DesktopTaskState | null>
   stop(taskId: string): Promise<boolean>
   /** The task as it stands, sent when it changes. */
@@ -133,7 +138,10 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
       send({ ...taskViewOf(state, goal), status: 'stopped', action: '' })
       return { ok: false, kind: 'aborted', message: 'Stopped.' }
     }
-    state = (await deps.latest(since).catch(() => null)) ?? state
+    const latest = await deps.latest(since).catch(() => null)
+    // Another chat's task in this browser is not this one's progress.
+    const mine = latest && (!started.taskId || latest.taskId === started.taskId)
+    state = (mine ? latest : null) ?? state
     flush()
     if (state) {
       send(taskViewOf(state, goal))

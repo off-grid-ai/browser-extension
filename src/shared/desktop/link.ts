@@ -67,7 +67,8 @@ export interface DesktopTool {
   readonly connector?: string
 }
 
-export type ToolRun = { ok: true; output: string } | { ok: false; output: string }
+/** `taskId`: the task a web_use run started, when the desktop reports it. */
+export type ToolRun = { ok: true; output: string; taskId?: string } | { ok: false; output: string }
 
 export const CONVERSATION_ORIGINS = ['browser', 'desktop', 'mobile'] as const
 export type ConversationOrigin = (typeof CONVERSATION_ORIGINS)[number]
