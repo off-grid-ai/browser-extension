@@ -31,6 +31,7 @@ browser.tabs.onRemoved.addListener((tabId) => {
     .catch(() => undefined)
 })
 import { frameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
+import { captureWhileFront } from '@shared/agent/capture-guard'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
@@ -47,19 +48,30 @@ const FRAME_QUALITY = 50
 
 /**
  * The tab's screen after a step, for a watched task only, and only while the tab is the one
- * showing in its window (that is all captureVisibleTab can see). Best effort.
+ * showing in its window for the whole capture (captureVisibleTab takes whatever is in front, not
+ * a tab by id: capture-guard.ts). Best effort.
  */
 async function recordStep(tabId: number, tool: PageTool, args: Record<string, unknown>) {
   if (!frameLog.watching(tabId)) {
     return
   }
   const tab = await browser.tabs.get(tabId).catch(() => null)
-  if (!tab?.active) {
+  if (!tab?.active || tab.windowId === undefined) {
     return
   }
-  const image = await browser.tabs
-    .captureVisibleTab(tab.windowId, { format: 'jpeg', quality: FRAME_QUALITY })
-    .catch(() => '')
+  const windowId = tab.windowId
+  const image = await captureWhileFront({
+    front: async () => (await browser.tabs.get(tabId).catch(() => null))?.active === true,
+    capture: () =>
+      browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: FRAME_QUALITY }),
+    watch: (changed) => {
+      const activated = (info: browser.Tabs.OnActivatedActiveInfoType): void => {
+        if (info.windowId === windowId) changed()
+      }
+      browser.tabs.onActivated.addListener(activated)
+      return () => browser.tabs.onActivated.removeListener(activated)
+    }
+  })
   if (image && image.length <= MAX_FRAME_CHARS) {
     frameLog.push(tabId, { image, label: frameLabel(tool, args) })
   }
