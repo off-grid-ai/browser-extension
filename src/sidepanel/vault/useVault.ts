@@ -41,6 +41,9 @@ export interface VaultHandle {
   fill(uuid: string, isTrusted: boolean): Promise<{ ok: boolean; text: string }>
 }
 
+/** How often an open vault checks it is still unlocked. */
+const LOCK_CHECK_MS = 3_000
+
 export function useVault(filter: { kind?: EntryKind; query: string }): VaultHandle {
   const [state, setState] = useState<VaultHandle['state']>('checking')
   const [items, setItems] = useState<ItemSummary[]>([])
@@ -82,6 +85,21 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
+
+  // While open, follow a lock made in the desktop (or by its timer): what was shown must go.
+  useEffect(() => {
+    if (state !== 'unlocked') {
+      return
+    }
+    const timer = setInterval(() => {
+      void vaultCall({ type: 'status' }).then((r) => {
+        if (vaultGate(r) !== 'unlocked') {
+          void refresh()
+        }
+      })
+    }, LOCK_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [state, refresh])
 
   const mounted = useRef(true)
   useEffect(() => {

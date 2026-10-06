@@ -233,6 +233,24 @@ test.describe('vault and desktop link', () => {
     await panel.screenshot({ path: 'e2e/screenshots/vault-item.png' })
   })
 
+  test('an open item closes when the desktop locks the vault', async () => {
+    // Review finding: a lock from the desktop left the open password on screen.
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await panel.getByRole('tab', { name: 'Passwords' }).click()
+    await panel.getByRole('button', { name: /GitHub/ }).click()
+    await expect(panel.getByRole('button', { name: 'Show Password' })).toBeVisible()
+
+    // The desktop locks (its timer, or the user there).
+    await gateway!.desktop.lockVault()
+    await expect(panel.getByRole('button', { name: 'Show Password' })).toBeHidden({
+      timeout: 8_000
+    })
+    await expect(panel.getByText(/The vault is locked/)).toBeVisible()
+  })
+
   test('a fill the desktop refuses stays on the item and says why', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { page, panel } = await pageWithPanel(context, LOGIN)

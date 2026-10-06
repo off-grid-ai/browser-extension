@@ -62,6 +62,8 @@ export interface StubDesktopBridge {
   approve: boolean
   /** The desktop's web_use, scripted: what it does with a task the panel hands it. */
   readonly webTask: ScriptedWebTask
+  /** Lock the vault from the desktop's side, as its timer or the user there does. */
+  lockVault(): Promise<void>
   /** The desktop's chat list, to assert what the browser sent it. */
   conversations(): Promise<readonly { id: string; title: string; origin: string }[]>
   handle(req: IncomingMessage, res: ServerResponse): boolean
@@ -83,6 +85,7 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     features,
     approve: true,
     conversations: () => demo.listConversations(),
+    lockVault: async () => void (await demo.vault({ id: 'desktop-lock-01', type: 'lock' })),
     handle: () => false,
     browser: () => linked,
     upgrade: () => false,

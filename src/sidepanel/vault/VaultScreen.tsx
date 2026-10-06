@@ -4,7 +4,7 @@
 // The data lives in Off Grid AI Desktop and arrives over the desktop link; nothing here is
 // stored by the extension.
 
-import { useId, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useState, type MouseEvent } from 'react'
 import {
   CreditCard,
   DotsThreeVertical,
@@ -53,6 +53,41 @@ type Sub =
   | { view: 'security' }
   | { view: 'transfer' }
 
+/** The screen a sub-view replaces the list with, or null for the list. */
+function renderSub(
+  sub: Sub,
+  vault: ReturnType<typeof useVault>,
+  nav: { readonly setSub: (next: Sub) => void; readonly back: () => void }
+): React.ReactElement | null {
+  const { setSub, back } = nav
+  switch (sub.view) {
+    case 'item':
+    case 'new':
+      return (
+        <VaultItemView
+          {...(sub.view === 'item' ? { uuid: sub.uuid } : { kind: sub.kind })}
+          canFill={vault.site.origin !== null}
+          onFill={async (uuid, e) => {
+            const outcome = await vault.fill(uuid, e.isTrusted)
+            if (outcome.ok) {
+              back()
+            }
+            return outcome.ok ? null : outcome.text
+          }}
+          onBack={back}
+        />
+      )
+    case 'generator':
+      return <VaultGenerator onBack={back} />
+    case 'security':
+      return <VaultSecurity onBack={back} onOpen={(uuid) => setSub({ view: 'item', uuid })} />
+    case 'transfer':
+      return <VaultTransfer onBack={back} />
+    default:
+      return null
+  }
+}
+
 export function VaultScreen(props: {
   readonly onBack: () => void
   /** Open searched for this, as "View saved logins for this site" asks. */
@@ -68,33 +103,20 @@ export function VaultScreen(props: {
     void vault.refresh()
   }
 
-  if (sub.view === 'item' || sub.view === 'new') {
-    return (
-      <VaultItemView
-        {...(sub.view === 'item' ? { uuid: sub.uuid } : { kind: sub.kind })}
-        canFill={vault.site.origin !== null}
-        onFill={async (uuid, e) => {
-          const outcome = await vault.fill(uuid, e.isTrusted)
-          if (outcome.ok) {
-            back()
-          }
-          return outcome.ok ? null : outcome.text
-        }}
-        onBack={back}
-      />
-    )
-  }
-  if (sub.view === 'generator') {
-    return <VaultGenerator onBack={back} />
-  }
-  if (sub.view === 'security') {
-    return <VaultSecurity onBack={back} onOpen={(uuid) => setSub({ view: 'item', uuid })} />
-  }
-  if (sub.view === 'transfer') {
-    return <VaultTransfer onBack={back} />
+  // Locked (here, in the desktop, or by its timer): nothing loaded from the vault stays on
+  // screen. The views unmount, so what they held goes with them.
+  const open = vault.state === 'unlocked'
+  const locked = vault.state === 'locked'
+  useEffect(() => {
+    if (locked) {
+      setSub((current) => (current.view === 'generator' ? current : { view: 'list' }))
+    }
+  }, [locked])
+  const subView = open || sub.view === 'generator' ? renderSub(sub, vault, { setSub, back }) : null
+  if (subView) {
+    return subView
   }
 
-  const locked = vault.state === 'locked'
   return (
     <Screen
       title="Vault"
