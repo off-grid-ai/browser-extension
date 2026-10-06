@@ -300,3 +300,14 @@ describe('parseEvent — event types', () => {
     ).toBeNull()
   })
 })
+
+describe('suggest events', () => {
+  it('carries one clean next step, and drops anything else', () => {
+    expect(parseEvent(portFrame({ type: 'suggest', text: 'Sort by price.' }))).toEqual({
+      type: 'suggest',
+      text: 'Sort by price'
+    })
+    expect(parseEvent(portFrame({ type: 'suggest', text: 'NONE' }))).toBeNull()
+    expect(parseEvent(portFrame({ type: 'suggest', text: 7 }))).toBeNull()
+  })
+})

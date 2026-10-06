@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowUp, Camera, Plus, Stop, X } from '@phosphor-icons/react'
 import { Menu, type MenuItem } from './Menu'
-import { keyAction, type KeyAction } from './composer-keys'
+import { keyAction, takesSuggestion, type KeyAction } from './composer-keys'
 import { IconButton } from './IconButton'
 
 export interface ComposerProps {
@@ -29,6 +29,8 @@ export interface ComposerProps {
   readonly onAttachImage: () => void
   readonly onRemoveImage: () => void
   readonly placeholder?: string
+  /** A next step to offer: shown as the placeholder, taken with Tab into an empty box. */
+  readonly suggestion?: string
   /** True: Enter sends, Shift+Enter newlines. False: Ctrl/Cmd+Enter sends. */
   readonly enterToSend?: boolean
   /** Extra + menu entries (image generation, agent mode), supplied by the panel. */
@@ -79,6 +81,12 @@ export function Composer(props: ComposerProps) {
           value={props.draft}
           onChange={(e) => props.onDraftChange(e.target.value)}
           onKeyDown={(e) => {
+            const pressed = { key: e.key, shift: e.shiftKey, composing: e.nativeEvent.isComposing }
+            if (takesSuggestion(pressed, props.draft, props.suggestion)) {
+              e.preventDefault()
+              props.onDraftChange(props.suggestion ?? '')
+              return
+            }
             const action = keyAction(
               {
                 key: e.key,
@@ -100,7 +108,11 @@ export function Composer(props: ComposerProps) {
               handler()
             }
           }}
-          placeholder={props.placeholder ?? 'Ask anything'}
+          placeholder={
+            props.suggestion && !props.busy
+              ? `${props.suggestion} (Tab)`
+              : (props.placeholder ?? 'Ask anything')
+          }
           className="field-sizing-content max-h-40 min-h-6 w-full resize-none bg-transparent px-1 text-h3 leading-relaxed text-text placeholder:text-text-muted focus:outline-none"
         />
         <div className="mt-1 flex items-center gap-1">

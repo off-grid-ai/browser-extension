@@ -50,4 +50,6 @@ export interface ChatState {
   /** What context the worker confirmed it used for the in-flight turn. */
   readonly usedPageText: boolean
   readonly usedImage: boolean
+  /** A next step offered after an Agent run, until the user sends anything. */
+  readonly suggestion?: string
 }

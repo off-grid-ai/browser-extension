@@ -50,6 +50,12 @@ export function agentReply(rawBody: string): unknown {
     messages: Array<{ role: string; content?: string }>
     tools?: Array<{ function: { name: string } }>
   }
+  // After a run, the panel asks for a next step to offer (shared/agent/next-action.ts).
+  if (body.messages[0]?.content?.startsWith('You suggest the next thing')) {
+    return {
+      choices: [{ message: { role: 'assistant', content: 'Add Trail boots to the cart.' } }]
+    }
+  }
   const toolResults = body.messages.filter((m) => m.role === 'tool')
   const task = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? ''
   if (/calendar/i.test(task)) {

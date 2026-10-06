@@ -532,3 +532,27 @@ describe("a desktop web task's row", () => {
     expect(JSON.stringify(saved)).not.toContain('base64')
   })
 })
+
+describe('a suggested next step after an Agent run', () => {
+  const settled = reduce(reduce(initialState, { type: 'send', prompt: 'find boots' }), {
+    type: 'event',
+    event: { type: 'done' }
+  })
+
+  it('is kept once the turn is over, and goes when anything is asked', () => {
+    const offered = reduce(settled, {
+      type: 'event',
+      event: { type: 'suggest', text: 'Add Trail boots to the cart' }
+    })
+    expect(offered.suggestion).toBe('Add Trail boots to the cart')
+    expect(reduce(offered, { type: 'send', prompt: 'next' }).suggestion).toBeUndefined()
+    expect(reduce(offered, { type: 'again' }).suggestion).toBeUndefined()
+  })
+
+  it('is ignored while a turn is running', () => {
+    const busy = reduce(initialState, { type: 'send', prompt: 'x' })
+    expect(
+      reduce(busy, { type: 'event', event: { type: 'suggest', text: 'Sort by price' } }).suggestion
+    ).toBeUndefined()
+  })
+})

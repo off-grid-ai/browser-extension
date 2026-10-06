@@ -32,6 +32,18 @@ export function keyAction(
   return opts.busy ? 'queue' : 'send'
 }
 
+/**
+ * Tab in an empty composer takes God's suggested next step, when there is one. Anything else
+ * keeps Tab's usual move to the next control.
+ */
+export function takesSuggestion(
+  k: { readonly key: string; readonly shift: boolean; readonly composing: boolean },
+  draft: string,
+  suggestion: string | null | undefined
+): boolean {
+  return k.key === 'Tab' && !k.shift && !k.composing && draft.trim() === '' && Boolean(suggestion)
+}
+
 /** The send-now chord as the user's keyboard writes it. */
 export const sendNowKeys = (platform: string): string =>
   /mac|iphone|ipad/i.test(platform) ? 'Cmd+Enter' : 'Ctrl+Enter'

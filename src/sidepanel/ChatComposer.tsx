@@ -19,6 +19,8 @@ import type { NoticeSink } from './Banner'
 
 export interface ChatComposerProps {
   readonly busy: boolean
+  /** The next step offered after an Agent run (Tab takes it). */
+  readonly suggestion?: string
   /** Stops the reply to send something now; what is queued then goes. */
   readonly onCancel: () => void
   /** The Stop button: the reply stops and the queue waits. */
@@ -142,6 +144,7 @@ export function ChatComposer(props: ChatComposerProps) {
       onAttachImage={() => void attachScreenshot()}
       onRemoveImage={() => setPending(null)}
       enterToSend={props.enterToSend}
+      {...(props.suggestion ? { suggestion: props.suggestion } : {})}
       placeholder={composerPlaceholder({
         recording: recorder.state === 'recording',
         busy: props.busy,

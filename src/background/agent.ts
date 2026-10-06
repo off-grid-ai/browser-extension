@@ -14,6 +14,7 @@ import {
 } from '@shared/agent/handoff'
 import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
+import { cleanSuggestion, suggestionMessages } from '@shared/agent/next-action'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
@@ -295,8 +296,43 @@ export async function runAgentMode(
   if (ran.result.ok) {
     send({ type: 'delta', content: ran.result.answer, reasoning: '' })
     send({ type: 'done' })
+    void suggestNext(command, ran, send)
   } else {
     send({ type: 'error', kind: ran.result.kind, message: ran.result.message })
+  }
+}
+
+/**
+ * After a run, one next step to offer as the composer's placeholder. Best effort and quiet: a
+ * slow or odd reply offers nothing. Text only, so it never acts.
+ */
+async function suggestNext(
+  command: Start,
+  ran: { result: AgentResult; tab: browser.Tabs.Tab | null },
+  send: Send
+): Promise<void> {
+  if (!ran.result.ok) {
+    return
+  }
+  const tab = ran.tab?.id ? await browser.tabs.get(ran.tab.id).catch(() => null) : null
+  const reply = await agentGateway
+    .complete(
+      command.model,
+      suggestionMessages({
+        asked: command.prompt,
+        answer: ran.result.answer,
+        ...(tab?.title ? { pageTitle: tab.title } : {})
+      }),
+      {
+        noTools: true,
+        sampling: { temperature: 0.3, max_tokens: 40 },
+        signal: AbortSignal.timeout(15_000)
+      }
+    )
+    .catch(() => null)
+  const text = reply?.ok ? cleanSuggestion(reply.value.content) : null
+  if (text) {
+    send({ type: 'suggest', text })
   }
 }
 

@@ -5,7 +5,8 @@ import {
   keyAction,
   nextToSend,
   sendNowKeys,
-  type ComposerKey
+  type ComposerKey,
+  takesSuggestion
 } from './composer-keys'
 
 const enter = (over: Partial<ComposerKey> = {}): ComposerKey => ({
@@ -113,5 +114,20 @@ describe('composerMode', () => {
   it('shows chat for a mode the model cannot serve', () => {
     expect(composerMode('agent', tools('no'))).toBe('chat')
     expect(composerMode('image', tools('yes', false))).toBe('chat')
+  })
+})
+
+describe('takesSuggestion', () => {
+  const tab = { key: 'Tab', shift: false, composing: false }
+  it('takes the suggestion on Tab in an empty composer', () => {
+    expect(takesSuggestion(tab, '', 'Open the reviews')).toBe(true)
+    expect(takesSuggestion(tab, '   ', 'Open the reviews')).toBe(true)
+  })
+  it('leaves Tab alone otherwise', () => {
+    expect(takesSuggestion(tab, 'typing', 'Open the reviews')).toBe(false)
+    expect(takesSuggestion(tab, '', null)).toBe(false)
+    expect(takesSuggestion({ ...tab, shift: true }, '', 'x y z')).toBe(false)
+    expect(takesSuggestion({ ...tab, composing: true }, '', 'x y z')).toBe(false)
+    expect(takesSuggestion({ ...tab, key: 'Enter' }, '', 'x y z')).toBe(false)
   })
 })

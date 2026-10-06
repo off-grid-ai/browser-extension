@@ -50,7 +50,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'send':
       return {
-        ...state,
+        ...withoutSuggestion(state),
         busy: true,
         usedPageText: false,
         usedImage: false,
@@ -121,6 +121,11 @@ function restored(t: HistoryTurn | PersistedTurn): Message {
   return { role, content, ...shown }
 }
 
+function withoutSuggestion(state: ChatState): ChatState {
+  const { suggestion: _gone, ...rest } = state
+  return rest
+}
+
 function again(state: ChatState, at: number | undefined, index?: number): ChatState {
   const target = index ?? state.messages.length - 1
   const answer = state.messages[target]
@@ -128,7 +133,7 @@ function again(state: ChatState, at: number | undefined, index?: number): ChatSt
     return state
   }
   return {
-    ...state,
+    ...withoutSuggestion(state),
     busy: true,
     usedPageText: false,
     usedImage: false,
@@ -243,6 +248,10 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
 
     case 'task':
       return onStreaming(state, (m) => ({ ...m, task: event.task }))
+
+    case 'suggest':
+      // Only once the turn is over and nothing else was asked meanwhile.
+      return state.busy ? state : { ...state, suggestion: event.text }
 
     case 'taskFrame':
       return onStreaming(state, (m) => ({

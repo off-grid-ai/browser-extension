@@ -10,6 +10,7 @@
 // switches on an unvalidated `type` is a liability.
 
 import { parseTaskFrame, parseTaskView, type TaskFrame, type TaskView } from '../agent/task-view'
+import { cleanSuggestion } from '../agent/next-action'
 import type { GenerationMetrics } from '../gateway/sse'
 import { MESSAGE_SOURCE } from './contracts'
 
@@ -71,6 +72,8 @@ export type ChatEvent =
   | { readonly type: 'task'; readonly task: TaskView }
   /** One step's screen for that task, in order. Memory only. */
   | { readonly type: 'taskFrame'; readonly frame: TaskFrame }
+  /** After an Agent run: a next step to offer as the composer's placeholder (Tab takes it). */
+  | { readonly type: 'suggest'; readonly text: string }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
   /** Emitted once before the first delta, so the UI can show what was actually sent. */
   | {
@@ -235,6 +238,10 @@ const EVENT_PARSERS: Record<string, EventParser> = {
   taskFrame: (f) => {
     const shot = parseTaskFrame(f.frame)
     return shot ? { type: 'taskFrame', frame: shot } : null
+  },
+  suggest: (f) => {
+    const text = typeof f.text === 'string' ? cleanSuggestion(f.text) : null
+    return text ? { type: 'suggest', text } : null
   },
   image: (f) =>
     typeof f.dataUrl === 'string' && IMAGE_DATA_URL.test(f.dataUrl)

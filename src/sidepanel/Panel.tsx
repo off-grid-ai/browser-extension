@@ -221,6 +221,7 @@ export function Panel() {
 
         <ChatComposer
           busy={chat.busy}
+          {...(chat.suggestion ? { suggestion: chat.suggestion } : {})}
           onCancel={chat.cancel}
           onStop={stopTurn}
           canSend={Boolean(gateway.modelId)}

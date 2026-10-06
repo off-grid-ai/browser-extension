@@ -272,8 +272,20 @@ test.describe('agent mode', () => {
     await panel.getByRole('button', { name: 'Close full screen' }).click()
     // It worked in this tab, and opened none.
     expect(context.pages().length).toBe(tabsBefore)
-    // Straight to the desktop: the extension's model was not asked to decide anything.
-    expect(gateway?.chatBodies()).toHaveLength(0)
+    // Straight to the desktop: the extension's model was not asked to decide anything; at most
+    // it was asked for a next step to offer.
+    expect(
+      gateway?.chatBodies().filter((b) => !b.includes('You suggest the next thing'))
+    ).toHaveLength(0)
+    // That next step is the placeholder, and Tab takes it.
+    const box = panel.getByRole('textbox', { name: 'Message' })
+    await expect(box).toHaveAttribute('placeholder', 'Add Trail boots to the cart (Tab)', {
+      timeout: 20_000
+    })
+    await box.focus()
+    await panel.keyboard.press('Tab')
+    await expect(box).toHaveValue('Add Trail boots to the cart')
+    await panel.screenshot({ path: 'e2e/screenshots/agent-next-step.png' })
   })
 
   test('calls a desktop tool once paired, alongside the browser tools', async () => {
