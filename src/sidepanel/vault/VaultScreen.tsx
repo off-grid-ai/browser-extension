@@ -4,7 +4,7 @@
 // The data lives in Off Grid AI Desktop and arrives over the desktop link; nothing here is
 // stored by the extension.
 
-import { useState, type MouseEvent } from 'react'
+import { useId, useState, type MouseEvent } from 'react'
 import {
   CreditCard,
   DotsThreeVertical,
@@ -22,7 +22,7 @@ import {
 import type { EntryKind, ItemSummary } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
-import { PillTabs, Screen, SectionLabel, Spinner } from '../ui'
+import { PillTabs, Screen, SectionLabel, Spinner, TabPanel } from '../ui'
 import { useVault } from './useVault'
 import { VaultItemView } from './VaultItemView'
 import { VaultGenerator } from './VaultGenerator'
@@ -190,6 +190,7 @@ function Unlocked(props: {
 }) {
   const { vault } = props
   const addKind: EntryKind = props.tab === 'all' ? 'login' : props.tab
+  const tabsId = useId()
   return (
     <div className="flex flex-col gap-2 p-3">
       {vault.matches.length > 0 && (
@@ -228,7 +229,13 @@ function Unlocked(props: {
           {vault.notice}
         </p>
       )}
-      <PillTabs label="Item type" tabs={TABS} value={props.tab} onChange={props.setTab} />
+      <PillTabs
+        label="Item type"
+        idBase={tabsId}
+        tabs={TABS}
+        value={props.tab}
+        onChange={props.setTab}
+      />
       <div className="flex gap-2">
         <label className="flex flex-1 items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
           <MagnifyingGlass size={14} />
@@ -248,14 +255,16 @@ function Unlocked(props: {
           <Plus size={16} weight="bold" />
         </IconButton>
       </div>
-      <ul aria-label="Vault items" className="flex flex-col">
-        {vault.items.length === 0 && (
-          <li className="py-3 text-meta text-text-muted">Nothing here yet.</li>
-        )}
-        {vault.items.map((item) => (
-          <ItemRow key={item.uuid} item={item} onOpen={props.open} />
-        ))}
-      </ul>
+      <TabPanel idBase={tabsId} value={props.tab}>
+        <ul aria-label="Vault items" className="flex flex-col">
+          {vault.items.length === 0 && (
+            <li className="py-3 text-meta text-text-muted">Nothing here yet.</li>
+          )}
+          {vault.items.map((item) => (
+            <ItemRow key={item.uuid} item={item} onOpen={props.open} />
+          ))}
+        </ul>
+      </TabPanel>
     </div>
   )
 }

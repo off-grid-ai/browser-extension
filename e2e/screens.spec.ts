@@ -137,13 +137,53 @@ test.describe('models and settings', () => {
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await page.getByLabel('Voice', { exact: true }).selectOption('bm_george')
+    await page.getByRole('combobox', { name: 'Voice', exact: true }).selectOption('bm_george')
     await page.screenshot({ path: 'e2e/screenshots/settings-voice.png' })
 
     await page.reload()
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await expect(page.getByLabel('Voice', { exact: true })).toHaveValue('bm_george')
+    await expect(page.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue(
+      'bm_george'
+    )
+  })
+
+  test('Settings tabs work from the keyboard alone', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    const screen = page.getByRole('region', { name: 'Settings' })
+    const tablist = screen.getByRole('tablist', { name: 'Settings section' })
+    const textTab = tablist.getByRole('tab', { name: 'Text' })
+    const imageTab = tablist.getByRole('tab', { name: 'Image' })
+    const generalTab = tablist.getByRole('tab', { name: 'General' })
+
+    // Only the selected tab is in the Tab order.
+    await expect(textTab).toHaveAttribute('tabindex', '0')
+    await expect(imageTab).toHaveAttribute('tabindex', '-1')
+
+    await textTab.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(imageTab).toBeFocused()
+    await expect(imageTab).toHaveAttribute('aria-selected', 'true')
+    await expect(imageTab).toHaveAttribute('tabindex', '0')
+    await expect(textTab).toHaveAttribute('tabindex', '-1')
+    await expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Image')
+
+    await page.keyboard.press('End')
+    await expect(generalTab).toBeFocused()
+    await expect(screen.getByRole('tabpanel', { name: 'General' })).toContainText('Theme')
+    // Visible focus: the keyboard ring is drawn on the focused tab.
+    await expect(generalTab).not.toHaveCSS('outline-style', 'none')
+    await page.screenshot({ path: 'e2e/screenshots/settings-tabs-keyboard.png' })
+
+    await page.keyboard.press('ArrowRight')
+    await expect(textTab).toBeFocused()
+    await expect(textTab).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('ArrowLeft')
+    await expect(generalTab).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(textTab).toBeFocused()
   })
 
   test('Settings can delete every saved chat', async () => {

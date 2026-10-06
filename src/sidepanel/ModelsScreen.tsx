@@ -6,7 +6,7 @@
 // Which cards show, in what order, and which is active is shared/gateway/model-cards.ts
 // (tested). This file renders them.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { CheckCircle, MagnifyingGlass } from '@phosphor-icons/react'
 import type {
   ActionResult,
@@ -18,7 +18,7 @@ import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
 import { formatBytes } from '@shared/gateway/models'
 import { isActiveModel, modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
-import { PillTabs, Screen, Spinner } from './ui'
+import { PillTabs, Screen, Spinner, TabPanel } from './ui'
 
 const TABS = MODEL_TABS.map((id) => ({ id, label: KIND_LABEL[id] }))
 
@@ -29,6 +29,7 @@ export function ModelsScreen(props: {
 }) {
   const [tab, setTab] = useState<CatalogKind>(props.initialTab ?? 'text')
   const [query, setQuery] = useState('')
+  const tabsId = useId()
   const [inventory, setInventory] = useState<ModelInventory | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -76,7 +77,7 @@ export function ModelsScreen(props: {
   return (
     <Screen title="Models" onBack={props.onBack}>
       <div className="flex flex-col gap-2 px-3 pt-3">
-        <PillTabs label="Model kind" tabs={TABS} value={tab} onChange={setTab} />
+        <PillTabs label="Model kind" idBase={tabsId} tabs={TABS} value={tab} onChange={setTab} />
         <label className="flex items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
           <MagnifyingGlass size={14} />
           <input
@@ -93,23 +94,25 @@ export function ModelsScreen(props: {
           </p>
         )}
       </div>
-      <ul className="flex flex-col gap-2 p-3">
-        {inventory === null && !error && (
-          <li className="flex items-center gap-2 text-meta text-text-muted">
-            <Spinner /> Loading models
-          </li>
-        )}
-        {inventory && cards.length === 0 && (
-          <li className="text-meta text-text-muted">
-            {query
-              ? `No ${KIND_LABEL[tab]} models match.`
-              : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
-          </li>
-        )}
-        {cards.map((card) => (
-          <Card key={card.id} card={card} busy={busy === card.id} onUse={() => void use(card)} />
-        ))}
-      </ul>
+      <TabPanel idBase={tabsId} value={tab}>
+        <ul className="flex flex-col gap-2 p-3">
+          {inventory === null && !error && (
+            <li className="flex items-center gap-2 text-meta text-text-muted">
+              <Spinner /> Loading models
+            </li>
+          )}
+          {inventory && cards.length === 0 && (
+            <li className="text-meta text-text-muted">
+              {query
+                ? `No ${KIND_LABEL[tab]} models match.`
+                : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+            </li>
+          )}
+          {cards.map((card) => (
+            <Card key={card.id} card={card} busy={busy === card.id} onUse={() => void use(card)} />
+          ))}
+        </ul>
+      </TabPanel>
     </Screen>
   )
 }

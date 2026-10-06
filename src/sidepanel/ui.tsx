@@ -8,6 +8,8 @@ import type { ReactNode } from 'react'
 import { ArrowLeft } from '@phosphor-icons/react'
 import { PanelNav } from './PanelNav'
 
+export { PillTabs, TabPanel } from './PillTabs'
+
 export function Screen(props: {
   readonly title: string
   readonly onBack: () => void
@@ -33,38 +35,6 @@ export function Screen(props: {
       </header>
       <div className="flex-1 overflow-y-auto">{props.children}</div>
     </section>
-  )
-}
-
-export function PillTabs<T extends string>(props: {
-  readonly label: string
-  readonly tabs: readonly { readonly id: T; readonly label: string }[]
-  readonly value: T
-  readonly onChange: (id: T) => void
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label={props.label}
-      className="flex gap-0.5 overflow-x-auto rounded-full border border-border-light p-0.5"
-    >
-      {props.tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={tab.id === props.value}
-          onClick={() => props.onChange(tab.id)}
-          className={`shrink-0 rounded-full px-2.5 py-1 text-label uppercase tracking-wider ${
-            tab.id === props.value
-              ? 'bg-surface-hover text-primary'
-              : 'text-text-muted hover:text-text-secondary'
-          }`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
   )
 }
 

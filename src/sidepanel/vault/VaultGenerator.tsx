@@ -1,7 +1,7 @@
 // The password generator: random, pronounceable or passphrase, with strength, copy, and
 // "Use on this page" to fill a sign-up form's new-password boxes.
 
-import { useState, type MouseEvent } from 'react'
+import { useId, useState, type MouseEvent } from 'react'
 import { ArrowClockwise, Copy } from '@phosphor-icons/react'
 import type { FillResult } from '@shared/messaging/contracts'
 import {
@@ -14,7 +14,7 @@ import {
 } from '@shared/vault/generator'
 import { IconButton } from '../IconButton'
 import { rpc } from '../rpc'
-import { PillTabs, Row, Screen, Slider, Toggle } from '../ui'
+import { PillTabs, Row, Screen, Slider, TabPanel, Toggle } from '../ui'
 import { StrengthBar } from './VaultItemView'
 
 type Mode = GeneratorSpec['mode']
@@ -42,6 +42,7 @@ function specFor(mode: Mode, length: number, flags: Record<string, boolean>): Ge
 
 export function VaultGenerator(props: { readonly onBack: () => void }) {
   const [mode, setMode] = useState<Mode>('random')
+  const tabsId = useId()
   const [length, setLength] = useState(DEFAULT_RANDOM.length)
   const [flags, setFlags] = useState<Record<string, boolean>>({
     upper: true,
@@ -118,28 +119,31 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
         )}
         <PillTabs
           label="Generator mode"
+          idBase={tabsId}
           tabs={MODES}
           value={mode}
           onChange={(m) => update({ mode: m })}
         />
-        <Slider
-          label={mode === 'passphrase' ? 'Words (x5)' : 'Length'}
-          min={MIN_LENGTH < 8 ? 8 : MIN_LENGTH}
-          max={Math.min(MAX_LENGTH, 64)}
-          step={1}
-          value={length}
-          onChange={(l) => update({ length: l })}
-        />
-        {mode === 'random' &&
-          (['upper', 'lower', 'digits', 'symbols', 'avoidAmbiguous'] as const).map((key) => (
-            <Row key={key} label={LABELS[key]}>
-              <Toggle
-                label={LABELS[key]}
-                checked={flags[key] ?? false}
-                onChange={(v) => update({ flags: { ...flags, [key]: v } })}
-              />
-            </Row>
-          ))}
+        <TabPanel idBase={tabsId} value={mode}>
+          <Slider
+            label={mode === 'passphrase' ? 'Words (x5)' : 'Length'}
+            min={MIN_LENGTH < 8 ? 8 : MIN_LENGTH}
+            max={Math.min(MAX_LENGTH, 64)}
+            step={1}
+            value={length}
+            onChange={(l) => update({ length: l })}
+          />
+          {mode === 'random' &&
+            (['upper', 'lower', 'digits', 'symbols', 'avoidAmbiguous'] as const).map((key) => (
+              <Row key={key} label={LABELS[key]}>
+                <Toggle
+                  label={LABELS[key]}
+                  checked={flags[key] ?? false}
+                  onChange={(v) => update({ flags: { ...flags, [key]: v } })}
+                />
+              </Row>
+            ))}
+        </TabPanel>
       </div>
     </Screen>
   )

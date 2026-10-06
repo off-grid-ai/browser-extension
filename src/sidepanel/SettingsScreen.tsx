@@ -11,7 +11,7 @@
 //   General  panel behaviour and local data.
 //
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { VoicesResult } from '@shared/messaging/contracts'
 import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
@@ -21,7 +21,7 @@ import { TasksSettings } from './TasksSettings'
 import { RemoteSettings } from './RemoteSettings'
 import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
 import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
-import { PillTabs, Row, Screen, SectionLabel, Select, Spinner, Toggle } from './ui'
+import { PillTabs, Row, Screen, SectionLabel, Select, Spinner, TabPanel, Toggle } from './ui'
 
 // The desktop's tabs, in its order, then this panel's own.
 type Tab =
@@ -64,12 +64,19 @@ export interface SettingsScreenProps {
 
 export function SettingsScreen(props: SettingsScreenProps) {
   const [tab, setTab] = useState<Tab>('text')
+  const tabsId = useId()
   return (
     <Screen title="Settings" onBack={props.onBack}>
       <div className="px-3 pt-3">
-        <PillTabs label="Settings section" tabs={TABS} value={tab} onChange={setTab} />
+        <PillTabs
+          label="Settings section"
+          idBase={tabsId}
+          tabs={TABS}
+          value={tab}
+          onChange={setTab}
+        />
       </div>
-      <div className="px-3 pb-6">
+      <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'image' && <ImageSettings />}
@@ -80,7 +87,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {tab === 'connectors' && <ConnectorsSettings />}
         {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'general' && <GeneralSettings {...props} />}
-      </div>
+      </TabPanel>
     </Screen>
   )
 }
