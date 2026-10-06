@@ -15,7 +15,7 @@ import {
 import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { suggestNext } from './agent-suggest'
-import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
+import { desktopToolsForRun, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
@@ -209,8 +209,8 @@ async function runHere(
   send: Send
 ): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
   const { start, controller, webUseTab } = run
-  // The desktop's tools that fit this task join the browser tools for this run.
-  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt, {
+  // Every tool the desktop has on joins the browser tools for this run.
+  const catalog = desktopToolsForRun(await desktop.tools().catch(() => []), {
     webUse: webUseTab !== undefined
   })
   const extraTools = catalog.map((t) => ({
