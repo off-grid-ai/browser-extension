@@ -157,3 +157,46 @@ export function chatsToPush(
     return at === undefined || c.updatedAt > at
   })
 }
+
+/** Chats deleted in this browser: kept so a sync never brings them back. */
+export const DELETED_KEY = 'offgrid.chat-deleted.v1'
+const DELETED_CAP = 1000
+
+export interface DeletedChats {
+  /** Never shown again here, whatever the desktop's list holds. */
+  readonly hidden: readonly string[]
+  /** Still to delete on the desktop: deleted while it was not reachable. */
+  readonly pending: readonly string[]
+}
+
+const ids = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+
+export function parseDeleted(raw: unknown): DeletedChats {
+  const r = (raw ?? {}) as { hidden?: unknown; pending?: unknown }
+  return { hidden: ids(r.hidden), pending: ids(r.pending) }
+}
+
+/** Remember deleted chats; `onDesktop` also queues them to delete from the desktop. */
+export function rememberDeleted(
+  d: DeletedChats,
+  deleted: readonly string[],
+  onDesktop: boolean
+): DeletedChats {
+  const add = (list: readonly string[]): string[] =>
+    [...deleted, ...list.filter((id) => !deleted.includes(id))].slice(0, DELETED_CAP)
+  return { hidden: add(d.hidden), pending: onDesktop ? add(d.pending) : [...d.pending] }
+}
+
+/** The desktop confirmed these deletes. */
+export function deletedOnDesktop(d: DeletedChats, done: readonly string[]): DeletedChats {
+  return { hidden: [...d.hidden], pending: d.pending.filter((id) => !done.includes(id)) }
+}
+
+/** The desktop's list without the chats deleted here. */
+export function withoutDeleted<T extends { readonly id?: unknown }>(
+  remote: readonly T[],
+  d: DeletedChats
+): T[] {
+  return remote.filter((c) => !(typeof c.id === 'string' && d.hidden.includes(c.id)))
+}

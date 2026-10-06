@@ -4,6 +4,7 @@
 // and are unit tested. Excluded from coverage. `storage.local` so chats survive a browser
 // restart, which is what anyone expects of a chat history.
 
+import { DELETED_KEY, parseDeleted, rememberDeleted } from '@shared/desktop/merge'
 import browser from 'webextension-polyfill'
 import {
   deleteChat,
@@ -117,6 +118,15 @@ export function removeChat(id: string): Promise<ChatLibrary> {
   return mutate((library) => deleteChat(library, id))
 }
 
-export function removeAllChats(): Promise<ChatLibrary> {
+/** Clears this browser only: the desktop keeps its copies, and they do not sync back here. */
+export async function removeAllChats(): Promise<ChatLibrary> {
+  const gone = current.chats.map((c) => c.id)
+  const stored = await browser.storage.local.get(DELETED_KEY).catch(() => ({}))
+  const deleted = rememberDeleted(
+    parseDeleted((stored as Record<string, unknown>)[DELETED_KEY]),
+    gone,
+    false
+  )
+  await browser.storage.local.set({ [DELETED_KEY]: deleted }).catch(() => undefined)
   return mutate(() => EMPTY_LIBRARY)
 }

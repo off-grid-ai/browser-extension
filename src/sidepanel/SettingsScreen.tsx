@@ -159,7 +159,7 @@ function GeneralSettings(props: SettingsScreenProps) {
       <SectionLabel>Data</SectionLabel>
       <Row
         label="Chats on this device"
-        hint={`${props.chatCount} saved in this browser. Nothing is sent anywhere.`}
+        hint={`${props.chatCount} saved in this browser. When paired, they also sync to Off Grid AI Desktop over the local link. Delete all clears this browser only.`}
       >
         <button
           type="button"
