@@ -86,6 +86,24 @@ describe('Backspace and Delete', () => {
     expect(area.value).toBe('ab')
   })
 
+  it('edit an email field, which has no caret API', () => {
+    document.body.innerHTML = '<input type="email" aria-label="Email" value="sam@offgrid.testx">'
+    const input = $<HTMLInputElement>('input')
+    input.focus()
+    expect(press('Backspace')).toEqual({ text: 'Pressed Backspace.', isError: false })
+    expect(input.value).toBe('sam@offgrid.test')
+  })
+
+  it('never edit a password field', () => {
+    document.body.innerHTML = '<input type="password" aria-label="Password" value="secret">'
+    const input = $<HTMLInputElement>('input')
+    input.focus()
+    const result = press('Backspace')
+    expect(result.isError).toBe(true)
+    expect(result.text).toMatch(/password/)
+    expect(input.value).toBe('secret')
+  })
+
   it('outside a text field only reach the page, and say so', () => {
     document.body.innerHTML = '<button>B</button>'
     $<HTMLButtonElement>('button').focus()
@@ -130,6 +148,51 @@ describe('Enter', () => {
     $<HTMLInputElement>('input').focus()
     expect(press('Enter').text).toBe('Pressed Enter and submitted the form.')
     expect(submitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('activates a focused button or link, as a browser does', () => {
+    document.body.innerHTML = '<button type="button">Add to cart</button><a href="#done">Go</a>'
+    const clicked = vi.fn()
+    $('button').addEventListener('click', clicked)
+    $<HTMLButtonElement>('button').focus()
+    expect(press('Enter')).toEqual({ text: 'Pressed Enter on "Add to cart".', isError: false })
+    expect(clicked).toHaveBeenCalledTimes(1)
+
+    const followed = vi.fn((e: Event) => e.preventDefault())
+    $('a').addEventListener('click', followed)
+    $<HTMLAnchorElement>('a').focus()
+    press('Enter')
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+
+  it('on a plain button inside a form clicks it and does not submit the form', () => {
+    document.body.innerHTML =
+      '<form><input aria-label="Qty"><button type="button">Plus</button></form>'
+    const submitted = vi.fn((e: Event) => e.preventDefault())
+    const clicked = vi.fn()
+    $('form').addEventListener('submit', submitted)
+    $('button').addEventListener('click', clicked)
+    $<HTMLButtonElement>('button').focus()
+    press('Enter')
+    expect(clicked).toHaveBeenCalledTimes(1)
+    expect(submitted).not.toHaveBeenCalled()
+  })
+
+  it('in a textarea starts a new line instead of submitting', () => {
+    document.body.innerHTML = '<form><textarea aria-label="Note">Hi</textarea></form>'
+    const submitted = vi.fn((e: Event) => e.preventDefault())
+    $('form').addEventListener('submit', submitted)
+    const area = $<HTMLTextAreaElement>('textarea')
+    area.focus()
+    area.setSelectionRange(2, 2)
+    expect(press('Enter').isError).toBe(false)
+    expect(area.value).toBe('Hi\n')
+    expect(submitted).not.toHaveBeenCalled()
+  })
+
+  it('with nothing to act on only reaches the page, and says so', () => {
+    document.body.innerHTML = '<p>Text</p>'
+    expect(press('Enter').text).toMatch(NOT_PERFORMED)
   })
 })
 

@@ -10,6 +10,7 @@
 // read and the agent never types into a password field, as everywhere else.
 
 import type { PageToolResult } from '../bridge/socket'
+import { setInputValue } from '../dom/input'
 import {
   isRendered,
   performAction,
@@ -112,12 +113,27 @@ function moveFocus(doc: Document, el: HTMLElement, back: boolean): string {
   const at = all.indexOf(el)
   const next = all[(at + (back ? all.length - 1 : 1) + (at < 0 && back ? 1 : 0)) % all.length]!
   next.focus()
-  const name = next.getAttribute('aria-label') ?? next.textContent?.trim().slice(0, 40) ?? ''
+  const name = nameOf(next)
   return `Focus moved to ${next.tagName.toLowerCase()}${name ? ` "${name}"` : ''}.`
 }
 
+const nameOf = (el: Element): string =>
+  el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? ''
+
+/** Email and number fields have no caret API: their text can only be edited from the end. */
+const hasCaret = (el: HTMLInputElement | HTMLTextAreaElement): boolean =>
+  el.tagName === 'TEXTAREA' || /^(text|search|url|tel|password|)$/i.test(el.type)
+
 /** Backspace and Delete in a text field: remove the selection or the character beside it. */
 function editText(el: HTMLInputElement | HTMLTextAreaElement, key: string): string {
+  if (!hasCaret(el)) {
+    // The caret sits at the end after typing, so Backspace takes the last character and Delete
+    // has nothing after it.
+    if (key === 'Backspace' && el.value) {
+      setInputValue(el, el.value.slice(0, -1))
+    }
+    return `Pressed ${key}.`
+  }
   const start = el.selectionStart ?? el.value.length
   const end = el.selectionEnd ?? start
   const from = start !== end ? start : key === 'Backspace' ? Math.max(0, start - 1) : start
@@ -125,6 +141,34 @@ function editText(el: HTMLInputElement | HTMLTextAreaElement, key: string): stri
   el.setRangeText('', from, to, 'end')
   el.dispatchEvent(new Event('input', { bubbles: true }))
   return `Pressed ${key}.`
+}
+
+/** Enter in a textarea starts a new line at the caret. */
+function newLine(el: HTMLTextAreaElement): string {
+  el.setRangeText('\n', el.selectionStart, el.selectionEnd, 'end')
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return 'Pressed Enter and started a new line.'
+}
+
+const ACTIVATES_ON_ENTER =
+  'button, a[href], input[type=submit], input[type=button], input[type=reset], input[type=image]'
+
+/** What Enter does in a browser: a new line, a click on a button or link, or a form submit.
+ *  Null when it has nothing to act on. */
+function pressEnter(el: HTMLElement): string | null {
+  if (el.tagName === 'TEXTAREA') {
+    return newLine(el as HTMLTextAreaElement)
+  }
+  if (el.matches(ACTIVATES_ON_ENTER)) {
+    el.click()
+    return `Pressed Enter on "${nameOf(el)}".`
+  }
+  const form = isTextField(el) ? el.closest('form') : null
+  if (form) {
+    form.requestSubmit()
+    return 'Pressed Enter and submitted the form.'
+  }
+  return null
 }
 
 /** Arrow keys on a select: step its choice. */
@@ -154,16 +198,17 @@ function pressKey(doc: Document, key: string): PageToolResult {
   if (!allowed) {
     return ok(`Pressed ${key}; the page handled it.`)
   }
-  if (key === 'Enter') {
-    const form = el.closest?.('form')
-    form?.requestSubmit()
-    return ok(form ? 'Pressed Enter and submitted the form.' : 'Pressed Enter.')
+  const entered = key === 'Enter' ? pressEnter(el) : null
+  if (entered) {
+    return ok(entered)
   }
   if (key === 'Tab' || key === 'Shift+Tab') {
     return ok(moveFocus(doc, el, key === 'Shift+Tab'))
   }
   if ((key === 'Backspace' || key === 'Delete') && isTextField(el)) {
-    return ok(editText(el, key))
+    return (el as HTMLInputElement).type === 'password'
+      ? fail('Refused: the agent does not edit password fields. Ask the user.')
+      : ok(editText(el, key))
   }
   if (key.startsWith('Arrow') && el.tagName === 'SELECT') {
     return ok(stepSelect(el as HTMLSelectElement, key))
