@@ -240,6 +240,7 @@ async function runHere(
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
+      actsThroughDesktop: webUseTab !== undefined,
       complete: (messages, options) =>
         agentGateway.complete(command.model, messages, {
           signal: controller.signal,

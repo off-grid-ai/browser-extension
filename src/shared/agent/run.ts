@@ -6,6 +6,7 @@
 
 import type { GatewayResult } from '../gateway/call'
 import {
+  AGENT_DESKTOP_PROMPT,
   AGENT_SYSTEM_PROMPT,
   assistantToolTurn,
   EMPTY_REPLY_NUDGE,
@@ -62,6 +63,8 @@ export interface AgentDeps {
   observe?(): Promise<ToolOutcome>
   /** Names of tools that run on the desktop, offered alongside the browser tools. */
   readonly desktopTools?: ReadonlySet<string>
+  /** The run acts through the desktop's web_use in this tab (a paired Pro desktop). */
+  readonly actsThroughDesktop?: boolean
 }
 
 export interface AgentInput {
@@ -215,7 +218,10 @@ async function firstTurn(deps: AgentDeps, task: string, guard: RepeatGuard): Pro
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
   const guard = new RepeatGuard()
   const messages: AgentMessage[] = [
-    { role: 'system', content: AGENT_SYSTEM_PROMPT },
+    {
+      role: 'system',
+      content: deps.actsThroughDesktop ? AGENT_DESKTOP_PROMPT : AGENT_SYSTEM_PROMPT
+    },
     // The recent turns only, as chat does: a long chat would crowd out the run's own steps.
     ...boundHistory(input.history).map((t) => ({ role: t.role, content: t.content })),
     { role: 'user', content: await firstTurn(deps, input.task, guard) }

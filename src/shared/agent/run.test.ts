@@ -62,6 +62,19 @@ describe('runAgent', () => {
     expect(h.seen[0]?.map((m) => m.role)).toEqual(['system', 'user'])
   })
 
+  it('acting through the desktop, it is told web_use is how it acts in this tab', async () => {
+    const h = harness([say('ok')])
+    await runAgent(
+      { ...h.deps, actsThroughDesktop: true },
+      { task: 'check this site', history: [] }
+    )
+    const system = String(h.seen[0]?.[0]?.content)
+    expect(system).toContain('You act through web_use')
+    expect(system).toContain('a whole-site check or review')
+    // Not sent to page tools it does not have.
+    expect(system).not.toContain('call navigate')
+  })
+
   it('runs tools, feeds results back, and returns the final answer', async () => {
     const h = harness(
       [call('read_page', {}, 'a'), call('click', { id: 2 }, 'b'), say('Added to cart.')],

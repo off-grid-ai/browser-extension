@@ -216,7 +216,8 @@ async function webTask(): Promise<void> {
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(
       panel,
-      `Call the web_use tool with the goal: open ${PAGES}/shop.html and report the main heading.`
+      // Said as a person would, not naming the tool: Agent mode must take the tab by itself.
+      `Open ${PAGES}/shop.html and tell me the main heading on that page.`
     )
     // The desktop opened its own tab here and read the page through the extension.
     await expect

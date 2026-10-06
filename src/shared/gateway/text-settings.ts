@@ -110,8 +110,12 @@ export function requestOptions(
 
 /** Agent steps are short tool decisions: low temperature, as the desktop's tool rounds use. */
 export const AGENT_TEMPERATURE = 0.3
-/** A step's reply cap when Max output is Auto, so one step cannot run until the context fills. */
-export const AGENT_MAX_TOKENS = 1024
+/**
+ * A step's reply cap when Max output is Auto, so one step cannot run until the context fills. It also
+ * bounds the final answer, and a model whose reasoning is mandatory (Gemini on OpenRouter) spends part
+ * of it reasoning: 1024 cut a site review off after its first heading.
+ */
+export const AGENT_MAX_TOKENS = 4096
 
 /** The Text tab as agent-step fields: its sampling, capped temperature and reply, no thinking. */
 export function agentOptions(s: LlmSettings | null): Readonly<Record<string, number>> {
