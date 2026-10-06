@@ -60,7 +60,7 @@ export function ModelsScreen(props: {
         setError(result?.error.message ?? 'The request failed.')
         return
       }
-      if (after && !isActiveModel(card, after.active[tab])) {
+      if (after && !isActiveModel(card, after.active[tab], after.activeIds)) {
         setError('Off Grid AI Desktop did not confirm the switch.')
         return
       }

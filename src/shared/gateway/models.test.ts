@@ -311,6 +311,31 @@ describe('ModelsClient over real HTTP', () => {
     expect(result.ok && result.value.active.voice).toBe('kokoro')
   })
 
+  it("takes the desktop's own active list: a decider and a specialist both count", async () => {
+    // Reported: picking the Computer Use decider said the desktop did not confirm the switch.
+    const client = await serve({
+      'GET /v1/models/catalog': { body: CATALOG },
+      'GET /v1/models/installed': { body: { installed: ['kokoro'] } },
+      'GET /v1/models/active': { body: { computer_use: 'specialist' } },
+      'GET /v1/models/active-ids': { body: { ids: ['specialist', 'decider'] } }
+    })
+    const result = await client.inventory()
+    expect(result.ok && result.value.activeIds).toEqual(['specialist', 'decider'])
+    expect(
+      isActiveModel({ id: 'decider', files: [] }, 'specialist', ['specialist', 'decider'])
+    ).toBe(true)
+  })
+
+  it('keeps working with a desktop that has no active list yet', async () => {
+    const client = await serve({
+      'GET /v1/models/catalog': { body: CATALOG },
+      'GET /v1/models/installed': { body: { installed: [] } },
+      'GET /v1/models/active': { body: {} }
+    })
+    const result = await client.inventory()
+    expect(result.ok && 'activeIds' in result.value).toBe(false)
+  })
+
   it.each(['catalog', 'installed', 'active'])(
     'fails the inventory when %s fails',
     async (broken) => {

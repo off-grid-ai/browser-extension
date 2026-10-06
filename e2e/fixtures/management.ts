@@ -168,6 +168,16 @@ const ROUTES: Record<string, Route> = {
   'GET /v1/models/catalog': (_b, _s, res) => send(res, 200, CATALOG),
   'GET /v1/models/installed': (_b, s, res) => send(res, 200, { installed: [...s.installed] }),
   'GET /v1/models/active': (_b, s, res) => send(res, 200, s.active),
+  // As the desktop's getActiveModelIds: catalog ids, a slot held by file name resolved.
+  'GET /v1/models/active-ids': (_b, s, res) =>
+    send(res, 200, {
+      ids: Object.values(s.active).flatMap((slot) => {
+        const model = CATALOG.models.find(
+          (m) => m.id === slot || m.files?.some((f) => f.name === slot)
+        )
+        return model ? [model.id] : []
+      })
+    }),
   'POST /v1/models/activate': (b, s, res) => {
     const { id, kind } = JSON.parse(b) as { id: string; kind: string }
     // The desktop stores the image slot by file name (models-manager setActiveModalChoice).

@@ -19,11 +19,19 @@ export interface ModelCard extends CatalogEntry {
 }
 
 /**
- * True when the desktop reports this model active. The desktop stores some slots by file
- * name (image), so a model's files are aliases for its id - the same rule as Off Grid AI
- * Mobile (offGridDesktopModels.ts activeOptionId).
+ * True when the desktop reports this model active. The desktop's own list answers when it has
+ * one: a tab can hold more than one active model (Computer Use's specialist and decider).
+ * An older desktop has only per-kind slots, some stored by file name (image), so a model's
+ * files are aliases for its id - the same rule as Off Grid AI Mobile (activeOptionId).
  */
-export function isActiveModel(e: Pick<CatalogEntry, 'id' | 'files'>, activeId: string | null) {
+export function isActiveModel(
+  e: Pick<CatalogEntry, 'id' | 'files'>,
+  activeId: string | null,
+  activeIds?: readonly string[]
+) {
+  if (activeIds) {
+    return activeIds.includes(e.id)
+  }
   return activeId !== null && (e.id === activeId || e.files.includes(activeId))
 }
 
@@ -37,6 +45,7 @@ export function modelCards(
     catalog: readonly CatalogEntry[]
     installed: readonly string[]
     active: ActiveModels
+    activeIds?: readonly string[]
   },
   kind: CatalogKind,
   query = ''
@@ -54,7 +63,7 @@ export function modelCards(
       )
       .map((e): ModelCard => ({
         ...e,
-        state: isActiveModel(e, input.active[kind]) ? 'active' : 'installed'
+        state: isActiveModel(e, input.active[kind], input.activeIds) ? 'active' : 'installed'
       }))
       .map((card, index) => ({ card, index }))
       .sort(

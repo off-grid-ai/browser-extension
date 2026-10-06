@@ -120,6 +120,15 @@ export function parseActive(body: string): ActiveModels {
 }
 
 /** The model routes answer `{ success: false, error }` with a 400 rather than throwing. */
+/** Every model the desktop counts active, as catalog ids: its own answer, decider included. */
+export function parseActiveIds(body: string): string[] {
+  const parsed = JSON.parse(body) as { ids?: unknown }
+  if (!Array.isArray(parsed.ids)) {
+    throw new Error('No active model list.')
+  }
+  return parsed.ids.filter((id): id is string => typeof id === 'string')
+}
+
 export function parseSuccess(body: string): true {
   const parsed = JSON.parse(body) as { success?: unknown; error?: unknown }
   if (parsed.success !== true) {
@@ -162,6 +171,11 @@ export interface ModelInventory {
   readonly catalog: CatalogEntry[]
   readonly installed: string[]
   readonly active: ActiveModels
+  /**
+   * What the desktop itself counts active (GET /v1/models/active-ids). Absent from a desktop
+   * older than that route, where the per-kind slots in `active` are all there is.
+   */
+  readonly activeIds?: readonly string[]
 }
 
 export class ModelsClient {
@@ -190,10 +204,11 @@ export class ModelsClient {
 
   /** Catalog, installed and active in one round of three parallel requests. */
   async inventory(): Promise<GatewayResult<ModelInventory>> {
-    const [catalog, installed, active] = await Promise.all([
+    const [catalog, installed, active, activeIds] = await Promise.all([
       this.get('/models/catalog', parseCatalog),
       this.get('/models/installed', parseInstalled),
-      this.get('/models/active', parseActive)
+      this.get('/models/active', parseActive),
+      this.get('/models/active-ids', parseActiveIds)
     ])
     if (!catalog.ok) {
       return catalog
@@ -206,7 +221,12 @@ export class ModelsClient {
     }
     return {
       ok: true,
-      value: { catalog: catalog.value, installed: installed.value, active: active.value }
+      value: {
+        catalog: catalog.value,
+        installed: installed.value,
+        active: active.value,
+        ...(activeIds.ok ? { activeIds: activeIds.value } : {})
+      }
     }
   }
 
