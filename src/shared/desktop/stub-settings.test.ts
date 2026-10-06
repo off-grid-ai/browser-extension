@@ -23,7 +23,15 @@ describe('the demo desktop settings', () => {
     s.write('connectors', { setEnabled: { id: added.id, enabled: false } })
     expect(s.read('connectors').connectors.at(-1)?.enabled).toBe(false)
     s.write('connectors', { remove: 'demo-notes' })
-    expect(s.read('connectors').connectors.map((c) => c.name)).toEqual(['Docs'])
+    // The demo desktop's accounts stay; the plain connector went.
+    expect(
+      s
+        .read('connectors')
+        .connectors.filter((c) => !c.liveOnly)
+        .map((c) => c.name)
+    ).toEqual(['Docs'])
+    s.write('connectors', { remove: 'demo-google' })
+    expect(s.read('connectors').connectors.some((c) => c.id === 'demo-google')).toBe(false)
   })
 
   it('hands out copies, so a caller cannot change it in place', () => {

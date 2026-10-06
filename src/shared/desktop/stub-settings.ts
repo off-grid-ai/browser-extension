@@ -50,6 +50,36 @@ function initial(): SettingsBySection {
           name: 'Notes (demo)',
           url: 'https://mcp.example.test/notes',
           enabled: true
+        },
+        {
+          id: 'demo-google',
+          name: 'Google (demo@example.com)',
+          url: 'https://gmailmcp.googleapis.com/mcp/v1?offgrid-services=workspace',
+          enabled: true,
+          liveOnly: true,
+          health: 'connected',
+          services: ['Gmail', 'Calendar'],
+          missing: ['Drive']
+        },
+        {
+          id: 'demo-microsoft',
+          name: 'Microsoft (demo@example.org)',
+          url: 'offgrid-microsoft://workspace',
+          enabled: true,
+          liveOnly: true,
+          health: 'needs-sign-in',
+          services: ['Outlook'],
+          missing: []
+        },
+        {
+          id: 'demo-vault',
+          name: 'Obsidian (Demo vault)',
+          url: 'offgrid-obsidian://demo',
+          enabled: true,
+          liveOnly: true,
+          health: 'connected',
+          services: [],
+          missing: []
         }
       ]
     },

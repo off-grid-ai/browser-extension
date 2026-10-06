@@ -77,4 +77,34 @@ test.describe('private desktop link', () => {
     await expect(panel.getByText(/The vault is part of Off Grid AI Pro/)).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/vault-pro-required.png' })
   })
+
+  test("the desktop's accounts show in Connectors, and removing one asks first", async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Settings' }).click()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
+    await panel.getByRole('tab', { name: 'Connectors' }).click()
+
+    const google = panel.getByRole('group', { name: 'Google (demo@example.com)' })
+    await expect(google).toContainText('Reads Gmail, Calendar')
+    await expect(google).toContainText('Not granted: Drive')
+    await expect(panel.getByRole('group', { name: 'Microsoft (demo@example.org)' })).toContainText(
+      'Sign in again in Off Grid AI Desktop'
+    )
+    await expect(panel.getByText('1 account needs a new sign-in.')).toBeVisible()
+    await expect(panel.getByRole('group', { name: 'Obsidian (Demo vault)' })).toBeVisible()
+    // Accounts are added on the desktop; the browser only adds plain web connectors.
+    await expect(panel.getByText(/Add Google, Microsoft and Obsidian accounts/)).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/settings-accounts.png' })
+
+    await google.getByRole('button', { name: 'Remove Google (demo@example.com)' }).click()
+    const confirm = panel.getByRole('alertdialog', { name: 'Remove Google (demo@example.com)?' })
+    await confirm.getByRole('button', { name: 'Keep' }).click()
+    await expect(google).toBeVisible()
+    await google.getByRole('button', { name: 'Remove Google (demo@example.com)' }).click()
+    await confirm.getByRole('button', { name: 'Remove' }).click()
+    await expect(google).toHaveCount(0)
+  })
 })

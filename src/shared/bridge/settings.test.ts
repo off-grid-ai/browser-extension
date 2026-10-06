@@ -66,6 +66,15 @@ describe('parseSettingsPatch', () => {
     expect(
       parseSettingsPatch('connectors', { add: { name: 'Notes', url: 'file:///x' } })
     ).toBeNull()
+    // An account is signed in to on the desktop: its internal identity is not a web connector.
+    expect(
+      parseSettingsPatch('connectors', {
+        add: {
+          name: 'Google',
+          url: 'https://gmailmcp.googleapis.com/mcp/v1?offgrid-services=workspace'
+        }
+      })
+    ).toBeNull()
     expect(
       parseSettingsPatch('connectors', { add: { name: ' ', url: 'https://a.test' } })
     ).toBeNull()
