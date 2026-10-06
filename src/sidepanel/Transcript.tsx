@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { ArrowClockwise, Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
 import { ToolRows } from './ToolRows'
+import { TaskRow } from './TaskRow'
 import { workState } from './work-state'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -29,6 +30,8 @@ export interface TranscriptProps {
   readonly speechFor?: (message: Message, key: string) => MessageActionHandlers['speech']
   /** Distinguishes messages across chats, so per-message state (speaking) does not leak. */
   readonly chatKey?: string
+  /** Stop the open turn: a running Web Use task offers it on its row, as OGAM does. */
+  readonly onStop?: () => void
 }
 
 export function Transcript(props: TranscriptProps) {
@@ -47,6 +50,7 @@ export function Transcript(props: TranscriptProps) {
           <AssistantTurn
             key={i}
             message={message}
+            {...(props.onStop ? { onStop: props.onStop } : {})}
             handlers={{
               ...(props.busy ? {} : { onRegenerate: () => props.onRegenerate(i) }),
               ...versions(props, i),
@@ -152,7 +156,11 @@ function EditMessage(props: {
   )
 }
 
-function AssistantTurn(props: { message: Message; handlers: MessageActionHandlers }) {
+function AssistantTurn(props: {
+  message: Message
+  handlers: MessageActionHandlers
+  onStop?: () => void
+}) {
   const { message } = props
   // A failed answer keeps its actions too, so it can be regenerated, as in the desktop.
   const settled =
@@ -170,9 +178,7 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
           live={Boolean(message.streaming)}
         />
       )}
-      {message.steps && message.steps.length > 0 && (
-        <ToolRows steps={message.steps} state={workState(message)} />
-      )}
+      <WorkRows message={message} {...(props.onStop ? { onStop: props.onStop } : {})} />
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
       {/* Stopped by the user: what arrived stays, said as the desktop says it, no error. */}
@@ -195,6 +201,26 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
       )}
       {settled && <MessageActions message={message} handlers={props.handlers} />}
     </li>
+  )
+}
+
+/** What the turn did: the desktop's Web Use task, and any step rows of the panel's own run. */
+function WorkRows({ message, onStop }: { message: Message; onStop?: () => void }) {
+  return (
+    <>
+      {message.task && (
+        <TaskRow
+          task={message.task}
+          frames={message.frames ?? []}
+          live={Boolean(message.streaming)}
+          {...(message.generationMs === undefined ? {} : { ms: message.generationMs })}
+          {...(onStop ? { onStop } : {})}
+        />
+      )}
+      {message.steps && message.steps.length > 0 && (
+        <ToolRows steps={message.steps} state={workState(message)} />
+      )}
+    </>
   )
 }
 

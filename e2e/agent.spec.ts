@@ -219,7 +219,7 @@ test.describe('agent mode', () => {
   test('with the desktop paired, a web task goes to its web_use, in this tab, step by step', async () => {
     // Asked for: "why isn't it just using what OGAD does?" With the desktop paired, Agent mode is
     // its web_use, as it is: it plans and does the task in the chat's own tab; the panel shows
-    // its plan and steps and answers with its result.
+    // it as OGAM does (one Web Use row, live view, step replay) and answers with its result.
     ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
     const { page: shop, panel } = await pageWithPanel(
       context,
@@ -238,13 +238,19 @@ test.describe('agent mode', () => {
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Search this store for boots')
 
-    // Who runs it, then the desktop's plan, then each phase as it gets there, live.
-    const rows = panel.getByRole('list', { name: 'Tool calls' })
-    await expect(rows.getByRole('listitem').first()).toContainText('Off Grid AI Desktop: web use')
-    await expect(rows).toContainText('Search the shop for boots', { timeout: 20_000 })
-    // What the desktop is doing right now, under the phase in progress.
-    await expect(rows).toContainText(/Finding the search box|Typing boots/)
+    // OGAM's task row: one line saying what it is doing, the tab's live view, and Stop.
+    const card = panel.getByTestId('task-chat-card')
+    await expect(card).toContainText('Using Web Use: Search this store for boots')
+    await expect(card.getByText('LIVE VIEW')).toBeVisible()
+    await expect(card.getByTestId('task-control-stop')).toBeVisible()
+    // What the desktop is doing right now; its raw plan is not shown.
+    await expect(card).toContainText(/Finding the search box|Typing boots/, { timeout: 20_000 })
+    await expect(panel.getByText('Search the shop for boots')).toHaveCount(0)
     await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
+    // Each step's screen, captured from the tab.
+    await expect(card.getByRole('img', { name: 'Live view from this tab' })).toBeVisible({
+      timeout: 20_000
+    })
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use.png' })
 
     // The search loaded a new page: the working bar is back on it before the next step.
@@ -254,6 +260,16 @@ test.describe('agent mode', () => {
     await expect(panel.getByText('The first result is Trail boots.')).toBeVisible({
       timeout: 30_000
     })
+    // Settled: "Web Use", and opening it replays each step's screen.
+    await expect(card).not.toContainText('Using Web Use')
+    await card.getByTestId('tool-result-accordion-web_use').click()
+    await expect(card.getByTestId('task-session-playback')).toBeVisible()
+    await expect(card.getByText(/^Step \d+ of \d+$/)).toBeVisible()
+    await card.getByTestId('task-session-scrubber').fill('0')
+    await expect(card.getByText(/^Step 1 of \d+$/)).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use-replay.png' })
+    await card.getByTestId('task-session-open-fullscreen').click()
+    await panel.getByRole('button', { name: 'Close full screen' }).click()
     // It worked in this tab, and opened none.
     expect(context.pages().length).toBe(tabsBefore)
     // Straight to the desktop: the extension's model was not asked to decide anything.

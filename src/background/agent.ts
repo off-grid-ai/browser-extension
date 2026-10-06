@@ -5,7 +5,6 @@ import browser from 'webextension-polyfill'
 import { AgentGateway } from '@shared/gateway/agent'
 import { runAgent, type AgentResult, type ToolOutcome } from '@shared/agent/run'
 import {
-  DESKTOP_LABEL,
   HANDOFF_TOOL,
   HERE_LABEL,
   NO_LINK,
@@ -13,7 +12,7 @@ import {
   runHandoff,
   type AgentRoute
 } from '@shared/agent/handoff'
-import { holdLinkFor, tabOffer } from './browser-tasks'
+import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
@@ -172,7 +171,8 @@ function handOff(
   send: Send
 ): Promise<AgentResult | null> {
   const { tab, controller } = run
-  return holdLinkFor((linked) =>
+  frameLog.watch(tab.id)
+  const work = holdLinkFor((linked) =>
     linked
       ? runHandoff(
           {
@@ -182,7 +182,9 @@ function handOff(
             },
             latest: (since) => desktop.latestTask(since),
             stop: (taskId) => desktop.stopTask(taskId),
-            step: (e) => send({ type: 'step', ...e }),
+            task: (task) => send({ type: 'task', task }),
+            frames: () => frameLog.take(tab.id),
+            frame: (frame) => send({ type: 'taskFrame', frame }),
             sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
             aborted: () => controller.signal.aborted,
             now: Date.now
@@ -191,6 +193,7 @@ function handOff(
         )
       : Promise.resolve(null)
   )
+  return work.finally(() => frameLog.unwatch(tab.id))
 }
 
 /** The extension's own loop: no paired Pro desktop, no tab, or no live link. */
@@ -258,11 +261,9 @@ async function runRouted(
   const { start } = run
   const path = await route(start)
   if (path.desktop && start?.id !== undefined) {
-    send({ type: 'step', id: 'route', label: DESKTOP_LABEL, status: 'running' })
+    // The Web Use row is the route here (task events): no row of its own.
     const handed = await handOff(command, { tab: { ...start, id: start.id }, ...run }, send)
     if (handed) {
-      const status = handed.ok ? 'done' : 'failed'
-      send({ type: 'step', id: 'route', label: DESKTOP_LABEL, status })
       return { result: handed, tab: start }
     }
     send({ type: 'step', id: 'route', label: HERE_LABEL, status: 'done', summary: NO_LINK })

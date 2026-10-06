@@ -9,6 +9,7 @@ export function LiveDisclosure(props: {
   /** The trigger's content: an icon, the label, a live indicator. */
   readonly summary: ReactNode
   readonly children: ReactNode
+  readonly testId?: string
 }) {
   const [open, setOpen] = useState(props.live)
   useEffect(() => {
@@ -19,6 +20,7 @@ export function LiveDisclosure(props: {
       <button
         type="button"
         aria-expanded={open}
+        data-testid={props.testId}
         onClick={() => setOpen((v) => !v)}
         className="group inline-flex items-center gap-1.5 text-[11px] text-text-muted transition-colors hover:text-text-secondary"
       >

@@ -1,12 +1,14 @@
 // Agent mode as Off Grid AI Desktop's web_use: the panel hands the task to the desktop, which
 // plans it, decides each step and checks the page before it says done, working in the chat's
-// own tab through this extension. The panel shows the desktop's plan and steps as they happen
-// and gives its summary as the answer. Pure; the worker supplies the calls.
+// own tab through this extension. The panel shows it as OGAM does (task-view.ts): one row with
+// what it is doing and each step's screen, and its summary as the answer. Pure; the worker
+// supplies the calls.
 //
 // The extension's own loop (run.ts) stays for when no paired Pro desktop is there to take it.
 
 import type { DesktopTaskState } from '../desktop/link'
-import type { AgentResult, StepEvent } from './run'
+import type { AgentResult } from './run'
+import { parseTaskView, type TaskFrame, type TaskView } from './task-view'
 import { TASK_WAIT_MS } from './desktop-task-wait'
 
 export const HANDOFF_TOOL = 'web_use'
@@ -26,7 +28,6 @@ export type AgentRoute =
   { readonly desktop: true } | { readonly desktop: false; readonly why: string }
 
 export const HERE_LABEL = 'Running in this browser'
-export const DESKTOP_LABEL = 'Off Grid AI Desktop: web use'
 /** The live link would not open: the desktop cannot reach this browser's tabs. */
 export const NO_LINK =
   'Allow Off Grid AI on all sites so Off Grid AI Desktop can work in your tabs.'
@@ -47,33 +48,15 @@ export function routeAgent(s: {
 
 const ENDED = new Set(['done', 'failed', 'stopped', 'waiting'])
 
-const numbered = (plan: readonly string[]): string =>
-  plan.map((p, i) => `${i + 1}. ${p}`).join(' · ')
-
-function phaseRow(state: DesktopTaskState, i: number): StepEvent {
-  const live = state.status === 'running' && i === state.phase
-  const broke = (state.status === 'failed' || state.status === 'stopped') && i === state.phase
-  const status = broke ? 'failed' : live ? 'running' : 'done'
-  const now = state.action || state.steps.at(-1) || ''
+/** The desktop's progress as OGAM's task row shows it: goal, status, action, steps. No plan. */
+export function taskViewOf(state: DesktopTaskState | null, goal: string): TaskView {
+  const status = parseTaskView({ status: state?.status ?? 'running' })?.status ?? 'running'
   return {
-    id: `desk-phase-${i}`,
-    label: state.plan[i] ?? '',
+    goal,
     status,
-    ...(live && now ? { summary: now } : {})
+    action: status === 'running' ? state?.action || state?.steps.at(-1) || '' : '',
+    steps: state?.steps ?? []
   }
-}
-
-/** The desktop's progress as the panel's step rows: the plan, then each phase reached. */
-export function progressRows(state: DesktopTaskState): StepEvent[] {
-  if (state.plan.length === 0) {
-    const now = state.action || state.steps.at(-1) || 'Starting.'
-    return [{ id: 'desk-plan', label: 'Making a plan', status: 'running', summary: now }]
-  }
-  const reached = state.status === 'done' ? state.plan.length : Math.max(state.phase, 0) + 1
-  return [
-    { id: 'desk-plan', label: 'Making a plan', status: 'done', summary: numbered(state.plan) },
-    ...Array.from({ length: reached }, (_, i) => phaseRow(state, i))
-  ]
 }
 
 /** How a handed-over task ends in the chat. */
@@ -103,22 +86,24 @@ export interface HandoffDeps {
   start(goal: string): Promise<{ readonly ok: boolean; readonly output: string }>
   latest(since: number): Promise<DesktopTaskState | null>
   stop(taskId: string): Promise<boolean>
-  step(event: StepEvent): void
+  /** The task as it stands, sent when it changes. */
+  task(view: TaskView): void
+  /** The step screens captured since the last call, oldest first. */
+  frames(): readonly TaskFrame[]
+  frame(frame: TaskFrame): void
   sleep(ms: number): Promise<void>
   aborted(): boolean
   now(): number
 }
 
-/** Rows sent only when they change, so the panel is not re-rendered for nothing. */
-function rowSender(step: (e: StepEvent) => void): (rows: readonly StepEvent[]) => void {
-  const sent = new Map<string, string>()
-  return (rows) => {
-    for (const row of rows) {
-      const key = JSON.stringify(row)
-      if (sent.get(row.id) !== key) {
-        sent.set(row.id, key)
-        step(row)
-      }
+/** The task view, sent only when it changes, so the panel is not re-rendered for nothing. */
+function viewSender(task: (v: TaskView) => void): (v: TaskView) => void {
+  let last = ''
+  return (view) => {
+    const key = JSON.stringify(view)
+    if (key !== last) {
+      last = key
+      task(view)
     }
   }
 }
@@ -126,10 +111,12 @@ function rowSender(step: (e: StepEvent) => void): (rows: readonly StepEvent[]) =
 export async function runHandoff(deps: HandoffDeps, goal: string): Promise<AgentResult> {
   // A little before now: the desktop may stamp the task as it accepts the call.
   const since = deps.now() - 5000
-  const send = rowSender(deps.step)
-  send([{ id: 'desk-plan', label: 'Making a plan', status: 'running', summary: 'Starting.' }])
+  const send = viewSender(deps.task)
+  const flush = () => deps.frames().forEach(deps.frame)
+  send(taskViewOf(null, goal))
   const started = await deps.start(goal)
   if (!started.ok) {
+    send({ ...taskViewOf(null, goal), status: 'failed', action: '' })
     return {
       ok: false,
       kind: 'desktop',
@@ -143,11 +130,13 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
       if (state?.taskId) {
         await deps.stop(state.taskId).catch(() => false)
       }
+      send({ ...taskViewOf(state, goal), status: 'stopped', action: '' })
       return { ok: false, kind: 'aborted', message: 'Stopped.' }
     }
     state = (await deps.latest(since).catch(() => null)) ?? state
+    flush()
     if (state) {
-      send(progressRows(state))
+      send(taskViewOf(state, goal))
       if (ENDED.has(state.status)) {
         return handoffResult(state)
       }

@@ -98,6 +98,8 @@ export function frameLabel(tool: string, args: Record<string, unknown>): string 
       return `Pressed ${value(args.key) || 'a key'}`
     case 'browser_hover':
       return `Pointed at ${element}`
+    case 'browser_snapshot':
+      return 'Read the page'
     default:
       return 'Worked on the page'
   }

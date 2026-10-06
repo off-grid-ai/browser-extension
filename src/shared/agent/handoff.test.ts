@@ -3,12 +3,12 @@ import type { DesktopTaskState } from '../desktop/link'
 import {
   canHandOff,
   handoffResult,
-  progressRows,
+  taskViewOf,
   routeAgent,
   runHandoff,
   type HandoffDeps
 } from './handoff'
-import type { StepEvent } from './run'
+import type { TaskFrame, TaskView } from './task-view'
 
 const state = (over: Partial<DesktopTaskState> = {}): DesktopTaskState => ({
   taskId: 't1',
@@ -54,34 +54,29 @@ describe('routeAgent', () => {
   })
 })
 
-describe('progressRows', () => {
-  it("shows the desktop's plan, the phases done, and the one in progress with its action", () => {
-    expect(progressRows(state())).toEqual([
-      {
-        id: 'desk-plan',
-        label: 'Making a plan',
-        status: 'done',
-        summary: '1. Open the shop · 2. Search for boots · 3. Report the first result'
-      },
-      { id: 'desk-phase-0', label: 'Open the shop', status: 'done' },
-      { id: 'desk-phase-1', label: 'Search for boots', status: 'running', summary: 'Typing boots' }
-    ])
+describe('taskViewOf', () => {
+  it('shows the goal, what it is doing and the steps, never the plan', () => {
+    const view = taskViewOf(state(), 'find boots')
+    expect(view).toEqual({
+      goal: 'find boots',
+      status: 'running',
+      action: 'Typing boots',
+      steps: ['opened the shop']
+    })
+    expect(JSON.stringify(view)).not.toContain('Search for boots')
   })
 
-  it('says it is planning before the plan exists', () => {
-    expect(progressRows(state({ plan: [], phase: -1, action: '' }))).toEqual([
-      { id: 'desk-plan', label: 'Making a plan', status: 'running', summary: 'opened the shop' }
-    ])
+  it('is running with no action before the desktop reports the task', () => {
+    expect(taskViewOf(null, 'x')).toEqual({ goal: 'x', status: 'running', action: '', steps: [] })
   })
 
-  it('marks every phase done when the task is, and the current one failed when it is not', () => {
-    expect(progressRows(state({ status: 'done' })).map((r) => r.status)).toEqual([
-      'done',
-      'done',
-      'done',
-      'done'
-    ])
-    expect(progressRows(state({ status: 'failed' })).at(-1)?.status).toBe('failed')
+  it('falls back to the last step for the action, and drops it once settled', () => {
+    expect(taskViewOf(state({ action: '' }), 'x').action).toBe('opened the shop')
+    expect(taskViewOf(state({ status: 'done' }), 'x').action).toBe('')
+  })
+
+  it('reads an unknown status as running', () => {
+    expect(taskViewOf(state({ status: 'queued' }), 'x').status).toBe('running')
   })
 })
 
@@ -110,7 +105,9 @@ describe('handoffResult', () => {
 
 /** A desktop that walks through `states`, one per poll. */
 function fakeDesktop(states: Array<DesktopTaskState | null>, over: Partial<HandoffDeps> = {}) {
-  const steps: StepEvent[] = []
+  const views: TaskView[] = []
+  const shown: TaskFrame[] = []
+  const pending: TaskFrame[] = []
   const stopped: string[] = []
   let t = 1_000_000
   let i = 0
@@ -121,13 +118,15 @@ function fakeDesktop(states: Array<DesktopTaskState | null>, over: Partial<Hando
       stopped.push(id)
       return true
     },
-    step: (e) => steps.push(e),
+    task: (v) => views.push(v),
+    frames: () => pending.splice(0),
+    frame: (f) => shown.push(f),
     sleep: async (ms) => void (t += ms),
     aborted: () => false,
     now: () => t,
     ...over
   }
-  return { deps, steps, stopped }
+  return { deps, views, shown, pending, stopped }
 }
 
 describe('runHandoff', () => {
@@ -143,10 +142,9 @@ describe('runHandoff', () => {
       ok: true,
       answer: 'Trail boots is first.'
     })
-    // Rows are sent when they change, not on every poll.
-    const typing = d.steps.filter((s) => s.id === 'desk-phase-1' && s.status === 'running')
-    expect(typing).toHaveLength(1)
-    expect(d.steps.at(-1)).toMatchObject({ id: 'desk-phase-2', status: 'done' })
+    // The view is sent when it changes, not on every poll.
+    expect(d.views.map((v) => v.status)).toEqual(['running', 'running', 'done'])
+    expect(d.views.at(-1)).toMatchObject({ goal: 'find boots', action: '' })
   })
 
   it('says why when the desktop will not start it', async () => {
@@ -156,6 +154,15 @@ describe('runHandoff', () => {
       kind: 'desktop',
       message: 'Needs Pro.'
     })
+    expect(d.views.at(-1)?.status).toBe('failed')
+  })
+
+  it('passes on each step screen once, in order', async () => {
+    const frame = (label: string): TaskFrame => ({ image: 'data:image/jpeg;base64,AA==', label })
+    const d = fakeDesktop([state(), state({ status: 'done' })])
+    d.pending.push(frame('Clicked Search'), frame('Typed "boots" into Search'))
+    await runHandoff(d.deps, 'x')
+    expect(d.shown.map((f) => f.label)).toEqual(['Clicked Search', 'Typed "boots" into Search'])
   })
 
   it("stops the desktop's task when the user stops the run", async () => {
@@ -163,6 +170,7 @@ describe('runHandoff', () => {
     const d = fakeDesktop([state()], { aborted: () => polls++ > 1 })
     expect(await runHandoff(d.deps, 'x')).toMatchObject({ ok: false, kind: 'aborted' })
     expect(d.stopped).toEqual(['t1'])
+    expect(d.views.at(-1)).toMatchObject({ status: 'stopped', action: '' })
   })
 
   it('hands back after the wait limit, saying where the result will be', async () => {

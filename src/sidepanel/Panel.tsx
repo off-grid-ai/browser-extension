@@ -64,6 +64,11 @@ export function Panel() {
   const holdQueue = useSendQueued(chat, Boolean(gateway.modelId), (text) =>
     submit({ text, ...modeRequest(composerMode) })
   )
+  // Stop means stop: what is queued waits for the next send.
+  const stopTurn = () => {
+    holdQueue()
+    chat.cancel()
+  }
 
   const startNew = useCallback(() => {
     chat.newChat()
@@ -167,6 +172,7 @@ export function Panel() {
           ) : (
             <Transcript
               messages={chat.messages}
+              onStop={stopTurn}
               busy={chat.busy}
               chatKey={chat.chatId ?? ''}
               onRegenerate={(answer) =>
@@ -216,11 +222,7 @@ export function Panel() {
         <ChatComposer
           busy={chat.busy}
           onCancel={chat.cancel}
-          onStop={() => {
-            // Stop means stop: what is queued waits for the next send.
-            holdQueue()
-            chat.cancel()
-          }}
+          onStop={stopTurn}
           canSend={Boolean(gateway.modelId)}
           features={gateway.features}
           onOpenModels={(kind) => {

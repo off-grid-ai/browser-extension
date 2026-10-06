@@ -63,6 +63,7 @@ describe('frameLabel', () => {
     )
     expect(frameLabel('browser_press_key', { key: 'Enter' })).toBe('Pressed Enter')
     expect(frameLabel('browser_hover', {})).toBe('Pointed at the page')
+    expect(frameLabel('browser_snapshot', {})).toBe('Read the page')
     expect(frameLabel('browser_drag', {})).toBe('Worked on the page')
   })
 })

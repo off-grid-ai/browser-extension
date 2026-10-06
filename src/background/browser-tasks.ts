@@ -18,6 +18,8 @@ import {
 } from '@shared/bridge/socket-client'
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
+import { createFrameLog } from '@shared/agent/frame-log'
+import { frameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
@@ -26,8 +28,47 @@ import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
 
 const ALARM = 'offgrid-browser-tasks'
 
-/** One Playwright tool in the tab: navigation here, everything else in the page. */
+/** Step screens of the tasks the panel handed over, for its Web Use row. Memory only. */
+export const frameLog = createFrameLog()
+
+/** JPEG at this quality keeps a step's screen well under MAX_FRAME_CHARS. */
+const FRAME_QUALITY = 50
+
+/**
+ * The tab's screen after a step, for a watched task only, and only while the tab is the one
+ * showing in its window (that is all captureVisibleTab can see). Best effort.
+ */
+async function recordStep(tabId: number, tool: PageTool, args: Record<string, unknown>) {
+  if (!frameLog.watching(tabId)) {
+    return
+  }
+  const tab = await browser.tabs.get(tabId).catch(() => null)
+  if (!tab?.active) {
+    return
+  }
+  const image = await browser.tabs
+    .captureVisibleTab(tab.windowId, { format: 'jpeg', quality: FRAME_QUALITY })
+    .catch(() => '')
+  if (image && image.length <= MAX_FRAME_CHARS) {
+    frameLog.push(tabId, { image, label: frameLabel(tool, args) })
+  }
+}
+
+/** One Playwright tool in the tab, then its screen when the panel is watching the task. */
 async function pageTool(
+  tabId: number,
+  tool: PageTool,
+  args: Record<string, unknown>
+): Promise<PageToolResult> {
+  const result = await runPageTool(tabId, tool, args)
+  if (!result.isError) {
+    await recordStep(tabId, tool, args)
+  }
+  return result
+}
+
+/** One Playwright tool in the tab: navigation here, everything else in the page. */
+async function runPageTool(
   tabId: number,
   tool: PageTool,
   args: Record<string, unknown>
