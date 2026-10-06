@@ -104,6 +104,38 @@ function formAction(form: HTMLFormElement | null): string | null {
   return raw === null || raw === undefined ? null : (form?.action ?? null)
 }
 
+/** The minimum of a window the top-page lookup reads; tests pass a plain object. */
+export interface FrameWindow {
+  readonly top: FrameWindow | null
+  readonly location: { readonly href: string; readonly ancestorOrigins?: ArrayLike<string> }
+}
+
+/**
+ * The URL of the page at the top of the tab, as far as this frame can know it: itself when it is
+ * the top, the top's URL when the top is same-origin, else the top's origin (Chrome's
+ * ancestorOrigins). Empty when it cannot be known (cross-origin in Firefox), and an empty top URL
+ * never passes the frame rule, so an unknown parent never gets credentials.
+ */
+export function topPageUrl(win: FrameWindow | null): string {
+  if (!win) {
+    return ''
+  }
+  if (!win.top || win.top === win) {
+    return win.location.href
+  }
+  try {
+    const href = win.top.location.href
+    if (href) {
+      return href
+    }
+  } catch {
+    // Cross-origin top: its location cannot be read from here.
+  }
+  const origins = win.location.ancestorOrigins
+  const topOrigin = origins && origins.length > 0 ? origins[origins.length - 1] : undefined
+  return topOrigin && topOrigin !== 'null' ? `${topOrigin}/` : ''
+}
+
 function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOutcome {
   if (choice === null) {
     return { ok: false, reason: 'no_matching_form' }
@@ -115,7 +147,7 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
   const verdict = canFill({
     trigger: options.trigger,
     isTrusted: options.isTrusted,
-    topUrl: url,
+    topUrl: topPageUrl(doc.defaultView as unknown as FrameWindow | null),
     frameUrl: url,
     formAction: formAction(choice.form.form),
     alreadyFilled: false,
