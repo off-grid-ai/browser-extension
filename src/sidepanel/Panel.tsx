@@ -150,6 +150,7 @@ export function Panel() {
               setHistoryOpen(false)
             }}
             onDelete={chat.deleteChat}
+            onRename={chat.renameChat}
             onNewChat={startNew}
             onClose={() => setHistoryOpen(false)}
             onNavigate={(next) => {

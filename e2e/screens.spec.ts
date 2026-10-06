@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel } from './fixtures/extension'
+import { launch, openPanel, send } from './fixtures/extension'
 
 // The Models and Settings screens: the desktop's model management and runtime settings,
 // driven over the gateway from the panel. The stub records every request, so these assert
@@ -62,6 +62,35 @@ test.describe('models and settings', () => {
       'POST /v1/models/activate {"id":"stub-image","kind":"image"}'
     )
     await page.screenshot({ path: 'e2e/screenshots/models-image-active.png' })
+  })
+
+  test('history renames a chat and asks before deleting one', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Plan a trip to Lisbon')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await page.getByRole('button', { name: 'Chat history' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Chat history' })
+    const row = (name: string) => drawer.getByRole('button', { name, exact: true })
+
+    await row('Plan a trip to Lisbon').hover()
+    await drawer.getByRole('button', { name: /^Rename Plan a trip/ }).click()
+    const rename = drawer.getByRole('textbox', { name: /^Rename Plan a trip/ })
+    await rename.fill('Lisbon in May')
+    await rename.press('Enter')
+    await expect(row('Lisbon in May')).toBeVisible()
+
+    await row('Lisbon in May').hover()
+    await drawer.getByRole('button', { name: 'Delete Lisbon in May', exact: true }).click()
+    const confirm = drawer.getByRole('alertdialog', { name: 'Delete Lisbon in May?' })
+    await expect(confirm).toContainText('It goes from Off Grid AI Desktop too.')
+    await confirm.getByRole('button', { name: 'Keep' }).click()
+    await expect(row('Lisbon in May')).toBeVisible()
+    await row('Lisbon in May').hover()
+    await drawer.getByRole('button', { name: 'Delete Lisbon in May', exact: true }).click()
+    await drawer.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(row('Lisbon in May')).toHaveCount(0)
   })
 
   test('Models search filters by name and tag', async () => {

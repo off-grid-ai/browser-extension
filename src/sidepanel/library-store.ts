@@ -7,6 +7,7 @@
 import browser from 'webextension-polyfill'
 import {
   deleteChat,
+  renameChat,
   EMPTY_LIBRARY,
   LIBRARY_KEY,
   migrateV1,
@@ -100,6 +101,13 @@ function mutate(change: (library: ChatLibrary) => ChatLibrary): Promise<ChatLibr
 export function saveChat(id: string, turns: readonly PersistedTurn[]): Promise<ChatLibrary> {
   const saved = mutate((library) => upsertChat(library, { id, turns }, Date.now()))
   // Then to the desktop's chat list. Fire and forget: offline or unpaired is fine.
+  void saved.then(() => rpc({ type: 'chats.push', id }))
+  return saved
+}
+
+/** A new title for one chat, here and on the desktop's chat list. A blank title changes nothing. */
+export function retitleChat(id: string, title: string): Promise<ChatLibrary> {
+  const saved = mutate((library) => renameChat(library, id, title))
   void saved.then(() => rpc({ type: 'chats.push', id }))
   return saved
 }

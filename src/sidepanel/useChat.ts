@@ -19,6 +19,7 @@ import {
   pullFromDesktop,
   removeAllChats,
   removeChat,
+  retitleChat,
   saveChat,
   type ChatOrigins
 } from './library-store'
@@ -50,6 +51,7 @@ export interface UseChat extends ChatState {
   newChat(): void
   openChat(id: string): void
   deleteChat(id: string): void
+  renameChat(id: string, title: string): void
   deleteAllChats(): void
   /** This tab's queued messages (composer-keys.ts). */
   readonly queue: readonly Queued[]
@@ -235,6 +237,10 @@ export function useChat(): UseChat {
     [newChat]
   )
 
+  const renameChat = useCallback((id: string, title: string) => {
+    void retitleChat(id, title).then(setLibrary)
+  }, [])
+
   const deleteAllChats = useCallback(() => {
     newChat()
     void removeAllChats().then(setLibrary)
@@ -266,6 +272,7 @@ export function useChat(): UseChat {
     newChat,
     openChat,
     deleteChat,
+    renameChat,
     deleteAllChats
   }
 }

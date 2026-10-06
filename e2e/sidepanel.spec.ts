@@ -464,6 +464,10 @@ test.describe('side panel chat', () => {
 
     await drawer.getByLabel('Search chats').fill('')
     await drawer.getByRole('button', { name: 'Delete lisbon itinerary' }).click()
+    await drawer
+      .getByRole('alertdialog', { name: 'Delete lisbon itinerary?' })
+      .getByRole('button', { name: 'Delete' })
+      .click()
     await expect(drawer.getByRole('button', { name: 'lisbon itinerary', exact: true })).toHaveCount(
       0
     )

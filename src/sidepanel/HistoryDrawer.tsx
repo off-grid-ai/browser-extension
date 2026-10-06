@@ -1,9 +1,18 @@
-// Chat history: every saved conversation, grouped by recency, searchable, deletable.
+// Chat history: every saved conversation, grouped by recency, searchable, renamable, deletable (with a confirm).
 //
 // The grouping and the search are shared/chat/library.ts (tested); this only renders them.
 
 import { useMemo, useState } from 'react'
-import { Cube, GearSix, Key, MagnifyingGlass, NotePencil, Trash, X } from '@phosphor-icons/react'
+import {
+  Cube,
+  GearSix,
+  Key,
+  MagnifyingGlass,
+  NotePencil,
+  PencilSimple,
+  Trash,
+  X
+} from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { groupByRecency, searchChats, type ChatLibrary } from '@shared/chat/library'
 import { IconButton } from './IconButton'
@@ -15,6 +24,7 @@ export interface HistoryDrawerProps {
   readonly origins?: Record<string, string>
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
+  readonly onRename: (id: string, title: string) => void
   readonly onNewChat: () => void
   readonly onClose: () => void
   /** Footer destinations (Models, Settings, Vault), ChatGPT's sidebar footer. */
@@ -85,6 +95,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
                     origin={props.origins?.[row.id]}
                     onOpen={props.onOpen}
                     onDelete={props.onDelete}
+                    onRename={props.onRename}
                   />
                 ))}
               </ul>
@@ -127,8 +138,69 @@ function HistoryRow(props: {
   origin?: string | undefined
   onOpen: (id: string) => void
   onDelete: (id: string) => void
+  onRename: (id: string, title: string) => void
 }) {
   const { row } = props
+  const [mode, setMode] = useState<'view' | 'rename' | 'confirm'>('view')
+  if (mode === 'rename') {
+    return (
+      <li className="rounded-md bg-surface-light px-2 py-1">
+        <input
+          aria-label={`Rename ${row.title}`}
+          defaultValue={row.title}
+          autoFocus
+          maxLength={120}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              props.onRename(row.id, e.currentTarget.value)
+              setMode('view')
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              setMode('view')
+            }
+          }}
+          onBlur={(e) => {
+            props.onRename(row.id, e.currentTarget.value)
+            setMode('view')
+          }}
+          className="w-full bg-transparent text-h3 text-text focus:outline-none"
+        />
+      </li>
+    )
+  }
+  if (mode === 'confirm') {
+    return (
+      <li
+        role="alertdialog"
+        aria-label={`Delete ${row.title}?`}
+        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-light px-2 py-1.5"
+      >
+        <span className="min-w-0 truncate text-meta text-text-secondary">
+          Delete &quot;{row.title}&quot;? It goes from Off Grid AI Desktop too.
+        </span>
+        <span className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => setMode('view')}
+            className="rounded-md px-2 py-0.5 text-meta text-text-secondary hover:text-text"
+          >
+            Keep
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('view')
+              props.onDelete(row.id)
+            }}
+            className="rounded-md bg-primary px-2 py-0.5 text-meta text-background"
+          >
+            Delete
+          </button>
+        </span>
+      </li>
+    )
+  }
   return (
     <li
       className={`group flex items-center gap-1 rounded-md pr-1 ${props.active ? 'bg-surface-hover' : 'hover:bg-surface-light'}`}
@@ -152,9 +224,18 @@ function HistoryRow(props: {
       </button>
       <button
         type="button"
+        aria-label={`Rename ${row.title}`}
+        title="Rename"
+        onClick={() => setMode('rename')}
+        className="grid h-6 w-6 place-items-center rounded text-text-disabled opacity-0 hover:text-text focus:opacity-100 group-hover:opacity-100"
+      >
+        <PencilSimple size={14} />
+      </button>
+      <button
+        type="button"
         aria-label={`Delete ${row.title}`}
         title="Delete"
-        onClick={() => props.onDelete(row.id)}
+        onClick={() => setMode('confirm')}
         className="grid h-6 w-6 place-items-center rounded text-text-disabled opacity-0 hover:text-error focus:opacity-100 group-hover:opacity-100"
       >
         <Trash size={14} />
