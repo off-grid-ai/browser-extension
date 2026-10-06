@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseModels } from './gateway/client'
-import { featuresFrom, NO_FEATURES } from './features'
+import { featuresFrom, withToolProbe, NO_FEATURES } from './features'
 
 // The body desktop model-server.ts handleModelsList returns when everything is installed:
 // the LLM (tagged from llama-server capabilities), then the active image, speech (with its
@@ -79,5 +79,35 @@ describe('featuresFrom', () => {
 
   it('offers nothing for an empty list', () => {
     expect(featuresFrom([])).toEqual(NO_FEATURES)
+  })
+})
+
+describe('withToolProbe', () => {
+  const remoteGemini = featuresFrom(
+    [
+      {
+        id: 'remote-vision:s:google%2Fgemini',
+        ownedBy: 'OpenRouter',
+        kind: 'chat',
+        capabilities: ['vision', 'tools']
+      }
+    ],
+    'remote-vision:s:google%2Fgemini'
+  )
+  const untagged = featuresFrom(
+    [{ id: 'local-gguf', ownedBy: 'local', kind: 'chat' }],
+    'local-gguf'
+  )
+
+  it('keeps tools on for a model the desktop lists with tools, whatever the probe says', () => {
+    // A reasoning model can spend a short probe thinking and call nothing.
+    expect(withToolProbe(remoteGemini, 'no').tools).toBe('yes')
+  })
+
+  it('lets the probe decide only where the list cannot', () => {
+    expect(withToolProbe(untagged, 'no').tools).toBe('no')
+    expect(withToolProbe(untagged, 'yes').tools).toBe('yes')
+    expect(withToolProbe(untagged, 'unknown').tools).toBe('maybe')
+    expect(withToolProbe(untagged, undefined).tools).toBe('maybe')
   })
 })

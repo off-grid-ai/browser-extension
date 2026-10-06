@@ -12,7 +12,7 @@ import type {
 } from '@shared/messaging/contracts'
 import { textModelChoices, type TextModelChoices } from '@shared/gateway/model-cards'
 import { isChatCapable } from '@shared/gateway/client'
-import { featuresFrom, type Features } from '@shared/features'
+import { featuresFrom, withToolProbe, type Features } from '@shared/features'
 /** Whether the desktop's gateway answered. */
 export type GatewayState = 'checking' | 'up' | 'down'
 import { rpc } from './rpc'
@@ -105,21 +105,21 @@ export function useGateway(): GatewayInfo {
   )
 
   // Ask the chosen model once whether it calls tools (cached by the worker per model).
+  // Only when the model list does not say; a listed capability is the desktop's own answer.
+  const listedTools = featuresFrom(all, modelId).tools
   useEffect(() => {
-    if (!modelId || toolSupport[modelId]) {
+    if (!modelId || toolSupport[modelId] || listedTools !== 'maybe') {
       return
     }
     void rpc<ToolProbeResult>({ type: 'tools.probe', model: modelId }).then((answer) => {
       setToolSupport((s) => ({ ...s, [modelId]: answer ?? 'unknown' }))
     })
-  }, [modelId, toolSupport])
+  }, [modelId, toolSupport, listedTools])
 
-  const features = useMemo((): Features => {
-    const base = featuresFrom(all, modelId)
-    const probed = toolSupport[modelId]
-    // The probe is exact where the list is not: it overrides 'maybe' either way.
-    return probed === 'yes' || probed === 'no' ? { ...base, tools: probed } : base
-  }, [all, modelId, toolSupport])
+  const features = useMemo(
+    (): Features => withToolProbe(featuresFrom(all, modelId), toolSupport[modelId]),
+    [all, modelId, toolSupport]
+  )
 
   return {
     state,

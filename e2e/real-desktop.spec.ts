@@ -175,6 +175,8 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
 async function webTask(): Promise<void> {
   // The chat before may still be finishing its answer; a reply that never ends is a bug.
   await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 180_000 })
+  // Nothing left open from before (a menu's backdrop takes every click).
+  await panel.keyboard.press('Escape')
   await panel.getByRole('button', { name: 'Settings' }).click()
   const screen = panel.getByRole('region', { name: 'Settings' })
   await screen.getByRole('tab', { name: 'Tasks' }).click()

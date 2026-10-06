@@ -62,3 +62,17 @@ export function featuresFrom(models: readonly Model[], chatModelId?: string): Fe
     transcription: models.some((m) => m.kind === 'transcription')
   }
 }
+
+/**
+ * The tool probe's answer, applied only where the model list could not say. A model the desktop
+ * lists with tools calls them: a probe that came back empty (a reasoning model can spend a short
+ * probe's tokens thinking) must not turn Agent off for it.
+ */
+export function withToolProbe(
+  base: Features,
+  probed: 'yes' | 'no' | 'unknown' | undefined
+): Features {
+  return base.tools === 'maybe' && (probed === 'yes' || probed === 'no')
+    ? { ...base, tools: probed }
+    : base
+}
