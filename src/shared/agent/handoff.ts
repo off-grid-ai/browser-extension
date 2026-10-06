@@ -89,7 +89,8 @@ export interface HandoffDeps {
     /** The task it started, when the desktop says; only that task's progress is followed. */
     readonly taskId?: string
   }>
-  latest(since: number): Promise<DesktopTaskState | null>
+  /** With the started task's id when the desktop gave one, so only that task is followed. */
+  latest(since: number, taskId?: string): Promise<DesktopTaskState | null>
   stop(taskId: string): Promise<boolean>
   /** The task as it stands, sent when it changes. */
   task(view: TaskView): void
@@ -132,13 +133,15 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
   let state: DesktopTaskState | null = null
   while (deps.now() < deadline) {
     if (deps.aborted()) {
-      if (state?.taskId) {
-        await deps.stop(state.taskId).catch(() => false)
+      // Stopped before the first progress arrived: the start's own id still stops it.
+      const taskId = state?.taskId ?? started.taskId
+      if (taskId) {
+        await deps.stop(taskId).catch(() => false)
       }
       send({ ...taskViewOf(state, goal), status: 'stopped', action: '' })
       return { ok: false, kind: 'aborted', message: 'Stopped.' }
     }
-    const latest = await deps.latest(since).catch(() => null)
+    const latest = await deps.latest(since, started.taskId).catch(() => null)
     // Another chat's task in this browser is not this one's progress.
     const mine = latest && (!started.taskId || latest.taskId === started.taskId)
     state = (mine ? latest : null) ?? state

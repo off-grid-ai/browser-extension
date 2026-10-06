@@ -287,9 +287,11 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
       }
     },
 
-    async latestTask(since): Promise<DesktopTaskState | null> {
+    async latestTask(since, taskId): Promise<DesktopTaskState | null> {
       try {
-        return parseTaskState(await rpc('tasks.latest', { since }))
+        return parseTaskState(
+          await rpc('tasks.latest', { since, ...(taskId === undefined ? {} : { taskId }) })
+        )
       } catch {
         return null
       }

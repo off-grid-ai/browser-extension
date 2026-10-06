@@ -160,6 +160,29 @@ describe('runHandoff', () => {
     expect(await runHandoff(d.deps, 'find boots')).toEqual({ ok: true, answer: 'Mine is done.' })
   })
 
+  it('stops the task it started even when Stop comes before any progress', async () => {
+    // Review finding: an early Stop said "Stopped" and left the desktop task running.
+    const d = fakeDesktop([null], {
+      start: async () => ({ ok: true, output: 'started', taskId: 'early' }),
+      aborted: () => true
+    })
+    expect(await runHandoff(d.deps, 'x')).toMatchObject({ ok: false, kind: 'aborted' })
+    expect(d.stopped).toEqual(['early'])
+  })
+
+  it('asks the desktop for its own task by id', async () => {
+    const asked: Array<string | undefined> = []
+    const d = fakeDesktop([], {
+      start: async () => ({ ok: true, output: 'started', taskId: 'mine' }),
+      latest: async (_since, taskId) => {
+        asked.push(taskId)
+        return state({ taskId: 'mine', status: 'done', summary: 'Done.' })
+      }
+    })
+    await runHandoff(d.deps, 'x')
+    expect(asked).toEqual(['mine'])
+  })
+
   it('says why when the desktop will not start it', async () => {
     const d = fakeDesktop([], { start: async () => ({ ok: false, output: 'Needs Pro.' }) })
     expect(await runHandoff(d.deps, 'x')).toEqual({

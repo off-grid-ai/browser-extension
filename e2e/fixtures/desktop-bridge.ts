@@ -121,7 +121,10 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
         }
         return demo.runTool(name, args)
       },
-      latestTask: async (_browser, since) => bridge.webTask.latest(since),
+      latestTask: async (_browser, since, taskId) => {
+        const task = bridge.webTask.latest(since)
+        return task && (taskId === undefined || task.taskId === taskId) ? task : null
+      },
       stopTask: async (_browser, taskId) => bridge.webTask.stop(taskId),
       readSettings: async (section) => settings.read(section),
       writeSettings: async (section, patch) => settings.write(section, patch),

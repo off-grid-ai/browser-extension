@@ -38,6 +38,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     ],
     putConversation: async (c) => void pushed.push(c),
     deleteConversation: async () => undefined,
+    // As the desktop lists them: connector tools always, its own tools only when it has them.
     listTools: async () => [
       {
         name: 'notion_search',
@@ -46,7 +47,23 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
         source: 'connector',
         connector: 'Notion'
       },
-      { name: 'bad name!' }
+      { name: 'bad name!' },
+      ...((opts.features ?? FREE).tools
+        ? [
+            {
+              name: 'mail_send',
+              description: 'Send mail',
+              parameters: { type: 'object' },
+              source: 'native'
+            },
+            {
+              name: 'web_use',
+              description: 'Web task',
+              parameters: { type: 'object' },
+              source: 'native'
+            }
+          ]
+        : [])
     ],
     runTool: async (name, _args, _browser, tabId) => ({
       ok: true,

@@ -116,7 +116,7 @@ async function runDesktop(
   }
   const output = await awaitDesktopTask(
     {
-      latest: () => desktop.latestTask(since),
+      latest: () => desktop.latestTask(since, run.ok ? run.taskId : undefined),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       aborted: () => signal.aborted,
       now: Date.now
@@ -181,7 +181,7 @@ function handOff(
               tabOffer.offer(tab.id)
               return desktop.runTool(HANDOFF_TOOL, { goal: brief }, tab.id)
             },
-            latest: (since) => desktop.latestTask(since),
+            latest: (since, taskId) => desktop.latestTask(since, taskId),
             stop: (taskId) => desktop.stopTask(taskId),
             task: (task) => send({ type: 'task', task }),
             frames: () => frameLog.take(tab.id),

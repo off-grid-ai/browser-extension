@@ -100,7 +100,8 @@ export interface DesktopLink {
   /** `tabId`: for web_use, the chat's tab the task should work in (shared/bridge/start-tab.ts). */
   runTool(name: string, args: Record<string, unknown>, tabId?: number): Promise<ToolRun>
   /** This browser's latest desktop task started at or after `since` (ms); null when none yet. */
-  latestTask(since: number): Promise<DesktopTaskState | null>
+  /** With `taskId`, that task only: a chat follows its own task, not another chat's newer one. */
+  latestTask(since: number, taskId?: string): Promise<DesktopTaskState | null>
   /** Stops a task this browser started. False when it could not. */
   stopTask(taskId: string): Promise<boolean>
   /** One section of the desktop's settings. Null when not paired or the desktop is away. */

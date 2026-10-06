@@ -47,7 +47,11 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     deleteConversation: async (id) => {
       calls.push(`delete:${id}`)
     },
-    listTools: async () => [{ name: 'notion_search' }],
+    // As the desktop lists them: connector tools always, its own tools only when it has them.
+    listTools: async () =>
+      (opts.features ?? FREE).tools
+        ? [{ name: 'notion_search' }, { name: 'mail_send' }, { name: 'web_use' }]
+        : [{ name: 'notion_search' }],
     runTool: async (name, _args, _browser, tabId) => ({
       ok: true,
       output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`

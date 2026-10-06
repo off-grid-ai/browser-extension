@@ -98,7 +98,7 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     deleteConversation: async (id) => (await pick()).deleteConversation(id),
     tools: async () => (await pick()).tools(),
     runTool: async (name, args, tabId) => (await pick()).runTool(name, args, tabId),
-    latestTask: async (since) => (await pick()).latestTask(since),
+    latestTask: async (since, taskId) => (await pick()).latestTask(since, taskId),
     stopTask: async (taskId) => (await pick()).stopTask(taskId),
     settings: async (section) => (await pick()).settings(section),
     setSettings: async (section, patch) => (await pick()).setSettings(section, patch)
