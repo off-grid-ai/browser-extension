@@ -219,10 +219,10 @@ describe('runCommand: the tab the chat offered', () => {
   it('lets the desktop take the offered tab once, and hands it back instead of closing it', async () => {
     const driver = recordingDriver(false)
     let offered: number | null = 42
-    const fence = fenceOf(new Set(), () => {
-      const t = offered
+    const fence = fenceOf(new Set(), (tabId) => {
+      const taken = offered === tabId
       offered = null
-      return t
+      return taken
     })
     expect(
       await runCommand({ id: 1, op: 'tab.adopt', args: { tabId: 42 } }, driver, fence)
@@ -242,7 +242,7 @@ describe('runCommand: the tab the chat offered', () => {
       runCommand(
         { id: 1, op: 'tab.adopt', args },
         driver,
-        fenceOf(new Set(), () => offer)
+        fenceOf(new Set(), (tabId) => offer !== null && offer === tabId)
       )
     await expect(adopt({ tabId: 7 }, 42)).rejects.toThrow('not offered')
     await expect(adopt({ tabId: 7 }, null)).rejects.toThrow('not offered')

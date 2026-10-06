@@ -74,8 +74,8 @@ export interface ConnectOptions {
   now(): number
   /** Keep-alive interval. Chrome lets an extension worker sleep after 30 s of silence. */
   readonly pingMs?: number
-  /** The tab offered for the next task (start-tab.ts); none when absent. */
-  takeOffer?(): number | null
+  /** True, once, when the chat offered this tab for a task (start-tab.ts). */
+  takeOffer?(tabId: number): boolean
 }
 
 /** What the desktop may touch: the tabs it opened, plus the one the user's chat offered. */
@@ -83,10 +83,13 @@ export interface TabFence {
   readonly owned: Set<number>
   /** Offered tabs among `owned`: the user's own, so the desktop never closes them. */
   readonly adopted: Set<number>
-  takeOffer(): number | null
+  takeOffer(tabId: number): boolean
 }
 
-export const fenceOf = (owned: Set<number>, takeOffer = (): number | null => null): TabFence => ({
+export const fenceOf = (
+  owned: Set<number>,
+  takeOffer = (_tabId: number): boolean => false
+): TabFence => ({
   owned,
   adopted: new Set(),
   takeOffer
@@ -179,7 +182,7 @@ async function adoptTab(
   tabId: number,
   ctx: { driver: TabDriver; fence: TabFence }
 ): Promise<TabInfo> {
-  if (tabId < 0 || ctx.fence.takeOffer() !== tabId) {
+  if (tabId < 0 || !ctx.fence.takeOffer(tabId)) {
     throw new Error('That tab was not offered for this task.')
   }
   const url = typeof args.url === 'string' ? args.url : undefined
@@ -252,7 +255,7 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
     role: 'browser'
   })
   const owned = new Set<number>()
-  const fence = fenceOf(owned, () => opts.takeOffer?.() ?? null)
+  const fence = fenceOf(owned, (tabId) => opts.takeOffer?.(tabId) ?? false)
   let done = (): void => undefined
   const closed = new Promise<void>((resolve) => (done = resolve))
   const send = (message: unknown): void => {

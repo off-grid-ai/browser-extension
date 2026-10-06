@@ -8,18 +8,19 @@ export const START_TAB_TTL_MS = 60_000
 
 export interface TabOffer {
   offer(tabId: number): void
-  /** The offered tab, taken once; null when none is waiting. */
-  take(): number | null
+  /** True, once, when this tab was offered and the offer has not lapsed. */
+  take(tabId: number): boolean
 }
 
+/** Each chat offers its own tab, so two tasks starting together never take each other's. */
 export function createTabOffer(now: () => number): TabOffer {
-  let waiting: { tabId: number; at: number } | null = null
+  const waiting = new Map<number, number>()
   return {
-    offer: (tabId) => void (waiting = { tabId, at: now() }),
-    take() {
-      const offer = waiting
-      waiting = null
-      return offer && now() - offer.at <= START_TAB_TTL_MS ? offer.tabId : null
+    offer: (tabId) => void waiting.set(tabId, now()),
+    take(tabId) {
+      const at = waiting.get(tabId)
+      waiting.delete(tabId)
+      return at !== undefined && now() - at <= START_TAB_TTL_MS
     }
   }
 }
