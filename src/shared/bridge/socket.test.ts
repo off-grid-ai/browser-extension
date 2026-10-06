@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deriveSessionKey, generateKeyPair, open, seal } from './protocol'
 import {
   createChannel,
@@ -100,6 +100,66 @@ describe('createChannel', () => {
     expect(await createChannel({ key, deviceId: 'd', link: 'l', role: 'browser' }).open('{')).toBe(
       null
     )
+  })
+})
+
+describe('createChannel under concurrent sends', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // WebCrypto is the boundary: hold each encryption for a while, the earliest the longest, so
+  // the seals finish in reverse of the order they were started.
+  function encryptionFinishesBackwards(): void {
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle)
+    let calls = 0
+    vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => {
+      const delay = Math.max(0, 40 - 10 * calls++)
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      return encrypt(...args)
+    })
+  }
+
+  it('hands frames to the wire in sequence order even when encryption finishes out of order', async () => {
+    const { browser, desktop } = await pair()
+    encryptionFinishesBackwards()
+
+    // Each caller sends the moment its seal resolves, as the socket client does.
+    const wire: string[] = []
+    const finished: number[] = []
+    await Promise.all(
+      [1, 2, 3, 4, 5].map((id) =>
+        desktop.seal({ id, op: 'tabs.list', args: {} }).then((frame) => {
+          finished.push(id)
+          wire.push(frame)
+        })
+      )
+    )
+    expect(finished).toEqual([1, 2, 3, 4, 5])
+
+    vi.restoreAllMocks()
+    const opened = []
+    for (const frame of wire) {
+      opened.push(await browser.open(frame))
+    }
+    expect(opened.map((m) => (m as { id: number } | null)?.id)).toEqual([1, 2, 3, 4, 5])
+
+    // The link is still open: the next frame authenticates too.
+    expect(await browser.open(await desktop.seal({ id: 6, op: 'tabs.list', args: {} }))).toEqual({
+      id: 6,
+      op: 'tabs.list',
+      args: {}
+    })
+  })
+
+  it('a failed seal does not hold back the frames after it', async () => {
+    const { browser, desktop } = await pair()
+    const failing = desktop.seal({ big: 10n })
+    const next = desktop.seal({ n: 2 })
+    await expect(failing).rejects.toThrow()
+    // The sequence number was spent on the failed frame, so the peer refuses the next one and
+    // the link drops rather than hanging.
+    expect(await browser.open(await next)).toBeNull()
   })
 })
 
