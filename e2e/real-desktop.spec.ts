@@ -14,6 +14,7 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 //   OFFGRID_REAL_DECIDER=<id>               run the web task as Decision + Reasoning: this
 //   OFFGRID_REAL_GROUNDER=<id>              Decision model and Grounding specialist, both set
 //                                          from the panel's Tasks pickers
+//   OFFGRID_REAL_TASK_MODELS=remote         or use the desktop's remote models for both
 //
 // Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
 // beyond the prompts below, and nothing here is captured into e2e/screenshots.
@@ -91,15 +92,23 @@ test('Models shows what the desktop has installed, with its active model', async
   const installed = (await desktopJson('/v1/models/installed')).installed as string[]
   expect(installed.length).toBeGreaterThan(0)
   await panel.getByRole('button', { name: 'Chat history' }).click()
-  await panel.getByRole('button', { name: 'Models' }).click()
+  await panel.getByRole('button', { name: 'Models', exact: true }).click()
   const screen = panel.getByRole('region', { name: 'Models' })
   await expect(screen.getByRole('listitem').first()).toContainText('Active')
-  // Each installed model is listed once, under its own kind: text here, Kev and UI-Mate under
-  // Computer Use.
-  const text = await screen.getByRole('listitem').count()
-  await screen.getByRole('tab', { name: 'Computer Use' }).click()
-  await expect(screen).not.toContainText(/did not|not reachable/i)
-  await expect(screen.getByRole('listitem')).toHaveCount(installed.length - text)
+  // Every kind's tab loads from the desktop, and no model is listed twice or invented: the
+  // tabs together list at most what the desktop has (it also has kinds the panel does not
+  // offer, such as video).
+  const listed: string[] = []
+  for (const tab of await screen.getByRole('tab').all()) {
+    await tab.click()
+    await expect(screen).not.toContainText(/did not|not reachable/i)
+    listed.push(
+      ...(await screen.getByRole('listitem').allInnerTexts()).filter((t) => !/^No /.test(t))
+    )
+  }
+  expect(listed.length).toBeGreaterThan(0)
+  expect(listed.length).toBeLessThanOrEqual(installed.length)
+  expect(new Set(listed).size).toBe(listed.length)
   await panel.getByRole('button', { name: 'Back' }).click()
 })
 
@@ -164,6 +173,8 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
 })
 
 async function webTask(): Promise<void> {
+  // The chat before may still be finishing its answer; a reply that never ends is a bug.
+  await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 180_000 })
   await panel.getByRole('button', { name: 'Settings' }).click()
   const screen = panel.getByRole('region', { name: 'Settings' })
   await screen.getByRole('tab', { name: 'Tasks' }).click()
@@ -179,8 +190,11 @@ async function webTask(): Promise<void> {
     })
     await panel.getByRole('button', { name: 'Back' }).click()
 
-    // Agent is on by default once the model calls tools.
-
+    // Agent is on by default once the model reports tool calling; turn it on when it is not.
+    if (!(await panel.getByRole('button', { name: 'Remove Agent' }).isVisible())) {
+      await panel.getByRole('button', { name: 'Add' }).click()
+      await panel.getByRole('menuitemcheckbox', { name: /Agent/ }).click()
+    }
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(
       panel,
@@ -207,9 +221,29 @@ async function webTask(): Promise<void> {
 }
 
 /** Decision + Reasoning: the chat model reasons, the Decision model picks, the specialist grounds. */
+/** A picker's first remote model (a model on one of the desktop's remote servers). */
+async function firstRemote(picker: Locator): Promise<string> {
+  const values = await picker
+    .locator('option')
+    .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value))
+  const remote = values.find((v) => v.startsWith('remote-vision:'))
+  if (!remote) throw new Error('The desktop has no remote model for this role.')
+  return remote
+}
+
 async function chooseDecisionPlusReasoning(screen: Locator): Promise<void> {
-  const decider = process.env.OFFGRID_REAL_DECIDER
-  const grounder = process.env.OFFGRID_REAL_GROUNDER
+  // 'remote' picks the desktop's remote models for both roles (fast on a machine without a
+  // big GPU); otherwise the ids given.
+  const remote = process.env.OFFGRID_REAL_TASK_MODELS === 'remote'
+  if (remote) {
+    await screen.getByLabel('Web Use model strategy').selectOption('decision_plus_reasoning')
+  }
+  const decider = remote
+    ? await firstRemote(screen.getByLabel('Web Use decision model'))
+    : process.env.OFFGRID_REAL_DECIDER
+  const grounder = remote
+    ? await firstRemote(screen.getByLabel('Grounding specialist model'))
+    : process.env.OFFGRID_REAL_GROUNDER
   if (!decider || !grounder) {
     return
   }
