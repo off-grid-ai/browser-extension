@@ -137,7 +137,7 @@ describe('acting on refs', () => {
     snap()
     document.querySelector('input')!.focus()
     expect(runPageTool(document, { tool: 'browser_press_key', args: { key: 'Enter' } }).text).toBe(
-      'Pressed Enter.'
+      'Pressed Enter and submitted the form.'
     )
     expect(submitted).toHaveBeenCalledTimes(1)
     expect(runPageTool(document, { tool: 'browser_press_key', args: { key: 'Tab' } }).isError).toBe(

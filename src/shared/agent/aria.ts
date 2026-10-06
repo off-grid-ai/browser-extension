@@ -100,15 +100,77 @@ export function refId(raw: unknown): number | null {
   return m ? Number(m[1]) : null
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Tab and Shift+Tab: move focus the way the browser would, in document order. */
+function moveFocus(doc: Document, el: HTMLElement, back: boolean): string {
+  const all = Array.from(doc.querySelectorAll<HTMLElement>(FOCUSABLE))
+  if (!all.length) {
+    return 'Nothing on the page can take focus.'
+  }
+  const at = all.indexOf(el)
+  const next = all[(at + (back ? all.length - 1 : 1) + (at < 0 && back ? 1 : 0)) % all.length]!
+  next.focus()
+  const name = next.getAttribute('aria-label') ?? next.textContent?.trim().slice(0, 40) ?? ''
+  return `Focus moved to ${next.tagName.toLowerCase()}${name ? ` "${name}"` : ''}.`
+}
+
+/** Backspace and Delete in a text field: remove the selection or the character beside it. */
+function editText(el: HTMLInputElement | HTMLTextAreaElement, key: string): string {
+  const start = el.selectionStart ?? el.value.length
+  const end = el.selectionEnd ?? start
+  const from = start !== end ? start : key === 'Backspace' ? Math.max(0, start - 1) : start
+  const to = start !== end ? end : key === 'Delete' ? Math.min(el.value.length, end + 1) : end
+  el.setRangeText('', from, to, 'end')
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return `Pressed ${key}.`
+}
+
+/** Arrow keys on a select: step its choice. */
+function stepSelect(el: HTMLSelectElement, key: string): string {
+  const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1
+  const next = Math.min(el.options.length - 1, Math.max(0, el.selectedIndex + step))
+  el.selectedIndex = next
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+  return `Chose "${el.options[next]?.text ?? ''}".`
+}
+
+const isTextField = (el: Element): el is HTMLInputElement | HTMLTextAreaElement =>
+  el.tagName === 'TEXTAREA' ||
+  (el.tagName === 'INPUT' &&
+    /^(text|search|email|url|tel|password|number|)$/i.test((el as HTMLInputElement).type))
+
+/**
+ * Synthetic key events run page handlers but not the browser's own default action, so the keys
+ * a task needs are performed here, and any other key says it was only sent to the page.
+ */
 function pressKey(doc: Document, key: string): PageToolResult {
   const el = (doc.activeElement as HTMLElement | null) ?? doc.body
-  for (const type of ['keydown', 'keypress', 'keyup']) {
-    el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }))
+  const events = ['keydown', 'keypress', 'keyup'].map(
+    (type) => new KeyboardEvent(type, { key, bubbles: true, cancelable: true })
+  )
+  const allowed = events.map((e) => el.dispatchEvent(e))[0]
+  if (!allowed) {
+    return ok(`Pressed ${key}; the page handled it.`)
   }
   if (key === 'Enter') {
-    el.closest?.('form')?.requestSubmit()
+    const form = el.closest?.('form')
+    form?.requestSubmit()
+    return ok(form ? 'Pressed Enter and submitted the form.' : 'Pressed Enter.')
   }
-  return ok(`Pressed ${key}.`)
+  if (key === 'Tab' || key === 'Shift+Tab') {
+    return ok(moveFocus(doc, el, key === 'Shift+Tab'))
+  }
+  if ((key === 'Backspace' || key === 'Delete') && isTextField(el)) {
+    return ok(editText(el, key))
+  }
+  if (key.startsWith('Arrow') && el.tagName === 'SELECT') {
+    return ok(stepSelect(el as HTMLSelectElement, key))
+  }
+  return ok(
+    `Sent ${key} to the page. The browser's own action for it does not run here, so take a new snapshot to check what changed.`
+  )
 }
 
 function hover(doc: Document, id: number): PageToolResult {

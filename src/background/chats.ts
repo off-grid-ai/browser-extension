@@ -10,9 +10,15 @@ import browser from 'webextension-polyfill'
 import { LIBRARY_KEY, parseLibrary, type ChatLibrary } from '@shared/chat/library'
 import {
   chatsToPush,
+  DELETED_KEY,
+  deletedOnDesktop,
   mergeLibrary,
   ORIGINS_KEY,
-  toDesktopConversation
+  parseDeleted,
+  rememberDeleted,
+  toDesktopConversation,
+  withoutDeleted,
+  type DeletedChats
 } from '@shared/desktop/merge'
 import type { ConversationOrigin } from '@shared/desktop/link'
 import { desktop } from './desktop'
@@ -33,13 +39,31 @@ async function readLocal(): Promise<{
   }
 }
 
+async function readDeleted(): Promise<DeletedChats> {
+  return parseDeleted((await browser.storage.local.get(DELETED_KEY))[DELETED_KEY])
+}
+
+/** Delete on the desktop what was deleted here while it was out of reach. */
+async function settleDeletes(): Promise<void> {
+  const deleted = await readDeleted()
+  const results = await Promise.allSettled(
+    deleted.pending.map((id) => desktop.deleteConversation(id))
+  )
+  const done = deleted.pending.filter((_, i) => results[i]!.status === 'fulfilled')
+  if (done.length) {
+    const latest = await readDeleted()
+    await browser.storage.local.set({ [DELETED_KEY]: deletedOnDesktop(latest, done) })
+  }
+}
+
 export async function pullChats(): Promise<PullResult> {
   const local = await readLocal()
   const state = await desktop.state()
   if (!state.paired) {
     return local
   }
-  const remote = await desktop.listConversations()
+  await settleDeletes()
+  const remote = withoutDeleted(await desktop.listConversations(), await readDeleted())
   const merged = mergeLibrary(local.library, remote)
   const origins = { ...local.origins, ...merged.origins }
   await browser.storage.local.set({ [LIBRARY_KEY]: merged.library, [ORIGINS_KEY]: origins })
@@ -75,10 +99,14 @@ export async function pushChat(id: string): Promise<boolean> {
   return true
 }
 
+/** Delete a chat everywhere: remembered here first, so it stays gone even if the desktop is out
+ *  of reach now; the desktop copy goes now or at the next sync. */
 export async function deleteChat(id: string): Promise<boolean> {
+  const deleted = rememberDeleted(await readDeleted(), [id], true)
+  await browser.storage.local.set({ [DELETED_KEY]: deleted })
   if (!(await desktop.state()).paired) {
     return false
   }
-  await desktop.deleteConversation(id)
+  await settleDeletes()
   return true
 }
