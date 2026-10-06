@@ -28,6 +28,12 @@ const rectOf = (el: Element): Rect => {
   return { left: r.left, top: r.top, width: r.width, height: r.height }
 }
 
+/** A field the person can see: still on the page, not hidden, faded out or collapsed. */
+const onScreen = (el: HTMLInputElement): boolean =>
+  el.isConnected &&
+  (typeof el.checkVisibility !== 'function' ||
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+
 async function ask<T>(payload: unknown): Promise<T | null> {
   try {
     const reply = (await browser.runtime.sendMessage(envelope(payload))) as { payload?: T }
@@ -59,8 +65,20 @@ export function startInlineVault(): void {
     return value
   }
 
+  const putAway = () => {
+    view?.hideList()
+    view?.showIcon(null)
+    active = null
+  }
+
   const render = async (open: boolean, fresh = false) => {
     if (!active || !view) {
+      return
+    }
+    // A sign-in modal that closed or faded keeps its field: the button must not stay behind
+    // where the field was, floating over the page.
+    if (!onScreen(active)) {
+      putAway()
       return
     }
     view.showIcon(iconRect(rectOf(active)))
@@ -137,7 +155,7 @@ export function startInlineVault(): void {
     },
     onLeave: (to) => {
       if (to !== active) {
-        view?.hideList()
+        putAway()
       }
     }
   })
@@ -146,6 +164,9 @@ export function startInlineVault(): void {
     const root = document.body ?? document
     newFields = new Set(newPasswordFields(root))
     fields = new Set([...signInFields(root), ...newFields])
+    if (active && (!fields.has(active) || !onScreen(active))) {
+      putAway()
+    }
   }
 
   // Open on focus when there is something useful to say; stay quiet otherwise.
@@ -172,8 +193,9 @@ export function startInlineVault(): void {
   document.addEventListener(
     'focusout',
     (e) => {
+      // The button shows only while its field has focus or its menu is open.
       if (e.target === active && !view?.owns(e.relatedTarget)) {
-        view?.hideList()
+        putAway()
       }
     },
     true
@@ -230,8 +252,19 @@ export function startInlineVault(): void {
   rescan()
   suggester.showPending()
   let pending = 0
-  new MutationObserver(() => {
-    window.clearTimeout(pending)
-    pending = window.setTimeout(rescan, 300)
-  }).observe(document.documentElement, { childList: true, subtree: true })
+  new MutationObserver((changes) => {
+    // A box that hides or fades by style or class takes the button with it at once.
+    if (active && !onScreen(active)) {
+      putAway()
+    }
+    if (changes.some((c) => c.type === 'childList')) {
+      window.clearTimeout(pending)
+      pending = window.setTimeout(rescan, 300)
+    }
+  }).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-hidden']
+  })
 }

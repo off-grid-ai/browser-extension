@@ -132,6 +132,31 @@ test.describe('vault and desktop link', () => {
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-filled.png' })
   })
 
+  test('the vault button leaves with its field, never left floating on the page', async () => {
+    // Reported: the button sat in the middle of the screen after a sign-in box went away.
+    ;({ context, gateway } = await launch('ok'))
+    const { page, panel } = await pageWithPanel(context, LOGIN)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    const button = () => locateInShadow(page, 'button', 'Fill from Off Grid AI vault')
+
+    const user = page.getByLabel('Username')
+    await user.click()
+    await expect.poll(button).not.toBeNull()
+    // Focus elsewhere on the page: the button goes with the field's focus.
+    await page.locator('body').click({ position: { x: 5, y: 5 } })
+    await expect.poll(button).toBeNull()
+
+    await user.click()
+    await expect.poll(button).not.toBeNull()
+    // The sign-in box fades out while its field keeps focus, as a modal closing does.
+    await user.evaluate((el) => {
+      ;(el.closest('form') ?? el).setAttribute('style', 'opacity: 0')
+    })
+    await expect.poll(button).toBeNull()
+  })
+
   test('the in-field list still fills on a page that swallows outside clicks', async () => {
     // A page whose window-level capture handler stops every click outside its own DOM.
     // The list must still work there: this is the "picked it and nothing happened" report.

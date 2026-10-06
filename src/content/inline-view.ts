@@ -14,6 +14,8 @@ import {
   type SuggestContent
 } from './inline-suggest-view'
 
+import { LOGO_PATH, LOGO_TRANSFORM, LOGO_VIEWBOX } from './logo-mark'
+
 const CSS = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
@@ -22,7 +24,7 @@ const CSS = `
   border-radius: 5px; background: #059669; cursor: pointer; display: grid; place-items: center;
   box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform 120ms ease, background 120ms ease; }
 .icon:hover { background: #047857; transform: scale(1.06); }
-.icon svg { width: 12px; height: 12px; }
+.icon svg { width: 14px; height: 14px; }
 .list { position: fixed; pointer-events: auto; box-sizing: border-box; overflow: hidden;
   border-radius: 10px; border: 1px solid rgba(0,0,0,.12); background: #fff; color: #111;
   box-shadow: 0 12px 32px rgba(0,0,0,.18); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
@@ -56,21 +58,17 @@ const CSS = `
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-/** The key icon, built with DOM calls (no markup strings in a page context). */
-function keyIcon(): SVGSVGElement {
+/** The Off Grid AI mark, built with DOM calls (no markup strings in a page context). */
+function logoIcon(): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('fill', 'none')
-  svg.setAttribute('stroke', '#fff')
-  svg.setAttribute('stroke-width', '1.8')
-  svg.setAttribute('stroke-linecap', 'round')
-  const ring = document.createElementNS(SVG, 'circle')
-  ring.setAttribute('cx', '5.5')
-  ring.setAttribute('cy', '10.5')
-  ring.setAttribute('r', '3')
-  const shaft = document.createElementNS(SVG, 'path')
-  shaft.setAttribute('d', 'M7.7 8.3 13.5 2.5M11.5 4.5l2 2')
-  svg.append(ring, shaft)
+  svg.setAttribute('viewBox', LOGO_VIEWBOX)
+  const group = document.createElementNS(SVG, 'g')
+  group.setAttribute('transform', LOGO_TRANSFORM)
+  group.setAttribute('fill', '#fff')
+  const mark = document.createElementNS(SVG, 'path')
+  mark.setAttribute('d', LOGO_PATH)
+  group.append(mark)
+  svg.append(group)
   return svg
 }
 
@@ -200,7 +198,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   icon.type = 'button'
   icon.title = 'Fill from Off Grid AI vault'
   icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
-  icon.append(keyIcon())
+  icon.append(logoIcon())
   onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
