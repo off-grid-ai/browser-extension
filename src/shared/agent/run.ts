@@ -215,6 +215,9 @@ async function firstTurn(deps: AgentDeps, task: string, guard: RepeatGuard): Pro
   return `${task}\n\nThe page the user has open:\n${toolResult('', page.output, true).content}`
 }
 
+/** The answer to a call past the step limit, so every call the model made has one. */
+const OVER_LIMIT = 'Not run: the step limit was reached.'
+
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
   const guard = new RepeatGuard()
   const messages: AgentMessage[] = [
@@ -261,6 +264,11 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
     for (const call of completion.toolCalls) {
       if (deps.aborted()) {
         return ABORTED
+      }
+      // One reply can hold several calls: past the limit, each is answered, none is run.
+      if (steps >= limit) {
+        messages.push(toolResult(call.id, OVER_LIMIT, false))
+        continue
       }
       steps++
       const index =

@@ -176,6 +176,31 @@ describe('runAgent', () => {
     expect(h.seen.at(-1)?.at(-1)).toMatchObject({ role: 'user', content: FINAL_ANSWER_PROMPT })
   })
 
+  it('never runs more actions than the limit, even from one reply with several calls', async () => {
+    // Review finding: the limit was checked per reply, then every call in it ran.
+    const many: GatewayResult<Completion> = {
+      ok: true,
+      value: {
+        content: '',
+        toolCalls: ['a', 'b', 'c'].map((id) => ({
+          id,
+          // Reading, not acting: one reply may only act on the page once anyway.
+          name: 'read_page',
+          arguments: '{}'
+        }))
+      }
+    }
+    const h = harness([many, say('Done.')])
+    await runAgent(h.deps, { task: 'x', history: [], maxSteps: 2 })
+    expect(h.actions).toHaveLength(2)
+    // Every call still has its answer, as the model's API requires.
+    const answered = h.seen
+      .at(-1)!
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.tool_call_id)
+    expect(answered).toEqual(['a', 'b', 'c'])
+  })
+
   it('falls back to the step-limit message when the summary is empty or a tool call', async () => {
     for (const last of [say(''), call('scroll', { direction: 'down' })]) {
       const h = harness([call('scroll', { direction: 'down' }), last])
