@@ -204,6 +204,10 @@ export async function startStubGateway(
       }
       const finish = () => {
         res.write(frame(' from the stub'))
+        // llama.cpp's timings on the last frame: what Generation details shows.
+        res.write(
+          `data: ${JSON.stringify({ choices: [], timings: { prompt_n: 12, predicted_n: 5, predicted_per_second: 42.5 } })}\n\n`
+        )
         res.write('data: [DONE]\n\n')
         res.end()
       }

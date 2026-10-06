@@ -14,7 +14,8 @@ describe('parsePrefs', () => {
         speechRate: 1.25,
         enterToSend: false,
         desktopDemo: true,
-        theme: 'light'
+        theme: 'light',
+        showGenerationDetails: true
       })
     ).toEqual({
       voice: 'af_heart',
@@ -22,8 +23,14 @@ describe('parsePrefs', () => {
       speechRate: 1.25,
       enterToSend: false,
       desktopDemo: true,
-      theme: 'light'
+      theme: 'light',
+      showGenerationDetails: true
     })
+  })
+
+  it('hides generation details unless turned on, as the desktop does', () => {
+    expect(parsePrefs({}).showGenerationDetails).toBe(false)
+    expect(parsePrefs({ showGenerationDetails: 'yes' }).showGenerationDetails).toBe(false)
   })
 
   it('falls back per field on bad values', () => {

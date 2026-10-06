@@ -122,9 +122,18 @@ test.describe('side panel chat', () => {
     await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(2)
 
     await page.getByRole('button', { name: 'Message actions' }).first().click()
+    // Escape leaves the message as it was.
     await page.getByRole('menuitem', { name: 'Edit' }).click()
+    await page.getByRole('textbox', { name: 'Edit message' }).press('Escape')
+    await expect(page.getByRole('textbox', { name: 'Edit message' })).toHaveCount(0)
+    await expect(page.getByLabel('You')).toHaveCount(2)
+
+    // Enter saves and sends, as on the desktop.
+    await page.getByRole('button', { name: 'Message actions' }).first().click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    await expect(page.getByRole('button', { name: 'Save & submit' })).toBeVisible()
     await page.getByRole('textbox', { name: 'Edit message' }).fill('Edited question')
-    await page.getByRole('button', { name: 'Save and send' }).click()
+    await page.getByRole('textbox', { name: 'Edit message' }).press('Enter')
 
     // Everything after the edited message is gone; one exchange, asked as edited.
     await expect(page.getByLabel('You')).toHaveCount(1)
@@ -148,6 +157,37 @@ test.describe('side panel chat', () => {
     await expect.poll(() => gateway?.chatBodies().length).toBe(2)
     await expect(page.getByLabel('You')).toHaveCount(1)
     await expect(page.getByLabel('Off Grid', { exact: true })).toHaveCount(1)
+  })
+
+  test('while an answer runs, Resend and Edit show greyed until it finishes', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    if (gateway) {
+      gateway.pace.chatDelayMs = 4000
+    }
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Slow question')
+    await page.getByRole('button', { name: 'Message actions' }).first().click()
+    const resend = page.getByRole('menuitem', { name: /^Resend/ })
+    await expect(resend).toBeDisabled()
+    await expect(resend).toContainText('When the answer finishes')
+    await expect(page.getByRole('menuitem', { name: /^Edit/ })).toBeDisabled()
+  })
+
+  test('Generation details are off by default, and a setting turns them on', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const page = await openPanel(context)
+    await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
+    await send(page, 'Hello')
+    await expect(page.getByText('Hello from the stub')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Generation details' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByRole('switch', { name: 'Show generation details' }).click()
+    await page.getByRole('button', { name: 'Back' }).click()
+    await page.getByRole('button', { name: 'Generation details' }).click()
+    await expect(page.getByText(/42\.5/)).toBeVisible()
   })
 
   test("the last answer's menu opens upward, inside the chat, not cut off", async () => {

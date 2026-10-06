@@ -174,6 +174,7 @@ export function Panel() {
             <Transcript
               messages={chat.messages}
               onStop={stopTurn}
+              showDetails={prefs.showGenerationDetails}
               busy={chat.busy}
               chatKey={chat.chatId ?? ''}
               onRegenerate={(answer) =>

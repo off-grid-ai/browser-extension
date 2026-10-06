@@ -30,7 +30,13 @@ export interface MessageActionHandlers {
   /** Put this prompt back in the composer. */
   readonly onEdit?: (text: string) => void
   readonly speech?: { readonly speaking: boolean; readonly toggle: () => void }
+  /** A reply is running: Regenerate, Resend and Edit show, greyed, until it finishes. */
+  readonly waiting?: boolean
+  /** Offer Generation details under the answer (Settings > General). */
+  readonly details?: boolean
 }
+
+const WAIT_HINT = 'When the answer finishes'
 
 function useCopy(text: string) {
   const [copied, setCopied] = useState(false)
@@ -60,15 +66,22 @@ function items(message: Message, h: MessageActionHandlers, copy: ReturnType<type
       onSelect: copy.copy
     })
   }
+  const wait = h.waiting ? { disabled: true, hint: WAIT_HINT } : {}
   if (message.role === 'assistant' && h.onRegenerate) {
-    list.push({ label: 'Regenerate', icon: <ArrowClockwise size={14} />, onSelect: h.onRegenerate })
+    list.push({
+      label: 'Regenerate',
+      icon: <ArrowClockwise size={14} />,
+      onSelect: h.onRegenerate,
+      ...wait
+    })
   }
   if (message.role === 'user' && h.onResend) {
     const resend = h.onResend
     list.push({
       label: 'Resend',
       icon: <ArrowClockwise size={14} />,
-      onSelect: () => resend(message.content)
+      onSelect: () => resend(message.content),
+      ...wait
     })
   }
   if (message.role === 'user' && h.onEdit) {
@@ -76,7 +89,8 @@ function items(message: Message, h: MessageActionHandlers, copy: ReturnType<type
     list.push({
       label: 'Edit',
       icon: <PencilSimple size={14} />,
-      onSelect: () => edit(message.content)
+      onSelect: () => edit(message.content),
+      ...wait
     })
   }
   return list
@@ -92,7 +106,7 @@ export function MessageActions(props: {
   const [details, setDetails] = useState(false)
   const copy = useCopy(message.content)
   const menu = items(message, props.handlers, copy)
-  const line = metricsLine(message.metrics)
+  const line = props.handlers.details ? metricsLine(message.metrics) : null
   const end = message.role === 'user' ? 'justify-end' : ''
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${end}`}>

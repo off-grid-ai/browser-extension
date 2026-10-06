@@ -30,6 +30,8 @@ export interface TranscriptProps {
   readonly speechFor?: (message: Message, key: string) => MessageActionHandlers['speech']
   /** Distinguishes messages across chats, so per-message state (speaking) does not leak. */
   readonly chatKey?: string
+  /** Offer Generation details under answers (Settings > General, off by default). */
+  readonly showDetails?: boolean
   /** Stop the open turn: a running Web Use task offers it on its row, as OGAM does. */
   readonly onStop?: () => void
 }
@@ -42,7 +44,8 @@ export function Transcript(props: TranscriptProps) {
           <UserTurn
             key={i}
             message={message}
-            {...(props.onAskAgain && !props.busy
+            waiting={props.busy}
+            {...(props.onAskAgain
               ? { askAgain: (text: string) => props.onAskAgain?.(i, text) }
               : {})}
           />
@@ -52,7 +55,9 @@ export function Transcript(props: TranscriptProps) {
             message={message}
             {...(props.onStop ? { onStop: props.onStop } : {})}
             handlers={{
-              ...(props.busy ? {} : { onRegenerate: () => props.onRegenerate(i) }),
+              onRegenerate: () => props.onRegenerate(i),
+              waiting: props.busy,
+              details: props.showDetails === true,
               ...versions(props, i),
               ...speech(props, message, i)
             }}
@@ -75,11 +80,19 @@ function speech(props: TranscriptProps, message: Message, i: number) {
   return control ? { speech: control } : {}
 }
 
-function UserTurn(props: { message: Message; askAgain?: (text: string) => void }) {
+function UserTurn(props: {
+  message: Message
+  askAgain?: (text: string) => void
+  waiting: boolean
+}) {
   const { message, askAgain } = props
   const [editing, setEditing] = useState(false)
   const handlers: MessageActionHandlers = askAgain
-    ? { onResend: (text) => askAgain(text), onEdit: () => setEditing(true) }
+    ? {
+        onResend: (text) => askAgain(text),
+        onEdit: () => setEditing(true),
+        waiting: props.waiting
+      }
     : {}
   return (
     <li className="flex flex-col items-end gap-1">
@@ -133,6 +146,21 @@ function EditMessage(props: {
         autoFocus
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          // As on the desktop: Enter saves and sends, Shift+Enter is a new line, Escape cancels.
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            props.onCancel()
+          } else if (
+            e.key === 'Enter' &&
+            !e.shiftKey &&
+            !e.nativeEvent.isComposing &&
+            draft.trim()
+          ) {
+            e.preventDefault()
+            props.onSave(draft)
+          }
+        }}
         className="field-sizing-content min-h-12 w-full resize-none bg-transparent text-h3 leading-relaxed text-text focus:outline-none"
       />
       <div className="flex justify-end gap-2">
@@ -149,7 +177,7 @@ function EditMessage(props: {
           onClick={() => props.onSave(draft)}
           className="rounded-md bg-primary px-2.5 py-1 text-meta text-background disabled:opacity-40"
         >
-          Save and send
+          Save &amp; submit
         </button>
       </div>
     </div>
@@ -188,7 +216,7 @@ function AssistantTurn(props: {
       {message.error && (
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
           {message.error}
-          {props.handlers.onRegenerate && (
+          {props.handlers.onRegenerate && !props.handlers.waiting && (
             <button
               type="button"
               onClick={props.handlers.onRegenerate}

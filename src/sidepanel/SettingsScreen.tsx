@@ -140,6 +140,14 @@ function GeneralSettings(props: SettingsScreenProps) {
           onChange={(theme) => props.onPrefs({ theme })}
         />
       </Row>
+      <SectionLabel>Answers</SectionLabel>
+      <Row label="Show generation details" hint="Model, speed and tokens under each answer">
+        <Toggle
+          label="Show generation details"
+          checked={props.prefs.showGenerationDetails}
+          onChange={(v) => props.onPrefs({ showGenerationDetails: v })}
+        />
+      </Row>
       <SectionLabel>Composer</SectionLabel>
       <Row label="Enter sends" hint="Off: Ctrl or Cmd + Enter sends">
         <Toggle
