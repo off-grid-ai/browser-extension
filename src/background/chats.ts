@@ -9,12 +9,11 @@
 import browser from 'webextension-polyfill'
 import { LIBRARY_KEY, parseLibrary, type ChatLibrary } from '@shared/chat/library'
 import {
-  chatsToPush,
   DELETED_KEY,
   deletedOnDesktop,
-  mergeLibrary,
   ORIGINS_KEY,
   parseDeleted,
+  planSync,
   rememberDeleted,
   toDesktopConversation,
   withoutDeleted,
@@ -57,22 +56,24 @@ async function settleDeletes(): Promise<void> {
 }
 
 export async function pullChats(): Promise<PullResult> {
-  const local = await readLocal()
-  const state = await desktop.state()
-  if (!state.paired) {
-    return local
+  if (!(await desktop.state()).paired) {
+    return readLocal()
   }
   await settleDeletes()
-  const remote = withoutDeleted(await desktop.listConversations(), await readDeleted())
-  const merged = mergeLibrary(local.library, remote)
-  const origins = { ...local.origins, ...merged.origins }
-  await browser.storage.local.set({ [LIBRARY_KEY]: merged.library, [ORIGINS_KEY]: origins })
+  const fetched = await desktop.listConversations()
+  // Read here, after the desktop answered: a chat deleted meanwhile is already marked.
+  const [local, deleted] = await Promise.all([readLocal(), readDeleted()])
+  const plan = planSync(local.library, fetched, deleted)
+  const origins = { ...local.origins, ...plan.origins }
+  await browser.storage.local.set({ [LIBRARY_KEY]: plan.library, [ORIGINS_KEY]: origins })
+  // And once more before sending: never send back a chat deleted while this ran.
+  const stillDeleted = await readDeleted()
   await Promise.allSettled(
-    chatsToPush(local.library, remote).map((chat) =>
+    withoutDeleted(plan.push, stillDeleted).map((chat) =>
       desktop.putConversation(toDesktopConversation(chat, origins[chat.id] ?? 'browser'))
     )
   )
-  return { library: merged.library, origins }
+  return { library: plan.library, origins }
 }
 
 let syncedPairing = false

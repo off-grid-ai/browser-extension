@@ -200,3 +200,18 @@ export function withoutDeleted<T extends { readonly id?: unknown }>(
 ): T[] {
   return remote.filter((c) => !(typeof c.id === 'string' && d.hidden.includes(c.id)))
 }
+
+/**
+ * One sync, decided against the deletions known now. A chat deleted while the desktop's list was
+ * on its way stays deleted: it is left out of the local library, out of what came back, and out of
+ * what is sent back.
+ */
+export function planSync(
+  local: ChatLibrary,
+  remote: readonly DesktopConversation[],
+  deleted: DeletedChats
+): MergeResult & { readonly push: StoredChat[] } {
+  const kept: ChatLibrary = { ...local, chats: withoutDeleted(local.chats, deleted) }
+  const theirs = withoutDeleted(remote, deleted)
+  return { ...mergeLibrary(kept, theirs), push: chatsToPush(kept, theirs) }
+}

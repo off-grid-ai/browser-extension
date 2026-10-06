@@ -16,6 +16,7 @@ import {
   mergeLibrary,
   parseConversation,
   parseDeleted,
+  planSync,
   rememberDeleted,
   toDesktopConversation,
   trimTurns,
@@ -133,6 +134,18 @@ describe('chatsToPush', () => {
     const junk = [{ id: 'a' } as unknown as DesktopConversation]
     expect(chatsToPush(local, junk).map((c) => c.id)).toEqual(['a', 'b'])
     expect(chatsToPush(lib(), [remote('x', 1)])).toEqual([])
+  })
+})
+
+describe('planSync', () => {
+  it('keeps a chat deleted while the desktop list was on its way out of everything', () => {
+    // The panel read the library, then the chat was deleted before the desktop answered.
+    const local = lib(chat('gone', 9), chat('kept', 2))
+    const theirs = [remote('gone', 3), remote('kept', 1)]
+    const deleted = rememberDeleted(parseDeleted(undefined), ['gone'], true)
+    const plan = planSync(local, theirs, deleted)
+    expect(plan.library.chats.map((c) => c.id)).toEqual(['kept'])
+    expect(plan.push.map((c) => c.id)).toEqual(['kept'])
   })
 })
 
