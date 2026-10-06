@@ -189,6 +189,13 @@ function finish(messages: readonly Message[], event: ChatEvent, at: number | und
   })
 }
 
+/** How a turn ends on an error event: a stop keeps what arrived and is not an error. */
+function ended(m: Message, event: Extract<ChatEvent, { type: 'error' }>): Message {
+  return event.kind === 'aborted'
+    ? { ...m, streaming: false, stopped: true }
+    : { ...m, streaming: false, error: event.message }
+}
+
 function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState {
   switch (event.type) {
     case 'accepted':
@@ -233,9 +240,7 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
       return {
         ...state,
         busy: false,
-        messages: state.messages.map((m) =>
-          m.streaming ? { ...m, streaming: false, error: event.message } : m
-        )
+        messages: state.messages.map((m) => (m.streaming ? ended(m, event) : m))
       }
 
     default:

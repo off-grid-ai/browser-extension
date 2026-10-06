@@ -8,6 +8,8 @@ export interface Message {
   readonly content: string
   /** Set when this assistant turn ended in a failure. */
   readonly error?: string
+  /** The user stopped this turn: what arrived is kept, and it is not an error (as the desktop). */
+  readonly stopped?: boolean
   /** True while tokens are still arriving for this turn. */
   readonly streaming?: boolean
   /** On an assistant turn: the model's reasoning, shown collapsed under "Thought process". */

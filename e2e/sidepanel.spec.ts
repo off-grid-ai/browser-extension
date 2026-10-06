@@ -501,7 +501,12 @@ test.describe('side panel chat', () => {
     await expect(stop).toBeVisible()
     await stop.click()
     // Cancelling must settle the turn, not leave the panel stuck on Stop forever.
-    await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+    // As the desktop shows it: what arrived stays, "Work stopped", no error and no Retry.
+    const answer = page.getByLabel('Off Grid', { exact: true }).last()
+    await expect(answer).toContainText('Working')
+    await expect(answer).toContainText('Work stopped')
+    await expect(answer.getByRole('button', { name: 'Retry' })).toHaveCount(0)
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-cancelled.png' })
   })
 })

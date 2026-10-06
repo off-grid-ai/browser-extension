@@ -58,7 +58,8 @@ function details(m: Message): Partial<PersistedTurn> {
     ...(m.createdAt !== undefined ? { createdAt: m.createdAt } : {}),
     ...(m.generationMs !== undefined ? { generationMs: m.generationMs } : {}),
     ...(m.metrics ? { metrics: m.metrics } : {}),
-    ...(m.context ? { context: m.context } : {})
+    ...(m.context ? { context: m.context } : {}),
+    ...(m.stopped ? { stopped: true } : {})
   }
 }
 

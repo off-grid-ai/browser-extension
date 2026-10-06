@@ -157,7 +157,10 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
   // A failed answer keeps its actions too, so it can be regenerated, as in the desktop.
   const settled =
     !message.streaming &&
-    (message.content.length > 0 || Boolean(message.image) || Boolean(message.error))
+    (message.content.length > 0 ||
+      Boolean(message.image) ||
+      Boolean(message.error) ||
+      Boolean(message.stopped))
   return (
     <li className="flex flex-col gap-1" aria-label="Off Grid">
       {message.reasoning && (
@@ -172,6 +175,10 @@ function AssistantTurn(props: { message: Message; handlers: MessageActionHandler
       )}
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
+      {/* Stopped by the user: what arrived stays, said as the desktop says it, no error. */}
+      {message.stopped && !message.steps?.length && (
+        <span className="text-meta text-text-muted">Work stopped</span>
+      )}
       {message.error && (
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
           {message.error}

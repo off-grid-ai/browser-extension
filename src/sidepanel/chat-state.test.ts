@@ -60,14 +60,14 @@ describe('delta', () => {
     expect(s.messages).toEqual([])
   })
 
-  it('drops a delta that arrives AFTER the turn already errored', () => {
-    // The real race: cancel lands, the error renders, and one more in-flight frame arrives.
+  it('drops a delta that arrives AFTER the turn was stopped', () => {
+    // The real race: cancel lands, the stop renders, and one more in-flight frame arrives.
     let s = send(initialState)
     s = event(s, delta('partial'))
     s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
     s = event(s, delta(' late token'))
     expect(s.messages.at(-1)?.content).toBe('partial')
-    expect(s.messages.at(-1)?.error).toBe('Stopped.')
+    expect(s.messages.at(-1)?.stopped).toBe(true)
   })
 
   it('drops a delta that arrives after done', () => {
@@ -467,5 +467,33 @@ describe('a reopened chat shows what it showed', () => {
       { role: 'user', content: 'q' },
       { role: 'assistant', content: 'a' }
     ])
+  })
+})
+
+describe('a stopped turn', () => {
+  it('keeps what arrived, is not an error, and is marked stopped', () => {
+    let s = event(send(initialState, 'q'), delta('partial answer'))
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    const last = s.messages.at(-1)
+    expect(s.busy).toBe(false)
+    expect(last).toMatchObject({ content: 'partial answer', stopped: true })
+    expect(last?.error).toBeUndefined()
+  })
+
+  it('is still an error for anything but a stop', () => {
+    let s = send(initialState, 'q')
+    s = event(s, { type: 'error', kind: 'unreachable', message: 'Desktop is not running.' })
+    expect(s.messages.at(-1)).toMatchObject({ error: 'Desktop is not running.' })
+    expect(s.messages.at(-1)?.stopped).toBeUndefined()
+  })
+
+  it('stays stopped in the saved chat, and its partial answer is history', () => {
+    let s = event(send(initialState, 'q'), delta('partial'))
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    expect(transcriptFor(s).at(-1)).toMatchObject({ content: 'partial', stopped: true })
+    expect(historyFor(s).at(-1)).toEqual({ role: 'assistant', content: 'partial' })
+    expect(
+      reduce(initialState, { type: 'restore', turns: transcriptFor(s) }).messages.at(-1)
+    ).toMatchObject({ stopped: true })
   })
 })

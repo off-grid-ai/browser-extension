@@ -30,6 +30,8 @@ export interface PersistedTurn {
   readonly generationMs?: number
   readonly metrics?: GenerationMetrics
   readonly context?: { readonly page: boolean; readonly image: boolean }
+  /** The user stopped this turn; what arrived is kept. */
+  readonly stopped?: boolean
 }
 
 export interface StoredStep {
@@ -172,6 +174,7 @@ function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
     ...(count(t.createdAt) && t.createdAt > 0 ? { createdAt: t.createdAt } : {}),
     ...(count(t.generationMs) ? { generationMs: t.generationMs } : {}),
     ...storedMetrics(t.metrics),
-    ...(context ? { context } : {})
+    ...(context ? { context } : {}),
+    ...(t.stopped === true ? { stopped: true } : {})
   }
 }

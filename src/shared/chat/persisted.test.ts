@@ -116,3 +116,19 @@ describe('fromPersisted — turn details, kept so a reopened chat looks as it di
     expect(out?.steps).toHaveLength(MAX_STORED_STEPS)
   })
 })
+
+describe('fromPersisted — a stopped turn', () => {
+  it('keeps the stopped mark, and only a real true', () => {
+    const turns = fromPersisted({
+      version: 1,
+      turns: [
+        { role: 'user', content: 'q' },
+        { role: 'assistant', content: 'partial', stopped: true },
+        { role: 'user', content: 'q2' },
+        { role: 'assistant', content: 'a', stopped: 'yes' }
+      ]
+    })
+    expect(turns?.[1]).toMatchObject({ stopped: true })
+    expect(turns?.[3]?.stopped).toBeUndefined()
+  })
+})
