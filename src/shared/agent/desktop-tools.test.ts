@@ -73,9 +73,7 @@ describe('with a paired Pro desktop and a tab', () => {
 
   it('still offers it beside the tools that fit, for the model to decide', () => {
     // A plain request is answered: web_use is offered, never called for the user.
-    expect(withWebUse('Reply with exactly these three words: hello from OGAD')).toEqual([
-      'web_use'
-    ])
+    expect(withWebUse('Reply with exactly these three words: hello from OGAD')).toEqual(['web_use'])
     expect(withWebUse('create a calendar event for lunch')).toEqual([
       'web_use',
       'calendar_create_event'

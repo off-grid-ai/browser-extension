@@ -14,7 +14,7 @@ import {
 } from '@shared/agent/handoff'
 import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
-import { cleanSuggestion, suggestionMessages } from '@shared/agent/next-action'
+import { suggestNext } from './agent-suggest'
 import { desktopToolsForTask, namesTaskTool } from '@shared/agent/desktop-tools'
 import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
@@ -177,9 +177,9 @@ function handOff(
     linked
       ? runHandoff(
           {
-            start: (goal) => {
+            start: (brief) => {
               tabOffer.offer(tab.id)
-              return desktop.runTool(HANDOFF_TOOL, { goal }, tab.id)
+              return desktop.runTool(HANDOFF_TOOL, { goal: brief }, tab.id)
             },
             latest: (since) => desktop.latestTask(since),
             stop: (taskId) => desktop.stopTask(taskId),
@@ -200,12 +200,15 @@ function handOff(
 /** The extension's own loop: no paired Pro desktop, no tab, or no live link. */
 async function runHere(
   command: Start,
-  run: { start: browser.Tabs.Tab | null; controller: AbortController },
-  send: Send,
-  /** A paired Pro desktop and a tab: web tasks go to the desktop's web_use in this tab. */
-  webUseTab?: browser.Tabs.Tab & { id: number }
+  run: {
+    start: browser.Tabs.Tab | null
+    controller: AbortController
+    /** A paired Pro desktop and a tab: web tasks go to the desktop's web_use in this tab. */
+    webUseTab?: browser.Tabs.Tab & { id: number }
+  },
+  send: Send
 ): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
-  const { start, controller } = run
+  const { start, controller, webUseTab } = run
   // The desktop's tools that fit this task join the browser tools for this run.
   const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt, {
     webUse: webUseTab !== undefined
@@ -287,7 +290,7 @@ async function runRouted(
     // The model decides, as in OGAD's chat: a web task goes to web_use, anything else is
     // answered. Only a task the user gave to web_use by name goes straight to the desktop.
     if (!/\bweb_use\b/.test(command.prompt)) {
-      return runHere(command, run, send, tab)
+      return runHere(command, { ...run, webUseTab: tab }, send)
     }
     // The Web Use row is the route here (task events): no row of its own.
     const handed = await handOff(command.prompt, { tab, ...run }, send)
@@ -326,40 +329,6 @@ export async function runAgentMode(
     void suggestNext(command, ran, send)
   } else {
     send({ type: 'error', kind: ran.result.kind, message: ran.result.message })
-  }
-}
-
-/**
- * After a run, one next step to offer as the composer's placeholder. Best effort and quiet: a
- * slow or odd reply offers nothing. Text only, so it never acts.
- */
-async function suggestNext(
-  command: Start,
-  ran: { result: AgentResult; tab: browser.Tabs.Tab | null },
-  send: Send
-): Promise<void> {
-  if (!ran.result.ok) {
-    return
-  }
-  const tab = ran.tab?.id ? await browser.tabs.get(ran.tab.id).catch(() => null) : null
-  const reply = await agentGateway
-    .complete(
-      command.model,
-      suggestionMessages({
-        asked: command.prompt,
-        answer: ran.result.answer,
-        ...(tab?.title ? { pageTitle: tab.title } : {})
-      }),
-      {
-        noTools: true,
-        sampling: { temperature: 0.3, max_tokens: 40 },
-        signal: AbortSignal.timeout(15_000)
-      }
-    )
-    .catch(() => null)
-  const text = reply?.ok ? cleanSuggestion(reply.value.content) : null
-  if (text) {
-    send({ type: 'suggest', text })
   }
 }
 
