@@ -186,6 +186,20 @@ describe('chat sessions, one per tab', () => {
     expect(h.links[1]?.posted[0]).not.toMatchObject({ frame: { tabId: expect.anything() } })
   })
 
+  it("reads the page in front, while a task's copy shows the chat that started it", () => {
+    const h = harness()
+    // Chat 42's task works in its copy, tab 77, which is in front now.
+    h.sessions.start(
+      '42',
+      { prompt: 'and the price?', model: 'm', history: [], tabId: 77 },
+      reduce(h.sessions.get('42').state, { type: 'send', prompt: 'and the price?' })
+    )
+    expect(h.links[0]?.posted[0]).toMatchObject({ frame: { type: 'start', tabId: 77 } })
+    // The turn still belongs to chat 42.
+    expect(h.sessions.get('42').state.messages[0]?.content).toBe('and the price?')
+    expect(h.bound['42']).toBeDefined()
+  })
+
   it('takes a tab id only from a browser tab key', () => {
     expect(tabIdOf('7')).toEqual({ tabId: 7 })
     expect(tabIdOf('panel')).toEqual({})

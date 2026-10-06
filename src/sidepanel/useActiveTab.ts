@@ -10,16 +10,28 @@ import browser from 'webextension-polyfill'
 import { TASK_TABS_KEY, chatTabFor } from '@shared/agent/task-tabs'
 
 /** The chat to show beside a tab: a desktop task's tab shows the chat that started it. */
-async function chatTab(tabId: number): Promise<string> {
+async function chatTab(tabId: number): Promise<ActiveTab> {
   const tabs = await browser.storage.session
     .get(TASK_TABS_KEY)
     .then((got) => got[TASK_TABS_KEY])
     .catch(() => undefined)
-  return String(chatTabFor(tabs, tabId))
+  return { chat: String(chatTabFor(tabs, tabId)), page: String(tabId) }
 }
 
-export function useActiveTab(onClosed: (tab: string) => void): string | null {
-  const [tab, setTab] = useState<string | null>(null)
+/**
+ * `chat`: which chat to show (a desktop task's copy shows the chat that started it). `page`: the
+ * tab actually in front, which a run reads and acts in. The same tab unless a task's copy is in
+ * front.
+ */
+export interface ActiveTab {
+  readonly chat: string
+  readonly page: string
+}
+
+const PANEL: ActiveTab = { chat: 'panel', page: 'panel' }
+
+export function useActiveTab(onClosed: (tab: string) => void): ActiveTab | null {
+  const [tab, setTab] = useState<ActiveTab | null>(null)
   useEffect(() => {
     // Unset until known: an activation before then, or in a panel opened as a tab, is ignored.
     let windowId: number | undefined
@@ -29,10 +41,10 @@ export function useActiveTab(onClosed: (tab: string) => void): string | null {
       .then((t) => {
         windowId = t?.windowId
         front = t?.id
-        if (t?.id === undefined) setTab('panel')
+        if (t?.id === undefined) setTab(PANEL)
         else void chatTab(t.id).then(setTab)
       })
-      .catch(() => setTab('panel'))
+      .catch(() => setTab(PANEL))
     const activated = (info: browser.Tabs.OnActivatedActiveInfoType) => {
       if (info.windowId === windowId) {
         front = info.tabId

@@ -10,7 +10,7 @@ import browser from 'webextension-polyfill'
 import { CHAT_PORT, type ChatCommand } from '@shared/messaging/port'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
-import { createChatSessions, type ChatSessions, type SessionLink } from './chat-sessions'
+import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
 import { useActiveTab } from './useActiveTab'
 import type { Queued } from './composer-keys'
 import {
@@ -94,7 +94,10 @@ export function useChat(): UseChat {
     []
   )
 
-  const tab = useActiveTab(useCallback((closed: string) => sessions.drop(closed), [sessions])) ?? ''
+  const active = useActiveTab(useCallback((closed: string) => sessions.drop(closed), [sessions]))
+  // The chat shown, and the page a run reads: they differ while a desktop task's copy is in front.
+  const tab = active?.chat ?? ''
+  const page = active?.page ?? tab
   // Plain state, not useSyncExternalStore: a store change then renders in the same batch as
   // the composer clearing, instead of a frame with the turn sent and its text still typed.
   const [session, setSession] = useState(() => sessions.get(tab))
@@ -160,9 +163,13 @@ export function useChat(): UseChat {
   // appended; the worker keeps no state); `next` is what the panel shows once it is sent.
   const post = useCallback(
     (prompt: string, options: SendOptions, turn: { base: ChatState; next: ChatState }) => {
-      sessions.start(tab, { prompt, history: historyFor(turn.base), ...options }, turn.next)
+      sessions.start(
+        tab,
+        { prompt, history: historyFor(turn.base), ...options, ...tabIdOf(page) },
+        turn.next
+      )
     },
-    [sessions, tab]
+    [sessions, tab, page]
   )
 
   const send = useCallback<UseChat['send']>(

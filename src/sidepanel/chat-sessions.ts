@@ -44,7 +44,7 @@ interface Live {
   snap: Session
 }
 
-/** A browser tab's key carries its id to the worker, so a run drives the chat's own tab. */
+/** A browser tab's key carries its id to the worker, so a run drives that tab. */
 export const tabIdOf = (tab: string): { tabId?: number } =>
   /^\d{1,15}$/.test(tab) ? { tabId: Number(tab) } : {}
 
@@ -56,7 +56,11 @@ export interface ChatSessions {
   has(tab: string): boolean
   /** Shows a chat in a tab: a saved one, or a fresh one (null). Stops that tab's run first. */
   open(tab: string, chat: { id: string; turns: readonly PersistedTurn[] } | null): void
-  /** Sends a start command for the tab's chat, showing `next` while it runs. */
+  /**
+   * Sends a start command for the tab's chat, showing `next` while it runs. The run reads and acts
+   * in the chat's tab unless the command names another (`tabId`): the one in front, which is not
+   * the chat's own tab while a desktop task's copy is showing.
+   */
   start(
     tab: string,
     command: Omit<Extract<ChatCommand, { type: 'start' }>, 'type'>,
@@ -173,7 +177,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       }
       s.dirty = true
       s.state = next
-      linkFor(s).post(portFrame({ type: 'start', ...command, ...tabIdOf(tab) }))
+      linkFor(s).post(portFrame({ type: 'start', ...tabIdOf(tab), ...command }))
       notify(s)
     },
 
