@@ -2,6 +2,7 @@
 // helpers (chat-history.ts, chat-variants.ts) can share them without importing each other.
 
 import type { GenerationMetrics } from '@shared/gateway/sse'
+import type { TaskFrame, TaskView } from '@shared/agent/task-view'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
@@ -16,6 +17,10 @@ export interface Message {
   readonly reasoning?: string
   /** On an assistant turn: the agent's steps, in order. */
   readonly steps?: readonly AgentStep[]
+  /** On an assistant turn: the desktop's web task it handed over (OGAM's task row). */
+  readonly task?: TaskView
+  /** That task's step screens, in order. Memory only: never saved, never synced. */
+  readonly frames?: readonly TaskFrame[]
   /** On an assistant turn: a generated image. */
   readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */

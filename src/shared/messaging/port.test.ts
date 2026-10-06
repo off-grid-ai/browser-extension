@@ -263,3 +263,40 @@ describe('CHAT_PORT', () => {
     expect(CHAT_PORT).toBe('offgrid-chat')
   })
 })
+
+describe('parseEvent — event types', () => {
+  it('ignores a frame whose type names an inherited property', () => {
+    for (const type of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(parseEvent(portFrame({ type }))).toBeNull()
+    }
+  })
+
+  it('carries a desktop web task and its step screens, and drops malformed ones', () => {
+    expect(
+      parseEvent(
+        portFrame({
+          type: 'task',
+          task: { goal: 'find boots', status: 'running', action: 'Typing', steps: ['opened'] }
+        })
+      )
+    ).toEqual({
+      type: 'task',
+      task: { goal: 'find boots', status: 'running', action: 'Typing', steps: ['opened'] }
+    })
+    expect(parseEvent(portFrame({ type: 'task', task: { status: 'sideways' } }))).toBeNull()
+    const image = 'data:image/jpeg;base64,/9j/2Q=='
+    expect(
+      parseEvent(
+        portFrame({
+          type: 'taskFrame',
+          frame: { image, label: 'Clicked Go', at: { x: 0.5, y: 0.2 } }
+        })
+      )
+    ).toEqual({ type: 'taskFrame', frame: { image, label: 'Clicked Go', at: { x: 0.5, y: 0.2 } } })
+    expect(
+      parseEvent(
+        portFrame({ type: 'taskFrame', frame: { image: 'data:image/svg+xml;base64,AA==' } })
+      )
+    ).toBeNull()
+  })
+})

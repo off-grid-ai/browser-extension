@@ -14,6 +14,7 @@
  * conversation into the v2 library (shared/chat/library.ts), then removed.
  */
 import type { GenerationMetrics } from '../gateway/sse'
+import { parseTaskView, type TaskView } from '../agent/task-view'
 
 export const CONVERSATION_KEY = 'offgrid.conversation.v1'
 
@@ -32,6 +33,8 @@ export interface PersistedTurn {
   readonly context?: { readonly page: boolean; readonly image: boolean }
   /** The user stopped this turn; what arrived is kept. */
   readonly stopped?: boolean
+  /** The desktop's web task this turn handed over, without its step screens. */
+  readonly task?: TaskView
 }
 
 export interface StoredStep {
@@ -154,6 +157,11 @@ function storedMetrics(raw: unknown): { metrics?: GenerationMetrics } {
   return Object.keys(metrics).length ? { metrics } : {}
 }
 
+function storedTask(raw: unknown): { task?: TaskView } {
+  const task = raw === undefined ? null : parseTaskView(raw)
+  return task ? { task } : {}
+}
+
 /** The display details of a stored turn, each kept only when valid and bounded. */
 function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
   const reasoning = text(t.reasoning, MAX_STORED_CHARS)
@@ -175,6 +183,7 @@ function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
     ...(count(t.generationMs) ? { generationMs: t.generationMs } : {}),
     ...storedMetrics(t.metrics),
     ...(context ? { context } : {}),
-    ...(t.stopped === true ? { stopped: true } : {})
+    ...(t.stopped === true ? { stopped: true } : {}),
+    ...storedTask(t.task)
   }
 }

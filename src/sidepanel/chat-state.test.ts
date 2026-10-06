@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   historyFor,
+  MAX_FRAMES,
   IMAGE_PLACEHOLDER,
   initialState,
   lastPrompt,
@@ -495,5 +496,39 @@ describe('a stopped turn', () => {
     expect(
       reduce(initialState, { type: 'restore', turns: transcriptFor(s) }).messages.at(-1)
     ).toMatchObject({ stopped: true })
+  })
+})
+
+describe("a desktop web task's row", () => {
+  const task = { goal: 'find boots', status: 'running' as const, action: 'Typing', steps: [] }
+  const frame = (label: string) => ({ image: 'data:image/jpeg;base64,/9j/2Q==', label })
+
+  it('follows the task on the open turn, with each step screen in order', () => {
+    let s = event(send(initialState, 'find boots'), { type: 'task', task })
+    s = event(s, { type: 'taskFrame', frame: frame('Opened shop') })
+    s = event(s, { type: 'taskFrame', frame: frame('Typed "boots"') })
+    s = event(s, { type: 'task', task: { ...task, status: 'done', action: '' } })
+    const last = s.messages.at(-1)
+    expect(last?.task?.status).toBe('done')
+    expect(last?.frames?.map((f) => f.label)).toEqual(['Opened shop', 'Typed "boots"'])
+  })
+
+  it('keeps the newest screens when a long task has many', () => {
+    let s = send(initialState, 'q')
+    for (let i = 0; i < MAX_FRAMES + 5; i++) {
+      s = event(s, { type: 'taskFrame', frame: frame(`step ${i}`) })
+    }
+    expect(s.messages.at(-1)?.frames).toHaveLength(MAX_FRAMES)
+    expect(s.messages.at(-1)?.frames?.at(-1)?.label).toBe(`step ${MAX_FRAMES + 4}`)
+  })
+
+  it('saves the row but never the screens of your pages', () => {
+    let s = event(send(initialState, 'q'), { type: 'task', task })
+    s = event(s, { type: 'taskFrame', frame: frame('Opened shop') })
+    s = event(s, delta('Found Trail boots.'))
+    s = event(s, { type: 'done' })
+    const saved = transcriptFor(s).at(-1)
+    expect(saved).toMatchObject({ task })
+    expect(JSON.stringify(saved)).not.toContain('base64')
   })
 })

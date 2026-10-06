@@ -9,6 +9,7 @@
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
 // switches on an unvalidated `type` is a liability.
 
+import { parseTaskFrame, parseTaskView, type TaskFrame, type TaskView } from '../agent/task-view'
 import type { GenerationMetrics } from '../gateway/sse'
 import { MESSAGE_SOURCE } from './contracts'
 
@@ -66,6 +67,10 @@ export type ChatEvent =
     }
   /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
   | { readonly type: 'image'; readonly dataUrl: string }
+  /** The desktop's web task for this turn, as it stands (shared/agent/task-view.ts). */
+  | { readonly type: 'task'; readonly task: TaskView }
+  /** One step's screen for that task, in order. Memory only. */
+  | { readonly type: 'taskFrame'; readonly frame: TaskFrame }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
   /** Emitted once before the first delta, so the UI can show what was actually sent. */
   | {
@@ -213,40 +218,47 @@ function parseHistory(raw: unknown): HistoryTurn[] | null {
   return out
 }
 
+type EventParser = (frame: Record<string, unknown>) => ChatEvent | null
+
+/** One validator per event type; each rebuilds the event it accepts. */
+const EVENT_PARSERS: Record<string, EventParser> = {
+  delta: (f) =>
+    typeof f.content === 'string' && typeof f.reasoning === 'string'
+      ? { type: 'delta', content: f.content, reasoning: f.reasoning }
+      : null,
+  done: (f) => doneEvent(f.metrics),
+  step: (f) => parseStep(f),
+  task: (f) => {
+    const task = parseTaskView(f.task)
+    return task ? { type: 'task', task } : null
+  },
+  taskFrame: (f) => {
+    const shot = parseTaskFrame(f.frame)
+    return shot ? { type: 'taskFrame', frame: shot } : null
+  },
+  image: (f) =>
+    typeof f.dataUrl === 'string' && IMAGE_DATA_URL.test(f.dataUrl)
+      ? { type: 'image', dataUrl: f.dataUrl }
+      : null,
+  error: (f) =>
+    isNonEmptyString(f.kind) && isNonEmptyString(f.message)
+      ? { type: 'error', kind: f.kind, message: f.message }
+      : null,
+  accepted: (f) => ({
+    type: 'accepted',
+    usedPageText: f.usedPageText === true,
+    usedImage: f.usedImage === true
+  })
+}
+
 export function parseEvent(raw: unknown): ChatEvent | null {
   const frame = unwrap(raw)
-  if (!frame) {
-    return null
-  }
-
-  switch (frame.type) {
-    case 'delta':
-      if (typeof frame.content !== 'string' || typeof frame.reasoning !== 'string') {
-        return null
-      }
-      return { type: 'delta', content: frame.content, reasoning: frame.reasoning }
-    case 'done':
-      return doneEvent(frame.metrics)
-    case 'step':
-      return parseStep(frame)
-    case 'image':
-      return typeof frame.dataUrl === 'string' && IMAGE_DATA_URL.test(frame.dataUrl)
-        ? { type: 'image', dataUrl: frame.dataUrl }
-        : null
-    case 'error':
-      if (!isNonEmptyString(frame.kind) || !isNonEmptyString(frame.message)) {
-        return null
-      }
-      return { type: 'error', kind: frame.kind, message: frame.message }
-    case 'accepted':
-      return {
-        type: 'accepted',
-        usedPageText: frame.usedPageText === true,
-        usedImage: frame.usedImage === true
-      }
-    default:
-      return null
-  }
+  // Own keys only: a frame typed "constructor" or "toString" must not reach an inherited function.
+  const parse =
+    frame && typeof frame.type === 'string' && Object.hasOwn(EVENT_PARSERS, frame.type)
+      ? EVENT_PARSERS[frame.type]
+      : undefined
+  return frame && parse ? parse(frame) : null
 }
 
 const STEP_STATUS = new Set(['running', 'done', 'failed'])

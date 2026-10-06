@@ -196,6 +196,14 @@ function ended(m: Message, event: Extract<ChatEvent, { type: 'error' }>): Messag
     : { ...m, streaming: false, error: event.message }
 }
 
+/** A task's step screens kept per turn, at most: the newest. */
+export const MAX_FRAMES = 40
+
+const onStreaming = (state: ChatState, change: (m: Message) => Message): ChatState => ({
+  ...state,
+  messages: state.messages.map((m) => (m.streaming ? change(m) : m))
+})
+
 function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState {
   switch (event.type) {
     case 'accepted':
@@ -231,10 +239,16 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
       }
 
     case 'image':
-      return {
-        ...state,
-        messages: state.messages.map((m) => (m.streaming ? { ...m, image: event.dataUrl } : m))
-      }
+      return onStreaming(state, (m) => ({ ...m, image: event.dataUrl }))
+
+    case 'task':
+      return onStreaming(state, (m) => ({ ...m, task: event.task }))
+
+    case 'taskFrame':
+      return onStreaming(state, (m) => ({
+        ...m,
+        frames: [...(m.frames ?? []), event.frame].slice(-MAX_FRAMES)
+      }))
 
     case 'error':
       return {

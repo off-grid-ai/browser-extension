@@ -59,7 +59,9 @@ function details(m: Message): Partial<PersistedTurn> {
     ...(m.generationMs !== undefined ? { generationMs: m.generationMs } : {}),
     ...(m.metrics ? { metrics: m.metrics } : {}),
     ...(m.context ? { context: m.context } : {}),
-    ...(m.stopped ? { stopped: true } : {})
+    ...(m.stopped ? { stopped: true } : {}),
+    // The task row is kept; its step screens are not (memory only).
+    ...(m.task ? { task: m.task } : {})
   }
 }
 
