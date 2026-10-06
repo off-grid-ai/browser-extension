@@ -254,7 +254,15 @@ describe('parseRequest — requests with fields', () => {
       password: 'p'
     }
     expect(
-      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, origin: 'https://a.test', totp: '123456' }))
+      parseRequest(
+        envelope({
+          type: 'autofill.fill',
+          item,
+          isTrusted: true,
+          origin: 'https://a.test',
+          totp: '123456'
+        })
+      )
     ).toMatchObject({
       type: 'autofill.fill',
       totp: '123456'
@@ -262,7 +270,13 @@ describe('parseRequest — requests with fields', () => {
     expect(
       'totp' in
         (parseRequest(
-          envelope({ type: 'autofill.fill', item, isTrusted: true, origin: 'https://a.test', totp: 'abc' })
+          envelope({
+            type: 'autofill.fill',
+            item,
+            isTrusted: true,
+            origin: 'https://a.test',
+            totp: 'abc'
+          })
         ) as object)
     ).toBe(false)
     expect(
@@ -273,10 +287,26 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true }))).toBeNull()
     // Only a literal true marks an in-field pick; anything else is dropped, not passed on.
     expect(
-      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, origin: 'https://a.test', inField: true }))
+      parseRequest(
+        envelope({
+          type: 'autofill.fill',
+          item,
+          isTrusted: true,
+          origin: 'https://a.test',
+          inField: true
+        })
+      )
     ).toMatchObject({ inField: true })
     expect(
-      parseRequest(envelope({ type: 'autofill.fill', item, isTrusted: true, origin: 'https://a.test', inField: 'yes' }))
+      parseRequest(
+        envelope({
+          type: 'autofill.fill',
+          item,
+          isTrusted: true,
+          origin: 'https://a.test',
+          inField: 'yes'
+        })
+      )
     ).not.toHaveProperty('inField')
   })
 
