@@ -216,10 +216,11 @@ test.describe('agent mode', () => {
     expect(await announced()).toBe(false)
   })
 
-  test('with the desktop paired, a web task goes to its web_use, in this tab, step by step', async () => {
+  test('with the desktop paired, a web task goes to its web_use, in its own labeled tab, step by step', async () => {
     // Asked for: "why isn't it just using what OGAD does?" With the desktop paired, Agent mode is
-    // its web_use, as it is: it plans and does the task in the chat's own tab; the panel shows
-    // it as OGAM does (one Web Use row, live view, step replay) and answers with its result.
+    // its web_use: it plans and does the task in a copy of the chat's tab (same page, same
+    // sign-ins), grouped as "Off Grid AI" so it is plain which tab it drives; the panel shows it
+    // as OGAM does (one Web Use row, live view, step replay) and answers with its result.
     ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
     const { page: shop, panel } = await pageWithPanel(
       context,
@@ -236,7 +237,9 @@ test.describe('agent mode', () => {
     // Agent is on by default once the model calls tools.
 
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
+    const opened = context.waitForEvent('page')
     await send(panel, 'Search this store for boots')
+    const taskTab = await opened
 
     // OGAM's task row: one line saying what it is doing, the tab's live view, and Stop.
     const card = panel.getByTestId('task-chat-card')
@@ -246,7 +249,7 @@ test.describe('agent mode', () => {
     // What the desktop is doing right now; its raw plan is not shown.
     await expect(card).toContainText(/Finding the search box|Typing boots/, { timeout: 20_000 })
     await expect(panel.getByText('Search the shop for boots')).toHaveCount(0)
-    await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
+    await expect(taskTab.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
     // Each step's screen, captured from the tab.
     await expect(card.getByRole('img', { name: 'Live view from this tab' })).toBeVisible({
       timeout: 20_000
@@ -254,8 +257,8 @@ test.describe('agent mode', () => {
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use.png' })
 
     // The search loaded a new page: the working bar is back on it before the next step.
-    await expect(shop.getByText('Results for boots')).toBeVisible({ timeout: 20_000 })
-    await expect(shop.locator('offgrid-agent-pointer')).toHaveCount(1)
+    await expect(taskTab.getByText('Results for boots')).toBeVisible({ timeout: 20_000 })
+    await expect(taskTab.locator('offgrid-agent-pointer')).toHaveCount(1)
 
     await expect(panel.getByText('The first result is Trail boots.')).toBeVisible({
       timeout: 30_000
@@ -270,8 +273,14 @@ test.describe('agent mode', () => {
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use-replay.png' })
     await card.getByTestId('task-session-open-fullscreen').click()
     await panel.getByRole('button', { name: 'Close full screen' }).click()
-    // It worked in this tab, and opened none.
-    expect(context.pages().length).toBe(tabsBefore)
+    // It worked in one tab of its own, labeled, and left the user's tab as it was.
+    expect(context.pages().length).toBe(tabsBefore + 1)
+    await expect(shop.getByText('Results for boots')).toHaveCount(0)
+    const [worker] = context.serviceWorkers()
+    const groups = await worker!.evaluate(async () =>
+      (await chrome.tabGroups.query({})).map((g) => g.title)
+    )
+    expect(groups).toContain('Off Grid AI')
     // The model decided, as in OGAD's chat: offered web_use, it chose it, then answered from
     // what the desktop reported (a next-step request aside).
     const asked = (gateway?.chatBodies() ?? []).filter(

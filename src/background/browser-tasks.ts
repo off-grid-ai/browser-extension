@@ -19,6 +19,17 @@ import {
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createFrameLog } from '@shared/agent/frame-log'
+import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
+
+// A closed tab is no longer a task's tab, nor a chat with one.
+browser.tabs.onRemoved.addListener((tabId) => {
+  void browser.storage.session
+    .get(TASK_TABS_KEY)
+    .then((got) =>
+      browser.storage.session.set({ [TASK_TABS_KEY]: withoutTab(got[TASK_TABS_KEY], tabId) })
+    )
+    .catch(() => undefined)
+})
 import { frameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
@@ -113,22 +124,60 @@ async function inPage(
 
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
+/** What the user sees on the tabs a desktop task works in. */
+const TASK_GROUP = { title: 'Off Grid AI', color: 'green' } as const
+
+/**
+ * Put a task's tab in the "Off Grid AI" group of its window, so it is plain which tab the desktop
+ * is driving. Chrome only (tabGroups); elsewhere the tab is simply brought to the front.
+ */
+async function showAsTaskTab(tabId: number): Promise<void> {
+  const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome
+  if (!chromeApi?.tabGroups?.query) return
+  try {
+    const tab = await chromeApi.tabs.get(tabId)
+    const [existing] = await chromeApi.tabGroups.query({
+      windowId: tab.windowId,
+      title: TASK_GROUP.title
+    })
+    const groupId = await chromeApi.tabs.group({
+      tabIds: [tabId],
+      ...(existing ? { groupId: existing.id } : { createProperties: { windowId: tab.windowId } })
+    })
+    await chromeApi.tabGroups.update(groupId, { ...TASK_GROUP, collapsed: false })
+  } catch {
+    // A label is a courtesy: the task runs the same without it.
+  }
+}
+
 const DRIVER: TabDriver = {
   cdp: false,
   page: pageTool,
   async create(url) {
     const tab = await browser.tabs.create({ url, active: true })
+    if (tab.id !== undefined) await showAsTaskTab(tab.id)
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
-  // The chat's own tab, offered for this task (the fence checked the offer).
+  // The chat's tab was offered (the fence checked the offer). The task works in a copy of it, in
+  // its own labeled tab: the same page with the same sign-ins, while the user's tab stays theirs.
   async adopt(tabId, url) {
+    const copy = await browser.tabs.duplicate(tabId)
+    const taskTab = copy?.id ?? tabId
+    // The chat's live view follows the work into the copy.
+    frameLog.follow(tabId, taskTab)
+    // In front, so the user sees it work (and its live view can be captured); the panel keeps
+    // showing the chat that started it (task-tabs.ts).
+    const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
+    await browser.storage.session.set({ [TASK_TABS_KEY]: withTaskTab(saved, taskTab, tabId) })
+    await browser.tabs.update(taskTab, { active: true })
+    await showAsTaskTab(taskTab)
     if (url) {
-      const loaded = waitForLoad(tabId, SETTLE_MS)
-      await browser.tabs.update(tabId, { url })
+      const loaded = waitForLoad(taskTab, SETTLE_MS)
+      await browser.tabs.update(taskTab, { url })
       await loaded
     }
-    const tab = await browser.tabs.get(tabId)
-    return { tabId, url: tab.url ?? url ?? '', title: tab.title ?? '' }
+    const tab = await browser.tabs.get(taskTab)
+    return { tabId: taskTab, url: tab.url ?? url ?? '', title: tab.title ?? '' }
   },
   close: async (tabId) => void (await browser.tabs.remove(tabId)),
   attach: noDebugger,

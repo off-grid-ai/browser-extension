@@ -26,13 +26,15 @@ export function createScriptedWebTask(side: () => Promise<DesktopSide>): Scripte
   }
   const step = (line: string) => set({ steps: [...(task?.steps ?? []), line] })
 
-  const run = async (tabId: number) => {
+  const run = async (offeredTabId: number) => {
     const desk = await side()
+    // As the desktop does: drive the tab the browser hands back (its own copy of the chat's tab).
+    let tabId = offeredTabId
     const call = (tool: string, args: Record<string, unknown> = {}) =>
       desk.request('page.call', { tabId, tool, args }) as Promise<{ text: string }>
     await sleep(pace.stepMs)
     set({ plan: ['Search the shop for boots', 'Report the first result'], phase: 0 })
-    await desk.request('tab.adopt', { tabId })
+    tabId = ((await desk.request('tab.adopt', { tabId: offeredTabId })) as { tabId: number }).tabId
     step('working in your tab in Chrome')
     set({ action: 'Finding the search box' })
     const ref = /textbox "Search products" \[ref=(e\d+)\]/.exec(

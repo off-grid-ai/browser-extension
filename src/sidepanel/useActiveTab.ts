@@ -7,27 +7,50 @@
 
 import { useEffect, useState } from 'react'
 import browser from 'webextension-polyfill'
+import { TASK_TABS_KEY, chatTabFor } from '@shared/agent/task-tabs'
+
+/** The chat to show beside a tab: a desktop task's tab shows the chat that started it. */
+async function chatTab(tabId: number): Promise<string> {
+  const tabs = await browser.storage.session
+    .get(TASK_TABS_KEY)
+    .then((got) => got[TASK_TABS_KEY])
+    .catch(() => undefined)
+  return String(chatTabFor(tabs, tabId))
+}
 
 export function useActiveTab(onClosed: (tab: string) => void): string | null {
   const [tab, setTab] = useState<string | null>(null)
   useEffect(() => {
     // Unset until known: an activation before then, or in a panel opened as a tab, is ignored.
     let windowId: number | undefined
+    /** The browser tab actually in front, before mapping a task's tab to its chat. */
+    let front: number | undefined
     void besideTab()
       .then((t) => {
         windowId = t?.windowId
-        setTab(t?.id !== undefined ? String(t.id) : 'panel')
+        front = t?.id
+        if (t?.id === undefined) setTab('panel')
+        else void chatTab(t.id).then(setTab)
       })
       .catch(() => setTab('panel'))
     const activated = (info: browser.Tabs.OnActivatedActiveInfoType) => {
       if (info.windowId === windowId) {
-        setTab(String(info.tabId))
+        front = info.tabId
+        void chatTab(info.tabId).then(setTab)
       }
     }
     const removed = (tabId: number) => onClosed(String(tabId))
+    // A task's copy can come to the front a moment before it is recorded as the chat's.
+    const recorded = (changes: Record<string, unknown>, area: string) => {
+      if (area === 'session' && TASK_TABS_KEY in changes && front !== undefined) {
+        void chatTab(front).then(setTab)
+      }
+    }
+    browser.storage.onChanged.addListener(recorded)
     browser.tabs.onActivated.addListener(activated)
     browser.tabs.onRemoved.addListener(removed)
     return () => {
+      browser.storage.onChanged.removeListener(recorded)
       browser.tabs.onActivated.removeListener(activated)
       browser.tabs.onRemoved.removeListener(removed)
     }

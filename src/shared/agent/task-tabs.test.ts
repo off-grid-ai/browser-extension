@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest'
+import { chatTabFor, withTaskTab, withoutTab } from './task-tabs'
+
+describe('task tabs', () => {
+  it('shows the chat a task tab belongs to, and any other tab as itself', () => {
+    const tabs = withTaskTab({}, 12, 7)
+    expect(chatTabFor(tabs, 12)).toBe(7)
+    expect(chatTabFor(tabs, 7)).toBe(7)
+    expect(chatTabFor(undefined, 3)).toBe(3)
+    expect(chatTabFor({ '4': 'x' }, 4)).toBe(4)
+  })
+
+  it('forgets a task tab, or every task of a chat, once closed', () => {
+    const tabs = withTaskTab(withTaskTab({}, 12, 7), 13, 8)
+    expect(withoutTab(tabs, 12)).toEqual({ '13': 8 })
+    expect(withoutTab(tabs, 8)).toEqual({ '12': 7 })
+  })
+})

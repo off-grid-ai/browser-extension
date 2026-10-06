@@ -39,7 +39,10 @@ export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus',
 //
 //   sidePanel — Chrome's chrome.sidePanel API. Firefox has no equivalent permission; it
 //               uses the sidebar_action manifest key instead, which is not permission-gated.
-export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
+//   tabGroups — put the tab a desktop web task works in into a group labeled "Off Grid AI",
+//               so the user sees which tab it is driving. Grants no access to any page and
+//               shows no install warning.
+export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups']
 
 // Site access the user can grant at runtime, never at install. Requested from a click in the
 // panel ("Allow on this site" or "Allow on all sites") and revocable in Settings. Nothing is
