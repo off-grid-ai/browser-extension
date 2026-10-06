@@ -1,5 +1,6 @@
 // The ONLY requests a content script may send the worker: the in-field vault (the key icon
-// inside a login field and its account list, LastPass-style).
+// inside a login field and its account list, LastPass-style, and the suggested password on a
+// new-password field with its offer to save).
 //
 // A content script lives in a page the user does not control, so this channel is kept
 // separate from the panel's contract and as small as possible. The site is never taken from
@@ -16,6 +17,16 @@ export type InlineRequest =
   | { readonly type: 'inline.fill'; readonly uuid: string; readonly isTrusted: boolean }
   /** Bring Off Grid AI Desktop forward to unlock the vault. */
   | { readonly type: 'inline.unlock' }
+  /** A generated password was submitted here: hold it to offer saving. Not saved yet. */
+  | { readonly type: 'inline.offerSave'; readonly username: string; readonly password: string }
+  /** Is there a held login to offer on this page? Answers the site and username only. */
+  | { readonly type: 'inline.pendingSave' }
+  /** Save the held login to the vault. `isTrusted` is the click's. */
+  | { readonly type: 'inline.save'; readonly isTrusted: boolean }
+  /** Not now: forget the held login. */
+  | { readonly type: 'inline.discardSave' }
+  /** Open the panel's vault searched for this site. `isTrusted` is the click's. */
+  | { readonly type: 'inline.openVault'; readonly isTrusted: boolean }
 
 export interface InlineAccount {
   readonly uuid: string
@@ -29,6 +40,26 @@ export type InlineMatches =
 
 /** A vault id: the desktop's KeePass ids are base64, so / + and = belong. Never a path (no dots). */
 const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
+const MAX_FIELD = 1024
+
+const BARE = new Set([
+  'inline.matches',
+  'inline.unlock',
+  'inline.pendingSave',
+  'inline.discardSave'
+])
+const TRUSTED_CLICK = new Set(['inline.save', 'inline.openVault'])
+
+function parseOfferSave(p: Record<string, unknown>): InlineRequest | null {
+  const { username, password } = p
+  return typeof username === 'string' &&
+    typeof password === 'string' &&
+    password.length > 0 &&
+    password.length <= MAX_FIELD &&
+    username.length <= MAX_FIELD
+    ? { type: 'inline.offerSave', username, password }
+    : null
+}
 
 export function parseInlineRequest(raw: unknown): InlineRequest | null {
   if (typeof raw !== 'object' || raw === null) {
@@ -39,8 +70,16 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
   if (env.source !== MESSAGE_SOURCE || typeof p !== 'object' || p === null) {
     return null
   }
-  if (p.type === 'inline.matches' || p.type === 'inline.unlock') {
-    return { type: p.type }
+  if (BARE.has(p.type as string)) {
+    return { type: p.type } as InlineRequest
+  }
+  if (TRUSTED_CLICK.has(p.type as string)) {
+    return typeof p.isTrusted === 'boolean'
+      ? ({ type: p.type, isTrusted: p.isTrusted } as InlineRequest)
+      : null
+  }
+  if (p.type === 'inline.offerSave') {
+    return parseOfferSave(p)
   }
   if (p.type === 'inline.fill' && typeof p.uuid === 'string' && UUID.test(p.uuid)) {
     return typeof p.isTrusted === 'boolean'

@@ -5,7 +5,14 @@
 
 import type { InlineAccount } from '@shared/inline/contracts'
 import type { Notice, Rect } from '@shared/inline/view-model'
-import { headingFor } from '@shared/inline/view-model'
+import { headingFor, SUGGEST_COPY } from '@shared/inline/view-model'
+import {
+  offerBody,
+  SUGGEST_CSS,
+  suggestBody,
+  type SuggestAction,
+  type SuggestContent
+} from './inline-suggest-view'
 
 const CSS = `
 :host { all: initial; }
@@ -72,13 +79,26 @@ export interface ViewHandlers {
   onPick(account: InlineAccount, e: MouseEvent): void
   onUnlock(e: MouseEvent): void
   onClose(): void
+  onSuggest(action: SuggestAction, e: MouseEvent): void
+  /** Escape in the menu: it closes and the field gets focus back. */
+  onEscape(): void
+  /** Focus left the menu for somewhere else on the page. */
+  onLeave(to: EventTarget | null): void
 }
+
+export type ListContent =
+  { readonly accounts: readonly InlineAccount[] } | { readonly suggest: SuggestContent } | Notice
 
 export interface InlineView {
   showIcon(at: Rect | null): void
-  showList(at: Rect, content: { accounts: readonly InlineAccount[] } | Notice): void
+  showList(at: Rect, content: ListContent): void
   hideList(): void
   listOpen(): boolean
+  /** Move keyboard focus into the open menu (ArrowDown from the field). */
+  focusFirst(): void
+  /** The save offer card at the top right; `choices` null shows a plain line. */
+  showOffer(text: string, choices: { onSave(e: MouseEvent): void; onDismiss(): void } | null): void
+  hideOffer(): void
   /** True when an event happened inside our UI (the page sees only the host element). */
   owns(target: EventTarget | null): boolean
 }
@@ -150,7 +170,10 @@ function accountRow(a: InlineAccount, h: ViewHandlers): HTMLButtonElement {
   return row
 }
 
-function listBody(content: { accounts: readonly InlineAccount[] } | Notice, h: ViewHandlers) {
+function listBody(content: ListContent, h: ViewHandlers) {
+  if ('suggest' in content) {
+    return suggestBody({ make, onPress, act: (a, e) => h.onSuggest(a, e) }, content.suggest)
+  }
   if ('accounts' in content) {
     const rows = make('div', 'rows')
     rows.append(...content.accounts.map((a) => accountRow(a, h)))
@@ -170,7 +193,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   const host = document.createElement('offgrid-vault')
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(CSS)
+  sheet.replaceSync(CSS + SUGGEST_CSS)
   root.adoptedStyleSheets = [sheet]
   const layer = make('div', 'layer')
   const icon = make('button', 'icon')
@@ -181,6 +204,24 @@ export function createInlineView(h: ViewHandlers): InlineView {
   onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
+  const offer = make('div', 'offer')
+  offer.setAttribute('role', 'dialog')
+  offer.setAttribute('aria-label', 'Off Grid AI vault')
+  // Replacing the menu's content drops focus from the button pressed; that is not leaving.
+  let rendering = false
+  let hiding = false
+  list.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      h.onEscape()
+    }
+  })
+  list.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget
+    if (!rendering && !(to instanceof Node && list.contains(to))) {
+      h.onLeave(to)
+    }
+  })
   root.append(layer)
   document.documentElement.append(host)
   guarded = { host, root }
@@ -197,19 +238,52 @@ export function createInlineView(h: ViewHandlers): InlineView {
     showList(at, content) {
       const head = make('div', 'head')
       const count = 'accounts' in content ? content.accounts.length : 0
-      head.append(make('span', '', 'accounts' in content ? headingFor(count) : 'Off Grid AI'))
+      const title =
+        'suggest' in content
+          ? SUGGEST_COPY.heading
+          : 'accounts' in content
+            ? headingFor(count)
+            : 'Off Grid AI'
+      head.append(make('span', '', title))
+      list.setAttribute('role', 'suggest' in content ? 'dialog' : 'listbox')
+      list.setAttribute('aria-label', title)
+      const focused = (root.activeElement as HTMLElement | null)?.dataset.action
       const close = make('button', 'close', '×')
       close.type = 'button'
       close.setAttribute('aria-label', 'Close')
       onPress(close, () => h.onClose())
       head.append(close)
+      rendering = true
       list.replaceChildren(head, ...listBody(content, h))
       place(list, { ...at, height: 0 })
       list.style.height = 'auto'
       layer.append(list)
+      if (focused) {
+        list.querySelector<HTMLElement>(`[data-action="${focused}"]`)?.focus()
+      }
+      rendering = false
+    },
+    focusFirst() {
+      list.querySelector<HTMLElement>('button:not(.close)')?.focus()
+    },
+    showOffer(text, choices) {
+      offer.replaceChildren(...offerBody({ make, onPress }, text, choices))
+      layer.append(offer)
+    },
+    hideOffer() {
+      offer.remove()
     },
     hideList() {
-      list.remove()
+      // Removing the menu blurs the button in it, and that focusout asks to hide it again.
+      if (!list.isConnected || hiding) {
+        return
+      }
+      hiding = true
+      try {
+        list.remove()
+      } finally {
+        hiding = false
+      }
     },
     listOpen() {
       return list.isConnected

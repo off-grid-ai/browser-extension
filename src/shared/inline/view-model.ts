@@ -65,3 +65,34 @@ export function noticeFor(m: InlineMatches): Notice | null {
 export function headingFor(count: number): string {
   return count > 1 ? `${count} saved logins. Type to filter` : 'Saved login'
 }
+
+/** The in-field menu's words for a suggested password. One place, so the view stays dumb. */
+export const SUGGEST_COPY = {
+  heading: 'Suggested strong password',
+  fill: 'Fill',
+  copy: 'Copy',
+  copied: 'Copied',
+  regenerate: 'Suggest another',
+  customize: 'Customize\u2026',
+  viewSaved: 'View saved logins for this site',
+  length: 'Length',
+  shorter: 'Shorter',
+  longer: 'Longer',
+  symbols: 'Symbols',
+  digits: 'Numbers',
+  upper: 'Uppercase',
+  copyFailed: 'Could not copy here. Select the password and copy it.',
+  openPanel: 'Open the Off Grid AI panel to see your saved logins.'
+} as const
+
+export const SAVE_COPY = {
+  save: 'Save',
+  notNow: 'Not now',
+  saved: 'Saved to your Off Grid AI vault.'
+} as const
+
+/** The save offer's question. */
+export function saveOfferText(o: { readonly site: string; readonly username: string }): string {
+  const who = o.username ? ` for ${o.username}` : ''
+  return `Save this password${who} on ${o.site || 'this site'} to your Off Grid AI vault?`
+}

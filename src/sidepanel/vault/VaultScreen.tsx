@@ -53,9 +53,13 @@ type Sub =
   | { view: 'security' }
   | { view: 'transfer' }
 
-export function VaultScreen(props: { readonly onBack: () => void }) {
+export function VaultScreen(props: {
+  readonly onBack: () => void
+  /** Open searched for this, as "View saved logins for this site" asks. */
+  readonly initialQuery?: string
+}) {
   const [tab, setTab] = useState<Tab>('all')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(props.initialQuery ?? '')
   const [sub, setSub] = useState<Sub>({ view: 'list' })
   const [menu, setMenu] = useState(false)
   const vault = useVault({ ...(tab === 'all' ? {} : { kind: tab }), query })

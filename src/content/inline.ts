@@ -1,5 +1,6 @@
 // The in-field vault, LastPass-style: a key icon inside sign-in fields and, on focus or a
-// click, the saved logins for this site. Picking one fills it.
+// click, the saved logins for this site. Picking one fills it. On a new-password field the
+// menu suggests a strong password instead (./inline-suggest.ts).
 //
 // What keeps this safe on a hostile page:
 //   - The UI is a closed shadow root: the page cannot read the usernames listed or restyle it.
@@ -11,11 +12,12 @@
 // shared/inline, all tested.
 
 import browser from 'webextension-polyfill'
-import { signInFields } from '@shared/inline/anchors'
+import { newPasswordFields, signInFields } from '@shared/inline/anchors'
 import { filterAccounts, type InlineMatches } from '@shared/inline/contracts'
 import { iconRect, listRect, noticeFor, type Rect } from '@shared/inline/view-model'
 import { envelope } from '@shared/messaging/contracts'
-import { createInlineView, type InlineView } from './inline-view'
+import { createInlineView, type InlineView, type ListContent } from './inline-view'
+import { createSuggester } from './inline-suggest'
 
 const CACHE_MS = 15_000
 const LIST_HEIGHT = 260
@@ -41,6 +43,8 @@ export const inlineTarget = (): HTMLInputElement | null => lastField
 
 export function startInlineVault(): void {
   let fields = new Set<HTMLInputElement>()
+  /** New-password and confirm boxes: the menu suggests a password there. */
+  let newFields = new Set<HTMLInputElement>()
   let active: HTMLInputElement | null = null
   let cached: { at: number; value: InlineMatches } | null = null
   let dismissed = false
@@ -64,14 +68,26 @@ export function startInlineVault(): void {
       view.hideList()
       return
     }
+    const at = listRect(rectOf(active), window.innerHeight, LIST_HEIGHT)
+    if (newFields.has(active)) {
+      view.showList(at, { suggest: suggester.content() })
+      return
+    }
     const m = await matches(fresh)
     if (!m || !active) {
       return
     }
-    const at = listRect(rectOf(active), window.innerHeight, LIST_HEIGHT)
     const shown = m.state === 'ready' ? filterAccounts(m.accounts, active.value) : []
-    view.showList(at, shown.length ? { accounts: shown } : (noticeFor(m) ?? { text: '' }))
+    const content: ListContent = shown.length ? { accounts: shown } : (noticeFor(m) ?? { text: '' })
+    view.showList(at, content)
   }
+
+  const suggester = createSuggester({
+    ask,
+    view: () => view,
+    rerender: () => void render(true),
+    close: () => view?.hideList()
+  })
 
   view = createInlineView({
     onIcon: (e) => {
@@ -108,11 +124,28 @@ export function startInlineVault(): void {
     onClose: () => {
       dismissed = true
       view?.hideList()
+    },
+    onSuggest: (action, e) => {
+      if (active) {
+        suggester.act(action, e, active)
+      }
+    },
+    onEscape: () => {
+      dismissed = true
+      view?.hideList()
+      active?.focus()
+    },
+    onLeave: (to) => {
+      if (to !== active) {
+        view?.hideList()
+      }
     }
   })
 
   const rescan = () => {
-    fields = new Set(signInFields(document.body ?? document))
+    const root = document.body ?? document
+    newFields = new Set(newPasswordFields(root))
+    fields = new Set([...signInFields(root), ...newFields])
   }
 
   // Open on focus when there is something useful to say; stay quiet otherwise.
@@ -125,6 +158,10 @@ export function startInlineVault(): void {
       }
       active = target
       lastField = target
+      if (newFields.has(target)) {
+        void render(!dismissed)
+        return
+      }
       void matches().then((m) => {
         const useful = m?.state === 'ready' ? m.accounts.length > 0 : m?.state === 'locked'
         void render(Boolean(useful) && !dismissed)
@@ -141,11 +178,41 @@ export function startInlineVault(): void {
     },
     true
   )
+  // ArrowDown from the field moves into the open menu, so it works without a mouse.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.target === active && e.key === 'ArrowDown' && view?.listOpen()) {
+        e.preventDefault()
+        view.focusFirst()
+      }
+    },
+    true
+  )
+  // A generated password submitted: offer to save it.
+  document.addEventListener(
+    'submit',
+    (e) => {
+      if (e.target instanceof HTMLFormElement) {
+        suggester.onSubmit(e.target)
+      }
+    },
+    true
+  )
   // Type to filter.
   document.addEventListener(
     'input',
     (e) => {
-      if (e.target === active && view?.listOpen()) {
+      const field = active
+      if (!field || e.target !== field || !view?.listOpen()) {
+        return
+      }
+      // Typing a password of their own puts the suggestion away; elsewhere it filters.
+      if (newFields.has(field)) {
+        if (e.isTrusted) {
+          view.hideList()
+        }
+      } else {
         void render(true)
       }
     },
@@ -161,6 +228,7 @@ export function startInlineVault(): void {
   window.addEventListener('resize', follow, { passive: true })
 
   rescan()
+  suggester.showPending()
   let pending = 0
   new MutationObserver(() => {
     window.clearTimeout(pending)

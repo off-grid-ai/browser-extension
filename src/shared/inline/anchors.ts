@@ -1,6 +1,7 @@
 // Which fields get the in-field vault icon: the username and current-password boxes of a
-// sign-in, including a one-field "email first" step like Google's. Never a sign-up or
-// change-password form (the generator serves those), never a card or address field.
+// sign-in, including a one-field "email first" step like Google's, and the new and confirm
+// password boxes of a sign-up or change-password form, where the menu suggests a strong
+// password. Never a card or address field.
 
 import { detectForms, type DetectedForm } from '../autofill/fields'
 
@@ -47,6 +48,35 @@ export function signInFields(root: ParentNode): HTMLInputElement[] {
       const el = field.el as HTMLInputElement
       // No icon in a field the user cannot type into (Bitwarden #47).
       if (SIGN_IN_ROLES.has(field.role) && el.tagName === 'INPUT' && !el.readOnly && !el.disabled) {
+        out.push(el)
+      }
+    }
+  }
+  return out
+}
+
+const NEW_PASSWORD_KINDS: ReadonlySet<DetectedForm['kind']> = new Set([
+  'signup',
+  'change-password',
+  'unknown'
+])
+const NEW_PASSWORD_ROLES = new Set(['new-password', 'confirm-password'])
+
+/** The boxes a new password goes into, where the menu suggests one. */
+export function newPasswordFields(root: ParentNode): HTMLInputElement[] {
+  const out: HTMLInputElement[] = []
+  for (const form of detectForms(root)) {
+    if (!NEW_PASSWORD_KINDS.has(form.kind)) {
+      continue
+    }
+    for (const field of form.fields) {
+      const el = field.el as HTMLInputElement
+      if (
+        NEW_PASSWORD_ROLES.has(field.role) &&
+        el.tagName === 'INPUT' &&
+        !el.readOnly &&
+        !el.disabled
+      ) {
         out.push(el)
       }
     }

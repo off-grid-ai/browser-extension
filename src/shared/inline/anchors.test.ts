@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { inlineAllowed, signInFields } from './anchors'
+import { inlineAllowed, newPasswordFields, signInFields } from './anchors'
 
 const ids = (html: string) => {
   document.body.innerHTML = html
@@ -26,6 +26,48 @@ describe('signInFields', () => {
     ).toEqual([])
     expect(ids(`<form><input id="cc" autocomplete="cc-number"></form>`)).toEqual([])
     expect(ids(`<input id="q" type="search" name="q">`)).toEqual([])
+  })
+})
+
+describe('newPasswordFields', () => {
+  const newIds = (html: string) => {
+    document.body.innerHTML = html
+    return newPasswordFields(document.body).map((el) => el.id)
+  }
+
+  it('marks the new and confirm boxes of a sign-up form, not its email', () => {
+    expect(
+      newIds(`<form><input id="e" type="email" autocomplete="email"><input id="n" type="password"
+        autocomplete="new-password"><input id="c" type="password" autocomplete="new-password"
+        placeholder="Confirm password"><button>Create account</button></form>`)
+    ).toEqual(['n', 'c'])
+  })
+
+  it('marks the new boxes of a change-password form, never the current one', () => {
+    expect(
+      newIds(`<form><input id="cur" type="password" autocomplete="current-password"><input
+        id="n" type="password" autocomplete="new-password"><input id="c" type="password"
+        autocomplete="new-password"></form>`)
+    ).toEqual(['n', 'c'])
+  })
+
+  it('leaves sign-in, card and locked fields alone', () => {
+    expect(
+      newIds(`<form><input autocomplete="username"><input type="password"
+        autocomplete="current-password"></form>`)
+    ).toEqual([])
+    expect(newIds(`<form><input id="cc" autocomplete="cc-number"></form>`)).toEqual([])
+    expect(
+      newIds(`<form><input id="n" type="password" autocomplete="new-password" readonly><input
+        id="c" type="password" autocomplete="new-password" disabled></form>`)
+    ).toEqual([])
+  })
+
+  it('never overlaps the sign-in fields', () => {
+    document.body.innerHTML = `<form><input autocomplete="username"><input type="password"
+      autocomplete="new-password"><input type="password" autocomplete="new-password"></form>`
+    const both = [...signInFields(document.body), ...newPasswordFields(document.body)]
+    expect(new Set(both).size).toBe(both.length)
   })
 })
 

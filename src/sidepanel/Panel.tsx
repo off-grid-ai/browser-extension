@@ -15,18 +15,16 @@ import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
 import { PanelNavContext } from './PanelNav'
 import { HistoryDrawer } from './HistoryDrawer'
-import { ModelsScreen } from './ModelsScreen'
-import { SettingsScreen } from './SettingsScreen'
 import { Transcript } from './Transcript'
-import { VaultScreen } from './vault/VaultScreen'
 import { useChat, type Message } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
 import { Banner } from './Banner'
 import { usePendingPrompt } from './usePendingPrompt'
+import { usePanelRoute } from './usePanelRoute'
+import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
-import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { modeRequest, useSubmit } from './useSubmit'
 import { useFollowBottom } from './useFollowBottom'
@@ -35,14 +33,14 @@ import type { ChatMode } from '@shared/messaging/port'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
-type View = 'chat' | 'models' | 'settings' | 'vault'
-
 export function Panel() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
+  // The vault search the in-field menu asked for; `at` remounts the vault for a new one.
+  const vaultSearch = usePanelRoute(useCallback(() => setView('vault'), []))
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway()
   const access = useSiteAccess()
@@ -131,6 +129,7 @@ export function Panel() {
         <Overlay
           view={view}
           onBack={() => setView('chat')}
+          vaultSearch={vaultSearch}
           modelsTab={modelsTab}
           onModelsChanged={gateway.refresh}
           prefs={prefs}
@@ -307,40 +306,4 @@ function useAutoRead(
     }
     wasBusy.current = chat.busy
   }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
-}
-
-/** The full-panel screens over the chat: vault, models, settings. */
-function Overlay(props: {
-  view: View
-  onBack: () => void
-  modelsTab: CatalogKind
-  onModelsChanged: () => void
-  prefs: Prefs
-  onPrefs: (change: Partial<Prefs>) => void
-  chat: { library: { chats: readonly unknown[] }; deleteAllChats: () => void }
-}) {
-  switch (props.view) {
-    case 'vault':
-      return <VaultScreen onBack={props.onBack} />
-    case 'models':
-      return (
-        <ModelsScreen
-          initialTab={props.modelsTab}
-          onBack={props.onBack}
-          onChanged={props.onModelsChanged}
-        />
-      )
-    case 'settings':
-      return (
-        <SettingsScreen
-          onBack={props.onBack}
-          prefs={props.prefs}
-          onPrefs={props.onPrefs}
-          chatCount={props.chat.library.chats.length}
-          onDeleteAllChats={props.chat.deleteAllChats}
-        />
-      )
-    default:
-      return null
-  }
 }

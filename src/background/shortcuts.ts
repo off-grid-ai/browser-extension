@@ -11,20 +11,8 @@ import { generate } from '@shared/vault/generator'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator'
 import { desktop } from './desktop'
+import { openPanel } from './panel'
 import { fillFromVault, fillPassword, siteInfo } from './vault'
-
-async function openPanel(windowId?: number): Promise<void> {
-  const chromeApi = (
-    globalThis as { chrome?: { sidePanel?: { open(o: { windowId: number }): Promise<void> } } }
-  ).chrome
-  if (chromeApi?.sidePanel && windowId !== undefined) {
-    await chromeApi.sidePanel.open({ windowId })
-    return
-  }
-  const sidebar = (browser as unknown as { sidebarAction?: { open(): Promise<void> } })
-    .sidebarAction
-  await sidebar?.open()
-}
 
 async function fillBestLogin(): Promise<void> {
   const site = await siteInfo()

@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { launch, pageWithPanel } from './fixtures/extension'
+import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
 
 // The desktop link end to end, against the stub desktop (demo data only): pair, the vault,
 // filling a real page, the generator, synced chats. The fill goes through the real worker,
@@ -265,6 +266,91 @@ test.describe('vault and desktop link', () => {
     await expect(page.getByLabel('Confirm password')).toHaveValue(generated ?? '')
     await expect(page.getByLabel('Email')).toHaveValue('')
     await panel.screenshot({ path: 'e2e/screenshots/vault-generator.png' })
+  })
+
+  test('the key icon suggests a strong password on a sign-up form, fills it and offers to save it', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, SIGNUP)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    await page.reload()
+
+    const email = page.getByLabel('Email')
+    const fresh = page.getByLabel('New password')
+    const confirm = page.getByLabel('Confirm password')
+    await email.fill('sam@offgrid.test')
+
+    // Focusing the new-password box opens the suggestion under it.
+    await fresh.click()
+    await expect.poll(() => locateInShadow(page, 'button', 'Fill')).not.toBeNull()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: 'e2e/screenshots/inline-suggest.png' })
+
+    // From the keyboard alone: ArrowDown moves into the menu, Enter on Fill fills both boxes.
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(fresh).not.toHaveValue('')
+    const first = await fresh.inputValue()
+    expect(first).toHaveLength(20)
+    expect(first).toMatch(/[A-Z]/)
+    expect(first).toMatch(/[a-z]/)
+    expect(first).toMatch(/[0-9]/)
+    expect(first).toMatch(/[^A-Za-z0-9]/)
+    await expect(confirm).toHaveValue(first)
+    await expect(email).toHaveValue('sam@offgrid.test')
+
+    // Customize: shorter and without symbols, then fill again.
+    await confirm.click()
+    await expect.poll(() => locateInShadow(page, 'button', 'Customize\u2026')).not.toBeNull()
+    await pressInShadow(page, 'button', 'Customize\u2026')
+    for (let i = 0; i < 3; i++) {
+      await pressInShadow(page, 'button', 'Shorter')
+    }
+    await pressInShadow(page, 'button', 'Symbols')
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: 'e2e/screenshots/inline-suggest-customize.png' })
+    await pressInShadow(page, 'button', 'Fill')
+    await expect(fresh).not.toHaveValue(first)
+    const custom = await fresh.inputValue()
+    expect(custom).toHaveLength(8)
+    expect(custom).toMatch(/^[A-Za-z0-9]+$/)
+    await expect(confirm).toHaveValue(custom)
+
+    // Submitting the generated password offers to save it; Save puts it in the vault.
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await expect.poll(() => locateInShadow(page, 'button', 'Save')).not.toBeNull()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: 'e2e/screenshots/inline-save-offer.png' })
+    await pressInShadow(page, 'button', 'Save')
+    await expect
+      .poll(() => locateInShadow(page, 'StaticText', 'Saved to your Off Grid AI vault.'))
+      .not.toBeNull()
+
+    // "View saved logins for this site" opens the vault searched for this site.
+    await fresh.click()
+    await expect
+      .poll(() => locateInShadow(page, 'button', 'View saved logins for this site'))
+      .not.toBeNull()
+    await pressInShadow(page, 'button', 'View saved logins for this site')
+    const vault = panel.getByRole('region', { name: 'Vault' })
+    await expect(vault.getByLabel('Search vault')).toHaveValue('127.0.0.1')
+    await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('sam@offgrid.test')
+  })
+
+  test('a password typed by hand is not offered for saving', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, SIGNUP)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
+    await page.reload()
+    await page.getByLabel('Email').fill('sam@offgrid.test')
+    await page.getByLabel('New password').fill('typed-by-hand-1')
+    await page.getByLabel('Confirm password').fill('typed-by-hand-1')
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForTimeout(600)
+    expect(await locateInShadow(page, 'button', 'Save')).toBeNull()
   })
 
   test('security check flags the reused demo passwords', async () => {

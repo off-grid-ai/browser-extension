@@ -34,6 +34,38 @@ describe('parseInlineRequest', () => {
   })
 })
 
+describe('parseInlineRequest: the suggested password and its save offer', () => {
+  it('accepts the save offer requests, and a trusted flag on the clicks', () => {
+    for (const type of ['inline.pendingSave', 'inline.discardSave']) {
+      expect(parseInlineRequest(envelope({ type, origin: 'https://evil.test' }))).toEqual({ type })
+    }
+    for (const type of ['inline.save', 'inline.openVault']) {
+      expect(parseInlineRequest(envelope({ type, isTrusted: true }))).toEqual({
+        type,
+        isTrusted: true
+      })
+      expect(parseInlineRequest(envelope({ type }))).toBeNull()
+    }
+    expect(
+      parseInlineRequest(
+        envelope({ type: 'inline.offerSave', username: 'sam', password: 'pw', origin: 'x' })
+      )
+    ).toEqual({ type: 'inline.offerSave', username: 'sam', password: 'pw' })
+  })
+
+  it('refuses a save offer with no password, a bad shape or an oversized field', () => {
+    for (const payload of [
+      { type: 'inline.offerSave', username: 'sam', password: '' },
+      { type: 'inline.offerSave', username: 1, password: 'pw' },
+      { type: 'inline.offerSave', username: 'sam' },
+      { type: 'inline.offerSave', username: 'sam', password: 'x'.repeat(1025) },
+      { type: 'inline.offerSave', username: 'u'.repeat(1025), password: 'pw' }
+    ]) {
+      expect(parseInlineRequest(envelope(payload))).toBeNull()
+    }
+  })
+})
+
 describe("parseInlineRequest: the desktop vault's real ids", () => {
   it('accepts a KeePass id, which is base64 with / + and =', () => {
     // Found against the real desktop: these were refused, so every in-field pick did nothing

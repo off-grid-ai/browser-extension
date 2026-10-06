@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { headingFor, iconRect, listRect, noticeFor } from './view-model'
+import {
+  headingFor,
+  iconRect,
+  listRect,
+  noticeFor,
+  saveOfferText,
+  SUGGEST_COPY,
+  SAVE_COPY
+} from './view-model'
 
 describe('iconRect', () => {
   it('sits inside the right edge, centred', () => {
@@ -61,5 +69,23 @@ describe('headingFor', () => {
   it('invites filtering only when there is more than one', () => {
     expect(headingFor(3)).toBe('3 saved logins. Type to filter')
     expect(headingFor(1)).toBe('Saved login')
+  })
+})
+
+describe('the suggested password and save offer wording', () => {
+  it('asks to save in plain words, naming the account when there is one', () => {
+    expect(saveOfferText({ site: 'shop.test', username: 'sam@offgrid.test' })).toBe(
+      'Save this password for sam@offgrid.test on shop.test to your Off Grid AI vault?'
+    )
+    expect(saveOfferText({ site: '', username: '' })).toBe(
+      'Save this password on this site to your Off Grid AI vault?'
+    )
+  })
+
+  it('uses no em dashes anywhere', () => {
+    const all = [...Object.values(SUGGEST_COPY), ...Object.values(SAVE_COPY)]
+    for (const text of all) {
+      expect(text).not.toMatch(/\u2014/)
+    }
   })
 })
