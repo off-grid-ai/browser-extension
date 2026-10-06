@@ -32,11 +32,15 @@ function buildWithAllSitesGranted(): string {
 
 export async function launch(
   scenario: Scenario | null,
-  opts: { grantAllSites?: boolean } = {}
+  opts: {
+    grantAllSites?: boolean
+    /** A profile kept between runs (pairing included). Empty: a throwaway profile. */
+    profileDir?: string
+  } = {}
 ): Promise<{ context: BrowserContext; gateway: StubGateway | null }> {
   const gateway = scenario ? await startStubGateway(scenario) : null
   const extension = opts.grantAllSites ? buildWithAllSitesGranted() : EXTENSION_PATH
-  const context = await chromium.launchPersistentContext('', {
+  const context = await chromium.launchPersistentContext(opts.profileDir ?? '', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',
     // Dark, Off Grid's primary theme; the theme spec flips it to check light and system.

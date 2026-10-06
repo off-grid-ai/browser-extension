@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 
@@ -15,6 +17,8 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 //   OFFGRID_REAL_GROUNDER=<id>              Decision model and Grounding specialist, both set
 //                                          from the panel's Tasks pickers
 //   OFFGRID_REAL_TASK_MODELS=remote         or use the desktop's remote models for both
+//   OFFGRID_REAL_PROFILE=<dir>              the kept test profile (default ~/.offgrid-e2e/real-
+//                                          desktop-chrome): pair once, later runs reuse it
 //
 // Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
 // beyond the prompts below, and nothing here is captured into e2e/screenshots.
@@ -25,12 +29,16 @@ test.use({ actionTimeout: 30_000 })
 test.skip(!process.env.OFFGRID_REAL_DESKTOP, 'needs a real Off Grid AI Desktop')
 
 const PAGES = process.env.OFFGRID_REAL_PAGES ?? ''
+const PROFILE =
+  process.env.OFFGRID_REAL_PROFILE ?? join(homedir(), '.offgrid-e2e', 'real-desktop-chrome')
 
 let context: BrowserContext
 let panel: Page
 
 test.beforeAll(async () => {
-  ;({ context } = await launch(null, { grantAllSites: true }))
+  // A profile kept between runs, so the desktop's pairing is approved once, not every run. A test
+  // profile of its own, never the user's Chrome: none of their browsing comes into the run.
+  ;({ context } = await launch(null, { grantAllSites: true, profileDir: PROFILE }))
   panel = await openPanel(context)
 })
 
@@ -42,7 +50,15 @@ test('pairs with the real desktop through its own confirm dialog', async () => {
   test.setTimeout(150_000)
   await panel.getByRole('button', { name: 'Settings' }).click()
   await panel.getByRole('tab', { name: 'Desktop' }).click()
-  await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+  // Paired on an earlier run with this profile: nothing to approve.
+  const paired = panel.getByText('Paired', { exact: true })
+  const pair = panel.getByRole('button', { name: 'Pair with desktop' })
+  await expect(paired.or(pair)).toBeVisible({ timeout: 30_000 })
+  if (await paired.isVisible()) {
+    await panel.getByRole('button', { name: 'Back' }).click()
+    return
+  }
+  await pair.click()
   await expect(panel.getByText('Waiting for the desktop')).toBeVisible()
   const approve = process.env.OFFGRID_APPROVE_PAIR
   if (approve) {
