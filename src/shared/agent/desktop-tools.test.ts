@@ -63,6 +63,26 @@ describe('desktopToolsForTask', () => {
   })
 })
 
+describe('with a paired Pro desktop and a tab', () => {
+  const withWebUse = (task: string) =>
+    desktopToolsForTask(CATALOG, task, { webUse: true }).map((t) => t.name)
+
+  it('offers web_use on every run, so the model can choose it for a web task', () => {
+    expect(withWebUse('find the cheapest flight to Pune on skyscanner')).toContain('web_use')
+  })
+
+  it('still offers it beside the tools that fit, for the model to decide', () => {
+    // A plain request is answered: web_use is offered, never called for the user.
+    expect(withWebUse('Reply with exactly these three words: hello from OGAD')).toEqual([
+      'web_use'
+    ])
+    expect(withWebUse('create a calendar event for lunch')).toEqual([
+      'web_use',
+      'calendar_create_event'
+    ])
+  })
+})
+
 describe('namesTaskTool', () => {
   it('is true when the user names a desktop task tool', () => {
     // Found against the real desktop: told to call web_use, a 2B model used navigate instead.

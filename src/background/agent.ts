@@ -167,7 +167,7 @@ type Send = (event: ChatEvent) => void
  * summary as the answer (shared/agent/handoff.ts). Null when the live link cannot open.
  */
 function handOff(
-  command: Start,
+  goal: string,
   run: { tab: browser.Tabs.Tab & { id: number }; controller: AbortController },
   send: Send
 ): Promise<AgentResult | null> {
@@ -190,7 +190,7 @@ function handOff(
             aborted: () => controller.signal.aborted,
             now: Date.now
           },
-          command.prompt
+          goal
         )
       : Promise.resolve(null)
   )
@@ -201,11 +201,15 @@ function handOff(
 async function runHere(
   command: Start,
   run: { start: browser.Tabs.Tab | null; controller: AbortController },
-  send: Send
+  send: Send,
+  /** A paired Pro desktop and a tab: web tasks go to the desktop's web_use in this tab. */
+  webUseTab?: browser.Tabs.Tab & { id: number }
 ): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
   const { start, controller } = run
   // The desktop's tools that fit this task join the browser tools for this run.
-  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt)
+  const catalog = desktopToolsForTask(await desktop.tools().catch(() => []), command.prompt, {
+    webUse: webUseTab !== undefined
+  })
   const extraTools = catalog.map((t) => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.parameters }
@@ -213,7 +217,23 @@ async function runHere(
   // The desktop's Text settings, shaped for short tool decisions.
   const read = await settings.get().catch(() => null)
   const sampling = agentOptions(read?.ok ? read.value : null)
-  const tools = toolsFor(start, controller.signal)
+  const own = toolsFor(start, controller.signal)
+  // The model chose web_use: the desktop plans and drives this tab, shown live as its Web Use
+  // row, and its result goes back to the model to answer from.
+  const tools = {
+    ...own,
+    run: async (action: AgentAction): Promise<ToolOutcome> => {
+      if (!webUseTab || action.tool !== 'desktop' || action.name !== HANDOFF_TOOL) {
+        return own.run(action)
+      }
+      const goal = typeof action.args.goal === 'string' && action.args.goal.trim()
+      const handed = await handOff(goal || command.prompt, { tab: webUseTab, controller }, send)
+      if (!handed) return { ok: false, output: NO_LINK }
+      return handed.ok
+        ? { ok: true, output: handed.answer, untrusted: true }
+        : { ok: false, output: handed.message }
+    }
+  }
   const result = await runAgent(
     {
       desktopTools: new Set(catalog.map((t) => t.name)),
@@ -222,8 +242,9 @@ async function runHere(
           signal: controller.signal,
           extraTools,
           sampling,
-          // A run the user gave to web_use or computer_use is that tool's alone.
-          browserTools: !namesTaskTool(command.prompt),
+          // With the desktop's web_use, as in OGAD's chat, the page tools step aside; a run the
+          // user gave to web_use or computer_use is that tool's alone.
+          browserTools: !webUseTab && !namesTaskTool(command.prompt),
           ...options
         }),
       run: tools.run,
@@ -262,8 +283,14 @@ async function runRouted(
   const { start } = run
   const path = await route(start)
   if (path.desktop && start?.id !== undefined) {
+    const tab = { ...start, id: start.id }
+    // The model decides, as in OGAD's chat: a web task goes to web_use, anything else is
+    // answered. Only a task the user gave to web_use by name goes straight to the desktop.
+    if (!/\bweb_use\b/.test(command.prompt)) {
+      return runHere(command, run, send, tab)
+    }
     // The Web Use row is the route here (task events): no row of its own.
-    const handed = await handOff(command, { tab: { ...start, id: start.id }, ...run }, send)
+    const handed = await handOff(command.prompt, { tab, ...run }, send)
     if (handed) {
       return { result: handed, tab: start }
     }

@@ -40,19 +40,35 @@ function relevance(tool: DesktopTool, task: Set<string>): number {
   return score
 }
 
-function allowed(tool: DesktopTool, task: string): boolean {
-  if (NEVER.has(tool.name) || (ON_REQUEST.has(tool.name) && !task.includes(tool.name))) {
+/** How a run may use the desktop. */
+export interface DesktopToolOptions {
+  /**
+   * The run can hand a web task to the desktop's web_use in its own tab (a paired Pro desktop
+   * and a tab to work in). web_use is then always offered, and the model decides: a web task
+   * goes to it, a question or a plain request is answered here.
+   */
+  readonly webUse?: boolean
+}
+
+function allowed(tool: DesktopTool, task: string, options: DesktopToolOptions): boolean {
+  const onRequest = ON_REQUEST.has(tool.name) && !options.webUse
+  if (NEVER.has(tool.name) || (onRequest && !task.includes(tool.name))) {
     return false
   }
   return tool.name !== 'computer_use' || COMPUTER.test(task)
 }
 
 /** The tools for this task: any the user named, then the most relevant, descriptions capped. */
-export function desktopToolsForTask(catalog: readonly DesktopTool[], task: string): DesktopTool[] {
+export function desktopToolsForTask(
+  catalog: readonly DesktopTool[],
+  task: string,
+  options: DesktopToolOptions = {}
+): DesktopTool[] {
   const taskWords = words(task)
-  const named = (t: DesktopTool) => task.includes(t.name)
+  const named = (t: DesktopTool) =>
+    task.includes(t.name) || (options.webUse === true && ON_REQUEST.has(t.name))
   const ranked = catalog
-    .filter((t) => allowed(t, task))
+    .filter((t) => allowed(t, task, options))
     .map((tool, index) => ({
       tool,
       index,
