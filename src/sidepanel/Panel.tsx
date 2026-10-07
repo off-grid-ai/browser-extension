@@ -119,6 +119,10 @@ export function Panel() {
     <PanelNavContext.Provider
       value={{
         current: view,
+        openModels: () => {
+          setModelsTab('text')
+          setView('models')
+        },
         openVault: () => setView('vault'),
         openSettings: () => setView('settings')
       }}
