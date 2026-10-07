@@ -73,3 +73,28 @@ export function cachedSupport(entry: unknown, now: number): ToolSupport | null {
   }
   return answer === 'no' && typeof at === 'number' && now - at < NO_TOOLS_TTL_MS ? 'no' : null
 }
+
+export interface SupportStoreDeps {
+  /** The remembered answers, as stored (untrusted). */
+  read(): Promise<Record<string, unknown> | undefined>
+  write(answers: Record<string, unknown>): Promise<void>
+  probe(model: string): Promise<ToolSupport>
+  now(): number
+}
+
+/** Tool support per model: a remembered answer while it holds, else one probe, remembered. */
+export function rememberedSupport(deps: SupportStoreDeps): (model: string) => Promise<ToolSupport> {
+  return async (model) => {
+    const stored = await deps.read()
+    const cached = cachedSupport(stored?.[model], deps.now())
+    if (cached) {
+      return cached
+    }
+    const answer = await deps.probe(model)
+    // 'unknown' (gateway down, model loading) is not an answer about the model; ask again later.
+    if (answer !== 'unknown') {
+      await deps.write({ ...(stored ?? {}), [model]: { answer, at: deps.now() } })
+    }
+    return answer
+  }
+}
