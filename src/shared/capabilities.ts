@@ -9,7 +9,8 @@ export type CatalogKind = (typeof MODEL_TABS)[number]
 export const KIND_LABEL: Record<CatalogKind, string> = {
   text: 'Text',
   image: 'Image',
-  computer_use: 'Computer Use',
+  // As on the desktop's Models screen: the decision models and grounding specialists tasks run.
+  computer_use: 'Tasks',
   voice: 'Voice',
   transcription: 'Transcription'
 }

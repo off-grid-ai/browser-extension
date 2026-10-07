@@ -37,8 +37,8 @@ test.describe('models and settings', () => {
     await screen.getByRole('tab', { name: 'Voice' }).click()
     await expect(screen.getByRole('listitem', { name: 'Kokoro 82M' })).toContainText('Active')
 
-    // Computer Use, as in the desktop's Models screen: its installed models, and switching.
-    await screen.getByRole('tab', { name: 'Computer Use' }).click()
+    // Tasks, as in the desktop's Models screen: its installed task models, and switching.
+    await screen.getByRole('tab', { name: 'Tasks' }).click()
     await expect(screen.getByRole('listitem', { name: 'Stub Grounder 7B' })).toContainText('Active')
     const decider = screen.getByRole('listitem', { name: 'Stub Decider 2B' })
     await decider.getByRole('button', { name: 'Use' }).click()

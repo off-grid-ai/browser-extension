@@ -19,6 +19,8 @@ import { formatBytes } from '@shared/gateway/models'
 import { isActiveModel, modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
 import { PillTabs, Screen, Spinner, TabPanel } from './ui'
+import { TaskLineups } from './TaskLineups'
+import type { TaskLineup, TaskRoleSlot } from '@shared/gateway/task-roles'
 
 const TABS = MODEL_TABS.map((id) => ({ id, label: KIND_LABEL[id] }))
 
@@ -69,6 +71,30 @@ export function ModelsScreen(props: {
     [refresh, props, tab]
   )
 
+  // Give a model a role in a task, through the desktop's one role setter, then read it back.
+  const chooseRole = useCallback(
+    async (lineup: TaskLineup, slot: TaskRoleSlot, modelId: string) => {
+      if (modelId === slot.modelId || slot.role === 'reasoner') {
+        return
+      }
+      setBusy(modelId)
+      const result = await rpc<ActionResult>({
+        type: 'models.taskRole',
+        task: lineup.task,
+        role: slot.role === 'decision' ? 'decision' : 'grounding',
+        id: modelId
+      })
+      await refresh()
+      setBusy(null)
+      if (!result?.ok) {
+        setError(result?.error.message ?? 'The request failed.')
+        return
+      }
+      props.onChanged()
+    },
+    [refresh, props]
+  )
+
   const cards = useMemo(
     () => (inventory ? modelCards(inventory, tab, query) : []),
     [inventory, tab, query]
@@ -95,6 +121,14 @@ export function ModelsScreen(props: {
         )}
       </div>
       <TabPanel idBase={tabsId} value={tab}>
+        {tab === 'computer_use' && inventory?.taskRoles && (
+          <TaskLineups
+            view={inventory.taskRoles}
+            cards={cards}
+            busy={busy !== null}
+            onChoose={(lineup, slot, id) => void chooseRole(lineup, slot, id)}
+          />
+        )}
         <ul className="flex flex-col gap-2 p-3">
           {inventory === null && !error && (
             <li className="flex items-center gap-2 text-meta text-text-muted">
@@ -109,7 +143,13 @@ export function ModelsScreen(props: {
             </li>
           )}
           {cards.map((card) => (
-            <Card key={card.id} card={card} busy={busy === card.id} onUse={() => void use(card)} />
+            <Card
+              key={card.id}
+              card={card}
+              role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
+              busy={busy === card.id}
+              onUse={() => void use(card)}
+            />
           ))}
         </ul>
       </TabPanel>
@@ -117,7 +157,13 @@ export function ModelsScreen(props: {
   )
 }
 
-function Card(props: { card: ModelCard; busy: boolean; onUse: () => void }) {
+function Card(props: {
+  card: ModelCard
+  /** The role this task model plays, from the desktop: several are active at once. */
+  role?: string | undefined
+  busy: boolean
+  onUse: () => void
+}) {
   const { card } = props
   const meta = [
     card.remote ? 'Remote' : card.org,
@@ -151,7 +197,7 @@ function Card(props: { card: ModelCard; busy: boolean; onUse: () => void }) {
       <div className="mt-2.5 text-meta">
         {active ? (
           <span className="flex items-center gap-1 uppercase tracking-wider text-primary">
-            <CheckCircle size={13} weight="fill" /> Active
+            <CheckCircle size={13} weight="fill" /> {props.role ?? 'Active'}
           </span>
         ) : (
           <button

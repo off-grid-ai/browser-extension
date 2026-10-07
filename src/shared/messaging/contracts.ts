@@ -55,6 +55,12 @@ export type Request =
   // Models screen.
   | { readonly type: 'models.inventory' }
   | { readonly type: 'models.activate'; readonly id: string; readonly kind: CatalogKind }
+  | {
+      readonly type: 'models.taskRole'
+      readonly task: 'computer_use' | 'web_use'
+      readonly role: 'decision' | 'grounding'
+      readonly id: string
+    }
   // Settings.
   | { readonly type: 'settings.get' }
   | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
@@ -190,6 +196,12 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'models.activate': (p) =>
     isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
       ? { type: 'models.activate', id: p.id, kind: p.kind as CatalogKind }
+      : null,
+  'models.taskRole': (p) =>
+    (p.task === 'computer_use' || p.task === 'web_use') &&
+    (p.role === 'decision' || p.role === 'grounding') &&
+    isId(p.id)
+      ? { type: 'models.taskRole', task: p.task, role: p.role, id: p.id }
       : null,
   'desktop.settings.get': (p) =>
     isSettingsSection(p.section) ? { type: 'desktop.settings.get', section: p.section } : null,

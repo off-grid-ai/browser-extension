@@ -9,6 +9,7 @@
 // Pure: parsers and the card derivation are tested; the client rides the Transport seam.
 
 import { call, jsonPost, type GatewayResult } from './call'
+import { parseTaskRoles, type TaskKind, type TaskRolesView } from './task-roles'
 import { DEFAULT_GATEWAY, type Transport } from './client'
 import type { ClassifiedError } from './errors'
 import { MODEL_TABS, type CatalogKind } from '../capabilities'
@@ -176,6 +177,8 @@ export interface ModelInventory {
    * older than that route, where the per-kind slots in `active` are all there is.
    */
   readonly activeIds?: readonly string[]
+  /** The task models' lineups and roles, as the desktop shows them. Absent from an older one. */
+  readonly taskRoles?: TaskRolesView
 }
 
 export class ModelsClient {
@@ -204,11 +207,12 @@ export class ModelsClient {
 
   /** Catalog, installed and active in one round of three parallel requests. */
   async inventory(): Promise<GatewayResult<ModelInventory>> {
-    const [catalog, installed, active, activeIds] = await Promise.all([
+    const [catalog, installed, active, activeIds, taskRoles] = await Promise.all([
       this.get('/models/catalog', parseCatalog),
       this.get('/models/installed', parseInstalled),
       this.get('/models/active', parseActive),
-      this.get('/models/active-ids', parseActiveIds)
+      this.get('/models/active-ids', parseActiveIds),
+      this.get('/models/task-roles', parseTaskRoles)
     ])
     if (!catalog.ok) {
       return catalog
@@ -225,12 +229,22 @@ export class ModelsClient {
         catalog: catalog.value,
         installed: installed.value,
         active: active.value,
-        ...(activeIds.ok ? { activeIds: activeIds.value } : {})
+        ...(activeIds.ok ? { activeIds: activeIds.value } : {}),
+        ...(taskRoles.ok ? { taskRoles: taskRoles.value } : {})
       }
     }
   }
 
   activate(id: string, kind: CatalogKind): Promise<GatewayResult<true>> {
     return this.post('/models/activate', { id, kind }, parseSuccess)
+  }
+
+  /** Give a model a task role, through the desktop's one role setter. */
+  setTaskRole(
+    task: TaskKind,
+    role: 'decision' | 'grounding',
+    modelId: string
+  ): Promise<GatewayResult<true>> {
+    return this.post('/models/task-role', { task, role, modelId }, parseSuccess)
   }
 }

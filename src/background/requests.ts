@@ -29,6 +29,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   capture: () => capturePage(),
   'models.inventory': () => models.inventory(),
   'models.activate': (r) => models.activate(r.id, r.kind),
+  'models.taskRole': (r) => models.setTaskRole(r.task, r.role, r.id),
   'settings.get': () => settings.get(),
   'settings.update': (r) => settings.update(r.patch),
   voices: () => settings.voices(),
