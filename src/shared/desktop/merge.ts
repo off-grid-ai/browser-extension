@@ -101,13 +101,29 @@ export function toDesktopConversation(
   }
 }
 
-function toStoredChat(c: DesktopConversation): StoredChat {
+/**
+ * The desktop's turns, keeping what only this browser stores. The desktop keeps role and content
+ * (toDesktopConversation), so a turn it also has, at the same place with the same role and
+ * content, keeps its browser-only fields: a generated image, a screenshot, reasoning, steps.
+ * Without this an image-only answer came back from the desktop as an empty turn.
+ */
+function withLocalDetails(
+  theirs: readonly PersistedTurn[],
+  mine: readonly PersistedTurn[] = []
+): PersistedTurn[] {
+  return theirs.map((t, i) => {
+    const own = mine[i]
+    return own && own.role === t.role && own.content === t.content ? { ...t, ...own } : t
+  })
+}
+
+function toStoredChat(c: DesktopConversation, mine?: StoredChat): StoredChat {
   return {
     id: c.id,
     title: c.title,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
-    turns: c.turns
+    turns: withLocalDetails(c.turns, mine?.turns)
   }
 }
 
@@ -126,7 +142,7 @@ export function mergeLibrary(
     remoteOrigin.set(c.id, c.origin)
     const mine = byId.get(c.id)
     if (mine === undefined || c.updatedAt > mine.updatedAt) {
-      byId.set(c.id, toStoredChat(c))
+      byId.set(c.id, toStoredChat(c, mine))
     }
   }
   const chats = capChats([...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt))

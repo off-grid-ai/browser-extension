@@ -177,6 +177,33 @@ describe('chat sync and library changes', () => {
   })
 })
 
+describe('a desktop round trip', () => {
+  it('keeps a generated image the desktop does not store', async () => {
+    const image = 'data:image/png;base64,c3ludGhldGlj'
+    const drawn: PersistedTurn = { role: 'assistant', content: '', image, generationMs: 1200 }
+    const { mem, desk, sync } = setup({})
+    await sync.change({ kind: 'save', id: 'chat-img', turns: [question, drawn], at: 10 })
+    await sync.share({ kind: 'save', id: 'chat-img', turns: [], at: 10 })
+    // The desktop keeps role and content only, then the chat goes on there.
+    const kept = desk.puts.at(-1)!
+    const later: DesktopConversation = {
+      ...kept,
+      updatedAt: 40,
+      turns: [
+        ...kept.turns.map((t) => ({ role: t.role, content: t.content })),
+        { role: 'user', content: 'And another?' }
+      ]
+    }
+    const pulled = setup({ [LIBRARY_KEY]: mem.library() }, fakeDesktop([later]))
+    await pulled.sync.pull()
+    expect(pulled.mem.library().chats[0]?.turns).toEqual([
+      question,
+      drawn,
+      { role: 'user', content: 'And another?' }
+    ])
+  })
+})
+
 describe('applyLibraryChange', () => {
   const state = {
     library: library({ id: 'a', turns: [question], at: 10 }),
