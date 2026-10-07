@@ -79,21 +79,32 @@ export interface SupportStoreDeps {
   read(): Promise<Record<string, unknown> | undefined>
   write(answers: Record<string, unknown>): Promise<void>
   probe(model: string): Promise<ToolSupport>
+  /** Which desktop answers now (its address): one model name can differ between desktops. */
+  desktop(): Promise<string>
   now(): number
 }
 
-/** Tool support per model: a remembered answer while it holds, else one probe, remembered. */
+/** Where one desktop's answer for one model is remembered. */
+export function supportKey(desktop: string, model: string): string {
+  return JSON.stringify([desktop, model])
+}
+
+/**
+ * Tool support per desktop and model: a remembered answer while it holds, else one probe,
+ * remembered for that desktop only.
+ */
 export function rememberedSupport(deps: SupportStoreDeps): (model: string) => Promise<ToolSupport> {
   return async (model) => {
+    const key = supportKey(await deps.desktop(), model)
     const stored = await deps.read()
-    const cached = cachedSupport(stored?.[model], deps.now())
+    const cached = cachedSupport(stored?.[key], deps.now())
     if (cached) {
       return cached
     }
     const answer = await deps.probe(model)
     // 'unknown' (gateway down, model loading) is not an answer about the model; ask again later.
     if (answer !== 'unknown') {
-      await deps.write({ ...(stored ?? {}), [model]: { answer, at: deps.now() } })
+      await deps.write({ ...(stored ?? {}), [key]: { answer, at: deps.now() } })
     }
     return answer
   }

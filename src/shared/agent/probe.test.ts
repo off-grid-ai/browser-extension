@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { probeBody, readProbe, cachedSupport, NO_TOOLS_TTL_MS } from './probe'
+import {
+  probeBody,
+  readProbe,
+  cachedSupport,
+  NO_TOOLS_TTL_MS,
+  rememberedSupport,
+  type SupportStoreDeps
+} from './probe'
 
 const reply = (message: unknown) => JSON.stringify({ choices: [{ message }] })
 
@@ -73,5 +80,43 @@ describe('cachedSupport', () => {
     for (const entry of ['no', undefined, null, 3, { answer: 'maybe', at: now }]) {
       expect(cachedSupport(entry, now)).toBeNull()
     }
+  })
+})
+
+describe('rememberedSupport', () => {
+  function store(answers: Record<string, 'yes' | 'no'>) {
+    let saved: Record<string, unknown> | undefined
+    let desktop = 'http://192.0.2.10:7878/v1'
+    const probes: string[] = []
+    const deps: SupportStoreDeps = {
+      read: async () => saved,
+      write: async (a) => void (saved = a),
+      probe: async (model) => {
+        probes.push(`${desktop} ${model}`)
+        return answers[desktop] ?? 'unknown'
+      },
+      desktop: async () => desktop,
+      now: () => 0
+    }
+    return { deps, probes, switchTo: (address: string) => (desktop = address) }
+  }
+
+  it('asks once per model on one desktop', async () => {
+    const s = store({ 'http://192.0.2.10:7878/v1': 'yes' })
+    const support = rememberedSupport(s.deps)
+    expect(await support('synthetic-model')).toBe('yes')
+    expect(await support('synthetic-model')).toBe('yes')
+    expect(s.probes).toHaveLength(1)
+  })
+
+  it('asks again for the same model name on another desktop', async () => {
+    const s = store({ 'http://192.0.2.10:7878/v1': 'yes', 'http://192.0.2.20:7878/v1': 'no' })
+    const support = rememberedSupport(s.deps)
+    expect(await support('synthetic-model')).toBe('yes')
+    s.switchTo('http://192.0.2.20:7878/v1')
+    expect(await support('synthetic-model')).toBe('no')
+    s.switchTo('http://192.0.2.10:7878/v1')
+    expect(await support('synthetic-model')).toBe('yes')
+    expect(s.probes).toHaveLength(2)
   })
 })
