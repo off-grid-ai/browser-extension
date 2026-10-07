@@ -42,7 +42,12 @@ export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus',
 //   tabGroups — put the tab a desktop web task works in into a group labeled "Off Grid AI",
 //               so the user sees which tab it is driving. Grants no access to any page and
 //               shows no install warning.
-export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups']
+//   debugger  — the desktop drives the tab a web task owns with Playwright over Chrome's
+//               debugger: trusted clicks and keys, screenshots of a tab in the background,
+//               cross-origin frames and file uploads. Only task tabs are attached, and Chrome
+//               shows its "started debugging this browser" bar while one is. Chrome refuses it
+//               as optional, so it is required. Firefox has no debugger API.
+export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups', 'debugger']
 
 // Site access the user can grant at runtime, never at install. Requested from a click in the
 // panel ("Allow on this site" or "Allow on all sites") and revocable in Settings. Nothing is
@@ -54,9 +59,8 @@ export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups']
 //               "Allow on this site" does.
 export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 
-// No optional API permissions. `debugger` was one, for web tasks; Chrome refuses it as
-// optional ("cannot be listed as optional") and drops it, and as a required permission it
-// would warn every user at install. Web tasks use <all_urls> above instead.
+// No optional API permissions. Chrome refuses some, `debugger` among them, as optional
+// ("cannot be listed as optional") and drops them, so `debugger` is required on Chrome above.
 
 export const COMMANDS = {
   'open-panel': {
@@ -98,9 +102,8 @@ export function buildManifest(target) {
     //
     // Instead the worker injects src/content on demand via chrome.scripting.executeScript
     // under `activeTab`, which grants access to exactly one tab, at the moment the user
-    // clicks. Same feature, a fraction of the exposure. This is what lets the README say
-    // the extension cannot read pages you have not acted on, as a mechanism rather than
-    // a promise. Do not "simplify" this back into a declared content script.
+    // clicks, or under the optional all-sites access. A declared script would run on every
+    // page whether or not the extension is used there.
     // Keyboard shortcuts, the LastPass/Bitwarden set. Rebindable at chrome://extensions/shortcuts.
     // Chrome allows four suggested keys; these are three. A shortcut press is a user gesture,
     // which is what lets the worker open the panel and treat a fill as user-initiated.

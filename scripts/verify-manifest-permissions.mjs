@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Privacy guard — runs on pre-push and in CI.
 //
-// The README makes a specific, checkable claim: this extension can only talk to your own
-// loopback address, and it cannot read pages you have not acted on. That claim is the
-// product. This script turns it into a gate, so a permission regression fails a push
-// instead of shipping.
+// The README makes a specific, checkable claim: the extension's required host access is your
+// own loopback address, and every permission it holds is documented in manifest.shared.mjs.
+// This script turns that into a gate, so an undocumented permission fails a push instead of
+// shipping.
 //
 // It checks the GENERATED manifests for both targets, not the source, so a bug in the
 // generator is caught too.
@@ -31,7 +31,6 @@ const FORBIDDEN_PERMISSIONS = new Set([
   'browsingData',
   'management',
   'proxy',
-  'debugger',
   'privacy',
   'nativeMessaging'
 ])
@@ -138,5 +137,5 @@ if (failures.length) {
 }
 
 console.warn(
-  `[verify-manifest] OK — ${TARGETS.join(' + ')}: loopback-only, no standing access, no remote code.`
+  `[verify-manifest] OK — ${TARGETS.join(' + ')}: loopback-only, documented permissions, no remote code.`
 )

@@ -229,9 +229,13 @@ determines whether inference runs there or on a remote model server. There is no
 analytics, or account. Required `host_permissions` remain loopback-only; optional access to a
 custom desktop is requested when you save its address.
 
-The extension requests `activeTab` (page text, only on your action) and `storage` (your settings,
-locally). All-sites access is optional for browser tasks and automatic vault fills. History,
-cookies, and downloads access are not requested.
+The extension requests `activeTab` (page text from the tab you act on) and `storage` (your
+settings, locally). All-sites access is optional for browser tasks and automatic vault fills. In
+Chrome it also requests `debugger`: when Off Grid AI Desktop runs a web task in your browser, it
+drives that task's tab through Chrome's debugger, for real clicks and typing, screenshots of a tab
+in the background, cross-origin frames and file uploads. Chrome shows "started debugging this
+browser" while a task tab is attached, and Cancel on that bar stops it. Firefox has no debugger
+API, so tasks there use the page itself. History, cookies, and downloads access are not requested.
 
 ## Contributing
 
