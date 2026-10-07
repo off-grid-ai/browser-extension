@@ -126,6 +126,7 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
         return task && (taskId === undefined || task.taskId === taskId) ? task : null
       },
       stopTask: async (_browser, taskId) => bridge.webTask.stop(taskId),
+      setTaskRole: async () => ({ success: true }),
       readSettings: async (section) => settings.read(section),
       writeSettings: async (section, patch) => settings.write(section, patch),
       vault: (request) => demo.vault(request as never)

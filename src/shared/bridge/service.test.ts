@@ -69,6 +69,11 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
             action: ''
           },
     stopTask: async (_browser, taskId) => taskId === 'task-1',
+    // The desktop's role setter answers; a model it cannot use is refused.
+    setTaskRole: async (request) =>
+      request.modelId === 'grounder-1'
+        ? { success: true }
+        : { success: false, error: 'That model cannot fill this role.' },
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async () => ({ type: 'status', state: 'unlocked' })
@@ -310,6 +315,24 @@ describe('sealed rpc', () => {
     expect(
       (await free.call('device000001', 'tasks.stop', { taskId: 'task-1' })).body
     ).toMatchObject({ ok: false, error: 'pro_required' })
+  })
+
+  it('models.setTaskRole changes a role, and a refusal comes back as an error', async () => {
+    const s = await setup()
+    await s.pair()
+    const ok = await s.call('device000001', 'models.setTaskRole', {
+      task: 'web_use',
+      role: 'grounding',
+      modelId: 'grounder-1'
+    })
+    expect(ok.body).toMatchObject({ ok: true, result: { success: true } })
+    const refused = await s.call('device000001', 'models.setTaskRole', {
+      task: 'web_use',
+      role: 'grounding',
+      modelId: 'made-up'
+    })
+    expect(refused.body).toMatchObject({ ok: false, error: 'That model cannot fill this role.' })
+    expect((await s.call('device999999', 'models.setTaskRole', {})).status).toBe(401)
   })
 
   it('unpair removes the browser; its key stops working', async () => {
