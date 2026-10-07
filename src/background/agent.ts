@@ -16,7 +16,7 @@ import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { suggestNext } from './agent-suggest'
 import { desktopToolsForRun, namesTaskTool } from '@shared/agent/desktop-tools'
-import { awaitDesktopTask, TASK_TOOLS } from '@shared/agent/desktop-task-wait'
+import { runDesktopTool } from '@shared/agent/desktop-task-wait'
 import type { AgentAction } from '@shared/agent/tools'
 import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
 import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
@@ -97,35 +97,30 @@ async function openTab(url: string): Promise<browser.Tabs.Tab> {
 }
 
 /**
- * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
- * agent onto whatever the user is looking at now.
- */
-/**
- * A desktop tool, behind the desktop's own approval rules. web_use and computer_use answer
- * "started" at once, so the run waits for the task's result (shared/agent/desktop-task-wait).
+ * A desktop tool, behind the desktop's own approval rules (shared/agent/desktop-task-wait).
  */
 async function runDesktop(
   action: Extract<AgentAction, { tool: 'desktop' }>,
   signal: AbortSignal
 ): Promise<ToolOutcome> {
-  // A little before now: the desktop may stamp the task as it accepts the call.
-  const since = Date.now() - 5000
-  const run = await desktop.runTool(action.name, action.args)
-  if (!run.ok || !TASK_TOOLS.has(action.name)) {
-    return { ok: run.ok, output: run.output, untrusted: true }
-  }
-  const output = await awaitDesktopTask(
+  const result = await runDesktopTool(
     {
-      latest: () => desktop.latestTask(since, run.ok ? run.taskId : undefined),
+      runTool: (name, args) => desktop.runTool(name, args),
+      latest: (since, taskId) => desktop.latestTask(since, taskId),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       aborted: () => signal.aborted,
       now: Date.now
     },
-    run.output
+    action.name,
+    action.args
   )
-  return { ok: true, output, untrusted: true }
+  return { ...result, untrusted: true }
 }
 
+/**
+ * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
+ * agent onto whatever the user is looking at now.
+ */
 function toolsFor(
   start: browser.Tabs.Tab | null,
   signal: AbortSignal

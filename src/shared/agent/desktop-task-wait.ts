@@ -19,6 +19,40 @@ export interface TaskWaitDeps {
   now(): number
 }
 
+/** What running one desktop tool needs from the worker. */
+export interface DesktopToolDeps extends Omit<TaskWaitDeps, 'latest'> {
+  runTool(
+    name: string,
+    args: Record<string, unknown>
+  ): Promise<{ readonly ok: boolean; readonly output: string; readonly taskId?: string }>
+  latest(
+    since: number,
+    taskId?: string
+  ): Promise<{ readonly status: string; readonly summary: string } | null>
+}
+
+/**
+ * One desktop tool call, behind the desktop's own approval rules. A task tool answers "started"
+ * at once, so this waits for the task's result.
+ */
+export async function runDesktopTool(
+  deps: DesktopToolDeps,
+  name: string,
+  args: Record<string, unknown>
+): Promise<{ readonly ok: boolean; readonly output: string }> {
+  // A little before now: the desktop may stamp the task as it accepts the call.
+  const since = deps.now() - 5000
+  const run = await deps.runTool(name, args)
+  if (!run.ok || !TASK_TOOLS.has(name)) {
+    return { ok: run.ok, output: run.output }
+  }
+  const output = await awaitDesktopTask(
+    { ...deps, latest: () => deps.latest(since, run.taskId) },
+    run.output
+  )
+  return { ok: true, output }
+}
+
 /** The final tool output for a started task, once it ends or the wait gives up. */
 export async function awaitDesktopTask(deps: TaskWaitDeps, started: string): Promise<string> {
   const deadline = deps.now() + TASK_WAIT_MS
