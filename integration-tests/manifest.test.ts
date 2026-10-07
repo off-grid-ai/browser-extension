@@ -140,11 +140,13 @@ describe('target differences', () => {
     expect(firefox.permissions.filter((p: string) => !chrome.permissions.includes(p))).toEqual([])
   })
 
-  it('asks for no optional API permission, and never debugger', () => {
-    // Chrome refuses debugger as optional and drops it; web tasks use all-sites access.
+  it('asks for no optional API permission; the debugger is required, and on Chrome only', () => {
+    // Chrome refuses debugger as optional and drops it, so desktop web tasks require it there.
+    // Firefox has no debugger API.
     expect(chrome.optional_permissions).toBeUndefined()
     expect(firefox.optional_permissions).toBeUndefined()
-    expect(chrome.permissions).not.toContain('debugger')
+    expect(chrome.permissions).toContain('debugger')
+    expect(firefox.permissions).not.toContain('debugger')
   })
 
   it('rejects an unknown target rather than emitting a silently-wrong manifest', () => {
