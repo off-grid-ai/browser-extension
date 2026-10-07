@@ -154,6 +154,17 @@ describe('generateRandom', () => {
 })
 
 describe('generatePronounceable', () => {
+  it('always keeps a lowercase letter when both cases are on, however the draws fall', () => {
+    // A source that always draws 0 capitalises every optional letter: the worst case, which
+    // random draws reach about 0.6% of the time and which made this check flaky.
+    const zeros: RandomSource = (buf) => buf.fill(0)
+    for (const length of [MIN_LENGTH, 12]) {
+      const value = generatePronounceable({ length }, zeros)
+      expect(value).toMatch(/[a-z]/)
+      expect(value).toMatch(/[A-Z]/)
+    }
+  })
+
   it('alternates consonants and vowels, letters only', () => {
     for (let i = 0; i < 50; i += 1) {
       const pw = generatePronounceable({ length: 14, upper: false }).toLowerCase()

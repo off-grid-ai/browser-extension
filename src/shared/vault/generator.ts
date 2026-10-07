@@ -132,10 +132,15 @@ export function generatePronounceable(
     return chars.join('').toUpperCase()
   }
   if (o.upper) {
-    // Capitalise a random subset, and always at least one, so both classes are present.
+    // Capitalise a random subset with one capital always present, and keep one other letter
+    // lowercase, so both classes are present however the draws fall.
     const forced = randomInt(o.length, rng)
+    const drawn = randomInt(o.length - 1, rng)
+    const keptLower = drawn >= forced ? drawn + 1 : drawn
     return chars
-      .map((c, i) => (i === forced || randomInt(4, rng) === 0 ? c.toUpperCase() : c))
+      .map((c, i) =>
+        i === forced || (i !== keptLower && randomInt(4, rng) === 0) ? c.toUpperCase() : c
+      )
       .join('')
   }
   return chars.join('')
