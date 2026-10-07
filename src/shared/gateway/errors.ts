@@ -32,7 +32,7 @@ export interface ClassifiedError {
 const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> = {
   'gateway-unreachable': {
     message:
-      'Off Grid AI Desktop is not running. Start it, then try again - the extension talks to the gateway on 127.0.0.1:7878 and nothing else.',
+      'Cannot reach Off Grid AI Desktop. Check its address in Settings and connect both devices to the same private network, then retry.',
     retryable: true
   },
   'not-the-gateway': {

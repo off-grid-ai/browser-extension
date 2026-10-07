@@ -2,6 +2,8 @@
 // the PANEL behaves); model settings are the desktop's and are read and written over the
 // gateway, never copied.
 
+import { desktopEndpoint } from '../gateway/endpoint'
+
 export const PREFS_KEY = 'offgrid.prefs.v1'
 
 /** Like Off Grid AI Desktop: follow the system, or pin light or dark. */
@@ -17,6 +19,8 @@ export function resolveTheme(mode: ThemeMode, systemDark: boolean): 'light' | 'd
 }
 
 export interface Prefs {
+  /** Private address of this desktop. Absent keeps the local gateway default. */
+  readonly desktopAddress?: string
   /** Kokoro voice id for read-aloud. Undefined = the desktop's default. */
   readonly voice?: string
   /** Speak each answer when it finishes. */
@@ -50,6 +54,7 @@ export function parsePrefs(raw: unknown): Prefs {
   }
   const r = raw as Record<string, unknown>
   const voice = typeof r.voice === 'string' && r.voice ? r.voice : undefined
+  const desktopAddress = desktopEndpoint(r.desktopAddress)
   return {
     autoRead: typeof r.autoRead === 'boolean' ? r.autoRead : DEFAULT_PREFS.autoRead,
     speechRate: (SPEECH_RATES as readonly unknown[]).includes(r.speechRate)
@@ -61,7 +66,8 @@ export function parsePrefs(raw: unknown): Prefs {
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)
       : DEFAULT_PREFS.theme,
-    ...(voice ? { voice } : {})
+    ...(voice ? { voice } : {}),
+    ...(desktopAddress ? { desktopAddress } : {})
   }
 }
 

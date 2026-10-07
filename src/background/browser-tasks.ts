@@ -9,7 +9,6 @@
 // user at install.
 
 import browser from 'webextension-polyfill'
-import { DEFAULT_GATEWAY } from '@shared/gateway/client'
 import { linkCredentials } from '@shared/desktop/bridge-link'
 import {
   connectBrowserSocket,
@@ -20,6 +19,8 @@ import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createFrameLog } from '@shared/agent/frame-log'
 import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
+import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
+import { gatewayAddress } from './transport'
 
 // A closed tab is no longer a task's tab, nor a chat with one.
 browser.tabs.onRemoved.addListener((tabId) => {
@@ -235,25 +236,33 @@ async function openLink(): Promise<void> {
   if (socket || connecting) {
     return
   }
-  const creds = await linkCredentials(bridgeKeys)
-  if (!creds) {
-    return
-  }
   connecting = true
+  let endpoint: string | undefined
   try {
-    socket = await connectBrowserSocket({
-      baseUrl: DEFAULT_GATEWAY,
+    const creds = await linkCredentials(bridgeKeys)
+    if (!creds) return
+    endpoint = await gatewayAddress()
+    const linked = await connectBrowserSocket({
+      baseUrl: endpoint,
       ...creds,
       driver: DRIVER,
       takeOffer: tabOffer.take,
       connect: (url) => new WebSocket(url),
       now: Date.now
     })
-    void socket?.closed.then(() => {
-      socket = null
+    const current = await gatewayAddress()
+    if (current !== endpoint) {
+      linked?.close()
+      return
+    }
+    socket = linked
+    void linked?.closed.then(() => {
+      if (socket === linked) socket = null
     })
   } finally {
     connecting = false
+    const current = await gatewayAddress()
+    if (endpoint && current !== endpoint) void syncBrowserTasks()
   }
 }
 
@@ -299,4 +308,15 @@ export function registerBrowserTasks(): void {
   })
   browser.permissions.onAdded.addListener(resync)
   browser.permissions.onRemoved.addListener(resync)
+  browser.storage.local.onChanged.addListener((changes) => {
+    const prefs = changes[PREFS_KEY]
+    if (
+      !prefs ||
+      parsePrefs(prefs.oldValue).desktopAddress === parsePrefs(prefs.newValue).desktopAddress
+    )
+      return
+    socket?.close()
+    socket = null
+    resync()
+  })
 }

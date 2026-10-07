@@ -1,4 +1,4 @@
-// The one real Transport implementation: fetch to loopback, streamed.
+// The one real Transport implementation: fetch to the selected desktop, streamed.
 //
 // A shell — no decisions, so it is excluded from coverage. The seam it satisfies is
 // defined in shared/gateway/client.ts and exercised by a second implementation in the
@@ -6,13 +6,22 @@
 // frames) is in shared/gateway/sse.ts where it can be tested in-process.
 
 import type { Transport } from '@shared/gateway/client'
+import browser from 'webextension-polyfill'
+import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
+import { configuredGateway, gatewayRequestUrl } from '@shared/gateway/endpoint'
+
+export async function gatewayAddress(): Promise<string> {
+  const prefs = parsePrefs((await browser.storage.local.get(PREFS_KEY))[PREFS_KEY])
+  return configuredGateway(prefs.desktopAddress)
+}
 
 export const fetchTransport: Transport = {
   async request(url, init) {
     // Uint8Array is a valid BodyInit at runtime; the DOM lib's generic ArrayBufferLike
     // parameter is what trips the type, not the value.
-    const res = await fetch(url, {
+    const res = await fetch(gatewayRequestUrl(url, await gatewayAddress()), {
       ...init,
+      redirect: 'error',
       body: init.body as BodyInit | undefined
     } as RequestInit)
     return {
