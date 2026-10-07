@@ -10,7 +10,8 @@ import { Select } from './ui'
 /** The installed or remote models that can take a slot, and the one in it now. */
 function choices(slot: TaskRoleSlot, cards: readonly ModelCard[]) {
   const decision = slot.role === 'decision'
-  const fit = cards.filter((c) => c.remote || c.tags.includes('Decision') === decision)
+  // By role, local and remote alike: the desktop tags a decision model 'Decision' either way.
+  const fit = cards.filter((c) => c.tags.includes('Decision') === decision)
   const list = fit.map((c) => ({ value: c.id, label: c.name }))
   return list.some((o) => o.value === slot.modelId)
     ? list
