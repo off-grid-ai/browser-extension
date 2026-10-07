@@ -6,9 +6,10 @@
 // a one-time extension page that asks in a normal tab. After that the panel records directly.
 // Audio goes to the desktop over loopback and nowhere else.
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import type { TranscribeResult } from '@shared/messaging/contracts'
+import { createRecordingControl } from '@shared/voice/recording'
 import { rpc } from './rpc'
 
 export type RecorderState = 'idle' | 'recording' | 'transcribing'
@@ -23,8 +24,6 @@ export interface Recorder {
   cancel(): void
 }
 
-const MAX_RECORDING_MS = 120_000
-
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -37,12 +36,10 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export function useRecorder(onText: (text: string) => void): Recorder {
   const [state, setState] = useState<RecorderState>('idle')
   const [error, setError] = useState<string | null>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
-  const discard = useRef(false)
 
   const finish = useCallback(
-    async (chunks: Blob[], type: string) => {
-      if (discard.current || chunks.length === 0) {
+    async (chunks: Blob[], type: string, discarded: boolean) => {
+      if (discarded || chunks.length === 0) {
         setState('idle')
         return
       }
@@ -63,44 +60,38 @@ export function useRecorder(onText: (text: string) => void): Recorder {
     },
     [onText]
   )
+  const latestFinish = useRef(finish)
+  latestFinish.current = finish
+
+  const control = useMemo(
+    () =>
+      createRecordingControl({
+        request: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+        record: (stream, events) => {
+          const rec = new MediaRecorder(stream as MediaStream)
+          rec.ondataavailable = (e) => events.data(e.data)
+          rec.onstop = () => events.stopped()
+          return rec
+        },
+        later: (run, ms) => void setTimeout(run, ms),
+        recording: () => setState('recording'),
+        done: (chunks, type, discarded) => void latestFinish.current(chunks, type, discarded),
+        failed: (e) => {
+          if ((e as { name?: string }).name === 'NotFoundError') {
+            setError('No microphone found.')
+            return
+          }
+          setError('Allow microphone access in the tab that just opened, then try again.')
+          void browser.tabs.create({ url: browser.runtime.getURL('src/permissions/index.html') })
+        }
+      }),
+    []
+  )
 
   const start = useCallback(() => {
     setError(null)
-    discard.current = false
-    void navigator.mediaDevices
-      .getUserMedia({ audio: true })
-      .then((stream) => {
-        const rec = new MediaRecorder(stream)
-        const chunks: Blob[] = []
-        rec.ondataavailable = (e) => chunks.push(e.data)
-        rec.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop())
-          void finish(chunks, rec.mimeType)
-        }
-        recorder.current = rec
-        rec.start()
-        setState('recording')
-        setTimeout(() => (rec.state === 'recording' ? rec.stop() : undefined), MAX_RECORDING_MS)
-      })
-      .catch((e: unknown) => {
-        if ((e as { name?: string }).name === 'NotFoundError') {
-          setError('No microphone found.')
-          return
-        }
-        setError('Allow microphone access in the tab that just opened, then try again.')
-        void browser.tabs.create({ url: browser.runtime.getURL('src/permissions/index.html') })
-      })
-  }, [finish])
+    control.start()
+  }, [control])
 
-  const stop = useCallback(() => {
-    recorder.current?.stop()
-    recorder.current = null
-  }, [])
-
-  const cancel = useCallback(() => {
-    discard.current = true
-    stop()
-  }, [stop])
-
-  return { state, error, start, stop, cancel }
+  return { state, error, start, stop: control.stop, cancel: control.cancel }
 }
