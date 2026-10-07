@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchTransport } from '../../background/transport'
+import { fetchTransport } from './fetch-transport'
 import {
   formatBytes,
   KIND_LABEL,
