@@ -11,6 +11,7 @@ import { fetchTransport } from './transport'
 import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
+import { settled } from '@shared/desktop/link'
 import { syncBrowserTasks } from './browser-tasks'
 import { changeChats, pullChats, syncOnPairing } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
@@ -29,7 +30,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   capture: () => capturePage(),
   'models.inventory': () => models.inventory(),
   'models.activate': (r) => models.activate(r.id, r.kind),
-  'models.taskRole': (r) => models.setTaskRole(r.task, r.role, r.id),
+  // Over the paired link: the gateway's role setter answers only on the desktop itself.
+  'models.taskRole': (r) => settled(desktop.setTaskRole(r.task, r.role, r.id)),
   'settings.get': () => settings.get(),
   'settings.update': (r) => settings.update(r.patch),
   voices: () => settings.voices(),

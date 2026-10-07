@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { CheckCircle, MagnifyingGlass } from '@phosphor-icons/react'
 import type {
   ActionResult,
+  TaskRoleResult,
   CatalogKind,
   InventoryResult,
   ModelInventory
@@ -78,7 +79,7 @@ export function ModelsScreen(props: {
         return
       }
       setBusy(modelId)
-      const result = await rpc<ActionResult>({
+      const result = await rpc<TaskRoleResult>({
         type: 'models.taskRole',
         task: lineup.task,
         role: slot.role === 'decision' ? 'decision' : 'grounding',
@@ -87,7 +88,8 @@ export function ModelsScreen(props: {
       await refresh()
       setBusy(null)
       if (!result?.ok) {
-        setError(result?.error.message ?? 'The request failed.')
+        // The desktop's own reason, e.g. that the model cannot fill this role.
+        setError(result?.error ?? 'Could not reach Off Grid AI Desktop.')
         return
       }
       props.onChanged()

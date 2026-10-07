@@ -17,6 +17,7 @@ import { parseToolCall, type AgentAction } from '../agent/tools'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
 import { parseItem } from '../vault/items'
 import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
+import type { ChangeOutcome } from '../desktop/link'
 import type { VaultItem } from '../vault/types'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
@@ -320,6 +321,8 @@ export type InventoryResult = GatewayResult<ModelInventory>
 export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>
+/** A task role change on the paired desktop: done, or the desktop's reason it was not. */
+export type TaskRoleResult = ChangeOutcome
 export type ToolProbeResult = 'yes' | 'no' | 'unknown'
 export type { VaultRequest, VaultItem }
 export type FillResult =

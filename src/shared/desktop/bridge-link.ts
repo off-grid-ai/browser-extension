@@ -59,6 +59,8 @@ export interface BridgeLinkOptions {
 
 class Unauthorized extends Error {}
 
+const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change task models.'
+
 /** The desktop answers with short codes; these are what a person (or the model) reads. */
 const ERROR_COPY: Record<string, string> = {
   pro_required: 'This tool needs Off Grid AI Pro on the desktop.',
@@ -303,6 +305,16 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         )
       } catch {
         return null
+      }
+    },
+
+    async setTaskRole(task, role, modelId) {
+      try {
+        await rpc('models.setTaskRole', { task, role, modelId })
+      } catch (error) {
+        throw error instanceof Unauthorized
+          ? new DesktopLinkError('not_paired', NOT_PAIRED_ROLE)
+          : error
       }
     },
 

@@ -4,7 +4,7 @@ import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
 import { createStubSettings } from './stub-settings'
-import { isConflict } from './link'
+import { isConflict, settled } from './link'
 
 const settings = createStubSettings()
 
@@ -23,6 +23,7 @@ const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: t
 async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
   const wire: string[] = []
   const pushed: unknown[] = []
+  const roles: unknown[] = []
   const data: BridgeData = {
     features: () => opts.features ?? FREE,
     desktopName: () => 'Off Grid AI Desktop',
@@ -93,6 +94,13 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
             action: 'Typing boots'
           },
     stopTask: async (_browser, taskId) => taskId === 'task-1',
+    // As the desktop's role setter answers: a vision model can ground, a text model cannot.
+    setTaskRole: async (request) => {
+      roles.push(request)
+      return request.modelId === 'synthetic-text-model'
+        ? { success: false, error: 'That model cannot fill this role.' }
+        : { success: true }
+    },
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
     vault: async (request) => ({
@@ -145,6 +153,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     link,
     wire,
     pushed,
+    roles,
     approve: () => confirm(opts.approve ?? true),
     identity: () => identity
   }
@@ -221,6 +230,24 @@ describe('BridgeLink against the real bridge service', () => {
       .catch((e: unknown) => e)
     expect(failed).toBeInstanceOf(Error)
     expect(isConflict(failed)).toBe(false)
+  })
+
+  it('changes a task role over the sealed link, and a refusal says why', async () => {
+    const w = await paired()
+    await w.link.setTaskRole('computer_use', 'grounding', 'synthetic-vision-model')
+    expect(w.roles).toEqual([
+      { task: 'computer_use', role: 'grounding', modelId: 'synthetic-vision-model' }
+    ])
+    expect(w.wire.join('\n')).not.toContain('synthetic-vision-model')
+    await expect(
+      w.link.setTaskRole('computer_use', 'grounding', 'synthetic-text-model')
+    ).rejects.toThrow('That model cannot fill this role.')
+    expect(
+      await settled(w.link.setTaskRole('web_use', 'decision', 'synthetic-text-model'))
+    ).toEqual({ ok: false, error: 'That model cannot fill this role.' })
+    expect(
+      await settled(w.link.setTaskRole('web_use', 'decision', 'synthetic-vision-model'))
+    ).toEqual({ ok: true })
   })
 
   it('nothing private crosses the wire in the clear', async () => {

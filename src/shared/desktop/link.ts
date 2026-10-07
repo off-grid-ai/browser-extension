@@ -105,6 +105,11 @@ export interface DesktopLink {
   latestTask(since: number, taskId?: string): Promise<DesktopTaskState | null>
   /** Stops a task this browser started. False when it could not. */
   stopTask(taskId: string): Promise<boolean>
+  /**
+   * Give a model a Web Use or Computer Use role, over the paired link (the gateway's role setter
+   * is local to the desktop). Rejects with the desktop's reason when it refuses.
+   */
+  setTaskRole(task: TaskRoleTask, role: TaskRoleKind, modelId: string): Promise<void>
   /** One section of the desktop's settings. Null when not paired or the desktop is away. */
   settings<S extends SettingsSection>(section: S): Promise<SettingsBySection[S] | null>
   /** Change it; resolves to the section as the desktop saved it. Rejects with its reason. */
@@ -118,6 +123,25 @@ export interface DesktopLink {
 export interface KeyValueStore {
   get(key: string): Promise<unknown>
   set(key: string, value: unknown): Promise<void>
+}
+
+export type TaskRoleTask = 'computer_use' | 'web_use'
+export type TaskRoleKind = 'decision' | 'grounding'
+
+/** A desktop change as the panel reads it: done, or the reason it was not. */
+export type ChangeOutcome = { readonly ok: true } | { readonly ok: false; readonly error: string }
+
+export async function settled(change: Promise<unknown>): Promise<ChangeOutcome> {
+  try {
+    await change
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error && error.message ? error.message : 'The desktop did not change it.'
+    }
+  }
 }
 
 /** `conflict`: the desktop refused a chat whose history it has moved on from. */

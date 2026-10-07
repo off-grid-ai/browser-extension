@@ -9,7 +9,7 @@
 // Pure: parsers and the card derivation are tested; the client rides the Transport seam.
 
 import { call, jsonPost, type GatewayResult } from './call'
-import { parseTaskRoles, type TaskKind, type TaskRolesView } from './task-roles'
+import { parseTaskRoles, type TaskRolesView } from './task-roles'
 import { DEFAULT_GATEWAY, type Transport } from './client'
 import type { ClassifiedError } from './errors'
 import { MODEL_TABS, type CatalogKind } from '../capabilities'
@@ -237,14 +237,5 @@ export class ModelsClient {
 
   activate(id: string, kind: CatalogKind): Promise<GatewayResult<true>> {
     return this.post('/models/activate', { id, kind }, parseSuccess)
-  }
-
-  /** Give a model a task role, through the desktop's one role setter. */
-  setTaskRole(
-    task: TaskKind,
-    role: 'decision' | 'grounding',
-    modelId: string
-  ): Promise<GatewayResult<true>> {
-    return this.post('/models/task-role', { task, role, modelId }, parseSuccess)
   }
 }
