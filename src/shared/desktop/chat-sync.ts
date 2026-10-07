@@ -19,11 +19,14 @@ import {
 } from '../chat/library'
 import { fromPersisted, type PersistedTurn } from '../chat/persisted'
 import type { Exclusive } from '../storage/lock'
-import type { ConversationOrigin, DesktopLink } from './link'
+import { isConflict, type ConversationOrigin, type DesktopLink } from './link'
 import {
   DELETED_KEY,
   deletedOnDesktop,
+  markRefused,
   ORIGINS_KEY,
+  parseRefused,
+  REFUSED_KEY,
   parseDeleted,
   planSync,
   rememberDeleted,
@@ -141,13 +144,23 @@ interface ChatSync {
 
 export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync {
   const read = async () => {
-    const stored = await store.get([LIBRARY_KEY, ORIGINS_KEY, DELETED_KEY])
+    const stored = await store.get([LIBRARY_KEY, ORIGINS_KEY, DELETED_KEY, REFUSED_KEY])
     return {
       library: parseLibrary(stored[LIBRARY_KEY]),
       origins: (stored[ORIGINS_KEY] as Record<string, ConversationOrigin> | undefined) ?? {},
-      deleted: parseDeleted(stored[DELETED_KEY])
+      deleted: parseDeleted(stored[DELETED_KEY]),
+      refused: parseRefused(stored[REFUSED_KEY])
     }
   }
+
+  /** Whether the desktop refused this chat's edit, kept for the next sync (merge.ts REFUSED_KEY). */
+  const mark = (id: string, isRefused: boolean) =>
+    lock(LIBRARY_LOCK, async () => {
+      const { refused } = await read()
+      if (refused.includes(id) !== isRefused) {
+        await store.set({ [REFUSED_KEY]: markRefused(refused, id, isRefused) })
+      }
+    })
 
   /** The chat as stored now, unless it was deleted here. Never an older copy. */
   const send = (id: string) =>
@@ -157,7 +170,15 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
       if (!chat) {
         return false
       }
-      await desktop.putConversation(toDesktopConversation(chat, origins[id] ?? 'browser'))
+      try {
+        await desktop.putConversation(toDesktopConversation(chat, origins[id] ?? 'browser'))
+      } catch (error) {
+        if (isConflict(error)) {
+          await mark(id, true)
+        }
+        throw error
+      }
+      await mark(id, false)
       return true
     })
 
@@ -208,7 +229,7 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
       // save or delete made meanwhile is part of what is written.
       const synced = await lock(LIBRARY_LOCK, async () => {
         const local = await read()
-        const plan = planSync(local.library, fetched, local.deleted)
+        const plan = planSync(local.library, fetched, local)
         const origins = { ...local.origins, ...plan.origins }
         await store.set({ [LIBRARY_KEY]: plan.library, [ORIGINS_KEY]: origins })
         return { plan, origins }

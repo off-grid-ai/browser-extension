@@ -26,13 +26,14 @@ import {
 import { parseResponse, type VaultRequest, type VaultResponse } from '../vault/protocol'
 import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 import { parseConversation } from './merge'
-import type {
-  DesktopConversation,
-  DesktopLink,
-  DesktopTool,
-  DesktopTaskState,
-  LinkState,
-  ToolRun
+import {
+  DesktopLinkError,
+  type DesktopConversation,
+  type DesktopLink,
+  type DesktopTool,
+  type DesktopTaskState,
+  type LinkState,
+  type ToolRun
 } from './link'
 
 /** What this browser keeps: its own key pair (private key non-extractable) and its pairing. */
@@ -255,7 +256,15 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
       }),
 
     async putConversation(conversation) {
-      await rpc('conversations.put', { conversation })
+      try {
+        await rpc('conversations.put', { conversation })
+      } catch (error) {
+        // The desktop names a refused edit as a conflict; anything else is a failed send.
+        if (error instanceof Error && /conflict/i.test(error.message)) {
+          throw new DesktopLinkError('conflict', error.message)
+        }
+        throw error
+      }
     },
 
     async deleteConversation(id) {

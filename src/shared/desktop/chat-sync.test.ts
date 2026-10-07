@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LIBRARY_KEY, parseLibrary, type ChatLibrary } from '../chat/library'
 import type { PersistedTurn } from '../chat/persisted'
 import { exclusive, type Exclusive } from '../storage/lock'
-import type { DesktopConversation } from './link'
+import { DesktopLinkError, type DesktopConversation } from './link'
 import { DELETED_KEY, ORIGINS_KEY, parseDeleted } from './merge'
 import {
   applyLibraryChange,
@@ -54,6 +54,8 @@ function memoryStore(initial: Record<string, unknown>) {
     library: (): ChatLibrary => parseLibrary(data.get(LIBRARY_KEY)),
     deleted: () => parseDeleted(data.get(DELETED_KEY)),
     origins: () => data.get(ORIGINS_KEY),
+    /** Everything stored but the library, to carry into a later setup. */
+    raw: () => Object.fromEntries([...data].filter(([k]) => k !== LIBRARY_KEY)),
     /** Resolves once the next read has taken its copy; call `release` to let it return. */
     holdNextRead() {
       let release!: () => void
@@ -174,6 +176,55 @@ describe('chat sync and library changes', () => {
     expect((await sync.change(clear)).chats).toEqual([])
     expect(mem.deleted()).toEqual({ hidden: ['a'], pending: [] })
     expect(await sync.share(clear)).toBe(false)
+  })
+})
+
+describe('an edit the desktop refuses', () => {
+  it('stays local, is sent again, and is not overwritten by a newer desktop copy', async () => {
+    const edited: PersistedTurn = { role: 'user', content: 'What is synthetic data, briefly?' }
+    const desktopCopy = (updatedAt: number, extra: PersistedTurn[] = []): DesktopConversation => ({
+      id: 'chat-e',
+      title: 'chat-e',
+      createdAt: 1,
+      updatedAt,
+      origin: 'browser',
+      turns: [question, answer, ...extra]
+    })
+    const desk = fakeDesktop([desktopCopy(90)])
+    let refuse = true
+    const put = desk.link.putConversation
+    desk.link.putConversation = async (c) => {
+      if (refuse) {
+        throw new DesktopLinkError('conflict', 'conflict')
+      }
+      return put(c)
+    }
+    const { mem, sync } = setup(
+      { [LIBRARY_KEY]: library({ id: 'chat-e', turns: [edited], at: 100 }) },
+      desk
+    )
+    await sync.pull()
+    expect(mem.library().chats[0]?.turns).toEqual([edited])
+
+    // The chat goes on on the desktop: its copy is now newer than the refused edit.
+    const later = setup(
+      { [LIBRARY_KEY]: mem.library(), ...mem.raw() },
+      fakeDesktop([desktopCopy(120, [{ role: 'user', content: 'Desktop follow-up' }])])
+    )
+    later.desk.link.putConversation = desk.link.putConversation
+    await later.sync.pull()
+    expect(later.mem.library().chats[0]?.turns).toEqual([edited])
+
+    // Once the desktop takes the edit, the chat syncs as usual again.
+    refuse = false
+    await later.sync.pull()
+    expect(desk.puts.at(-1)?.turns).toEqual([edited])
+    const after = setup(
+      { [LIBRARY_KEY]: later.mem.library(), ...later.mem.raw() },
+      fakeDesktop([desktopCopy(200, [{ role: 'user', content: 'Newer on the desktop' }])])
+    )
+    await after.sync.pull()
+    expect(after.mem.library().chats[0]?.turns.at(-1)?.content).toBe('Newer on the desktop')
   })
 })
 

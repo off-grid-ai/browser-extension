@@ -91,7 +91,8 @@ export interface DesktopLink {
   vault(request: VaultRequest): Promise<VaultResponse>
   /** Newest first. Empty when not paired. */
   listConversations(): Promise<DesktopConversation[]>
-  /** Rejects with DesktopLinkError when not paired or the conversation is malformed. */
+  /** Rejects with DesktopLinkError when not paired, the conversation is malformed, or the
+   *  desktop refuses an edit to history it has moved on from ('conflict'). */
   putConversation(c: DesktopConversation): Promise<void>
   /** Rejects with DesktopLinkError when not paired. Deleting an unknown id is a no-op. */
   deleteConversation(id: string): Promise<void>
@@ -119,7 +120,13 @@ export interface KeyValueStore {
   set(key: string, value: unknown): Promise<void>
 }
 
-export type DesktopLinkErrorCode = 'not_paired' | 'invalid'
+/** `conflict`: the desktop refused a chat whose history it has moved on from. */
+export type DesktopLinkErrorCode = 'not_paired' | 'invalid' | 'conflict'
+
+/** True when a put was refused because the desktop's copy has moved on from this edit. */
+export function isConflict(error: unknown): boolean {
+  return error instanceof DesktopLinkError && error.code === 'conflict'
+}
 
 /** Rejection reason for link calls. Carries no conversation content, so it is safe to log. */
 export class DesktopLinkError extends Error {

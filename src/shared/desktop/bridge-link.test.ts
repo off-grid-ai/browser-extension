@@ -4,6 +4,7 @@ import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
 import { createStubSettings } from './stub-settings'
+import { isConflict } from './link'
 
 const settings = createStubSettings()
 
@@ -36,7 +37,17 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       },
       { id: 'bad' }
     ],
-    putConversation: async (c) => void pushed.push(c),
+    putConversation: async (c) => {
+      const title = (c as { title?: unknown }).title
+      if (title === 'Refused edit') {
+        // As the desktop refuses an edit to history it has moved on from.
+        throw new Error('conflict')
+      }
+      if (title === 'Unwritable') {
+        throw new Error('failed')
+      }
+      pushed.push(c)
+    },
     deleteConversation: async () => undefined,
     // As the desktop lists them: connector tools always, its own tools only when it has them.
     listTools: async () => [
@@ -191,6 +202,25 @@ describe('BridgeLink against the real bridge service', () => {
       turns: []
     })
     expect(w.pushed).toHaveLength(1)
+  })
+
+  it('a put the desktop refuses as a conflict rejects as one; other failures do not', async () => {
+    const w = await paired()
+    const conv = {
+      id: 'conv-abcdefgh',
+      title: 'Refused edit',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser' as const,
+      turns: []
+    }
+    const refused = await w.link.putConversation(conv).catch((e: unknown) => e)
+    expect(isConflict(refused)).toBe(true)
+    const failed = await w.link
+      .putConversation({ ...conv, title: 'Unwritable' })
+      .catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(Error)
+    expect(isConflict(failed)).toBe(false)
   })
 
   it('nothing private crosses the wire in the clear', async () => {

@@ -127,10 +127,15 @@ function toStoredChat(c: DesktopConversation, mine?: StoredChat): StoredChat {
   }
 }
 
-/** Union of the local library and the desktop's list. Pure; neither input is modified. */
+/**
+ * Union of the local library and the desktop's list. Pure; neither input is modified.
+ * `refused`: chats whose local edit the desktop refused (REFUSED_KEY). Their local copy stays,
+ * whatever the desktop holds, until the desktop takes it.
+ */
 export function mergeLibrary(
   local: ChatLibrary,
-  remote: readonly DesktopConversation[]
+  remote: readonly DesktopConversation[],
+  refused: readonly string[] = []
 ): MergeResult {
   const byId = new Map<string, StoredChat>(local.chats.map((c) => [c.id, c]))
   const remoteOrigin = new Map<string, ConversationOrigin>()
@@ -141,7 +146,7 @@ export function mergeLibrary(
     }
     remoteOrigin.set(c.id, c.origin)
     const mine = byId.get(c.id)
-    if (mine === undefined || c.updatedAt > mine.updatedAt) {
+    if (mine === undefined || (c.updatedAt > mine.updatedAt && !refused.includes(c.id))) {
       byId.set(c.id, toStoredChat(c, mine))
     }
   }
@@ -159,7 +164,8 @@ export function mergeLibrary(
  */
 export function chatsToPush(
   local: ChatLibrary,
-  remote: readonly DesktopConversation[]
+  remote: readonly DesktopConversation[],
+  refused: readonly string[] = []
 ): StoredChat[] {
   const theirs = new Map<string, number>()
   for (const raw of remote) {
@@ -170,7 +176,7 @@ export function chatsToPush(
   }
   return local.chats.filter((c) => {
     const at = theirs.get(c.id)
-    return at === undefined || c.updatedAt > at
+    return at === undefined || c.updatedAt > at || refused.includes(c.id)
   })
 }
 
@@ -218,16 +224,37 @@ export function withoutDeleted<T extends { readonly id?: unknown }>(
 }
 
 /**
- * One sync, decided against the deletions known now. A chat deleted while the desktop's list was
- * on its way stays deleted: it is left out of the local library, out of what came back, and out of
- * what is sent back.
+ * Chats whose local edit the desktop refused (an Edit or Regenerate that rewrote turns the
+ * desktop has moved on from). The rule: the local copy stays and is sent at every sync, and no
+ * desktop copy replaces it, however new, until the desktop takes it. Never lost in silence.
+ */
+export const REFUSED_KEY = 'offgrid.chat-refused.v1'
+
+export function parseRefused(raw: unknown): string[] {
+  return ids(raw).slice(0, DELETED_CAP)
+}
+
+/** After a send: refused keeps the chat marked, taken clears it. */
+export function markRefused(refused: readonly string[], id: string, isRefused: boolean): string[] {
+  const rest = refused.filter((r) => r !== id)
+  return isRefused ? [id, ...rest].slice(0, DELETED_CAP) : rest
+}
+
+/**
+ * One sync, decided against the deletions and refused edits known now. A chat deleted while the
+ * desktop's list was on its way stays deleted: it is left out of the local library, out of what
+ * came back, and out of what is sent back. A refused edit stays local and is sent again.
  */
 export function planSync(
   local: ChatLibrary,
   remote: readonly DesktopConversation[],
-  deleted: DeletedChats
+  marks: { readonly deleted: DeletedChats; readonly refused?: readonly string[] }
 ): MergeResult & { readonly push: StoredChat[] } {
+  const { deleted, refused = [] } = marks
   const kept: ChatLibrary = { ...local, chats: withoutDeleted(local.chats, deleted) }
   const theirs = withoutDeleted(remote, deleted)
-  return { ...mergeLibrary(kept, theirs), push: chatsToPush(kept, theirs) }
+  return {
+    ...mergeLibrary(kept, theirs, refused),
+    push: chatsToPush(kept, theirs, refused)
+  }
 }

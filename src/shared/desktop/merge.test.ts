@@ -143,7 +143,7 @@ describe('planSync', () => {
     const local = lib(chat('gone', 9), chat('kept', 2))
     const theirs = [remote('gone', 3), remote('kept', 1)]
     const deleted = rememberDeleted(parseDeleted(undefined), ['gone'], true)
-    const plan = planSync(local, theirs, deleted)
+    const plan = planSync(local, theirs, { deleted })
     expect(plan.library.chats.map((c) => c.id)).toEqual(['kept'])
     expect(plan.push.map((c) => c.id)).toEqual(['kept'])
   })
