@@ -14,7 +14,7 @@ import { cached, createSelectingLink, probeBridge } from '@shared/desktop/select
 import { createStubLink } from '@shared/desktop/stub-link'
 import type { DesktopLink, KeyValueStore } from '@shared/desktop/link'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
-import { fetchTransport } from './transport'
+import { fetchTransport, gatewayAddress } from './transport'
 
 const DB = 'offgrid-bridge'
 const STORE = 'identity'
@@ -77,6 +77,6 @@ export const desktop: DesktopLink = createSelectingLink({
   demo: () => createStubLink(storage, Date.now, { deviceName }),
   demoEnabled: async () =>
     parsePrefs((await browser.storage.local.get(PREFS_KEY))[PREFS_KEY]).desktopDemo,
-  bridgeUp: cached(probeBridge(fetchTransport), Date.now),
+  bridgeUp: cached(probeBridge(fetchTransport), Date.now, { key: gatewayAddress }),
   deviceName
 })

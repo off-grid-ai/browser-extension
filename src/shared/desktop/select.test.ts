@@ -42,12 +42,22 @@ describe('cached', () => {
   it('asks once per window', async () => {
     let t = 0
     const check = vi.fn(async () => true)
-    const c = cached(check, () => t, 100)
+    const c = cached(check, () => t, { ttl: 100 })
     await c()
     await c()
     expect(check).toHaveBeenCalledTimes(1)
     t = 100
     await c()
+    expect(check).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again at once when the desktop address changes', async () => {
+    let address = 'http://192.0.2.10:7878/v1'
+    const check = vi.fn(async () => address.includes('192.0.2.20'))
+    const c = cached(check, () => 0, { key: async () => address })
+    expect(await c()).toBe(false)
+    address = 'http://192.0.2.20:7878/v1'
+    expect(await c()).toBe(true)
     expect(check).toHaveBeenCalledTimes(2)
   })
 })

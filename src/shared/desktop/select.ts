@@ -39,12 +39,20 @@ export function probeBridge(transport: Transport, baseUrl = DEFAULT_GATEWAY) {
   }
 }
 
-/** Remember a yes/no for `ttl` ms. */
-export function cached(check: () => Promise<boolean>, now: () => number, ttl = PROBE_TTL_MS) {
-  let last: { at: number; value: Promise<boolean> } | null = null
-  return (): Promise<boolean> => {
-    if (!last || now() - last.at >= ttl) {
-      last = { at: now(), value: check() }
+/**
+ * Remember a yes/no for `ttl` ms, per `key` (the desktop's address): a changed address is a
+ * different desktop, so it is asked at once instead of reusing the last one's answer.
+ */
+export function cached(
+  check: () => Promise<boolean>,
+  now: () => number,
+  { ttl = PROBE_TTL_MS, key = async () => '' }: { ttl?: number; key?: () => Promise<string> } = {}
+) {
+  let last: { key: string; at: number; value: Promise<boolean> } | null = null
+  return async (): Promise<boolean> => {
+    const current = await key()
+    if (!last || last.key !== current || now() - last.at >= ttl) {
+      last = { key: current, at: now(), value: check() }
     }
     return last.value
   }
