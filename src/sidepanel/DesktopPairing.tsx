@@ -5,6 +5,8 @@
 // confirms them in the desktop's own window. Matching words mean nothing sat in between.
 
 import { useCallback, useEffect, useState } from 'react'
+import browser from 'webextension-polyfill'
+import { PREFS_KEY } from '@shared/prefs/prefs'
 import { Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkState } from '@shared/desktop/link'
 import { featureRows } from '@shared/desktop/summary'
@@ -23,6 +25,11 @@ export function usePairing(onPaired?: () => void) {
   }, [])
   useEffect(() => {
     void refresh()
+    const changed = (changes: Record<string, browser.Storage.StorageChange>) => {
+      if (changes[PREFS_KEY]) void refresh()
+    }
+    browser.storage.local.onChanged.addListener(changed)
+    return () => browser.storage.local.onChanged.removeListener(changed)
   }, [refresh])
 
   // While the desktop shows its dialog, watch for the answer.
@@ -66,7 +73,7 @@ function PrimaryButton(props: { onClick: () => void; children: string }) {
 
 /** The pairing flow, whatever state the link is in. */
 export function PairingCard(props: { onPaired?: () => void }) {
-  const { state, code, error, pair } = usePairing(props.onPaired)
+  const { state, code, error, pair, refresh } = usePairing(props.onPaired)
   if (!state) {
     return (
       <p className="flex items-center gap-2 text-meta text-text-muted">
@@ -76,10 +83,14 @@ export function PairingCard(props: { onPaired?: () => void }) {
   }
   if (state.mode === 'unavailable') {
     return (
-      <p className="text-meta leading-relaxed text-text-muted">
-        Open Off Grid AI Desktop on this computer to pair. If it is open, update it to the latest
-        version.
-      </p>
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-h3 leading-relaxed text-text-secondary">
+          Check the desktop address in General settings. Start Off Grid AI Desktop at that address,
+          connect the private network, then try again. If it is running, update it to the latest
+          version.
+        </p>
+        <PrimaryButton onClick={() => void refresh()}>Retry</PrimaryButton>
+      </div>
     )
   }
   if (state.pairing === 'waiting' && code) {
@@ -162,8 +173,8 @@ export function DesktopSettings(props: {
         </ul>
       )}
       <p className="pt-3 text-meta leading-relaxed text-text-muted">
-        The link is end-to-end encrypted with a key that never leaves this browser, over loopback
-        only. This browser does not count toward your synced device limit.
+        Paired requests are encrypted between this browser and Off Grid AI Desktop. This browser
+        does not count toward your synced device limit.
       </p>
       {(state.mode === 'unavailable' || state.mode === 'stub') && (
         <Row

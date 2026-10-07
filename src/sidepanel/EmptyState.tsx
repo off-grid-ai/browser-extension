@@ -69,7 +69,8 @@ export function EmptyState(props: {
         <div>
           <h2 className="text-[18px] font-light tracking-tight text-text">What can I help with?</h2>
           <p className="mt-1 text-meta leading-relaxed text-text-muted">
-            Runs on your machine through Off Grid AI Desktop. Nothing leaves 127.0.0.1.
+            Uses your selected Off Grid AI Desktop. Model requests follow its local or remote model
+            settings.
           </p>
         </div>
       </div>

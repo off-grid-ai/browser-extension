@@ -31,15 +31,24 @@ function useGatewaySettings() {
   const pending = useRef<SettingsPatch>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    void rpc<SettingsResult>({ type: 'settings.get' }).then((r) => {
-      if (r?.ok) {
-        setSettings(r.value)
-      } else {
-        setStatus(r?.error.message ?? 'Off Grid AI Desktop is not reachable.')
-      }
-    })
+  const refresh = useCallback(async () => {
+    setStatus(null)
+    const r = await rpc<SettingsResult>({ type: 'settings.get' })
+    if (r?.ok) {
+      setSettings(r.value)
+    } else {
+      setStatus(
+        r && !r.ok && r.error.kind === 'gateway-unreachable'
+          ? 'Cannot reach Off Grid AI Desktop. Check the connection address and private network, then select Retry.'
+          : (r?.error.message ??
+              'Cannot reach Off Grid AI Desktop. Start the desktop app, then select Retry.')
+      )
+    }
   }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   // Optimistic: the control moves immediately, the write is debounced so a dragged slider
   // sends one request, not fifty. A reload-triggering change says so while it applies.
@@ -64,20 +73,34 @@ function useGatewaySettings() {
     }, SAVE_DELAY_MS)
   }, [])
 
-  return { settings, status, change }
+  return { settings, status, change, refresh }
 }
 
-export function TextSettings() {
-  const { settings, status, change } = useGatewaySettings()
+export function TextSettings(props: { remote?: boolean }) {
+  const { settings, status, change, refresh } = useGatewaySettings()
   if (!settings) {
     return (
-      <p role="status" className="flex items-center gap-2 pt-4 text-meta text-text-muted">
-        {status ?? (
-          <>
-            <Spinner /> Loading settings
-          </>
+      <div className="flex flex-col items-start gap-3 pt-4">
+        <p
+          role="status"
+          className="flex items-center gap-2 text-h3 leading-relaxed text-text-secondary"
+        >
+          {status ?? (
+            <>
+              <Spinner /> Loading settings
+            </>
+          )}
+        </p>
+        {status && (
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="og-press rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10"
+          >
+            Retry
+          </button>
         )}
-      </p>
+      </div>
     )
   }
   const sampling = NUMERIC_SETTINGS.filter((s) => !s.reloads)
@@ -89,109 +112,116 @@ export function TextSettings() {
           {status}
         </p>
       )}
-      <SectionLabel>Generation</SectionLabel>
-      {sampling.map((s) => (
-        <Slider
-          key={s.key}
-          label={s.label}
-          min={s.min}
-          max={s.max}
-          step={s.step}
-          value={settings[s.key] ?? s.fallback ?? s.min}
-          onChange={(v) => change({ [s.key]: v })}
-          {...(s.hint ? { hint: s.hint } : {})}
-        />
-      ))}
-      <Row label="Context window" hint="16K suits page questions and chat">
-        <Select
-          label="Context window"
-          value={settings.ctxSize ?? 16384}
-          options={contextOptions(settings.modelMaxCtx).map((n) => ({
-            value: n,
-            label: `${n / 1024}K`
-          }))}
-          onChange={(v) => change(withBudgetFit(settings, { ctxSize: v }))}
-        />
-      </Row>
-      <Row label="Max output">
-        <Select
-          label="Max output"
-          value={settings.maxTokens ?? 0}
-          options={MAX_OUTPUT_TOKENS.map((n) => ({ value: n, label: n === 0 ? 'Auto' : `${n}` }))}
-          onChange={(v) => change(withBudgetFit(settings, { maxTokens: v }))}
-        />
-      </Row>
-      <Row
-        label="Thinking budget"
-        hint={
-          settings.reasoningBudget
-            ? 'At the cap the model stops thinking and answers'
-            : 'No cap: a thinking model may use the whole reply'
-        }
-      >
-        <Select
+      {props.remote && (
+        <p className="pt-3 text-h3 leading-relaxed text-text-secondary">
+          Text settings are read-only for remote desktops. Change them in Off Grid AI Desktop.
+        </p>
+      )}
+      <fieldset disabled={props.remote}>
+        <SectionLabel>Generation</SectionLabel>
+        {sampling.map((s) => (
+          <Slider
+            key={s.key}
+            label={s.label}
+            min={s.min}
+            max={s.max}
+            step={s.step}
+            value={settings[s.key] ?? s.fallback ?? s.min}
+            onChange={(v) => change({ [s.key]: v })}
+            {...(s.hint ? { hint: s.hint } : {})}
+          />
+        ))}
+        <Row label="Context window" hint="16K suits page questions and chat">
+          <Select
+            label="Context window"
+            value={settings.ctxSize ?? 16384}
+            options={contextOptions(settings.modelMaxCtx).map((n) => ({
+              value: n,
+              label: `${n / 1024}K`
+            }))}
+            onChange={(v) => change(withBudgetFit(settings, { ctxSize: v }))}
+          />
+        </Row>
+        <Row label="Max output">
+          <Select
+            label="Max output"
+            value={settings.maxTokens ?? 0}
+            options={MAX_OUTPUT_TOKENS.map((n) => ({ value: n, label: n === 0 ? 'Auto' : `${n}` }))}
+            onChange={(v) => change(withBudgetFit(settings, { maxTokens: v }))}
+          />
+        </Row>
+        <Row
           label="Thinking budget"
-          value={settings.reasoningBudget ?? 0}
-          options={reasoningBudgetOptions(settings).map((n) => ({
-            value: n,
-            label: reasoningBudgetLabel(n)
-          }))}
-          onChange={(v) => change({ reasoningBudget: v })}
-        />
-      </Row>
-      <SectionLabel>System prompt</SectionLabel>
-      <textarea
-        aria-label="System prompt"
-        defaultValue={settings.systemPrompt ?? ''}
-        onBlur={(e) => {
-          if (e.target.value !== (settings.systemPrompt ?? '')) {
-            change({ systemPrompt: e.target.value })
+          hint={
+            settings.reasoningBudget
+              ? 'At the cap the model stops thinking and answers'
+              : 'No cap: a thinking model may use the whole reply'
           }
-        }}
-        rows={4}
-        placeholder="Instructions every chat starts with"
-        className="w-full resize-y rounded-md border border-border-light bg-background p-2 text-h3 text-text-secondary placeholder:text-text-disabled focus:border-primary focus:outline-none"
-      />
-      <SectionLabel>Advanced (reloads the model)</SectionLabel>
-      <Row label="KV cache">
-        <div className="flex gap-1">
-          {KV_CACHE_TYPES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={settings.kvCacheType === t}
-              onClick={() => change({ kvCacheType: t })}
-              className={`rounded-md border px-2 py-0.5 text-meta ${
-                settings.kvCacheType === t
-                  ? 'border-primary text-primary'
-                  : 'border-border-light text-text-muted hover:text-text-secondary'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </Row>
-      <Row label="FlashAttention" hint="Required by a quantized KV cache">
-        <Toggle
-          label="FlashAttention"
-          checked={settings.flashAttn ?? false}
-          onChange={(v) => change({ flashAttn: v })}
+        >
+          <Select
+            label="Thinking budget"
+            value={settings.reasoningBudget ?? 0}
+            options={reasoningBudgetOptions(settings).map((n) => ({
+              value: n,
+              label: reasoningBudgetLabel(n)
+            }))}
+            onChange={(v) => change({ reasoningBudget: v })}
+          />
+        </Row>
+        <SectionLabel>System prompt</SectionLabel>
+        <textarea
+          aria-label="System prompt"
+          defaultValue={settings.systemPrompt ?? ''}
+          onBlur={(e) => {
+            if (e.target.value !== (settings.systemPrompt ?? '')) {
+              change({ systemPrompt: e.target.value })
+            }
+          }}
+          rows={4}
+          placeholder="Instructions every chat starts with"
+          className="w-full resize-y rounded-md border border-border-light bg-background p-2 text-h3 text-text-secondary placeholder:text-text-disabled focus:border-primary focus:outline-none"
         />
-      </Row>
-      <SpeculativeRows settings={settings} change={change} />
-      {advanced.map((s) => (
-        <Slider
-          key={s.key}
-          label={s.label}
-          min={s.min}
-          max={s.max}
-          step={s.step}
-          value={settings[s.key] ?? s.fallback ?? s.min}
-          onChange={(v) => change({ [s.key]: v })}
-          {...(s.hint ? { hint: s.hint } : {})}
-        />
-      ))}
+        <SectionLabel>Advanced (reloads the model)</SectionLabel>
+        <Row label="KV cache">
+          <div className="flex gap-1">
+            {KV_CACHE_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={settings.kvCacheType === t}
+                onClick={() => change({ kvCacheType: t })}
+                className={`rounded-md border px-2 py-0.5 text-meta ${
+                  settings.kvCacheType === t
+                    ? 'border-primary text-primary'
+                    : 'border-border-light text-text-muted hover:text-text-secondary'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label="FlashAttention" hint="Required by a quantized KV cache">
+          <Toggle
+            label="FlashAttention"
+            checked={settings.flashAttn ?? false}
+            onChange={(v) => change({ flashAttn: v })}
+          />
+        </Row>
+        <SpeculativeRows settings={settings} change={change} />
+        {advanced.map((s) => (
+          <Slider
+            key={s.key}
+            label={s.label}
+            min={s.min}
+            max={s.max}
+            step={s.step}
+            value={settings[s.key] ?? s.fallback ?? s.min}
+            onChange={(v) => change({ [s.key]: v })}
+            {...(s.hint ? { hint: s.hint } : {})}
+          />
+        ))}
+      </fieldset>
     </>
   )
 }

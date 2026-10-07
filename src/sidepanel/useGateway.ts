@@ -37,7 +37,7 @@ export interface GatewayInfo {
   switchTo(id: string): Promise<string | null>
 }
 
-export function useGateway(): GatewayInfo {
+export function useGateway(address?: string): GatewayInfo {
   const [state, setState] = useState<GatewayState>('checking')
   const [all, setAll] = useState<Model[]>([])
   const [modelId, setModelId] = useState('')
@@ -46,8 +46,9 @@ export function useGateway(): GatewayInfo {
   const [choices, setChoices] = useState<TextModelChoices | null>(null)
   const [switching, setSwitching] = useState<string | null>(null)
 
-  const loadChoices = useCallback(async () => {
+  const loadChoices = useCallback(async (isCancelled: () => boolean = () => false) => {
     const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
+    if (isCancelled()) return
     setChoices(inventory?.ok ? textModelChoices(inventory.value) : null)
   }, [])
 
@@ -73,12 +74,19 @@ export function useGateway(): GatewayInfo {
 
   useEffect(() => {
     let cancelled = false
+    setState('checking')
+    setAll([])
+    setModelId('')
+    setToolSupport({})
+    setChoices(null)
+    setSwitching(null)
+    setProblem(null)
     probe(() => cancelled)
-    void loadChoices()
+    void loadChoices(() => cancelled)
     return () => {
       cancelled = true
     }
-  }, [probe, loadChoices])
+  }, [probe, loadChoices, address])
 
   const switchTo = useCallback(
     async (id: string): Promise<string | null> => {

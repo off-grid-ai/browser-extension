@@ -1,5 +1,4 @@
-// Settings, laid out like Off Grid AI Desktop's: its tabs (Text, Image, Voice, Transcription,
-// Remote, Tasks, Tools, Connectors), then Desktop (the link) and General (this panel).
+// Settings use the desktop's tabs within the narrow browser panel.
 //
 //   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
@@ -12,6 +11,8 @@
 //
 
 import { useEffect, useId, useState } from 'react'
+import browser from 'webextension-polyfill'
+import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
 import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
@@ -64,6 +65,9 @@ export interface SettingsScreenProps {
 export function SettingsScreen(props: SettingsScreenProps) {
   const [tab, setTab] = useState<Tab>('text')
   const tabsId = useId()
+  const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(
+    new URL(configuredGateway(props.prefs.desktopAddress)).hostname
+  )
   return (
     <Screen title="Settings" onBack={props.onBack}>
       <div className="og-settings-tabs px-3 pt-3">
@@ -76,7 +80,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         />
       </div>
       <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
-        {tab === 'text' && <TextSettings />}
+        {tab === 'text' && <TextSettings remote={remote} />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'image' && <ImageSettings />}
         {tab === 'transcription' && <TranscriptionSettings />}
@@ -99,7 +103,7 @@ function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) 
   return (
     <>
       <SectionLabel>Read aloud</SectionLabel>
-      <Row label="Voice" hint="Kokoro, running on your machine">
+      <Row label="Voice" hint="Kokoro, running on your selected desktop">
         {voices === null ? (
           <Spinner />
         ) : (
@@ -135,6 +139,34 @@ function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) 
 }
 
 function GeneralSettings(props: SettingsScreenProps) {
+  const [address, setAddress] = useState(() => configuredGateway(props.prefs.desktopAddress))
+  const [connectionNotice, setConnectionNotice] = useState<string | null>(null)
+  useEffect(() => {
+    setAddress(configuredGateway(props.prefs.desktopAddress))
+  }, [props.prefs.desktopAddress])
+  const saveAddress = async () => {
+    const endpoint = desktopEndpoint(address)
+    if (!endpoint) {
+      setConnectionNotice('Enter a desktop IP address or machine name, with an optional port.')
+      return
+    }
+    try {
+      const allowed = await browser.permissions.request({
+        origins: [`${new URL(endpoint).origin}/*`]
+      })
+      if (!allowed) {
+        setConnectionNotice(
+          'Browser access was not granted. The connection address was not changed.'
+        )
+        return
+      }
+      props.onPrefs({ desktopAddress: endpoint })
+      setAddress(endpoint)
+      setConnectionNotice('Address saved. Open Desktop settings to check the link or pair.')
+    } catch {
+      setConnectionNotice('Could not save the connection address. Try again.')
+    }
+  }
   return (
     <>
       <SectionLabel>Appearance</SectionLabel>
@@ -165,14 +197,39 @@ function GeneralSettings(props: SettingsScreenProps) {
       <SectionLabel>Data</SectionLabel>
       <Row
         label="Chats on this device"
-        hint={`${props.chatCount} saved in this browser. When paired, they also sync to Off Grid AI Desktop over the local link.`}
+        hint={`${props.chatCount} saved in this browser. When paired, they also sync to your selected Off Grid AI Desktop.`}
         children={null}
       />
       <SectionLabel>Connection</SectionLabel>
-      <p className="text-meta leading-relaxed text-text-muted">
-        Gateway: 127.0.0.1:7878 (Off Grid AI Desktop). host_permissions lists loopback and nothing
-        else, so this extension cannot reach a remote server.
+      <label className="flex flex-col gap-2">
+        <span className="text-h3 text-text-secondary">Desktop address</span>
+        <input
+          aria-label="Desktop address"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          placeholder="100.100.12.42:7878"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className="min-w-0 w-full rounded-md border border-border-light bg-background px-3 py-2 text-h3 text-text focus:border-primary focus:outline-none"
+        />
+      </label>
+      <p className="mt-2 text-h3 leading-relaxed text-text-secondary">
+        Use this computer, a LAN IP address, or the desktop's Tailscale address. Connect both
+        devices to the same private network. The default port is 7878.
       </p>
+      <button
+        type="button"
+        onClick={() => void saveAddress()}
+        className="og-press mt-3 rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10"
+      >
+        Save address
+      </button>
+      {connectionNotice && (
+        <p role="status" className="mt-2 text-h3 leading-relaxed text-text-secondary">
+          {connectionNotice}
+        </p>
+      )}
     </>
   )
 }

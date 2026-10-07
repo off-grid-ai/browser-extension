@@ -42,7 +42,7 @@ export function Panel() {
   // The vault search the in-field menu asked for; `at` remounts the vault for a new one.
   const vaultSearch = usePanelRoute(useCallback(() => setView('vault'), []))
   const [prefs, setPrefs] = usePrefs()
-  const gateway = useGateway()
+  const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
   const chat = useChat()
