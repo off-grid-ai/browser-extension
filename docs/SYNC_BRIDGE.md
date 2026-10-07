@@ -71,8 +71,9 @@ the vault screen. It never decides entitlement itself.
 
 ## Defence in layers
 
-- **Loopback only.** The route refuses any non-loopback peer, though the gateway listens on
-  every interface for phones.
+- **Private peers only.** The route accepts loopback, LAN and Tailscale peers using Shared Sync's
+  route validation. Public peer IPs are refused. The extension defaults to loopback; Settings >
+  General > Connection can save a private desktop address after a browser permission grant.
 - **Web pages cannot reach it.** Any request with an `http(s)` Origin is refused; pairing
   additionally requires a `chrome-extension://` or `moz-extension://` origin. CORS answers
   only the extension origin, never `*`.
@@ -93,7 +94,7 @@ browser** in OGAD, and **Let Off Grid AI tasks use this browser** on in the exte
 
 ```
 extension worker                         desktop gateway
-  WS /v1/extension/socket?d=<deviceId>  ->  loopback peer + extension Origin only
+  WS /v1/extension/socket?d=<deviceId>  ->  private peer + extension Origin only
   sealed hello {nonce, ts}              ->  stale / replayed / unknown device: closed
                                         <-  sealed answer {nonce}, bound to the browser nonce
   sealed frames, numbered per direction <-> commands down, replies + CDP events up
@@ -103,6 +104,10 @@ extension worker                         desktop gateway
   frame's AAD names the device, this link (both nonces), the direction and the sequence
   number, so a repeated, reordered, reflected or foreign frame drops the link. Shared code:
   `src/shared/bridge/socket.ts` = OGAD `extension-bridge/bridge-socket-protocol.ts`.
+- **Same desktop, another route.** A saved private address changes the HTTP and WebSocket
+  destination, not the pairing identity or wire protocol. The old live socket closes when the
+  address changes. A different desktop cannot answer sealed requests under the existing key;
+  pairing there needs its native confirmation. Text settings writes remain localhost-only.
 - **Same Playwright loop.** OGAD presents the browser tab to its existing CDP relay as a page
   (`browser/extension-tab-pages.ts`), so the semantic loop, guard, task history, progress
   and Stop are the in-app ones (`browser/extension-browser-host.ts`). A page that needs the

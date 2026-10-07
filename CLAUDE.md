@@ -9,7 +9,8 @@ restated here rather than linked, so this file is self-sufficient. Where the ext
 ## What this is
 
 A **thin client** for the desktop app's OpenAI-compatible gateway (`http://127.0.0.1:7878/v1`).
-It runs no inference. It has no cloud. Its only permitted network destination is loopback.
+It runs no inference. It has no cloud service of its own. The default desktop address is
+loopback; a user can save a LAN or Tailscale desktop address and grant optional host access.
 
 Three contexts plus the toolbar icon, one rule each:
 
@@ -196,7 +197,9 @@ it is asked for.
 
 ## Security — the rules that are not negotiable
 
-- **Loopback only.** Never add a remote host to `host_permissions`. Never add `<all_urls>`.
+- **Local by default.** Required `host_permissions` stay loopback-only. Custom desktop addresses
+  use optional host access granted when the user saves the address. The desktop bridge admits only
+  loopback, LAN and Tailscale peers and keeps native pairing confirmation and sealed messages.
 - **No remote code.** No CDN scripts, no `eval`, no `new Function`, no remotely-fetched config.
   MV3 forbids it and so do we.
 - **Content scripts never hold credentials or a network handle.** Everything goes through the

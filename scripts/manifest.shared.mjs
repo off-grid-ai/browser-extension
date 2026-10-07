@@ -149,7 +149,7 @@ export function buildManifest(target) {
         id: 'extension@getoffgridai.co',
         strict_min_version: '128.0',
         // AMO's data-collection declaration. Nothing is collected or transmitted: the only
-        // network destination is the user's own loopback gateway.
+        // gateway destination is the user's selected desktop.
         data_collection_permissions: { required: ['none'] }
       }
     }

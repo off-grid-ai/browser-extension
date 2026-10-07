@@ -55,13 +55,21 @@ already serves at `http://127.0.0.1:7878/v1`.
 
 That split is the point. The desktop app owns the models, the weights, and the hardware
 acceleration; the extension owns the page. Nothing routes through a server we own, there is no
-account, and the only network destination the manifest permits is your own loopback address.
+account. The default desktop address is loopback. You can select a desktop on your LAN or
+Tailscale network in Settings > General > Connection.
 
 - **Zero model weights in the extension** — the download is under a megabyte.
 - **Every modality the desktop has** — text, vision, and speech arrive for free as the gateway
   gains them.
-- **Loopback-only by manifest.** `host_permissions` lists `127.0.0.1:7878` and nothing else, so
-  the extension is incapable of talking to a remote server even if it wanted to.
+- **Local access by default.** Required gateway permissions cover loopback. Saving another
+  desktop address requests optional browser access to that host.
+
+For a remote desktop, enter its IP address or machine name, with an optional port, and select
+Save address. For example, `100.100.12.42:7878`. Connect both computers to the same private
+network, then open Settings > Desktop and pair. Confirm the matching words on that desktop.
+The remote desktop needs the bridge update that accepts private peers. Changing the route to
+the same desktop keeps its existing pairing keys. Another desktop requires its own pairing.
+Text settings can be read remotely, but must be changed in the desktop app.
 
 ## How it works
 
@@ -181,7 +189,7 @@ Stack: TypeScript + React 19 + Tailwind v4 on Vite, MV3 for both targets via
 ```
 src/
   background/     service worker — the ONLY network caller
-    transport.ts    the one real Transport: fetch to loopback, streamed
+    transport.ts    the one real Transport: fetch to the selected desktop, streamed
     tab-access.ts   page text + screenshot capture under activeTab
   content/        per-tab script, injected on demand — page text extraction
   sidepanel/      the chat surface
@@ -216,13 +224,14 @@ the generated manifests are asserted loopback-only on every push
 
 ## Privacy
 
-The page content you act on is sent to `127.0.0.1` and nowhere else. There is no telemetry, no
-analytics, no remote config, and no account. `host_permissions` is loopback-only, which is a
-mechanism rather than a promise — you can verify it in `scripts/build-manifest.mjs` and in the
-generated `dist/*/manifest.json`.
+Page content goes to the desktop address selected in Settings. That desktop's selected model
+determines whether inference runs there or on a remote model server. There is no telemetry,
+analytics, or account. Required `host_permissions` remain loopback-only; optional access to a
+custom desktop is requested when you save its address.
 
 The extension requests `activeTab` (page text, only on your action) and `storage` (your settings,
-locally). It does not request `<all_urls>`, history, cookies, or downloads.
+locally). All-sites access is optional for browser tasks and automatic vault fills. History,
+cookies, and downloads access are not requested.
 
 ## Contributing
 
