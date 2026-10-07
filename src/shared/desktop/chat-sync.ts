@@ -37,6 +37,7 @@ import {
 
 /** The lock every library change takes, in the worker and the panel alike. */
 export const LIBRARY_LOCK = 'offgrid.chat-library'
+/** One chat's writes to the desktop, uploads and its delete, one at a time in order. */
 const sendLock = (id: string) => `offgrid.chat-send:${id}`
 
 /** One change to the library, as the panel asks for it. */
@@ -182,11 +183,16 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
       return true
     })
 
-  /** Delete on the desktop what was deleted here while it was out of reach. */
+  /**
+   * Delete on the desktop what was deleted here, including while it was out of reach. Each delete
+   * takes the chat's send lock, so it lands after any upload of that chat already on its way and
+   * stays pending until then: an earlier upload can never bring the chat back on the desktop.
+   * Uploads after it read the deleted list and send nothing.
+   */
   const settleDeletes = async () => {
     const { deleted } = await read()
     const results = await Promise.allSettled(
-      deleted.pending.map((id) => desktop.deleteConversation(id))
+      deleted.pending.map((id) => lock(sendLock(id), () => desktop.deleteConversation(id)))
     )
     const done = deleted.pending.filter((_, i) => results[i]!.status === 'fulfilled')
     if (done.length) {

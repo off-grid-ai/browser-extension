@@ -179,6 +179,41 @@ describe('chat sync and library changes', () => {
   })
 })
 
+describe('a delete while an upload is on its way', () => {
+  it('lands after the upload, so the upload cannot bring the chat back on the desktop', async () => {
+    const desk = fakeDesktop()
+    const onDesktop = new Set<string>()
+    let releasePut!: () => void
+    const putHeld = new Promise<void>((r) => (releasePut = r))
+    let putStarted!: () => void
+    const putReached = new Promise<void>((r) => (putStarted = r))
+    desk.link.putConversation = async (c) => {
+      putStarted()
+      await putHeld
+      onDesktop.add(c.id)
+    }
+    desk.link.deleteConversation = async (id) => void onDesktop.delete(id)
+    const { mem, sync } = setup(
+      { [LIBRARY_KEY]: library({ id: 'chat-d', turns: [question], at: 10 }) },
+      desk
+    )
+    const save: LibraryChange = { kind: 'save', id: 'chat-d', turns: [question, answer], at: 20 }
+    await sync.change(save)
+    const uploading = sync.share(save)
+    await putReached
+
+    const remove: LibraryChange = { kind: 'remove', id: 'chat-d' }
+    await sync.change(remove)
+    const deleting = sync.share(remove)
+    await new Promise((r) => setTimeout(r, 0))
+    releasePut()
+    await Promise.allSettled([uploading, deleting])
+
+    expect(onDesktop.has('chat-d')).toBe(false)
+    expect(mem.deleted().pending).toEqual([])
+  })
+})
+
 describe('an edit the desktop refuses', () => {
   it('stays local, is sent again, and is not overwritten by a newer desktop copy', async () => {
     const edited: PersistedTurn = { role: 'user', content: 'What is synthetic data, briefly?' }
