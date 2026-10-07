@@ -111,15 +111,22 @@ export function deleteChat(library: ChatLibrary, id: string): ChatLibrary {
   return { version: 2, chats: library.chats.filter((c) => c.id !== id) }
 }
 
-export function renameChat(library: ChatLibrary, id: string, title: string): ChatLibrary {
+/**
+ * A new title is an edit like any other: it moves `updatedAt` on, so a sync sends it and it wins
+ * over a desktop copy from before it. The chat moves to the front, keeping the library newest first.
+ */
+export function renameChat(
+  library: ChatLibrary,
+  { id, title }: { id: string; title: string },
+  now: number
+): ChatLibrary {
   const clean = title.replace(/\s+/g, ' ').trim()
-  if (!clean) {
+  const chat = library.chats.find((c) => c.id === id)
+  if (!clean || !chat) {
     return library
   }
-  return {
-    version: 2,
-    chats: library.chats.map((c) => (c.id === id ? { ...c, title: clean } : c))
-  }
+  const rest = library.chats.filter((c) => c.id !== id)
+  return { version: 2, chats: [{ ...chat, title: clean, updatedAt: now }, ...rest] }
 }
 
 function parseChat(raw: unknown): StoredChat | null {

@@ -143,7 +143,9 @@ describe('chat sync and library changes', () => {
       fakeDesktop([], false)
     )
     expect((await sync.pull()).library.chats.map((c) => c.id)).toEqual(['local-1'])
-    expect(await sync.share({ kind: 'rename', id: 'local-1', title: 'Renamed' })).toBe(false)
+    expect(await sync.share({ kind: 'rename', id: 'local-1', title: 'Renamed', at: 30 })).toBe(
+      false
+    )
     expect(desk.puts).toEqual([])
   })
 
@@ -160,7 +162,7 @@ describe('chat sync and library changes', () => {
     expect(await sync.share(remove)).toBe(true)
     expect(desk.deletes).toEqual(['gone'])
     expect(mem.deleted()).toEqual({ hidden: ['gone'], pending: [] })
-    expect(await sync.share({ kind: 'rename', id: 'gone', title: 'Back?' })).toBe(false)
+    expect(await sync.share({ kind: 'rename', id: 'gone', title: 'Back?', at: 30 })).toBe(false)
     expect(desk.puts).toEqual([])
   })
 
@@ -189,9 +191,16 @@ describe('applyLibraryChange', () => {
       at: 20
     })
     expect(saved.library.chats[0]).toMatchObject({ id: 'a', updatedAt: 20, title: 'a' })
-    const renamed = applyLibraryChange(saved, { kind: 'rename', id: 'a', title: '  New  name ' })
+    const renamed = applyLibraryChange(saved, {
+      kind: 'rename',
+      id: 'a',
+      title: '  New  name ',
+      at: 30
+    })
     expect(renamed.library.chats[0]?.title).toBe('New name')
-    expect(applyLibraryChange(renamed, { kind: 'rename', id: 'a', title: ' ' })).toEqual(renamed)
+    expect(applyLibraryChange(renamed, { kind: 'rename', id: 'a', title: ' ', at: 30 })).toEqual(
+      renamed
+    )
   })
 })
 
@@ -203,10 +212,11 @@ describe('parseLibraryChange', () => {
       turns: [question],
       at: 1
     })
-    expect(parseLibraryChange({ kind: 'rename', id: 'a', title: 't' })).toEqual({
+    expect(parseLibraryChange({ kind: 'rename', id: 'a', title: 't', at: 30 })).toEqual({
       kind: 'rename',
       id: 'a',
-      title: 't'
+      title: 't',
+      at: 30
     })
     expect(parseLibraryChange({ kind: 'remove', id: 'a' })).toEqual({ kind: 'remove', id: 'a' })
     expect(parseLibraryChange({ kind: 'clear' })).toEqual({ kind: 'clear' })
@@ -218,7 +228,8 @@ describe('parseLibraryChange', () => {
     { kind: 'save', id: 'a', turns: [{ role: 'system', content: 'x' }], at: 1 },
     { kind: 'save', id: 'a', turns: [question], at: Number.NaN },
     { kind: 'save', id: '', turns: [question], at: 1 },
-    { kind: 'rename', id: 'a', title: 3 },
+    { kind: 'rename', id: 'a', title: 3, at: 30 },
+    { kind: 'rename', id: 'a', title: 't' },
     { kind: 'remove' },
     { kind: 'merge' }
   ])('refuses %j', (raw) => {

@@ -114,7 +114,7 @@ export function saveChat(id: string, turns: readonly PersistedTurn[]): Promise<C
 
 /** A new title for one chat, here and on the desktop's chat list. A blank title changes nothing. */
 export function retitleChat(id: string, title: string): Promise<ChatLibrary> {
-  return applyInWorker({ kind: 'rename', id, title })
+  return applyInWorker({ kind: 'rename', id, title, at: Date.now() })
 }
 
 export function removeChat(id: string): Promise<ChatLibrary> {

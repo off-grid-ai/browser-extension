@@ -14,6 +14,7 @@ import {
   upsertChat,
   type ChatLibrary
 } from './library'
+import { chatsToPush, mergeLibrary } from '../desktop/merge'
 import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from './persisted'
 
 const u = (content: string): PersistedTurn => ({ role: 'user', content })
@@ -108,14 +109,24 @@ describe('deleteChat / renameChat', () => {
     expect(deleteChat(lib, 'a').chats.map((c) => c.id)).toEqual(['b'])
   })
 
-  it('renames, trimming whitespace', () => {
-    expect(renameChat(lib, 'a', '  Trip  plan ').chats.find((c) => c.id === 'a')?.title).toBe(
-      'Trip plan'
+  it('a rename is an edit: it is newer than any copy from before it', () => {
+    const renamed = renameChat(lib, { id: 'a', title: 'Synthetic title' }, 50)
+    expect(renamed.chats[0]).toMatchObject({ id: 'a', title: 'Synthetic title', updatedAt: 50 })
+    const remote = lib.chats.map((c) => ({ ...c, origin: 'browser' as const }))
+    expect(chatsToPush(renamed, remote).map((c) => c.id)).toEqual(['a'])
+    expect(mergeLibrary(renamed, remote).library.chats.find((c) => c.id === 'a')?.title).toBe(
+      'Synthetic title'
     )
   })
 
+  it('renames, trimming whitespace', () => {
+    expect(
+      renameChat(lib, { id: 'a', title: '  Trip  plan ' }, 3).chats.find((c) => c.id === 'a')?.title
+    ).toBe('Trip plan')
+  })
+
   it('ignores an empty rename', () => {
-    expect(renameChat(lib, 'a', '   ')).toBe(lib)
+    expect(renameChat(lib, { id: 'a', title: '   ' }, 3)).toBe(lib)
   })
 })
 

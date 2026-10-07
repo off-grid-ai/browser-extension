@@ -87,7 +87,7 @@ describe('parseRequest — requests with fields', () => {
   )
 
   it('accepts a chat library change only when it is a valid one', () => {
-    const change = { kind: 'rename', id: 'chat-1', title: 'Synthetic title' }
+    const change = { kind: 'rename', id: 'chat-1', title: 'Synthetic title', at: 30 }
     expect(parseRequest(envelope({ type: 'chats.change', change, extra: 1 }))).toEqual({
       type: 'chats.change',
       change

@@ -44,7 +44,7 @@ export type LibraryChange =
       readonly turns: readonly PersistedTurn[]
       readonly at: number
     }
-  | { readonly kind: 'rename'; readonly id: string; readonly title: string }
+  | { readonly kind: 'rename'; readonly id: string; readonly title: string; readonly at: number }
   | { readonly kind: 'remove'; readonly id: string }
   /** Clears this browser only: the desktop keeps its copies, and they do not sync back here. */
   | { readonly kind: 'clear' }
@@ -61,7 +61,7 @@ export function applyLibraryChange(state: LibraryState, change: LibraryChange): 
     case 'save':
       return { library: upsertChat(library, change, change.at), deleted }
     case 'rename':
-      return { library: renameChat(library, change.id, change.title), deleted }
+      return { library: renameChat(library, change, change.at), deleted }
     case 'remove':
       // Remembered so a sync never brings it back, and queued to delete on the desktop.
       return {
@@ -81,6 +81,7 @@ export function applyLibraryChange(state: LibraryState, change: LibraryChange): 
 }
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** A change from another context, validated and rebuilt. Null when it is not one. */
 export function parseLibraryChange(raw: unknown): LibraryChange | null {
@@ -92,13 +93,13 @@ export function parseLibraryChange(raw: unknown): LibraryChange | null {
     case 'save': {
       // The stored turn rule, so a change cannot write what storage would refuse to load.
       const turns = fromPersisted({ version: 1, turns: c.turns })
-      return isId(c.id) && turns && typeof c.at === 'number' && Number.isFinite(c.at)
+      return isId(c.id) && turns && isTime(c.at)
         ? { kind: 'save', id: c.id, turns, at: c.at }
         : null
     }
     case 'rename':
-      return isId(c.id) && typeof c.title === 'string'
-        ? { kind: 'rename', id: c.id, title: c.title }
+      return isId(c.id) && typeof c.title === 'string' && isTime(c.at)
+        ? { kind: 'rename', id: c.id, title: c.title, at: c.at }
         : null
     case 'remove':
       return isId(c.id) ? { kind: 'remove', id: c.id } : null
