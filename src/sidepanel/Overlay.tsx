@@ -18,7 +18,7 @@ export function Overlay(props: {
   onModelsChanged: () => void
   prefs: Prefs
   onPrefs: (change: Partial<Prefs>) => void
-  chat: { library: { chats: readonly unknown[] }; deleteAllChats: () => void }
+  chat: { library: { chats: readonly unknown[] } }
 }) {
   switch (props.view) {
     case 'vault':
@@ -44,7 +44,6 @@ export function Overlay(props: {
           prefs={props.prefs}
           onPrefs={props.onPrefs}
           chatCount={props.chat.library.chats.length}
-          onDeleteAllChats={props.chat.deleteAllChats}
         />
       )
     default:

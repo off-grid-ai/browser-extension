@@ -58,7 +58,6 @@ export interface SettingsScreenProps {
   readonly onBack: () => void
   readonly prefs: Prefs
   readonly onPrefs: (change: Partial<Prefs>) => void
-  readonly onDeleteAllChats: () => void
   readonly chatCount: number
 }
 
@@ -166,21 +165,9 @@ function GeneralSettings(props: SettingsScreenProps) {
       <SectionLabel>Data</SectionLabel>
       <Row
         label="Chats on this device"
-        hint={`${props.chatCount} saved in this browser. When paired, they also sync to Off Grid AI Desktop over the local link. Delete all clears this browser only.`}
-      >
-        <button
-          type="button"
-          disabled={props.chatCount === 0}
-          onClick={() => {
-            if (window.confirm('Delete every saved chat in this browser?')) {
-              props.onDeleteAllChats()
-            }
-          }}
-          className="rounded-md border border-border-light px-2.5 py-1 text-meta uppercase tracking-wider text-text-muted hover:border-error hover:text-error disabled:opacity-40"
-        >
-          Delete all
-        </button>
-      </Row>
+        hint={`${props.chatCount} saved in this browser. When paired, they also sync to Off Grid AI Desktop over the local link.`}
+        children={null}
+      />
       <SectionLabel>Connection</SectionLabel>
       <p className="text-meta leading-relaxed text-text-muted">
         Gateway: 127.0.0.1:7878 (Off Grid AI Desktop). host_permissions lists loopback and nothing
