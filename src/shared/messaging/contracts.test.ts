@@ -86,15 +86,19 @@ describe('parseRequest — requests with fields', () => {
     }
   )
 
-  it.each(['chats.push', 'chats.delete'])(
-    'accepts %s with an id and rejects it without one',
-    (type) => {
-      expect(parseRequest(envelope({ type, id: 'org/m', extra: 1 }))).toEqual({ type, id: 'org/m' })
-      expect(parseRequest(envelope({ type }))).toBeNull()
-      expect(parseRequest(envelope({ type, id: '' }))).toBeNull()
-      expect(parseRequest(envelope({ type, id: 'x'.repeat(600) }))).toBeNull()
-    }
-  )
+  it('accepts a chat library change only when it is a valid one', () => {
+    const change = { kind: 'rename', id: 'chat-1', title: 'Synthetic title' }
+    expect(parseRequest(envelope({ type: 'chats.change', change, extra: 1 }))).toEqual({
+      type: 'chats.change',
+      change
+    })
+    expect(parseRequest(envelope({ type: 'chats.change' }))).toBeNull()
+    expect(parseRequest(envelope({ type: 'chats.change', change: { kind: 'remove' } }))).toBeNull()
+  })
+
+  it.each(['chats.push', 'chats.delete'])('refuses %s: changes go through chats.change', (type) => {
+    expect(parseRequest(envelope({ type, id: 'chat-1' }))).toBeNull()
+  })
 
   it('accepts activate only with a known kind', () => {
     expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'voice' }))).toEqual({

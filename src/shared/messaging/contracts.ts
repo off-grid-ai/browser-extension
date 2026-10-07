@@ -16,6 +16,7 @@ import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '
 import { parseToolCall, type AgentAction } from '../agent/tools'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
 import { parseItem } from '../vault/items'
+import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
 import type { VaultItem } from '../vault/types'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
@@ -90,9 +91,8 @@ export type Request =
     }
   /** Pull the desktop's conversations and merge them into the local library. */
   | { readonly type: 'chats.pull' }
-  /** Push one local chat (by id) to the desktop's chat list. */
-  | { readonly type: 'chats.push'; readonly id: string }
-  | { readonly type: 'chats.delete'; readonly id: string }
+  /** One change to the chat library, applied by the worker to the latest stored library. */
+  | { readonly type: 'chats.change'; readonly change: LibraryChange }
   // Vault: any vault protocol request, answered by the desktop link.
   | { readonly type: 'vault'; readonly request: VaultRequest }
   /** Fill a saved item into the active tab. `isTrusted` is the click's, from extension UI. */
@@ -170,8 +170,6 @@ const BARE_TYPES = new Set([
   'autofill.scan'
 ])
 
-const ID_TYPES = new Set(['chats.push', 'chats.delete'])
-
 type Fields = Record<string, unknown>
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
@@ -231,6 +229,10 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     }
     const parsed = parseToolCall(action.tool, action)
     return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
+  },
+  'chats.change': (p) => {
+    const change = parseLibraryChange(p.change)
+    return change ? { type: 'chats.change', change } : null
   },
   vault: (p) => {
     const request = parseVaultRequest(p.request)
@@ -307,9 +309,6 @@ export function parseRequest(raw: unknown): Request | null {
   // attacker-supplied extra properties ride along into the worker.
   if (BARE_TYPES.has(type)) {
     return { type } as Request
-  }
-  if (ID_TYPES.has(type)) {
-    return isId(p.id) ? ({ type, id: p.id } as Request) : null
   }
   return Object.hasOwn(WITH_FIELDS, type) ? (WITH_FIELDS[type]?.(p) ?? null) : null
 }

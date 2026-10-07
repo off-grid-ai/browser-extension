@@ -12,7 +12,7 @@ import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
 import { syncBrowserTasks } from './browser-tasks'
-import { deleteChat, pullChats, pushChat, syncOnPairing } from './chats'
+import { changeChats, pullChats, syncOnPairing } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
 
 export const gateway = new GatewayClient(fetchTransport)
@@ -68,8 +68,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
       (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : 'failed' })
     ),
   'chats.pull': () => pullChats(),
-  'chats.push': (r) => pushChat(r.id).catch(() => false),
-  'chats.delete': (r) => deleteChat(r.id).catch(() => false),
+  'chats.change': (r) => changeChats(r.change),
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),
   'vault.fillPassword': (r) => fillPassword(r.password, r.isTrusted),
