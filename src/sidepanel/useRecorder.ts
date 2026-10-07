@@ -6,10 +6,10 @@
 // a one-time extension page that asks in a normal tab. After that the panel records directly.
 // Audio goes to the desktop over loopback and nowhere else.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import type { TranscribeResult } from '@shared/messaging/contracts'
-import { createRecordingControl } from '@shared/voice/recording'
+import { createRecordingControl, type RecordingControl } from '@shared/voice/recording'
 import { rpc } from './rpc'
 
 export type RecorderState = 'idle' | 'recording' | 'transcribing'
@@ -63,35 +63,43 @@ export function useRecorder(onText: (text: string) => void): Recorder {
   const latestFinish = useRef(finish)
   latestFinish.current = finish
 
-  const control = useMemo(
-    () =>
-      createRecordingControl({
-        request: () => navigator.mediaDevices.getUserMedia({ audio: true }),
-        record: (stream, events) => {
-          const rec = new MediaRecorder(stream as MediaStream)
-          rec.ondataavailable = (e) => events.data(e.data)
-          rec.onstop = () => events.stopped()
-          return rec
-        },
-        later: (run, ms) => void setTimeout(run, ms),
-        recording: () => setState('recording'),
-        done: (chunks, type, discarded) => void latestFinish.current(chunks, type, discarded),
-        failed: (e) => {
-          if ((e as { name?: string }).name === 'NotFoundError') {
-            setError('No microphone found.')
-            return
-          }
-          setError('Allow microphone access in the tab that just opened, then try again.')
-          void browser.tabs.create({ url: browser.runtime.getURL('src/permissions/index.html') })
+  // Made per mount, and disposed on unmount so no stream outlives the panel (also under
+  // StrictMode's mount, unmount, mount).
+  const control = useRef<RecordingControl | null>(null)
+  useEffect(() => {
+    const owned = createRecordingControl({
+      request: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+      record: (stream, events) => {
+        const rec = new MediaRecorder(stream as MediaStream)
+        rec.ondataavailable = (e) => events.data(e.data)
+        rec.onstop = () => events.stopped()
+        return rec
+      },
+      later: (run, ms) => void setTimeout(run, ms),
+      recording: () => setState('recording'),
+      done: (chunks, type, discarded) => void latestFinish.current(chunks, type, discarded),
+      failed: (e) => {
+        if ((e as { name?: string }).name === 'NotFoundError') {
+          setError('No microphone found.')
+          return
         }
-      }),
-    []
-  )
+        setError('Allow microphone access in the tab that just opened, then try again.')
+        void browser.tabs.create({ url: browser.runtime.getURL('src/permissions/index.html') })
+      }
+    })
+    control.current = owned
+    return () => {
+      control.current = null
+      owned.dispose()
+    }
+  }, [])
 
   const start = useCallback(() => {
     setError(null)
-    control.start()
-  }, [control])
+    control.current?.start()
+  }, [])
+  const stop = useCallback(() => control.current?.stop(), [])
+  const cancel = useCallback(() => control.current?.cancel(), [])
 
-  return { state, error, start, stop: control.stop, cancel: control.cancel }
+  return { state, error, start, stop, cancel }
 }
