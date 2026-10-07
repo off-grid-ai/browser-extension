@@ -107,6 +107,7 @@ async function runDesktop(
     {
       runTool: (name, args) => desktop.runTool(name, args),
       latest: (since, taskId) => desktop.latestTask(since, taskId),
+      stop: (taskId) => desktop.stopTask(taskId),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       aborted: () => signal.aborted,
       now: Date.now
