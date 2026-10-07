@@ -5,7 +5,7 @@
 // pill tabs with the active pill in surface + emerald, hairline cards, tiny uppercase labels.
 
 import type { ReactNode } from 'react'
-import { ArrowLeft } from '@phosphor-icons/react'
+import { ArrowLeft, CaretDown } from '@phosphor-icons/react'
 import { PanelNav } from './PanelNav'
 
 export { PillTabs, TabPanel } from './PillTabs'
@@ -132,23 +132,29 @@ export function Select<T extends string | number>(props: {
   readonly onChange: (value: T) => void
 }) {
   return (
-    <select
-      aria-label={props.label}
-      value={String(props.value)}
-      onChange={(e) => {
-        const picked = props.options.find((o) => String(o.value) === e.target.value)
-        if (picked) {
-          props.onChange(picked.value)
-        }
-      }}
-      className="max-w-[180px] rounded-md border border-border-light bg-background px-2 py-1 text-meta text-text-secondary focus:border-primary focus:outline-none"
-    >
-      {props.options.map((o) => (
-        <option key={String(o.value)} value={String(o.value)} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <span className="relative inline-flex max-w-[180px]">
+      <select
+        aria-label={props.label}
+        value={String(props.value)}
+        onChange={(e) => {
+          const picked = props.options.find((o) => String(o.value) === e.target.value)
+          if (picked) {
+            props.onChange(picked.value)
+          }
+        }}
+        className="min-w-0 w-full appearance-none rounded-md border border-border-light bg-background pl-2 pr-7 py-1 text-meta text-text-secondary focus:border-primary focus:outline-none"
+      >
+        {props.options.map((o) => (
+          <option key={String(o.value)} value={String(o.value)} disabled={o.disabled}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <CaretDown
+        aria-hidden
+        className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-text-secondary"
+      />
+    </span>
   )
 }
 

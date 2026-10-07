@@ -66,7 +66,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   const tabsId = useId()
   return (
     <Screen title="Settings" onBack={props.onBack}>
-      <div className="px-3 pt-3">
+      <div className="og-settings-tabs px-3 pt-3">
         <PillTabs
           label="Settings section"
           idBase={tabsId}
