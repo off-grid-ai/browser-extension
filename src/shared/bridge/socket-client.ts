@@ -74,8 +74,8 @@ export interface ConnectOptions {
   now(): number
   /** Keep-alive interval. Chrome lets an extension worker sleep after 30 s of silence. */
   readonly pingMs?: number
-  /** True, once, when the chat offered this tab for a task (start-tab.ts). */
-  takeOffer?(tabId: number): boolean
+  /** True, once, when the chat offered this tab for this task (start-tab.ts). */
+  takeOffer?(tabId: number, taskId?: string): boolean
 }
 
 /** What the desktop may touch: the tabs it opened, plus the one the user's chat offered. */
@@ -83,12 +83,12 @@ export interface TabFence {
   readonly owned: Set<number>
   /** Offered tabs among `owned`: the user's own, so the desktop never closes them. */
   readonly adopted: Set<number>
-  takeOffer(tabId: number): boolean
+  takeOffer(tabId: number, taskId?: string): boolean
 }
 
 export const fenceOf = (
   owned: Set<number>,
-  takeOffer = (_tabId: number): boolean => false
+  takeOffer = (_tabId: number, _taskId?: string): boolean => false
 ): TabFence => ({
   owned,
   adopted: new Set(),
@@ -176,13 +176,17 @@ async function runInTaskTab(
   })
 }
 
-/** Only the tab this browser offered for the task, once; at a web page when one is named. */
+/**
+ * Only the tab this browser offered for the task, once; at a web page when one is named. The
+ * desktop names the task (`taskId`, as tools.run returned it), so each task takes its own offer.
+ */
 async function adoptTab(
   args: Record<string, unknown>,
   tabId: number,
   ctx: { driver: TabDriver; fence: TabFence }
 ): Promise<TabInfo> {
-  if (tabId < 0 || !ctx.fence.takeOffer(tabId)) {
+  const taskId = typeof args.taskId === 'string' && args.taskId ? args.taskId : undefined
+  if (tabId < 0 || !ctx.fence.takeOffer(tabId, taskId)) {
     throw new Error('That tab was not offered for this task.')
   }
   const url = typeof args.url === 'string' ? args.url : undefined
@@ -255,7 +259,7 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
     role: 'browser'
   })
   const owned = new Set<number>()
-  const fence = fenceOf(owned, (tabId) => opts.takeOffer?.(tabId) ?? false)
+  const fence = fenceOf(owned, (tabId, taskId) => opts.takeOffer?.(tabId, taskId) ?? false)
   let done = (): void => undefined
   const closed = new Promise<void>((resolve) => (done = resolve))
   const send = (message: unknown): void => {

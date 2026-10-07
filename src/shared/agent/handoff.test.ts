@@ -209,6 +209,23 @@ describe('runHandoff', () => {
     expect(d.views.at(-1)).toMatchObject({ status: 'stopped', action: '' })
   })
 
+  it('says the task is over when it ends, is stopped or never starts; not while it still runs', async () => {
+    const overFor = async (d: ReturnType<typeof fakeDesktop>) => {
+      let over = 0
+      await runHandoff({ ...d.deps, over: () => void over++ }, 'x')
+      return over
+    }
+    expect(await overFor(fakeDesktop([state({ status: 'done' })]))).toBe(1)
+    expect(await overFor(fakeDesktop([state({ status: 'failed' })]))).toBe(1)
+    expect(await overFor(fakeDesktop([null], { aborted: () => true }))).toBe(1)
+    expect(
+      await overFor(fakeDesktop([], { start: async () => ({ ok: false, output: 'No.' }) }))
+    ).toBe(1)
+    // Waiting for the user, or still running at the wait limit: the desktop task goes on.
+    expect(await overFor(fakeDesktop([state({ status: 'waiting' })]))).toBe(0)
+    expect(await overFor(fakeDesktop([state()]))).toBe(0)
+  })
+
   it('hands back after the wait limit, saying where the result will be', async () => {
     const d = fakeDesktop([state()])
     expect(await runHandoff(d.deps, 'x')).toMatchObject({ ok: true })

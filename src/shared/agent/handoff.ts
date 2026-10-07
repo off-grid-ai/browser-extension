@@ -100,6 +100,12 @@ export interface HandoffDeps {
   sleep(ms: number): Promise<void>
   aborted(): boolean
   now(): number
+  /**
+   * The desktop task is over (ended, stopped, or never started), so what was lent to it, the
+   * offered tab, is taken back. Not called while it still runs: waiting for the user, or past
+   * the wait limit.
+   */
+  over?(): void
 }
 
 /** The task view, sent only when it changes, so the panel is not re-rendered for nothing. */
@@ -115,6 +121,17 @@ function viewSender(task: (v: TaskView) => void): (v: TaskView) => void {
 }
 
 export async function runHandoff(deps: HandoffDeps, goal: string): Promise<AgentResult> {
+  const result = await followHandoff(deps, goal)
+  if (result.over) {
+    deps.over?.()
+  }
+  return result.result
+}
+
+async function followHandoff(
+  deps: HandoffDeps,
+  goal: string
+): Promise<{ result: AgentResult; over: boolean }> {
   // A little before now: the desktop may stamp the task as it accepts the call.
   const since = deps.now() - 5000
   const send = viewSender(deps.task)
@@ -124,9 +141,12 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
   if (!started.ok) {
     send({ ...taskViewOf(null, goal), status: 'failed', action: '' })
     return {
-      ok: false,
-      kind: 'desktop',
-      message: started.output || 'The desktop did not start it.'
+      over: true,
+      result: {
+        ok: false,
+        kind: 'desktop',
+        message: started.output || 'The desktop did not start it.'
+      }
     }
   }
   const deadline = deps.now() + TASK_WAIT_MS
@@ -139,7 +159,7 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
         await deps.stop(taskId).catch(() => false)
       }
       send({ ...taskViewOf(state, goal), status: 'stopped', action: '' })
-      return { ok: false, kind: 'aborted', message: 'Stopped.' }
+      return { over: true, result: { ok: false, kind: 'aborted', message: 'Stopped.' } }
     }
     const latest = await deps.latest(since, started.taskId).catch(() => null)
     // Another chat's task in this browser is not this one's progress.
@@ -149,13 +169,17 @@ export async function runHandoff(deps: HandoffDeps, goal: string): Promise<Agent
     if (state) {
       send(taskViewOf(state, goal))
       if (ENDED.has(state.status)) {
-        return handoffResult(state)
+        // Waiting for the user is the end of this run, not of the desktop's task.
+        return { over: state.status !== 'waiting', result: handoffResult(state) }
       }
     }
     await deps.sleep(HANDOFF_POLL_MS)
   }
   return {
-    ok: true,
-    answer: 'Still running in Off Grid AI Desktop after 30 minutes. Its result will appear there.'
+    over: false,
+    result: {
+      ok: true,
+      answer: 'Still running in Off Grid AI Desktop after 30 minutes. Its result will appear there.'
+    }
   }
 }

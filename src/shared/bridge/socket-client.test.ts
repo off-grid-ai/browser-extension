@@ -1,3 +1,4 @@
+import { createTabOffer } from './start-tab'
 import { describe, expect, it, vi } from 'vitest'
 import { deriveSessionKey, generateKeyPair, open, seal } from './protocol'
 import {
@@ -250,6 +251,20 @@ describe('runCommand: the tab the chat offered', () => {
     await expect(adopt({ tabId: 42, url: 'file:///etc/passwd' }, 42)).rejects.toThrow('web pages')
     expect(await adopt({ tabId: 42, url: 'https://x.com/' }, 42)).toMatchObject({ tabId: 42 })
     expect(driver.log).toEqual(['adopt 42 https://x.com/'])
+  })
+
+  it('adopts for the task the desktop names: each task only through its own offer', async () => {
+    const driver = recordingDriver(false)
+    const offers = createTabOffer(() => 0)
+    offers.offer(42).bind('task-a')
+    offers.offer(42).bind('task-b')
+    const fence = fenceOf(new Set(), offers.take)
+    const adopt = (taskId: string) =>
+      runCommand({ id: 1, op: 'tab.adopt', args: { tabId: 42, taskId } }, driver, fence)
+    await expect(adopt('task-c')).rejects.toThrow('not offered')
+    expect(await adopt('task-b')).toMatchObject({ tabId: 42 })
+    expect(await adopt('task-a')).toMatchObject({ tabId: 42 })
+    await expect(adopt('task-a')).rejects.toThrow('not offered')
   })
 })
 

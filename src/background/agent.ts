@@ -13,6 +13,7 @@ import {
   type AgentRoute
 } from '@shared/agent/handoff'
 import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
+import type { OfferHandle } from '@shared/bridge/start-tab'
 import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
 import { suggestNext } from './agent-suggest'
 import { desktopToolsForRun, namesTaskTool } from '@shared/agent/desktop-tools'
@@ -169,14 +170,21 @@ function handOff(
 ): Promise<AgentResult | null> {
   const { tab, controller } = run
   frameLog.watch(tab.id)
+  // The chat's tab, lent to this task only, for as long as it runs (shared/bridge/start-tab.ts).
+  let lent: OfferHandle | null = null
   const work = holdLinkFor((linked) =>
     linked
       ? runHandoff(
           {
-            start: (brief) => {
-              tabOffer.offer(tab.id)
-              return desktop.runTool(HANDOFF_TOOL, { goal: brief }, tab.id)
+            start: async (brief) => {
+              lent = tabOffer.offer(tab.id)
+              const started = await desktop.runTool(HANDOFF_TOOL, { goal: brief }, tab.id)
+              if (started.ok && started.taskId) {
+                lent.bind(started.taskId)
+              }
+              return started
             },
+            over: () => lent?.release(),
             latest: (since, taskId) => desktop.latestTask(since, taskId),
             stop: (taskId) => desktop.stopTask(taskId),
             task: (task) => send({ type: 'task', task }),
