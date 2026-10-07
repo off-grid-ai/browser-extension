@@ -3,10 +3,10 @@
 // shared/bridge/socket-client.ts, tested.
 //
 // Connects only when all three hold: this browser is paired, the desktop asks for it
-// (features.browserTasks), and the user granted all-sites access. The desktop's Playwright
-// tools are answered in the task tab by the content script (page.call). No debugger: Chrome
-// will not offer it as an optional permission, and as a required one it would warn every
-// user at install.
+// (features.browserTasks), and the user granted all-sites access. In Chrome the desktop drives
+// the task tab with Playwright over chrome.debugger (shared/bridge/debugger-tabs.ts): trusted
+// input, background screenshots, cross-origin frames, file uploads. Where there is no debugger
+// (Firefox) its Playwright tools are answered in the tab by the content script (page.call).
 
 import browser from 'webextension-polyfill'
 import { linkCredentials } from '@shared/desktop/bridge-link'
@@ -17,6 +17,7 @@ import {
 } from '@shared/bridge/socket-client'
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
+import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
 import { createFrameLog } from '@shared/agent/frame-log'
 import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
@@ -135,6 +136,12 @@ async function inPage(
   return reply?.payload ?? null
 }
 
+/** Chrome's debugger, where this browser has one (not Firefox). */
+const debuggerApi = (globalThis as { chrome?: { debugger?: DebuggerApi } }).chrome?.debugger
+/** The task tabs attached to it; their protocol events go to the desktop over the live link. */
+const debuggerTabs = debuggerApi
+  ? createDebuggerTabs(debuggerApi, (event) => socket?.emit(event))
+  : null
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
 /** What the user sees on the tabs a desktop task works in. */
@@ -164,7 +171,7 @@ async function showAsTaskTab(tabId: number): Promise<void> {
 }
 
 const DRIVER: TabDriver = {
-  cdp: false,
+  cdp: debuggerTabs !== null,
   page: pageTool,
   async create(url) {
     const tab = await browser.tabs.create({ url, active: true })
@@ -193,14 +200,16 @@ const DRIVER: TabDriver = {
     return { tabId: taskTab, url: tab.url ?? url ?? '', title: tab.title ?? '' }
   },
   close: async (tabId) => void (await browser.tabs.remove(tabId)),
-  attach: noDebugger,
-  // The desktop is done with the tab: the pointer it drove leaves the page.
+  attach: (tabId) => debuggerTabs?.attach(tabId) ?? noDebugger(),
+  // The desktop is done with the tab: the pointer it drove leaves the page, and so does Chrome's
+  // debugger, which takes its "started debugging" bar with it.
   detach: async (tabId) => {
     await browser.tabs
       .sendMessage(tabId, envelope({ type: 'agent.end' }), { frameId: 0 })
       .catch(() => undefined)
+    await debuggerTabs?.detach(tabId)
   },
-  send: noDebugger
+  send: (tabId, command) => debuggerTabs?.send(tabId, command) ?? noDebugger()
 }
 
 let socket: BrowserSocket | null = null

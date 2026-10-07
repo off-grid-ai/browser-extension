@@ -3,7 +3,7 @@
 // grant the panel asks for to read pages and show the vault in sign-in fields; one constant
 // for all of them.
 //
-// Not `debugger`: Chrome refuses it as an optional permission and drops it, and as a required
-// one it would warn every user at install.
+// Chrome also lets the desktop drive the task tab through chrome.debugger, a required Chrome
+// permission (scripts/manifest.shared.mjs); it reaches only the tabs a task owns.
 
 export const ALL_SITES = { origins: ['<all_urls>'] }

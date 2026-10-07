@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { PRO } from './fixtures/desktop-bridge'
@@ -76,8 +79,8 @@ test.describe('web tasks in this browser', () => {
     const desk = await gateway!.desktop.browser()
     await expect(panel.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/browser-tasks-on.png', animations: 'disabled' })
-    // No debugger: Chrome will not offer it as an optional permission.
-    expect(await desk.request('browser.caps')).toEqual({ cdp: false })
+    // Chrome has the debugger: the desktop drives the tab with Playwright over it.
+    expect(await desk.request('browser.caps')).toEqual({ cdp: true })
 
     const tab = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
     await expect.poll(() => context.pages().some((p) => p.url().startsWith(SHOP))).toBe(true)
@@ -136,6 +139,115 @@ test.describe('web tasks in this browser', () => {
     const next = await call('browser_snapshot')
     expect(next.isError).toBe(false)
     expect(next.text).toContain('- Page Title: Synthetic sign in')
+  })
+
+  test("the desktop drives a task tab through Chrome's debugger: trusted input, background screenshots, events", async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    gateway!.desktop.features = PRO
+    const panel = await openPanel(context)
+    await pairWithTasks(panel)
+    const desk = await gateway!.desktop.browser()
+    const tab = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
+    await expect.poll(() => context.pages().some((p) => p.url().startsWith(SHOP))).toBe(true)
+    const shop = context.pages().find((p) => p.url().startsWith(SHOP))!
+    await shop.waitForLoadState()
+    const cdp = (method: string, params: Record<string, unknown> = {}) =>
+      desk.request('cdp.send', { tabId: tab.tabId, method, params })
+    const value = async (expression: string): Promise<unknown> =>
+      (
+        (await cdp('Runtime.evaluate', { expression, returnByValue: true })) as {
+          result: { value: unknown }
+        }
+      ).result.value
+
+    await desk.request('cdp.attach', { tabId: tab.tabId })
+    expect(await value('document.title')).toBe('Synthetic Outfitters')
+
+    // A real click: the page sees a trusted event, as it would from the user's own mouse.
+    await value(
+      `document.querySelector('button[type=submit]').addEventListener('click', (e) => {
+        e.preventDefault(); window.__trusted = e.isTrusted }, { once: true }); true`
+    )
+    const box = (await value(
+      `(() => { const r = document.querySelector('button[type=submit]').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`
+    )) as { x: number; y: number }
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 })
+    }
+    expect(await value('window.__trusted')).toBe(true)
+
+    // Real typing into the search box.
+    await value(`document.querySelector('input[name=q]').focus(); true`)
+    await cdp('Input.insertText', { text: 'trail boots' })
+    await expect(shop.getByLabel('Search products')).toHaveValue('trail boots')
+
+    // A screenshot while the user looks at another tab.
+    await panel.bringToFront()
+    const shot = (await cdp('Page.captureScreenshot', { format: 'png' })) as { data: string }
+    expect(Buffer.from(shot.data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+
+    // The page's own events reach the desktop.
+    await cdp('Page.enable')
+    await cdp('Page.reload')
+    await expect
+      .poll(() =>
+        desk.events.some(
+          (e) =>
+            e.event === 'cdp.event' &&
+            e.tabId === tab.tabId &&
+            e.data.method === 'Page.loadEventFired'
+        )
+      )
+      .toBe(true)
+
+    // A frame from another site gets its own session, and the desktop works inside it.
+    await cdp('Target.setAutoAttach', {
+      autoAttach: true,
+      waitForDebuggerOnStart: false,
+      flatten: true
+    })
+    await value(
+      `new Promise((done) => { const f = document.createElement('iframe');
+        f.src = 'http://localhost:7878/pages/login.html'; f.onload = () => done(true);
+        document.body.appendChild(f) })`
+    )
+    let frameSession = ''
+    await expect
+      .poll(() => {
+        const attached = desk.events.find(
+          (e) => e.event === 'cdp.event' && e.data.method === 'Target.attachedToTarget'
+        )
+        frameSession =
+          (attached?.data.params as { sessionId?: string } | undefined)?.sessionId ?? ''
+        return frameSession
+      })
+      .not.toBe('')
+    const inFrame = (await desk.request('cdp.send', {
+      tabId: tab.tabId,
+      sessionId: frameSession,
+      method: 'Runtime.evaluate',
+      params: { expression: 'location.href', returnByValue: true }
+    })) as { result: { value: string } }
+    expect(inFrame.result.value).toBe('http://localhost:7878/pages/login.html')
+
+    // A file goes into a file input, as a user's own choice would.
+    const upload = join(mkdtempSync(join(tmpdir(), 'offgrid-upload-')), 'notes.txt')
+    writeFileSync(upload, 'synthetic notes')
+    await value(
+      `(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'upload';
+        document.body.appendChild(i); return true })()`
+    )
+    const doc = (await cdp('DOM.getDocument')) as { root: { nodeId: number } }
+    const input = (await cdp('DOM.querySelector', {
+      nodeId: doc.root.nodeId,
+      selector: '#upload'
+    })) as { nodeId: number }
+    await cdp('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [upload] })
+    expect(await value(`document.querySelector('#upload').files[0].name`)).toBe('notes.txt')
+
+    await desk.request('cdp.detach', { tabId: tab.tabId })
+    await expect(cdp('Runtime.evaluate', { expression: '1' })).rejects.toThrow('not attached')
   })
 
   test("the desktop can never reach the user's other tabs", async () => {
