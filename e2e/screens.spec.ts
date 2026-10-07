@@ -21,7 +21,10 @@ test.describe('models and settings', () => {
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await page.getByRole('button', { name: 'Chat history' }).click()
-    await page.getByRole('button', { name: 'Models' }).click()
+    await page
+      .getByRole('dialog', { name: 'Chat history' })
+      .getByRole('button', { name: 'Models' })
+      .click()
     const screen = page.getByRole('region', { name: 'Models' })
 
     const cards = screen.getByRole('listitem')
@@ -51,7 +54,10 @@ test.describe('models and settings', () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Chat history' }).click()
-    await page.getByRole('button', { name: 'Models' }).click()
+    await page
+      .getByRole('dialog', { name: 'Chat history' })
+      .getByRole('button', { name: 'Models' })
+      .click()
     await page.getByRole('tab', { name: 'Image' }).click()
     const card = page.getByRole('listitem', { name: 'Stub Diffusion' })
 
@@ -97,7 +103,10 @@ test.describe('models and settings', () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Chat history' }).click()
-    await page.getByRole('button', { name: 'Models' }).click()
+    await page
+      .getByRole('dialog', { name: 'Chat history' })
+      .getByRole('button', { name: 'Models' })
+      .click()
     await page.getByLabel('Search models').fill('coding')
     await expect(page.getByRole('listitem')).toHaveCount(1)
     await expect(page.getByRole('listitem').first()).toContainText('Stub Coder 7B')
@@ -186,18 +195,18 @@ test.describe('models and settings', () => {
     await expect(textTab).toBeFocused()
   })
 
-  test('Settings can delete every saved chat', async () => {
+  test('Settings counts saved chats and offers no bulk delete', async () => {
+    // Bulk deletion was removed on purpose (3558c3b): chats are deleted one at a time from history.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await page.getByRole('textbox', { name: 'Message' }).fill('to be deleted')
+    await page.getByRole('textbox', { name: 'Message' }).fill('kept')
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Hello from the stub')).toBeVisible()
 
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'General' }).click()
-    page.once('dialog', (d) => void d.accept())
-    await page.getByRole('button', { name: 'Delete all' }).click()
-    await expect(page.getByText('0 saved in this browser', { exact: false })).toBeVisible()
+    await expect(page.getByText('1 saved in this browser', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete all' })).toHaveCount(0)
   })
   test('Settings switches between light, dark and system themes', async () => {
     ;({ context, gateway } = await launch('ok'))

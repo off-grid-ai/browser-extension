@@ -276,7 +276,7 @@ test.describe('side panel chat', () => {
     ;({ context, gateway } = await launch(null))
     const page = await openPanel(context)
 
-    await expect(page.getByText(/Off Grid AI Desktop is not running/)).toBeVisible()
+    await expect(page.getByText(/Cannot reach Off Grid AI Desktop/)).toBeVisible()
     // With no model there is nothing to send to, so the control must be disabled rather
     // than accepting a message that can only fail.
     await page.getByRole('textbox', { name: 'Message' }).fill('hello')
