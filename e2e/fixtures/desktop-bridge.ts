@@ -73,7 +73,12 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
   const memory = new Map<string, unknown>()
   const settings = createStubSettings()
   const demo = createStubLink(
-    { get: async (k) => memory.get(k), set: async (k, v) => void memory.set(k, v) },
+    {
+      get: async (k) => memory.get(k),
+      set: async (k, v) => {
+        memory.set(k, v)
+      }
+    },
     Date.now,
     { deviceName: 'Off Grid AI Desktop' }
   )

@@ -23,7 +23,9 @@ export function createFrameLog(): FrameLog {
   const workingFor = new Map<number, number>()
   const owner = (tabId: number): number => workingFor.get(tabId) ?? tabId
   return {
-    watch: (tabId) => void pending.set(tabId, []),
+    watch: (tabId) => {
+      pending.set(tabId, [])
+    },
     unwatch(tabId) {
       pending.delete(tabId)
       for (const [task, chat] of workingFor) if (chat === tabId) workingFor.delete(task)
