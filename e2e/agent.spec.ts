@@ -351,7 +351,15 @@ test.describe('agent mode', () => {
     const settings = panel.getByRole('region', { name: 'Settings' })
     await expect(settings).toBeVisible()
     const closed = panel.waitForEvent('close')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+      .catch((error: unknown) => {
+        if (!panel.isClosed()) {
+          throw error
+        }
+      })
     await closed
+    expect(panel.isClosed()).toBe(true)
   })
 })
