@@ -54,14 +54,12 @@ Reload the extension after worker changes and refresh the page after content-scr
 Record the browser and desktop versions, result and date. Record a 15 to 30 second video
 with synthetic data for the PR. Firefox requires a separate manual check before release.
 
-After the user completes the manual check, ask whether to run focused automated checks.
-Do not write or run tests before that approval. Existing CI evidence applies only to its
-recorded commit.
+Run focused automated checks for the changed behavior. Use synthetic profiles for browser
+checks. Existing CI evidence applies only to its recorded commit.
 
 ## Publication items still required
 
 - Manual check of this candidate and the exact desktop release.
-- User approval to run tests after the manual check.
 - Interaction video required by `CLAUDE.md`.
 - Review of the cancelled SonarCloud analysis and the skipped CodeRabbit review.
 - Store listing, screenshots, privacy policy URL and accurate permission declarations if
