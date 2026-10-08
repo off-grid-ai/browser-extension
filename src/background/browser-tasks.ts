@@ -199,7 +199,9 @@ const DRIVER: TabDriver = {
     const tab = await browser.tabs.get(taskTab)
     return { tabId: taskTab, url: tab.url ?? url ?? '', title: tab.title ?? '' }
   },
-  close: async (tabId) => void (await browser.tabs.remove(tabId)),
+  close: async (tabId) => {
+    await browser.tabs.remove(tabId)
+  },
   attach: (tabId) => debuggerTabs?.attach(tabId) ?? noDebugger(),
   // The desktop is done with the tab: the pointer it drove leaves the page, and so does Chrome's
   // debugger, which takes its "started debugging" bar with it.

@@ -97,7 +97,12 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
   const linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
   const service = createBridgeService({
     keys: await generateKeyPair(),
-    store: { list: async () => saved, save: async (b) => void (saved = b) },
+    store: {
+      list: async () => saved,
+      save: async (b) => {
+        saved = b
+      }
+    },
     confirmPairing: async (code) => {
       bridge.codes.push(code)
       // The user reads the words, then clicks.

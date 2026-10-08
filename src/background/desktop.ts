@@ -63,7 +63,9 @@ const deviceName = browserName()
 /** This browser's bridge identity (non-extractable key pair and pairing), in IndexedDB. */
 export const bridgeKeys: BridgeKeyStore = {
   load: async () => (await idb<BridgeIdentity | undefined>('readonly', (s) => s.get(KEY))) ?? null,
-  save: async (identity) => void (await idb('readwrite', (s) => s.put(identity, KEY)))
+  save: async (identity) => {
+    await idb('readwrite', (s) => s.put(identity, KEY))
+  }
 }
 
 export const desktop: DesktopLink = createSelectingLink({
