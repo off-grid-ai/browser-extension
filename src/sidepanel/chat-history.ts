@@ -24,15 +24,16 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
     if (m.streaming) {
       continue
     }
-    if (m.role === 'assistant' && m.content.length === 0) {
-      if (m.image) {
-        out.push(
-          keepImages
-            ? { role: 'assistant', content: '', image: m.image, ...details(m) }
-            : { role: 'assistant', content: IMAGE_PLACEHOLDER }
-        )
-        continue
-      }
+    const emptyAssistant = m.role === 'assistant' && m.content.length === 0
+    if (emptyAssistant && m.image) {
+      out.push(
+        keepImages
+          ? { role: 'assistant', content: '', image: m.image, ...details(m) }
+          : { role: 'assistant', content: IMAGE_PLACEHOLDER }
+      )
+      continue
+    }
+    if (emptyAssistant) {
       // Drop the orphaned user turn that precedes it too: a user turn with no answer
       // replayed as history reads to the model as a question it already declined.
       out.pop()
