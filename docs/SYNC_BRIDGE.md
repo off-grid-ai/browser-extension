@@ -112,8 +112,9 @@ extension worker                         desktop gateway
   debugger relay for trusted input, screenshots, cross-origin frames and file uploads.
   Firefox uses content-script page tools and has no debugger API.
 - **The tab fence** (`shared/bridge/socket-client.ts`): the desktop may drive tabs it opened
-  on this link or the chat's tab, offered once within a minute. An adopted chat tab is handed
-  back instead of closed. Other tabs are refused.
+  on this link or a task copy of the chat's tab, offered once within a minute. The original
+  chat tab stays with the user. The task copy is handed back instead of closed. Other tabs
+  are refused.
 - **Chrome debugger access.** `debugger` is a required Chrome permission. The worker attaches
   only task tabs. Chrome shows its debugging bar while attached; Cancel stops that attachment.
   There are no optional API permissions. Site access remains optional.

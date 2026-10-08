@@ -43,8 +43,9 @@ Reload the extension after worker changes and refresh the page after content-scr
   queued messages, and reopening the panel.
 - Pair with the intended desktop release. Compare the six words in its native dialog.
   Confirm chat sync and the settings that this desktop supports.
-- Run a browser task in the chat's tab. Check the working indicator, Chrome debugging bar,
-  Stop and Cancel. Confirm the task does not act in an unrelated tab.
+- Run a browser task from the chat's tab. Confirm that it works in a task copy and leaves
+  the original tab with the user. Check the working indicator, Chrome debugging bar, Stop
+  and Cancel. Confirm the task does not act in an unrelated tab.
 - With Pro and synthetic logins, check locked-vault refusal, panel fill, in-field fill,
   password generation and the save offer.
 - Stop the desktop and confirm the offline state. Start it and confirm reconnection.
