@@ -219,12 +219,8 @@ export function classifyField(el: Element): FieldRole | null {
   if (PASSWORD_HINT.test(hints) && !NOT_A_PASSWORD.test(hints)) {
     return passwordRole(el, hints)
   }
-  for (const [role, re] of HINT_PATTERNS) {
-    if (re.test(hints)) {
-      return role
-    }
-  }
-  return inputType(el) === 'tel' ? 'tel' : null
+  const matched = HINT_PATTERNS.find(([, re]) => re.test(hints))
+  return matched?.[0] ?? (inputType(el) === 'tel' ? 'tel' : null)
 }
 
 export function isPasswordRole(role: FieldRole): boolean {

@@ -85,7 +85,9 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     features,
     approve: true,
     conversations: () => demo.listConversations(),
-    lockVault: async () => void (await demo.vault({ id: 'desktop-lock-01', type: 'lock' })),
+    lockVault: async () => {
+      await demo.vault({ id: 'desktop-lock-01', type: 'lock' })
+    },
     handle: () => false,
     browser: () => linked,
     upgrade: () => false,
