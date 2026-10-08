@@ -5,7 +5,8 @@ PR #9. Firefox can be built, but its manual release verification is pending.
 
 ## Build and package Chrome
 
-Use Node 20 or later and install the locked dependencies with `npm ci`.
+Use Node 20.19 or later within Node 20, Node 22.13 or later within Node 22, or Node 24
+or later. Install the locked dependencies with `npm ci`.
 Build from a clean output directory so old development files cannot enter the package:
 
 ```sh
