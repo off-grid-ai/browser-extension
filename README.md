@@ -58,7 +58,7 @@ acceleration; the extension owns the page. Nothing routes through a server we ow
 account. The default desktop address is loopback. You can select a desktop on your LAN or
 Tailscale network in Settings > General > Connection.
 
-- **Zero model weights in the extension** — the download is under a megabyte.
+- **No model weights in the extension.** The desktop supplies the models.
 - **Every modality the desktop has** — text, vision, and speech arrive for free as the gateway
   gains them.
 - **Local access by default.** Required gateway permissions cover loopback. Saving another
@@ -104,9 +104,9 @@ one.
 ## Features
 
 - **Chat in a side panel** — persists across navigation, streams token by token, with Stop to
-  cancel mid-generation. Chrome side panel, Firefox sidebar.
-- **Ask about this page** — tick **Use page** and the current tab's readable text is extracted
-  and sent with your question. Navigation, headers, footers and forms are stripped first.
+  cancel mid-generation. The release target is Chrome. Firefox builds are available for development; release verification is pending.
+- **Ask about this page** - readable text from the current tab goes with your question when
+  site access permits it. Navigation, headers, footers and forms are stripped first.
 - **Ask about a screenshot** — attach a capture of the visible tab and ask a vision model about
   it. Downscaled and re-encoded to fit the request.
 - **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
@@ -121,13 +121,17 @@ Screenshot attachment appears **only when the active model can read images** —
 advertises this via the `kind` field on `/v1/models`, so a text-only model never offers a
 control that would fail.
 
-Chats are stored in the extension, **not** in the desktop app's chat list. The gateway has no
-conversation endpoints; what that would take is written up in
-[docs/GATEWAY_CHATS.md](docs/GATEWAY_CHATS.md).
+Chats are stored locally in the extension. Pair with a compatible desktop to sync chats in
+both directions over the encrypted link. Each browser tab has its own chat. See
+[docs/SYNC_BRIDGE.md](docs/SYNC_BRIDGE.md) for pairing and the desktop requirements.
 
-**Vault autofill is designed but not built.** It needs a native-messaging host on the desktop
-side; the full protocol, threat model, and work breakdown are in
-[docs/VAULT_AUTOFILL.md](docs/VAULT_AUTOFILL.md).
+**Agent mode** can use the paired desktop's tools and run browser tasks in the chat's tab.
+Without a paired Pro desktop, the extension uses its own page tools.
+
+**Vault support** uses the paired Pro desktop's vault. You can search saved logins, fill them
+from the panel or the key icon in a sign-in field, and generate passwords for sign-up forms.
+The desktop must be unlocked before it releases a login. See
+[docs/AUTOFILL_CORNER_CASES.md](docs/AUTOFILL_CORNER_CASES.md) for supported cases and limits.
 
 ## Install
 
@@ -142,7 +146,7 @@ npm run build:chrome        # → dist/chrome
 Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
 `dist/chrome`.
 
-**Firefox**
+**Firefox (development only; not release verified)**
 
 ```bash
 npm run build:firefox       # → dist/firefox
@@ -157,6 +161,8 @@ running with at least one model activated. Confirm the gateway is up:
 ```bash
 curl http://127.0.0.1:7878/v1/models
 ```
+
+For package preparation and manual release checks, see [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Build from source
 

@@ -3,7 +3,7 @@
   "productName": "Off Grid AI",
   "version": "0.0.1",
   "private": true,
-  "description": "Off Grid AI browser extension — summarize, ask, and rewrite with models running on your own machine via the Off Grid AI Desktop gateway. Loopback only, no cloud, no accounts.",
+  "description": "Chat, use browser tools, and fill saved logins through Off Grid AI Desktop. Connect to a local or private-network desktop.",
   "license": "AGPL-3.0-only",
   "author": "Off Grid AI <hello@getoffgridai.co>",
   "homepage": "https://getoffgridai.co",
