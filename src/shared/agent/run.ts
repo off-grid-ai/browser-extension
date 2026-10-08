@@ -218,6 +218,52 @@ async function firstTurn(deps: AgentDeps, task: string, guard: RepeatGuard): Pro
 /** The answer to a call past the step limit, so every call the model made has one. */
 const OVER_LIMIT = 'Not run: the step limit was reached.'
 
+/** A model reply without tool calls finishes only when it answers or was already nudged. */
+function replyAnswer(content: string, nudged: boolean): AgentResult | null {
+  if (content.trim()) {
+    return { ok: true, answer: content }
+  }
+  return nudged ? { ok: true, answer: NO_ANSWER } : null
+}
+
+/** Run the current tool batch without exceeding the step budget. Null means stopped. */
+async function runBatch(
+  deps: AgentDeps,
+  calls: Completion['toolCalls'],
+  {
+    messages,
+    guard,
+    limit,
+    steps,
+    lastPage
+  }: {
+    messages: AgentMessage[]
+    guard: RepeatGuard
+    limit: number
+    steps: number
+    lastPage: number
+  }
+): Promise<[steps: number, lastPage: number] | null> {
+  const batch = { acted: false }
+  for (const call of calls) {
+    if (deps.aborted()) {
+      return null
+    }
+    // One reply can hold several calls: past the limit, each is answered, none is run.
+    if (steps >= limit) {
+      messages.push(toolResult(call.id, OVER_LIMIT, false))
+      continue
+    }
+    steps++
+    const index =
+      messages.push(await runCall(deps, call, { stepId: `step-${steps}`, guard, batch })) - 1
+    if (call.name === 'read_page') {
+      lastPage = keepLatestPage(messages, lastPage, index)
+    }
+  }
+  return [steps, lastPage]
+}
+
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
   const guard = new RepeatGuard()
   const messages: AgentMessage[] = [
@@ -244,11 +290,9 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
     }
     const completion = result.value
     if (completion.toolCalls.length === 0) {
-      if (completion.content.trim()) {
-        return { ok: true, answer: completion.content }
-      }
-      if (nudged) {
-        return { ok: true, answer: NO_ANSWER }
+      const answer = replyAnswer(completion.content, nudged)
+      if (answer) {
+        return answer
       }
       // An empty reply is the model declining to act, not a finished task: say so once.
       // As a user turn after an empty assistant one, since some templates need alternation.
@@ -260,23 +304,17 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
       continue
     }
     messages.push(assistantToolTurn(completion))
-    const batch = { acted: false }
-    for (const call of completion.toolCalls) {
-      if (deps.aborted()) {
-        return ABORTED
-      }
-      // One reply can hold several calls: past the limit, each is answered, none is run.
-      if (steps >= limit) {
-        messages.push(toolResult(call.id, OVER_LIMIT, false))
-        continue
-      }
-      steps++
-      const index =
-        messages.push(await runCall(deps, call, { stepId: `step-${steps}`, guard, batch })) - 1
-      if (call.name === 'read_page') {
-        lastPage = keepLatestPage(messages, lastPage, index)
-      }
+    const batchResult = await runBatch(deps, completion.toolCalls, {
+      messages,
+      guard,
+      limit,
+      steps,
+      lastPage
+    })
+    if (!batchResult) {
+      return ABORTED
     }
+    ;[steps, lastPage] = batchResult
     countStep(messages, steps, limit)
   }
   return finalAnswer(deps, messages, guard.stuck ? STUCK_PROMPT : FINAL_ANSWER_PROMPT)

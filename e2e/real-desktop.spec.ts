@@ -186,6 +186,7 @@ test('a desktop web task runs in a tab of this browser, driven through the exten
   // CPU-only machines with three task models swap them per step: minutes each.
   test.setTimeout(2_400_000)
   await withThinkingBudget(512, webTask)
+  expect(context.pages().some((page) => page.url().startsWith(`${PAGES}/shop.html`))).toBe(true)
 })
 
 async function webTask(): Promise<void> {
