@@ -1,236 +1,313 @@
 // The chat panel.
 //
 // Renders immediately and resolves the gateway underneath (CLAUDE.md "Design"). Everything
-// it decides is delegated: transcript folding to chat-state.ts, request shaping to
-// shared/chat/prompt.ts, image policy to shared/screenshot/encode.ts, model capability to
-// shared/gateway/client.ts.
-//
-// Styling follows the desktop repo's docs/DESIGN.md, via the tokens in ui/theme.css:
-// font-mono throughout, bg-background base, hairline borders, ONE accent (emerald) used
-// sparingly, rounded-md, tiny uppercase muted section labels, everything transitioned.
+// it decides is delegated: transcript folding to chat-state.ts, the library to
+// shared/chat/library.ts, request shaping to shared/chat/prompt.ts, model capability to
+// shared/gateway/client.ts. This file only composes the surfaces.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import browser from 'webextension-polyfill'
-import { envelope } from '@shared/messaging/contracts'
-import type { CaptureResult, Model, PageTextResult, ProbeResult } from '@shared/messaging/contracts'
-import {
-  advertisesVision,
-  isChatCapable,
-  mayAcceptImages,
-  modelLabel
-} from '@shared/gateway/client'
-import { GatewayBadge, type GatewayState } from '@/ui/GatewayBadge'
-import { Composer } from './Composer'
+import { ArrowDown } from '@phosphor-icons/react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Model } from '@shared/messaging/contracts'
+import { advertisesVision, modelLabel } from '@shared/gateway/client'
+import type { CatalogKind } from '@shared/capabilities'
+import { ChatComposer } from './ChatComposer'
+import { EmptyState, type Starter } from './EmptyState'
+import { Header } from './Header'
+import { PanelNavContext } from './PanelNav'
+import { HistoryDrawer } from './HistoryDrawer'
+import { Transcript } from './Transcript'
 import { useChat, type Message } from './useChat'
+import { useGateway } from './useGateway'
+import { useSiteAccess } from './useSiteAccess'
+import { useNotice } from './useNotice'
+import { Banner } from './Banner'
+import { usePendingPrompt } from './usePendingPrompt'
+import { usePanelRoute } from './usePanelRoute'
+import { Overlay, type View } from './Overlay'
+import { usePrefs } from './usePrefs'
+import { useSpeech } from './useSpeech'
+import { modeRequest, useSubmit } from './useSubmit'
+import { useFollowBottom } from './useFollowBottom'
+import { promptFor } from './chat-state'
+import type { ChatMode } from '@shared/messaging/port'
 
-async function ask<T>(type: 'probe' | 'pageText' | 'capture'): Promise<T | null> {
-  try {
-    const reply = await browser.runtime.sendMessage(envelope({ type }))
-    return ((reply as { payload?: T } | undefined)?.payload ?? null) as T | null
-  } catch {
-    return null
-  }
-}
+const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
 export function Panel() {
-  const [gateway, setGateway] = useState<GatewayState>('checking')
-  const [models, setModels] = useState<Model[]>([])
-  const [modelId, setModelId] = useState('')
-  const [usePage, setUsePage] = useState(false)
-  const [pending, setPending] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
+  const [composerMode, setComposerMode] = useState<ChatMode>('chat')
+  const [view, setView] = useState<View>('chat')
+  const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
+  // The vault search the in-field menu asked for; `at` remounts the vault for a new one.
+  const vaultSearch = usePanelRoute(useCallback(() => setView('vault'), []))
+  const [prefs, setPrefs] = usePrefs()
+  const gateway = useGateway(prefs.desktopAddress)
+  const access = useSiteAccess()
+  const [notice, setNotice] = useNotice(access)
   const chat = useChat()
-  const endRef = useRef<HTMLDivElement>(null)
-
-  const model = useMemo(() => models.find((m) => m.id === modelId), [models, modelId])
-  // Permissive on purpose: the gateway under-reports vision (see mayAcceptImages), so a
-  // strict kind === 'vision' gate hid the feature from models that actually support it.
-  const canAttachImage = mayAcceptImages(model)
+  const speech = useSpeech(prefs)
+  const submit = useSubmit(chat, gateway.modelId, setNotice)
+  // Follow the stream while at the bottom; opening a chat or sending a message rejoins it.
+  const asked = chat.messages.filter((m) => m.role === 'user').length
+  const follow = useFollowBottom(chat.messages, `${chat.chatId ?? ''}:${asked}`)
 
   useEffect(() => {
-    let cancelled = false
-    void ask<ProbeResult>('probe').then((result) => {
-      if (cancelled || !result) {
-        setGateway('down')
-        return
-      }
-      if (result.reachable) {
-        setGateway('up')
-        // Only models that can take a chat turn. An image or transcription engine in this
-        // picker is a guaranteed failed request.
-        const usable = result.models.filter(isChatCapable)
-        setModels(usable)
-        setModelId((current) => current || (usable[0]?.id ?? ''))
-      } else {
-        setGateway('down')
-        setNotice(result.error.message)
-      }
-    })
-    return () => {
-      cancelled = true
+    if (speech.error) {
+      setNotice(speech.error)
     }
-  }, [])
+  }, [speech.error, setNotice])
 
-  // Drop a staged screenshot if the user switches to a model that cannot take one at all
-  // (an image or transcription engine), rather than sending an attachment that must fail.
-  useEffect(() => {
-    if (!canAttachImage && pending) {
-      setPending(null)
-      setNotice(`${modelLabel(modelId)} cannot take a screenshot. The attachment was removed.`)
-    }
-  }, [canAttachImage, pending, modelId])
+  useAutoRead(chat, prefs.autoRead, speech.toggle)
+  const holdQueue = useSendQueued(chat, Boolean(gateway.modelId), (text) =>
+    submit({ text, ...modeRequest(composerMode) })
+  )
+  // Stop means stop: what is queued waits for the next send.
+  const stopTurn = () => {
+    holdQueue()
+    chat.cancel()
+  }
 
-  // Follow the stream. Only while busy, so reading back through a finished transcript is
-  // not yanked to the bottom.
-  useEffect(() => {
-    if (chat.busy) {
-      endRef.current?.scrollIntoView({ block: 'end' })
-    }
-  }, [chat.messages, chat.busy])
-
-  const attachScreenshot = useCallback(async () => {
+  const startNew = useCallback(() => {
+    chat.newChat()
+    speech.stop()
     setNotice(null)
-    const result = await ask<CaptureResult>('capture')
-    if (!result?.ok) {
-      setNotice(result?.reason ?? 'Could not capture this tab.')
-      return
-    }
-    setPending(result.dataUrl)
-  }, [])
+    setHistoryOpen(false)
+  }, [chat, speech, setNotice])
 
-  const submit = useCallback(async () => {
-    if (!draft.trim() || chat.busy || !modelId) {
-      return
-    }
-    setNotice(null)
+  const onStarter = useCallback(
+    (starter: Starter) => void submit({ text: starter.prompt, withPage: starter.usesPage }),
+    [submit]
+  )
 
-    let pageText: string | undefined
-    if (usePage) {
-      const result = await ask<PageTextResult>('pageText')
-      if (result?.ok) {
-        pageText = result.text
-      } else {
-        // Say so rather than silently sending a context-free question — the user asked
-        // about the page and would otherwise read the answer as being about it.
-        setNotice(result?.reason ?? 'Could not read this page.')
-        return
+  usePendingPrompt(
+    Boolean(gateway.modelId) && !chat.busy,
+    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit])
+  )
+
+  const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
+  const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
+
+  /** Re-runs go in the composer's mode, as in the desktop; an image answer stays an image. */
+  const rerunMode = (answer?: number): ChatMode =>
+    answer !== undefined && chat.messages[answer]?.image ? 'image' : composerMode
+
+  const chatHeader = () => (
+    <Header
+      model={
+        gateway.modelId
+          ? {
+              label: currentLabel,
+              choices: gateway.choices,
+              switching: gateway.switching,
+              onPick: (id) =>
+                void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
+              onManage: () => {
+                setModelsTab('text')
+                setView('models')
+              }
+            }
+          : null
       }
-    }
-
-    chat.send(draft, {
-      model: modelId,
-      ...(pageText === undefined ? {} : { pageText }),
-      ...(pending === null ? {} : { imageDataUrl: pending })
-    })
-    setDraft('')
-    setPending(null)
-  }, [draft, chat, modelId, usePage, pending])
+      onOpenHistory={() => setHistoryOpen(true)}
+      onNewChat={startNew}
+      canStartNew={chat.messages.length > 0}
+    />
+  )
 
   return (
-    <main className="flex h-full flex-col bg-background font-mono text-text">
-      <header className="flex items-center justify-between border-b border-border px-3 py-2.5">
-        <h1 className="text-h3 font-light tracking-tight text-text">Off Grid AI</h1>
-        <div className="flex items-center gap-2.5">
-          {/*
-            Starting a fresh conversation. `clear` existed on the hook from the start but was
-            never wired to anything, so there was no way to begin a new chat without
-            reinstalling — the transcript just grew. Hidden while empty: nothing to clear.
-          */}
-          {chat.messages.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                chat.clear()
-                setNotice(null)
-                setPending(null)
-              }}
-              className="text-label uppercase tracking-wider text-text-disabled hover:text-primary"
-            >
-              New chat
-            </button>
-          )}
-          {models.length > 0 && (
-            <select
-              aria-label="Model"
-              value={modelId}
-              onChange={(e) => setModelId(e.target.value)}
-              className="max-w-[150px] truncate rounded-md border border-border bg-background px-1.5 py-0.5 text-label text-text-secondary focus:border-border-light focus:outline-none"
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {modelLabel(m.id)}
-                  {advertisesVision(m) ? ' · vision' : ''}
-                </option>
-              ))}
-            </select>
-          )}
-          <GatewayBadge state={gateway} />
-        </div>
-      </header>
+    <PanelNavContext.Provider
+      value={{
+        current: view,
+        openModels: () => {
+          setModelsTab('text')
+          setView('models')
+        },
+        openVault: () => setView('vault'),
+        openSettings: () => setView('settings')
+      }}
+    >
+      <main className="relative flex h-full flex-col bg-background font-mono text-text">
+        {/* A secondary screen covers the chat and carries its own nav (PanelNav). */}
+        {view === 'chat' && chatHeader()}
+        <Overlay
+          view={view}
+          onBack={() => setView('chat')}
+          vaultSearch={vaultSearch}
+          modelsTab={modelsTab}
+          onModelsChanged={gateway.refresh}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          chat={chat}
+        />
 
-      <div className="flex-1 overflow-y-auto px-3 py-3">
-        {chat.messages.length === 0 && gateway !== 'down' && (
-          <p className="text-meta leading-relaxed text-text-muted">
-            Ask about this page, or attach a screenshot. Runs on your machine.
-          </p>
+        {historyOpen && (
+          <HistoryDrawer
+            library={chat.library}
+            activeId={chat.chatId}
+            origins={chat.origins}
+            onOpen={(id) => {
+              chat.openChat(id)
+              speech.stop()
+              setNotice(null)
+              setHistoryOpen(false)
+            }}
+            onDelete={chat.deleteChat}
+            onRename={chat.renameChat}
+            onNewChat={startNew}
+            onClose={() => setHistoryOpen(false)}
+            onNavigate={(next) => {
+              setHistoryOpen(false)
+              setView(next)
+            }}
+          />
         )}
 
-        <ul className="flex flex-col gap-4">
-          {chat.messages.map((message, i) => (
-            <Bubble key={i} message={message} />
-          ))}
-        </ul>
-        <div ref={endRef} />
-      </div>
+        <div
+          data-scroll-area
+          ref={follow.area}
+          onScroll={follow.onScroll}
+          className="flex-1 overflow-y-auto px-3 py-3"
+        >
+          {chat.messages.length === 0 ? (
+            gateway.state !== 'down' && (
+              <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
+            )
+          ) : (
+            <Transcript
+              messages={chat.messages}
+              onStop={stopTurn}
+              showDetails={prefs.showGenerationDetails}
+              busy={chat.busy}
+              chatKey={chat.chatId ?? ''}
+              onRegenerate={(answer) =>
+                void submit({
+                  text: promptFor(chat, answer) ?? '',
+                  regenerate: answer,
+                  ...modeRequest(rerunMode(answer))
+                })
+              }
+              onVersion={chat.showVersion}
+              onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(rerunMode()) })}
+              speechFor={(message, key) =>
+                gateway.features.speech
+                  ? {
+                      speaking: speech.speaking === key,
+                      toggle: () => speech.toggle(key, message.content)
+                    }
+                  : undefined
+              }
+            />
+          )}
+          <div ref={follow.end} />
+          {follow.away && chat.messages.length > 0 && (
+            <div className="pointer-events-none sticky bottom-1 flex justify-center">
+              <button
+                type="button"
+                aria-label="Scroll to latest message"
+                title="Scroll to latest message"
+                onClick={follow.toLatest}
+                className="pointer-events-auto rounded-full border border-border-light bg-surface p-1.5 text-text-muted hover:text-text"
+              >
+                <ArrowDown size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
 
-      {/*
-        Rendered whenever there is a notice, NOT only once the transcript is non-empty.
-        Gating it on message count meant the most likely failure — asking about a page on
-        the very first message and being denied tab access — displayed nothing at all.
-      */}
-      {notice && (
-        <p role="status" className="px-3 pb-1.5 text-meta leading-relaxed text-text-secondary">
-          {notice}
-        </p>
-      )}
+        {/* Rendered whenever there is a notice, including before the first message. */}
+        {notice ? (
+          <Banner notice={notice} onDismiss={() => setNotice(null)} />
+        ) : (
+          gateway.problem && (
+            <Banner notice={{ text: gateway.problem }} onDismiss={gateway.refresh} />
+          )
+        )}
 
-      <Composer
-        draft={draft}
-        onDraftChange={setDraft}
-        onSubmit={() => void submit()}
-        busy={chat.busy}
-        onCancel={chat.cancel}
-        canSend={Boolean(draft.trim()) && Boolean(modelId)}
-        usePage={usePage}
-        onUsePageChange={setUsePage}
-        canAttachImage={canAttachImage}
-        hasPendingImage={pending !== null}
-        onAttachImage={() => void attachScreenshot()}
-        onRemoveImage={() => setPending(null)}
-        modelsLoaded={models.length > 0}
-      />
-    </main>
+        <ChatComposer
+          busy={chat.busy}
+          {...(chat.suggestion ? { suggestion: chat.suggestion } : {})}
+          onCancel={chat.cancel}
+          onStop={stopTurn}
+          canSend={Boolean(gateway.modelId)}
+          features={gateway.features}
+          onOpenModels={(kind) => {
+            setModelsTab(kind)
+            setView('models')
+          }}
+          enterToSend={prefs.enterToSend}
+          onModeChange={setComposerMode}
+          queue={chat.queue}
+          onQueue={chat.enqueue}
+          onUnqueue={chat.unqueue}
+          onSendQueuedNow={chat.sendQueuedNow}
+          onNotice={setNotice}
+          submit={submit}
+        />
+      </main>
+    </PanelNavContext.Provider>
   )
 }
 
-function Bubble({ message }: { message: Message }) {
-  const isUser = message.role === 'user'
-  return (
-    <li className="flex flex-col gap-1.5">
-      <span className="text-label uppercase tracking-wider text-text-disabled">
-        {isUser ? 'You' : 'Off Grid'}
-      </span>
-      <div className="whitespace-pre-wrap text-h3 leading-relaxed text-text-secondary">
-        {message.content}
-        {message.streaming && message.content.length === 0 && (
-          <span className="text-text-disabled">···</span>
-        )}
-      </div>
-      {/* Error text is muted, not amber. One accent only, and status is never colour-coded
-          (docs/DESIGN.md anti-patterns) — red is reserved for destructive actions. */}
-      {message.error && <span className="text-meta text-text-muted">{message.error}</span>}
-    </li>
-  )
+/**
+ * Once the reply ends, what was queued goes: a message sent now on its own, else everything
+ * together (composer-keys.ts nextToSend). One send at a time: the next waits for this reply.
+ */
+function useSendQueued(
+  chat: {
+    busy: boolean
+    queue: readonly unknown[]
+    takeNext: () => string | null
+    enqueue: (text: string) => void
+  },
+  ready: boolean,
+  send: (text: string) => Promise<boolean>
+) {
+  const sending = useRef(false)
+  // Stop, or a send that failed, holds the queue until the next reply starts: no loop of retries.
+  const held = useRef(false)
+  const sendRef = useRef(send)
+  sendRef.current = send
+  const { busy, queue, takeNext, enqueue } = chat
+  useEffect(() => {
+    if (busy) {
+      held.current = false
+    }
+    if (busy || held.current || !ready || sending.current || queue.length === 0) {
+      return
+    }
+    const text = takeNext()
+    if (text) {
+      sending.current = true
+      void sendRef
+        .current(text)
+        // Not sent (the page needs access, say): it stays queued rather than lost.
+        .then((sent) => {
+          if (!sent) {
+            held.current = true
+            enqueue(text)
+          }
+        })
+        .finally(() => (sending.current = false))
+    }
+  }, [busy, ready, queue, takeNext, enqueue])
+  return useCallback(() => {
+    held.current = true
+  }, [])
+}
+
+/** Speak each answer as it finishes, when the user turned that on. */
+function useAutoRead(
+  chat: { busy: boolean; messages: readonly Message[]; chatId: string | null },
+  enabled: boolean,
+  speak: (key: string, text: string) => void
+) {
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    const last = chat.messages.at(-1)
+    if (enabled && wasBusy.current && !chat.busy && last?.role === 'assistant' && last.content) {
+      speak(`${chat.chatId ?? ''}:${chat.messages.length - 1}`, last.content)
+    }
+    wasBusy.current = chat.busy
+  }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
 }

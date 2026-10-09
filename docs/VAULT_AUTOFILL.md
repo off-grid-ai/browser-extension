@@ -1,7 +1,9 @@
 # Vault autofill — design and protocol
 
-Status: **design approved, not implemented.** This document is the spec. Nothing in
-`src/` implements it yet, and the desktop-side half does not exist.
+Status: **transport superseded by [SYNC_BRIDGE.md](SYNC_BRIDGE.md).** Vault data reaches the
+extension over OGAD's sync, not native messaging, so §3-4 below are historical. The safety
+rules (§5) and origin matching (§6) stand and are implemented in `src/shared/autofill/`; the
+request/response shapes in `src/shared/vault/protocol.ts` map onto sync's `rpc/vault.*`.
 
 Goal: when a user visits a site they have a login for in the Off Grid Pro vault, the
 extension offers to fill it.
@@ -210,7 +212,10 @@ The attack:
    we have a desktop app — most password managers do not.
 2. **Never fill an invisible field.** Before filling, verify the target: non-zero
    `getBoundingClientRect()`, `opacity > 0.5`, not `display: none`/`visibility: hidden`, not
-   covered at its own centre point (`document.elementFromPoint`), inside the viewport.
+   covered at its own centre point (`document.elementFromPoint`), inside the viewport. A
+   field that fails is skipped and never written; the visible fields of the same form are
+   still filled, and the fill is refused when none is left. Two-step sign ins need this:
+   Google's email step carries a clipped helper password box that must get nothing.
 3. **Require a trusted event.** Gate filling on `event.isTrusted`. A synthetic click must
    never fill.
 4. **Never fill cross-origin iframes.** Only same-origin, or same eTLD+1 at most.

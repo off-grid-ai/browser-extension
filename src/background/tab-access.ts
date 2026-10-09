@@ -8,14 +8,149 @@
 import browser from 'webextension-polyfill'
 import { parseDataUrl, planResize } from '@shared/screenshot/encode'
 import { envelope } from '@shared/messaging/contracts'
-import type { CaptureResult, PageTextResult } from '@shared/messaging/contracts'
+import type { CaptureResult, PageTextResult, Request } from '@shared/messaging/contracts'
 
-/** Pages no extension can script or capture, on any browser. */
-const RESTRICTED = /^(chrome|edge|about|moz-extension|chrome-extension|view-source|devtools):/
+import { browserPageFailure, classifyTabFailure, isBrowserPage } from '@shared/access/tab-failure'
 
-async function activeTab(): Promise<browser.Tabs.Tab | null> {
+/**
+ * The tab the user is looking at.
+ *
+ * Normally the active tab of the current window. When that is one of our own pages (the panel
+ * opened as a tab or a detached window), the user means the page they came from, so fall back
+ * to the active tab of a normal browser window.
+ */
+export async function activeTab(): Promise<browser.Tabs.Tab | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
-  return tab ?? null
+  // A tab whose URL we cannot see is one we have no access to (or our own page in a detached
+  // panel window); either way the user means a page they are browsing.
+  const usable = tab?.url && !tab.url.startsWith(browser.runtime.getURL(''))
+  if (tab && usable) {
+    return tab
+  }
+  // The most recently used web page among the windows' active tabs.
+  const candidates = await browser.tabs.query({ active: true, windowType: 'normal' })
+  const web = candidates
+    .filter((t) => /^https?:/.test(t.url ?? ''))
+    .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
+  return web[0] ?? tab ?? null
+}
+
+/**
+ * Inject the content script into the active tab and send it one request.
+ *
+ * Shared by page-text extraction and the agent. Programmatic injection under activeTab (or the
+ * user's opt-in site access), never a declared content script.
+ */
+export async function messageActiveTab<T>(request: Request): Promise<TabReply<T>> {
+  const tab = await activeTab()
+  return tab ? messageTab<T>(tab, request) : { ok: false, reason: 'No active tab.' }
+}
+
+export type TabReply<T> =
+  { ok: true; value: T; tab: browser.Tabs.Tab } | { ok: false; reason: string; needsAccess?: true }
+
+/** messageActiveTab for a tab the caller already holds (an agent run's own tab). */
+export async function messageTab<T>(tab: browser.Tabs.Tab, request: Request): Promise<TabReply<T>> {
+  if (!tab.id) {
+    return { ok: false, reason: 'No active tab.' }
+  }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
+  }
+  try {
+    await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })
+    // The top frame only: the script was injected there, and with all-sites access every
+    // frame also listens, so an unaddressed message is answered by whichever frame is first.
+    const reply = await browser.tabs.sendMessage(tab.id, envelope(request), { frameId: 0 })
+    const value = (reply as { payload?: T } | undefined)?.payload
+    return value === undefined
+      ? { ok: false, reason: 'The page did not answer.' }
+      : { ok: true, value, tab }
+  } catch (error) {
+    return failure(tab.url, error)
+  }
+}
+
+/** How long a page may take to load before an action answers from what is there. */
+export const SETTLE_MS = 45_000
+/** How long after an action a navigation it caused may take to begin. */
+const NAVIGATION_GRACE_MS = 600
+
+/**
+ * One page action, timed against navigation: it runs once the tab has loaded, and when it
+ * starts a navigation (a link, a submit) the call waits for the new page. A reply lost to
+ * that navigation is null with navigated true: the action did happen.
+ */
+export async function actInTab<T>(
+  tabId: number,
+  mayNavigate: boolean,
+  act: () => Promise<T | null>
+): Promise<{ reply: T | null; navigated: boolean }> {
+  await tabSettled(tabId, SETTLE_MS)
+  const watching = mayNavigate ? navigationStarts(tabId, NAVIGATION_GRACE_MS) : null
+  const reply = await act().catch(() => null)
+  const navigated = watching ? await watching : false
+  if (navigated) {
+    await tabSettled(tabId, SETTLE_MS)
+  }
+  return { reply, navigated }
+}
+
+/** Load a URL in a tab and wait for it to finish (or give up after a timeout). */
+export async function navigateTab(tabId: number, url: string, timeoutMs = 20_000): Promise<string> {
+  const loaded = waitForLoad(tabId, timeoutMs)
+  await browser.tabs.update(tabId, { url })
+  return (await loaded) ? `Opened ${url}.` : `Started loading ${url}; it is still loading.`
+}
+
+export async function goBackTab(tabId: number, timeoutMs = 20_000): Promise<string> {
+  const loaded = waitForLoad(tabId, timeoutMs)
+  await browser.tabs.goBack(tabId)
+  return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
+}
+
+/** Resolves once the tab has finished loading (now, or within `timeoutMs`). */
+export function tabSettled(tabId: number, timeoutMs: number): Promise<boolean> {
+  const loaded = waitForLoad(tabId, timeoutMs)
+  return browser.tabs
+    .get(tabId)
+    .then((tab) => (tab.status === 'complete' ? true : loaded))
+    .catch(() => false)
+}
+
+/** True if the tab starts loading a page within `graceMs`. Listen before acting. */
+export function navigationStarts(tabId: number, graceMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (value: boolean) => {
+      clearTimeout(timer)
+      browser.tabs.onUpdated.removeListener(listener)
+      resolve(value)
+    }
+    const listener = (id: number, info: browser.Tabs.OnUpdatedChangeInfoType) => {
+      if (id === tabId && info.status === 'loading') {
+        done(true)
+      }
+    }
+    const timer = setTimeout(() => done(false), graceMs)
+    browser.tabs.onUpdated.addListener(listener)
+  })
+}
+
+export function waitForLoad(tabId: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (value: boolean) => {
+      clearTimeout(timer)
+      browser.tabs.onUpdated.removeListener(listener)
+      resolve(value)
+    }
+    const listener = (id: number, info: browser.Tabs.OnUpdatedChangeInfoType) => {
+      if (id === tabId && info.status === 'complete') {
+        done(true)
+      }
+    }
+    const timer = setTimeout(() => done(false), timeoutMs)
+    browser.tabs.onUpdated.addListener(listener)
+  })
 }
 
 export async function extractActiveTabText(): Promise<PageTextResult> {
@@ -23,8 +158,8 @@ export async function extractActiveTabText(): Promise<PageTextResult> {
   if (!tab?.id) {
     return { ok: false, reason: 'No active tab.' }
   }
-  if (tab.url && RESTRICTED.test(tab.url)) {
-    return { ok: false, reason: 'This is a browser page, which extensions cannot read.' }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
   }
 
   try {
@@ -55,23 +190,19 @@ export async function extractActiveTabText(): Promise<PageTextResult> {
     //
     // Report what actually happened, and only name the permission fix when the browser
     // actually said it was a permission problem.
-    return { ok: false, reason: describeInjectionFailure(error) }
+    return failure(tab.url, error)
   }
 }
 
-/** Turn an injection error into something that points at the real cause. */
-function describeInjectionFailure(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-
-  if (/cannot access|permission|host permission/i.test(message)) {
-    return 'No permission for this tab. Click the Off Grid AI toolbar icon on this page first.'
-  }
-  if (/receiving end does not exist|could not establish connection/i.test(message)) {
-    return 'The page did not respond. Reload the tab and try again.'
-  }
-  // Anything else is ours: a bundling problem, a thrown extraction error, a CSP block.
-  // Surfacing the raw message is the point — a generic string would hide the next such bug.
-  return `Could not read the page: ${message}`
+/** A failed tab operation, flagged when the fix is granting site access. */
+function failure(
+  url: string | undefined,
+  error: unknown
+): { ok: false; reason: string; needsAccess?: true } {
+  const f = classifyTabFailure(url, error)
+  return f.kind === 'needs-access'
+    ? { ok: false, reason: f.message, needsAccess: true }
+    : { ok: false, reason: f.message }
 }
 
 export async function capturePage(): Promise<CaptureResult> {
@@ -79,8 +210,8 @@ export async function capturePage(): Promise<CaptureResult> {
   if (!tab) {
     return { ok: false, reason: 'No active tab.' }
   }
-  if (tab.url && RESTRICTED.test(tab.url)) {
-    return { ok: false, reason: 'This is a browser page, which extensions cannot capture.' }
+  if (isBrowserPage(tab.url)) {
+    return { ok: false, reason: browserPageFailure().message }
   }
 
   let dataUrl: string
@@ -90,12 +221,8 @@ export async function capturePage(): Promise<CaptureResult> {
     // Signature is (windowId, options) — options-first silently typechecks as a windowId
     // in some @types versions and captures the wrong window.
     dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-  } catch {
-    return {
-      ok: false,
-      reason:
-        'No permission to capture this tab. Click the Off Grid AI toolbar icon on this page first.'
-    }
+  } catch (error) {
+    return failure(tab.url, error)
   }
 
   const parsed = parseDataUrl(dataUrl)
@@ -124,7 +251,11 @@ export async function capturePage(): Promise<CaptureResult> {
  * OffscreenCanvas because an MV3 service worker has no DOM — `document.createElement`
  * is not available here, which is the trap in every tutorial that assumes a background page.
  */
-async function reencode(dataUrl: string, scale: number, quality: number): Promise<string | null> {
+export async function reencode(
+  dataUrl: string,
+  scale: number,
+  quality: number
+): Promise<string | null> {
   try {
     const blob = await (await fetch(dataUrl)).blob()
     const bitmap = await createImageBitmap(blob)

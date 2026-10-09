@@ -1,0 +1,411 @@
+import { describe, expect, it } from 'vitest'
+import type { Transport } from '../gateway/client'
+import { generateKeyPair } from '../bridge/protocol'
+import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
+import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
+import { createStubSettings } from './stub-settings'
+import { isConflict, settled } from './link'
+
+const settings = createStubSettings()
+
+// The real client against the real bridge service, wired by a transport that plays HTTP.
+// Only the desktop's data and the user's click on the confirm dialog are fakes.
+
+const FREE: BridgeFeatures = {
+  pro: false,
+  chats: true,
+  tools: false,
+  connectors: true,
+  vault: false
+}
+const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: true, vault: true }
+
+async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
+  const wire: string[] = []
+  const pushed: unknown[] = []
+  const roles: unknown[] = []
+  const data: BridgeData = {
+    features: () => opts.features ?? FREE,
+    desktopName: () => 'Off Grid AI Desktop',
+    listConversations: async () => [
+      {
+        id: 'conv-12345678',
+        title: 'Trip notes',
+        createdAt: 1,
+        updatedAt: 2,
+        origin: 'desktop',
+        turns: [{ role: 'user', content: 'Lisbon?' }]
+      },
+      { id: 'bad' }
+    ],
+    putConversation: async (c) => {
+      const title = (c as { title?: unknown }).title
+      if (title === 'Refused edit') {
+        // As the desktop refuses an edit to history it has moved on from.
+        throw new Error('conflict')
+      }
+      if (title === 'Unwritable') {
+        throw new Error('failed')
+      }
+      pushed.push(c)
+    },
+    deleteConversation: async () => undefined,
+    // As the desktop lists them: connector tools always, its own tools only when it has them.
+    listTools: async () => [
+      {
+        name: 'notion_search',
+        description: 'Search Notion',
+        parameters: { type: 'object' },
+        source: 'connector',
+        connector: 'Notion'
+      },
+      { name: 'bad name!' },
+      ...((opts.features ?? FREE).tools
+        ? [
+            {
+              name: 'mail_send',
+              description: 'Send mail',
+              parameters: { type: 'object' },
+              source: 'native'
+            },
+            {
+              name: 'web_use',
+              description: 'Web task',
+              parameters: { type: 'object' },
+              source: 'native'
+            }
+          ]
+        : [])
+    ],
+    runTool: async (name, _args, _browser, tabId) => ({
+      ok: true,
+      output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`
+    }),
+    latestTask: async (_browser, since) =>
+      since > 5_000_000_000_000
+        ? null
+        : {
+            taskId: 'task-1',
+            status: 'running',
+            summary: '',
+            plan: ['Open the shop', 'Search for boots'],
+            phase: 1,
+            steps: ['opened the shop'],
+            action: 'Typing boots'
+          },
+    stopTask: async (_browser, taskId) => taskId === 'task-1',
+    // As the desktop's role setter answers: a vision model can ground, a text model cannot.
+    setTaskRole: async (request) => {
+      roles.push(request)
+      return request.modelId === 'synthetic-text-model'
+        ? { success: false, error: 'That model cannot fill this role.' }
+        : { success: true }
+    },
+    readSettings: async (section) => settings.read(section),
+    writeSettings: async (section, patch) => settings.write(section, patch),
+    vault: async (request) => ({
+      id: (request as { id: string }).id,
+      type: 'status',
+      state: 'unlocked'
+    })
+  }
+  let confirm: (ok: boolean) => void = () => undefined
+  const confirmed = new Promise<boolean>((r) => (confirm = r))
+  const service = createBridgeService({
+    keys: await generateKeyPair(),
+    store: (() => {
+      let saved: never[] = []
+      return { list: async () => saved, save: async (b: never[]) => void (saved = [...b]) }
+    })(),
+    confirmPairing: async () => confirmed,
+    data,
+    now: () => Date.now(),
+    newId: () => 'device000001'
+  })
+  const transport: Transport = {
+    async request(url, init) {
+      wire.push(String(init.body ?? ''))
+      const body = init.body ? JSON.parse(String(init.body)) : null
+      const reply = url.endsWith('/extension/info')
+        ? await service.info()
+        : url.endsWith('/extension/pair')
+          ? await service.pair(body)
+          : await service.rpc(body)
+      const text = JSON.stringify(reply.body)
+      return {
+        ok: reply.status < 300,
+        status: reply.status,
+        text: async () => text,
+        async *stream() {}
+      }
+    }
+  }
+  let identity: BridgeIdentity | null = null
+  let n = 0
+  const link = createBridgeLink({
+    transport,
+    keys: { load: async () => identity, save: async (i) => void (identity = i) },
+    deviceName: 'Chrome on this Mac',
+    now: () => Date.now(),
+    newId: () => `req${String(++n).padStart(8, '0')}`
+  })
+  return {
+    link,
+    wire,
+    pushed,
+    roles,
+    approve: () => confirm(opts.approve ?? true),
+    identity: () => identity
+  }
+}
+
+async function paired(features?: BridgeFeatures) {
+  const w = await world(features ? { features } : {})
+  await w.link.pair()
+  w.approve()
+  await expect.poll(async () => (await w.link.state()).paired).toBe(true)
+  return w
+}
+
+describe('BridgeLink against the real bridge service', () => {
+  it('pairs: shows a six-word code, waits for the desktop, then is paired', async () => {
+    const w = await world()
+    const { code } = await w.link.pair()
+    expect(code.split('-')).toHaveLength(6)
+    expect(await w.link.state()).toMatchObject({ paired: false, pairing: 'waiting' })
+    w.approve()
+    await expect.poll(async () => (await w.link.state()).paired).toBe(true)
+    expect(await w.link.state()).toMatchObject({
+      mode: 'sync',
+      features: FREE,
+      desktopName: 'Off Grid AI Desktop'
+    })
+  })
+
+  it('reports a declined pairing', async () => {
+    const w = await world({ approve: false })
+    await w.link.pair()
+    w.approve()
+    await expect.poll(async () => (await w.link.state()).pairing).toBe('declined')
+  })
+
+  it('keeps its private key unreadable', async () => {
+    const w = await paired()
+    await expect(
+      crypto.subtle.exportKey('jwk', w.identity()?.keyPair.privateKey as CryptoKey)
+    ).rejects.toThrow()
+  })
+
+  it('syncs chats and tools, dropping malformed entries', async () => {
+    const w = await paired()
+    expect((await w.link.listConversations()).map((c) => c.title)).toEqual(['Trip notes'])
+    expect((await w.link.tools()).map((t) => [t.name, t.source, t.connector])).toEqual([
+      ['notion_search', 'connector', 'Notion']
+    ])
+    await w.link.putConversation({
+      id: 'conv-abcdefgh',
+      title: 'x',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser',
+      turns: []
+    })
+    expect(w.pushed).toHaveLength(1)
+  })
+
+  it('a put the desktop refuses as a conflict rejects as one; other failures do not', async () => {
+    const w = await paired()
+    const conv = {
+      id: 'conv-abcdefgh',
+      title: 'Refused edit',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser' as const,
+      turns: []
+    }
+    const refused = await w.link.putConversation(conv).catch((e: unknown) => e)
+    expect(isConflict(refused)).toBe(true)
+    const failed = await w.link
+      .putConversation({ ...conv, title: 'Unwritable' })
+      .catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(Error)
+    expect(isConflict(failed)).toBe(false)
+  })
+
+  it('changes a task role over the sealed link, and a refusal says why', async () => {
+    const w = await paired()
+    await w.link.setTaskRole('computer_use', 'grounding', 'synthetic-vision-model')
+    expect(w.roles).toEqual([
+      { task: 'computer_use', role: 'grounding', modelId: 'synthetic-vision-model' }
+    ])
+    expect(w.wire.join('\n')).not.toContain('synthetic-vision-model')
+    await expect(
+      w.link.setTaskRole('computer_use', 'grounding', 'synthetic-text-model')
+    ).rejects.toThrow('That model cannot fill this role.')
+    expect(
+      await settled(w.link.setTaskRole('web_use', 'decision', 'synthetic-text-model'))
+    ).toEqual({ ok: false, error: 'That model cannot fill this role.' })
+    expect(
+      await settled(w.link.setTaskRole('web_use', 'decision', 'synthetic-vision-model'))
+    ).toEqual({ ok: true })
+  })
+
+  it('nothing private crosses the wire in the clear', async () => {
+    const w = await paired(PRO)
+    await w.link.putConversation({
+      id: 'conv-abcdefgh',
+      title: 'My secret plans',
+      createdAt: 0,
+      updatedAt: 0,
+      origin: 'browser',
+      turns: [{ role: 'user', content: 'top secret question' }]
+    })
+    await w.link.runTool('mail_send', { to: 'someone@example.test' })
+    const all = w.wire.join('\n')
+    expect(all).not.toContain('secret')
+    expect(all).not.toContain('mail_send')
+    expect(all).not.toContain('example.test')
+  })
+
+  it('respects Free: vault is denied as a Pro feature, native tools refuse', async () => {
+    const w = await paired(FREE)
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'denied',
+      reason: 'pro_required'
+    })
+    expect(await w.link.runTool('mail_send', {})).toEqual({
+      ok: false,
+      output: 'This tool needs Off Grid AI Pro on the desktop.'
+    })
+  })
+
+  it('a Pro desktop that cannot answer for the vault yet asks for an update, not an upgrade', async () => {
+    const w = await paired({ ...PRO, vault: false, tools: false })
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'denied',
+      reason: 'vault_unavailable'
+    })
+    expect((await w.link.runTool('mail_send', {})).output).toMatch(/Update it/)
+  })
+
+  it('works with Pro: vault and native tools reach the desktop', async () => {
+    const w = await paired(PRO)
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'status',
+      state: 'unlocked'
+    })
+    expect(await w.link.runTool('mail_send', {})).toEqual({ ok: true, output: 'ran mail_send' })
+    // web_use carries the chat's tab, so the desktop works there.
+    expect(await w.link.runTool('web_use', { goal: 'x' }, 42)).toEqual({
+      ok: true,
+      output: 'ran web_use in tab 42'
+    })
+  })
+
+  it('asks for the latest desktop task over the sealed link, and Free gets none', async () => {
+    // web_use answers "started" at once: the agent waits on this for the result.
+    const w = await paired(PRO)
+    expect(await w.link.latestTask(1)).toEqual({
+      taskId: 'task-1',
+      status: 'running',
+      summary: '',
+      plan: ['Open the shop', 'Search for boots'],
+      phase: 1,
+      steps: ['opened the shop'],
+      action: 'Typing boots'
+    })
+    expect(await w.link.latestTask(6_000_000_000_000)).toBeNull()
+    expect(await (await paired(FREE)).link.latestTask(1)).toBeNull()
+  })
+
+  it('stops a desktop task it started, and says when it could not', async () => {
+    const w = await paired(PRO)
+    expect(await w.link.stopTask('task-1')).toBe(true)
+    expect(await w.link.stopTask('other')).toBe(false)
+    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(false)
+  })
+
+  it('reads and changes the desktop settings over the sealed link', async () => {
+    const w = await paired()
+    expect(await w.link.settings('voice')).toEqual({ ttsEnabled: true, voice: 'af_heart' })
+    expect(await w.link.setSettings('voice', { voice: 'bm_george' })).toEqual({
+      ttsEnabled: true,
+      voice: 'bm_george'
+    })
+    await expect(w.link.setSettings('voice', { voice: 'not a voice' })).rejects.toThrow()
+  })
+
+  it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
+    const w = await world()
+    expect(await w.link.state()).toMatchObject({ paired: false })
+    expect(await w.link.listConversations()).toEqual([])
+    expect(await w.link.tools()).toEqual([])
+    expect(await w.link.settings('tasks')).toBeNull()
+    expect(await w.link.vault({ id: 'v1', type: 'status' })).toEqual({
+      id: 'v1',
+      type: 'status',
+      state: 'not_paired'
+    })
+    expect(await w.link.vault({ id: 'v2', type: 'list' })).toEqual({
+      id: 'v2',
+      type: 'denied',
+      reason: 'not_paired'
+    })
+    await expect(
+      w.link.putConversation({
+        id: 'conv-abcdefgh',
+        title: '',
+        createdAt: 0,
+        updatedAt: 0,
+        origin: 'browser',
+        turns: []
+      })
+    ).rejects.toThrow()
+  })
+
+  it('the vault pairing request starts a real pairing', async () => {
+    const w = await world()
+    const res = await w.link.vault({ id: 'v1', type: 'pairingCode' })
+    expect(res).toMatchObject({ id: 'v1', type: 'pairing' })
+    expect((await w.link.state()).pairing).toBe('waiting')
+  })
+
+  it('refuses a desktop that speaks another protocol version', async () => {
+    const link = createBridgeLink({
+      transport: {
+        request: async () => ({
+          ok: true,
+          status: 200,
+          text: async () => '{"v":99,"publicKey":"x"}',
+          async *stream() {}
+        })
+      },
+      keys: { load: async () => null, save: async () => undefined },
+      deviceName: 'x',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    await expect(link.pair()).rejects.toThrow(/cannot pair/)
+  })
+
+  it('reports when the desktop runs web tasks in this browser', async () => {
+    const w = await paired({ ...PRO, browserTasks: true } as BridgeFeatures)
+    expect((await w.link.state()).features?.browserTasks).toBe(true)
+    const off = await paired(PRO)
+    expect((await off.link.state()).features).not.toHaveProperty('browserTasks')
+  })
+
+  it('hands the live socket the same session key the RPC uses', async () => {
+    const w = await paired()
+    const store = { load: async () => w.identity(), save: async () => undefined }
+    const creds = await linkCredentials(store)
+    expect(creds?.deviceId).toBe('device000001')
+    expect(creds?.key.algorithm).toMatchObject({ name: 'AES-GCM' })
+    expect(
+      await linkCredentials({ load: async () => null, save: async () => undefined })
+    ).toBeNull()
+  })
+})

@@ -1,6 +1,7 @@
 # Chats from the browser — what exists, and what the gateway needs
 
-Status: **local persistence shipped. Sync to the desktop chat list needs desktop work.**
+Status: **multi-chat library shipped locally. Sync to the desktop chat list goes through OGAD's
+sync, not new gateway endpoints: see [SYNC_BRIDGE.md](SYNC_BRIDGE.md).** §3 below is superseded.
 
 The reported issue was "there is no ability to create chats from the browser. I am sure the
 gateway must extend endpoints for it." The second half turned out not to be true, which
@@ -35,7 +36,7 @@ the browser cannot appear in the desktop app's chat list today, by any route.
 Two things, both entirely within this repo:
 
 - **Local persistence.** The conversation is stored in `browser.storage.local`
-  (`src/shared/chat/persisted.ts` for the rules, `src/sidepanel/persistence.ts` for the
+  (`src/shared/chat/library.ts` for the rules, `src/sidepanel/library-store.ts` for the
   storage call). Closing and reopening the panel resumes where you were; it survives a
   browser restart. Capped at 40 turns and 20k characters per turn so it cannot grow without
   limit or blow the storage quota.

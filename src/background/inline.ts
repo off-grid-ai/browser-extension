@@ -1,0 +1,163 @@
+// The in-field vault (key icon in a login field, LastPass-style), answered for the exact
+// frame that asked. A shell, excluded from coverage: the request contract is
+// shared/inline/contracts.ts, the vault states are shared/vault/gate.ts, the origin rules are
+// shared/autofill/origin.ts, all tested.
+//
+// The site always comes from the browser's record of the sending frame (sender.url), never
+// from the page. The desktop re-checks it before it reveals a password.
+
+import browser from 'webextension-polyfill'
+import { isSameSite, originForRequest } from '@shared/autofill/origin'
+import { envelope, type FillResult } from '@shared/messaging/contracts'
+import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
+import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import { SaveOffers } from '@shared/inline/save-offer'
+import { SUGGEST_COPY } from '@shared/inline/view-model'
+import { newRequestId } from '@shared/vault/correlator'
+import { vaultGate } from '@shared/vault/gate'
+import { desktop } from './desktop'
+import { fillRefusalText, refusalText } from '@shared/vault/copy'
+import { openPanel } from './panel'
+import { itemFor } from './vault'
+
+interface Frame {
+  readonly tabId: number
+  readonly frameId: number
+  readonly origin: string
+  /** The frame is the tab's top page, or on the same site as it. */
+  readonly sameSiteAsTop: boolean
+  readonly windowId: number | undefined
+}
+
+function frameOf(sender: browser.Runtime.MessageSender): Frame | null {
+  const origin = originForRequest(sender.url ?? '')
+  const tabId = sender.tab?.id
+  if (!origin || tabId === undefined) {
+    return null
+  }
+  return {
+    tabId,
+    frameId: sender.frameId ?? 0,
+    origin,
+    sameSiteAsTop: isSameSite(sender.tab?.url ?? '', sender.url ?? ''),
+    windowId: sender.tab?.windowId
+  }
+}
+
+/** Generated logins submitted in a tab, held in memory only until saved, refused or stale. */
+const offers = new SaveOffers()
+
+async function save(frame: Frame, isTrusted: boolean): Promise<FillResult> {
+  if (!isTrusted) {
+    return { ok: false, reason: 'Not saved.' }
+  }
+  const login = offers.take(frame.tabId, frame.origin, Date.now())
+  if (!login) {
+    return { ok: false, reason: 'Nothing to save here any more.' }
+  }
+  const res = await desktop.vault({
+    id: newRequestId(),
+    type: 'saveLogin',
+    origin: login.origin,
+    username: login.username,
+    password: login.password
+  })
+  return res.type === 'saved'
+    ? { ok: true, filled: 0 }
+    : { ok: false, reason: refusalText(res, 'Not saved.') }
+}
+
+async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> {
+  if (!isTrusted) {
+    return { ok: false, reason: SUGGEST_COPY.openPanel }
+  }
+  await browser.storage.session.set({ [PANEL_ROUTE_KEY]: vaultRouteFor(frame.origin, Date.now()) })
+  try {
+    await openPanel(frame.windowId)
+    return { ok: true, filled: 0 }
+  } catch {
+    return { ok: false, reason: SUGGEST_COPY.openPanel }
+  }
+}
+
+/** The save offer's requests. Only a frame on the top page's site may offer or save. */
+function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
+  switch (req.type) {
+    case 'inline.offerSave':
+      if (frame.sameSiteAsTop) {
+        offers.hold(frame.tabId, {
+          origin: frame.origin,
+          username: req.username,
+          password: req.password,
+          at: Date.now()
+        })
+      }
+      return null
+    case 'inline.pendingSave':
+      return frame.sameSiteAsTop ? offers.peek(frame.tabId, frame.origin, Date.now()) : null
+    case 'inline.save':
+      return save(frame, req.isTrusted)
+    case 'inline.discardSave':
+      offers.drop(frame.tabId)
+      return null
+    default:
+      return undefined
+  }
+}
+
+async function matches(frame: Frame): Promise<InlineMatches> {
+  const gate = vaultGate(await desktop.vault({ id: newRequestId(), type: 'status' }))
+  if (gate !== 'unlocked') {
+    return { state: gate }
+  }
+  const found = await desktop.vault({ id: newRequestId(), type: 'match', origin: frame.origin })
+  const accounts =
+    found.type === 'matches'
+      ? found.entries.map((e) => ({ uuid: e.uuid, title: e.title, username: e.username }))
+      : []
+  return { state: 'ready', site: new URL(frame.origin).hostname, accounts }
+}
+
+async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<FillResult> {
+  const values = await itemFor(uuid, frame.origin)
+  if ('ok' in values) {
+    return values
+  }
+  const reply = (await browser.tabs.sendMessage(
+    frame.tabId,
+    envelope({ type: 'autofill.fill', isTrusted, origin: frame.origin, inField: true, ...values }),
+    { frameId: frame.frameId }
+  )) as { payload?: { ok: boolean; filled?: number; reason?: string } } | undefined
+  const r = reply?.payload
+  if (!r) {
+    return { ok: false, reason: 'The page did not answer.' }
+  }
+  return r.ok
+    ? { ok: true, filled: r.filled ?? 0 }
+    : { ok: false, reason: fillRefusalText(r.reason) }
+}
+
+export async function handleInline(
+  req: InlineRequest,
+  sender: browser.Runtime.MessageSender
+): Promise<unknown> {
+  const frame = frameOf(sender)
+  if (!frame) {
+    // Not an https page (or loopback): nothing here is ever filled.
+    return req.type === 'inline.matches' ? { state: 'ready', site: '', accounts: [] } : null
+  }
+  if (req.type === 'inline.matches') {
+    return matches(frame)
+  }
+  if (req.type === 'inline.fill') {
+    return fill(frame, req.uuid, req.isTrusted)
+  }
+  if (req.type === 'inline.openVault') {
+    return openVault(frame, req.isTrusted)
+  }
+  if (req.type !== 'inline.unlock') {
+    return handleSave(req, frame)
+  }
+  await desktop.vault({ id: newRequestId(), type: 'requestUnlock' })
+  return null
+}

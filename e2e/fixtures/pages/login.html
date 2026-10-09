@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic sign in</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 16rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sign in to the demo gateway</h1>
+      <p>Synthetic page for end-to-end tests.</p>
+      <form id="login" onsubmit="event.preventDefault()">
+        <input name="username" autocomplete="username" aria-label="Username" />
+        <input
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          aria-label="Password"
+        />
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { isMenuId, MENU, PENDING_PROMPT_TTL_MS, promptFor, readPendingPrompt } from './shortcuts'
+
+describe('MENU', () => {
+  it('offers vault fills on fields, questions on selections, summaries on pages', () => {
+    expect(MENU.map((m) => [m.id, m.contexts])).toEqual([
+      ['fill-login', ['editable']],
+      ['generate-password', ['editable']],
+      ['ask-selection', ['selection']],
+      ['summarize-page', ['page']]
+    ])
+  })
+})
+
+describe('promptFor', () => {
+  it('quotes the selection', () => {
+    expect(promptFor('ask-selection', '  quantum tunnelling ', 5)).toEqual({
+      text: 'Explain this:\n\n"quantum tunnelling"',
+      withPage: false,
+      at: 5
+    })
+  })
+
+  it('caps a huge selection', () => {
+    const p = promptFor('ask-selection', 'x'.repeat(10_000), 0)
+    expect(p?.text.length).toBeLessThan(4100)
+  })
+
+  it('needs a non-empty selection', () => {
+    expect(promptFor('ask-selection', '   ', 0)).toBeNull()
+    expect(promptFor('ask-selection', undefined, 0)).toBeNull()
+  })
+
+  it('summarizes with page context', () => {
+    expect(promptFor('summarize-page', undefined, 1)).toMatchObject({ withPage: true })
+  })
+
+  it('queues nothing for vault entries', () => {
+    expect(promptFor('fill-login', 'x', 0)).toBeNull()
+    expect(promptFor('generate-password', 'x', 0)).toBeNull()
+  })
+})
+
+describe('readPendingPrompt', () => {
+  const ok = { text: 'hi', withPage: false, at: 1000 }
+
+  it('reads a fresh prompt', () => {
+    expect(readPendingPrompt(ok, 1000 + PENDING_PROMPT_TTL_MS)).toEqual(ok)
+  })
+
+  it('drops a stale one', () => {
+    expect(readPendingPrompt(ok, 1001 + PENDING_PROMPT_TTL_MS)).toBeNull()
+  })
+
+  it.each([null, 'x', { ...ok, text: '' }, { ...ok, withPage: 'yes' }, { ...ok, at: '1' }])(
+    'rejects %j',
+    (raw) => {
+      expect(readPendingPrompt(raw, 1000)).toBeNull()
+    }
+  )
+})
+
+describe('isMenuId', () => {
+  it('knows its own ids only', () => {
+    expect(isMenuId('fill-login')).toBe(true)
+    expect(isMenuId('toString')).toBe(false)
+  })
+})

@@ -27,7 +27,11 @@ function stubTransport(
 ): Transport {
   return {
     async request(url, init) {
-      const spec = handler(url, init)
+      // The chat client only ever sends string bodies; bytes belong to the media client.
+      const spec = handler(url, {
+        method: init.method,
+        ...(typeof init.body === 'string' ? { body: init.body } : {})
+      })
       if (spec.throws) {
         throw spec.throws
       }
@@ -63,6 +67,17 @@ describe('chatBody', () => {
   it('always requests a stream', () => {
     const body = JSON.parse(chatBody({ model: 'm', messages: [{ role: 'user', content: 'hi' }] }))
     expect(body.stream).toBe(true)
+  })
+
+  it('carries the desktop Text settings onto the request', () => {
+    const body = JSON.parse(
+      chatBody({
+        model: 'm',
+        messages: [],
+        options: { max_tokens: 1024, reasoning_budget_tokens: 512, top_k: 40 }
+      })
+    )
+    expect(body).toMatchObject({ max_tokens: 1024, reasoning_budget_tokens: 512, top_k: 40 })
   })
 
   it('omits temperature entirely when unset rather than sending undefined', () => {
@@ -390,5 +405,15 @@ describe('GatewayClient.chat', () => {
     await collect(client.chat(req))
     expect(seen.url).toBe('http://127.0.0.1:7878/v1/chat/completions')
     expect(seen.method).toBe('POST')
+  })
+})
+
+describe('chatBody thinking', () => {
+  it('passes the thinking switch only when asked', () => {
+    const base = { model: 'm', messages: [{ role: 'user' as const, content: 'q' }] }
+    expect('chat_template_kwargs' in JSON.parse(chatBody(base))).toBe(false)
+    expect(JSON.parse(chatBody({ ...base, thinking: false })).chat_template_kwargs).toEqual({
+      enable_thinking: false
+    })
   })
 })

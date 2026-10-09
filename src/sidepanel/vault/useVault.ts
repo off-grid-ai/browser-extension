@@ -1,0 +1,141 @@
+// The panel's handle on the vault. A shell (excluded from coverage): requests are the vault
+// protocol, validated in shared/vault, answered by the desktop link in the worker.
+//
+// Nothing secret is kept here beyond what one open item view shows. Lists carry no secrets.
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
+import { newRequestId } from '@shared/vault/correlator'
+import type {
+  EntryKind,
+  ItemSummary,
+  MatchEntry,
+  VaultRequest,
+  VaultResponse
+} from '@shared/vault/protocol'
+import { vaultGate, type VaultGate } from '@shared/vault/gate'
+import { waitForUnlock } from '@shared/vault/wait-unlock'
+import { rpc } from '../rpc'
+
+type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
+export type VaultCall = WithoutId<VaultRequest>
+
+export async function vaultCall(request: VaultCall): Promise<VaultResponse | null> {
+  return rpc<VaultResponse>({
+    type: 'vault',
+    request: { ...request, id: newRequestId() } as VaultRequest
+  })
+}
+
+export interface VaultHandle {
+  readonly state: VaultGate | 'checking'
+  readonly items: readonly ItemSummary[]
+  readonly site: SiteInfo
+  readonly matches: readonly MatchEntry[]
+  readonly notice: string | null
+  setNotice(notice: string | null): void
+  refresh(): Promise<void>
+  unlock(): Promise<void>
+  lock(): Promise<void>
+  /** Fills, reports the outcome in `notice`, and returns it. */
+  fill(uuid: string, isTrusted: boolean): Promise<{ ok: boolean; text: string }>
+}
+
+/** How often an open vault checks it is still unlocked. */
+const LOCK_CHECK_MS = 3_000
+
+export function useVault(filter: { kind?: EntryKind; query: string }): VaultHandle {
+  const [state, setState] = useState<VaultHandle['state']>('checking')
+  const [items, setItems] = useState<ItemSummary[]>([])
+  const [site, setSite] = useState<SiteInfo>({ origin: null, forms: [] })
+  const [matches, setMatches] = useState<MatchEntry[]>([])
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    const gate = vaultGate(await vaultCall({ type: 'status' }))
+    setState(gate)
+    if (gate !== 'unlocked') {
+      setItems([])
+      setMatches([])
+      return
+    }
+    const list = await vaultCall({
+      type: 'list',
+      ...(filter.kind ? { kind: filter.kind } : {}),
+      ...(filter.query.trim() ? { query: filter.query.trim() } : {})
+    })
+    setItems(list?.type === 'items' ? [...list.entries] : [])
+    const here = await rpc<SiteInfo>({ type: 'vault.site' })
+    setSite(here ?? { origin: null, forms: [] })
+    if (here?.origin) {
+      const found = await vaultCall({ type: 'match', origin: here.origin })
+      setMatches(found?.type === 'matches' ? [...found.entries] : [])
+    } else {
+      setMatches([])
+    }
+  }, [filter.kind, filter.query])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  // Coming back to the panel (after unlocking or locking in the desktop) shows the new state.
+  useEffect(() => {
+    const onFocus = () => void refresh()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refresh])
+
+  // While open, follow a lock made in the desktop (or by its timer): what was shown must go.
+  useEffect(() => {
+    if (state !== 'unlocked') {
+      return
+    }
+    const timer = setInterval(() => {
+      void vaultCall({ type: 'status' }).then((r) => {
+        if (vaultGate(r) !== 'unlocked') {
+          void refresh()
+        }
+      })
+    }, LOCK_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [state, refresh])
+
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const unlock = useCallback(async () => {
+    await vaultCall({ type: 'requestUnlock' })
+    // The password is typed in the desktop's window; follow it there until it unlocks.
+    await waitForUnlock({
+      gate: async () => vaultGate(await vaultCall({ type: 'status' })),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      stopped: () => !mounted.current,
+      now: Date.now
+    })
+    if (mounted.current) {
+      await refresh()
+    }
+  }, [refresh])
+
+  const lock = useCallback(async () => {
+    await vaultCall({ type: 'lock' })
+    await refresh()
+  }, [refresh])
+
+  const fill = useCallback(async (uuid: string, isTrusted: boolean) => {
+    const result = await rpc<FillResult>({ type: 'vault.fill', uuid, isTrusted })
+    const outcome = result?.ok
+      ? { ok: true, text: `Filled ${result.filled} field${result.filled === 1 ? '' : 's'}.` }
+      : { ok: false, text: result?.reason ?? 'Not filled.' }
+    setNotice(outcome.text)
+    return outcome
+  }, [])
+
+  return { state, items, site, matches, notice, setNotice, refresh, unlock, lock, fill }
+}

@@ -1,4 +1,4 @@
-// Turning a failure into something the popup can actually act on.
+// Turning a failure into something the panel can actually act on.
 //
 // "Request failed" is a useless message when there are four genuinely different causes
 // with four different fixes. The user's next step depends entirely on which one it is, so
@@ -32,7 +32,7 @@ export interface ClassifiedError {
 const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> = {
   'gateway-unreachable': {
     message:
-      'Off Grid AI Desktop is not running. Start it, then try again - the extension talks to the gateway on 127.0.0.1:7878 and nothing else.',
+      'Cannot reach Off Grid AI Desktop. Check its address in Settings and connect both devices to the same private network, then retry.',
     retryable: true
   },
   'not-the-gateway': {

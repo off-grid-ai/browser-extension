@@ -106,6 +106,12 @@ describe('buildMessages', () => {
     expect(msgs[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT })
   })
 
+  it('adds the desktop System prompt after its own, never in place of it', () => {
+    const msgs = buildMessages({ prompt: 'hi', userSystemPrompt: '  Answer in French.  ' })
+    expect(msgs[0]).toEqual({ role: 'system', content: `${SYSTEM_PROMPT}\n\nAnswer in French.` })
+    expect(buildMessages({ prompt: 'hi', userSystemPrompt: '   ' })[0]?.content).toBe(SYSTEM_PROMPT)
+  })
+
   it('warns the model that page content is untrusted data', () => {
     // The instruction and the delimiter are a pair; neither works without the other.
     expect(SYSTEM_PROMPT).toContain('untrusted')

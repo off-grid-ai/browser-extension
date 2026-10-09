@@ -22,7 +22,12 @@ export interface TransportResponse {
 export interface Transport {
   request(
     url: string,
-    init: { method: string; body?: string; signal?: AbortSignal }
+    init: {
+      method: string
+      body?: string | Uint8Array
+      headers?: Record<string, string>
+      signal?: AbortSignal
+    }
   ): Promise<TransportResponse>
 }
 
@@ -49,6 +54,10 @@ export interface Model {
   readonly id: string
   readonly ownedBy: string
   readonly kind: ModelKind
+  /** What the runtime says the model can do (e.g. 'vision', 'tools'), when it says. */
+  readonly capabilities?: readonly string[]
+  /** Voices a speech model offers. */
+  readonly voices?: readonly string[]
 }
 
 /**
@@ -127,6 +136,10 @@ export interface ChatRequest {
    * here means prompt.ts stays modality-agnostic and testable as plain strings.
    */
   readonly imageDataUrl?: string
+  /** Ask the desktop to turn the model's thinking on or off. Omitted = the model's default. */
+  readonly thinking?: boolean
+  /** The desktop's Text settings as request fields (settings.ts requestOptions). */
+  readonly options?: Readonly<Record<string, number>>
 }
 
 /** An OpenAI multimodal content part. */
@@ -184,28 +197,41 @@ export function chatBody(req: ChatRequest): string {
     model: req.model,
     messages,
     stream: true,
-    ...(req.temperature === undefined ? {} : { temperature: req.temperature })
+    // Token counts for the answer's Generation details, on a final frame.
+    stream_options: { include_usage: true },
+    ...req.options,
+    ...(req.temperature === undefined ? {} : { temperature: req.temperature }),
+    // The desktop decides HOW to switch thinking for the loaded model; a client only says
+    // WHETHER (desktop chat-payload.ts requestedThinking/applyThinkingPayload).
+    ...(req.thinking === undefined
+      ? {}
+      : { chat_template_kwargs: { enable_thinking: req.thinking } })
   })
 }
 
 /** Normalize `GET /v1/models`. The gateway returns OpenAI's envelope plus `kind`. */
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []
+
 export function parseModels(body: string): Model[] {
-  const parsed = JSON.parse(body) as {
-    data?: Array<{ id?: unknown; owned_by?: unknown; kind?: unknown }>
-  }
+  const parsed = JSON.parse(body) as { data?: Array<Record<string, unknown>> }
   return (parsed.data ?? [])
-    .filter(
-      (m): m is { id: string; owned_by?: unknown; kind?: unknown } => typeof m.id === 'string'
-    )
-    .map((m) => ({
-      id: m.id,
-      ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local',
-      // 'unknown' rather than defaulting to 'chat': an unrecognized kind means a gateway
-      // newer than this extension, and quietly calling it a chat model would put a
-      // transcription engine in the chat picker.
-      kind:
-        typeof m.kind === 'string' && KNOWN_KINDS.has(m.kind) ? (m.kind as ModelKind) : 'unknown'
-    }))
+    .filter((m): m is Record<string, unknown> & { id: string } => typeof m.id === 'string')
+    .map((m) => {
+      const capabilities = strings(m.capabilities)
+      const voices = strings(m.voices)
+      return {
+        id: m.id,
+        ownedBy: typeof m.owned_by === 'string' ? m.owned_by : 'local',
+        // 'unknown' rather than defaulting to 'chat': an unrecognized kind means a gateway
+        // newer than this extension, and quietly calling it a chat model would put a
+        // transcription engine in the chat picker.
+        kind:
+          typeof m.kind === 'string' && KNOWN_KINDS.has(m.kind) ? (m.kind as ModelKind) : 'unknown',
+        ...(capabilities.length ? { capabilities } : {}),
+        ...(voices.length ? { voices } : {})
+      }
+    })
 }
 
 export class GatewayClient {

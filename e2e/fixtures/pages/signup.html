@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic sign up</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 16rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Create an account</h1>
+      <form id="signup" onsubmit="event.preventDefault()">
+        <input name="email" type="email" autocomplete="email" aria-label="Email" />
+        <input name="new" type="password" autocomplete="new-password" aria-label="New password" />
+        <input
+          name="confirm"
+          type="password"
+          autocomplete="new-password"
+          aria-label="Confirm password"
+          placeholder="Confirm password"
+        />
+        <button type="submit">Create account</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -2,7 +2,8 @@
 # Pre-push gate.
 #
 # Mirrors CI's hard gates so a push can't be red on arrival: typecheck (fast fail), then
-# lint, then the coverage floor in vitest.config.ts, then the manifest privacy guard.
+# lint, then the coverage floor in vitest.config.ts, then dependency rules, then the manifest
+# privacy guard.
 #
 # The coverage floor is 85% on every metric — the org standard (see CLAUDE.md "Coverage
 # bar"). Unlike desktop, this repo starts AT the standard rather than ratcheting up to it:
@@ -41,6 +42,14 @@ if ! npm run --silent test:coverage; then
   exit 1
 fi
 echo "[pre-push] coverage gate passed."
+
+# Module boundaries and import cycles, as CI's verify job checks them.
+echo "[pre-push] dependency rules — npm run depcruise"
+if ! npm run --silent depcruise; then
+  echo ""
+  echo "[pre-push] BLOCKED: a dependency rule failed (an import cycle or a forbidden import)."
+  exit 1
+fi
 
 # Privacy guard. The README makes a specific, checkable claim: host_permissions is
 # loopback-only and there is no <all_urls>. That claim is the product. Generate both

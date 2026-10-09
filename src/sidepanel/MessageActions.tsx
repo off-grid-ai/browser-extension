@@ -1,0 +1,216 @@
+// Under each message, the desktop's way (MemoryChat MessageActions, AssistantMessageActions,
+// MessageMetadata): a "..." menu (copy, resend or regenerate, read aloud, edit), the time and,
+// for an answer, how long it took and its Generation details. Wording is
+// shared/chat/message-meta.ts.
+
+import { useState } from 'react'
+import {
+  ArrowClockwise,
+  CaretDown,
+  Check,
+  Copy,
+  DotsThree,
+  PencilSimple,
+  Pulse,
+  SpeakerHigh,
+  SpeakerSlash
+} from '@phosphor-icons/react'
+import { formatDuration, formatTime, metricsLine } from '@shared/chat/message-meta'
+import type { Message } from './useChat'
+import { Menu, type MenuItem } from './Menu'
+import { menuPlacement, type MenuPlacement } from '@shared/chat/menu-placement'
+
+export interface MessageActionHandlers {
+  /** Ask again; the current answer stays as an earlier version. Absent when busy or older. */
+  readonly onRegenerate?: () => void
+  /** Show another version of a regenerated answer. Absent while busy. */
+  readonly onVersion?: (version: number) => void
+  /** Send this prompt again as a new message. */
+  readonly onResend?: (text: string) => void
+  /** Put this prompt back in the composer. */
+  readonly onEdit?: (text: string) => void
+  readonly speech?: { readonly speaking: boolean; readonly toggle: () => void }
+  /** A reply is running: Regenerate, Resend and Edit show, greyed, until it finishes. */
+  readonly waiting?: boolean
+  /** Offer Generation details under the answer (Settings > General). */
+  readonly details?: boolean
+}
+
+const WAIT_HINT = 'When the answer finishes'
+
+function useCopy(text: string) {
+  const [copied, setCopied] = useState(false)
+  return {
+    copied,
+    copy: () =>
+      void navigator.clipboard.writeText(text).then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      })
+  }
+}
+
+function items(message: Message, h: MessageActionHandlers, copy: ReturnType<typeof useCopy>) {
+  const list: MenuItem[] = []
+  if (h.speech) {
+    list.push({
+      label: h.speech.speaking ? 'Stop' : 'Read aloud',
+      icon: h.speech.speaking ? <SpeakerSlash size={14} /> : <SpeakerHigh size={14} />,
+      onSelect: h.speech.toggle
+    })
+  }
+  if (message.content) {
+    list.push({
+      label: copy.copied ? 'Copied' : 'Copy',
+      icon: copy.copied ? <Check size={14} /> : <Copy size={14} />,
+      onSelect: copy.copy
+    })
+  }
+  const wait = h.waiting ? { disabled: true, hint: WAIT_HINT } : {}
+  if (message.role === 'assistant' && h.onRegenerate) {
+    list.push({
+      label: 'Regenerate',
+      icon: <ArrowClockwise size={14} />,
+      onSelect: h.onRegenerate,
+      ...wait
+    })
+  }
+  if (message.role === 'user' && h.onResend) {
+    const resend = h.onResend
+    list.push({
+      label: 'Resend',
+      icon: <ArrowClockwise size={14} />,
+      onSelect: () => resend(message.content),
+      ...wait
+    })
+  }
+  if (message.role === 'user' && h.onEdit) {
+    const edit = h.onEdit
+    list.push({
+      label: 'Edit',
+      icon: <PencilSimple size={14} />,
+      onSelect: () => edit(message.content),
+      ...wait
+    })
+  }
+  return list
+}
+
+export function MessageActions(props: {
+  readonly message: Message
+  readonly handlers: MessageActionHandlers
+}) {
+  const { message } = props
+  const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<MenuPlacement>('below')
+  const [details, setDetails] = useState(false)
+  const copy = useCopy(message.content)
+  const menu = items(message, props.handlers, copy)
+  const line = props.handlers.details ? metricsLine(message.metrics) : null
+  const end = message.role === 'user' ? 'justify-end' : ''
+  return (
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${end}`}>
+      <Versions message={message} onVersion={props.handlers.onVersion} />
+      {menu.length > 0 && (
+        <span className="relative">
+          <button
+            type="button"
+            aria-label="Message actions"
+            aria-expanded={open}
+            onClick={(e) => {
+              // Measured as it opens: the chat's scroll area cuts off anything past its edge.
+              const area = e.currentTarget.closest('[data-scroll-area]')
+              const below = area
+                ? area.getBoundingClientRect().bottom -
+                  e.currentTarget.getBoundingClientRect().bottom
+                : Infinity
+              setPlacement(
+                menuPlacement({
+                  spaceBelow: below,
+                  items: menu.length,
+                  alignEnd: message.role === 'user'
+                })
+              )
+              setOpen((v) => !v)
+            }}
+            className="rounded-sm px-1 text-text-muted transition-colors hover:text-text"
+          >
+            <DotsThree size={18} weight="bold" aria-hidden="true" />
+          </button>
+          {open && (
+            <Menu
+              items={menu}
+              onClose={() => setOpen(false)}
+              placement={placement}
+              label="Message actions"
+            />
+          )}
+        </span>
+      )}
+      {message.createdAt !== undefined && (
+        <span className="text-[11px] tabular-nums text-text-muted">
+          {formatTime(message.createdAt)}
+          {message.generationMs !== undefined && (
+            <span className="ml-2 text-primary">{formatDuration(message.generationMs)}</span>
+          )}
+        </span>
+      )}
+      {line && (
+        <button
+          type="button"
+          aria-expanded={details}
+          onClick={() => setDetails((v) => !v)}
+          className="flex items-center gap-1.5 text-[10px] text-text-muted transition-colors hover:text-text-secondary"
+        >
+          <Pulse size={12} aria-hidden="true" />
+          Generation details
+          <CaretDown
+            size={12}
+            aria-hidden="true"
+            className={`transition-transform ${details ? 'rotate-180' : ''}`}
+          />
+        </button>
+      )}
+      {line && details && (
+        <p className="basis-full border-l border-border-light pl-3 text-[10px] tabular-nums text-text-muted [overflow-wrap:anywhere]">
+          {line}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** ‹ 2/3 ›: step through the versions of a regenerated answer, as the desktop does. */
+function Versions(props: { message: Message; onVersion: ((v: number) => void) | undefined }) {
+  const { variants, variantIndex = 0 } = props.message
+  if (!variants || variants.length <= 1) {
+    return null
+  }
+  const go = props.onVersion
+  const step = 'transition-colors hover:text-primary disabled:opacity-30'
+  return (
+    <span className="flex items-center gap-1 text-[11px] tabular-nums text-text-muted">
+      <button
+        type="button"
+        aria-label="Previous answer"
+        disabled={!go || variantIndex <= 0}
+        onClick={() => go?.(variantIndex - 1)}
+        className={step}
+      >
+        ‹
+      </button>
+      <span>
+        {variantIndex + 1}/{variants.length}
+      </span>
+      <button
+        type="button"
+        aria-label="Next answer"
+        disabled={!go || variantIndex >= variants.length - 1}
+        onClick={() => go?.(variantIndex + 1)}
+        className={step}
+      >
+        ›
+      </button>
+    </span>
+  )
+}

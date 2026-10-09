@@ -9,18 +9,24 @@ restated here rather than linked, so this file is self-sufficient. Where the ext
 ## What this is
 
 A **thin client** for the desktop app's OpenAI-compatible gateway (`http://127.0.0.1:7878/v1`).
-It runs no inference. It has no cloud. Its only permitted network destination is loopback.
+It runs no inference. It has no cloud service of its own. The default desktop address is
+loopback; a user can save a LAN or Tailscale desktop address and grant optional host access.
 
-Four contexts, one rule each:
+Three contexts plus the toolbar icon, one rule each:
 
 - **background service worker** — the ONLY component that touches the network. All gateway calls
   route through here.
-- **content script** — extracts page text. Injected on demand, never declared. Never calls the
-  gateway directly; it messages the worker.
+- **content script** — extracts page text, fills forms, and draws the in-field vault icon.
+  Injected on demand, never declared; registered for every page only after the user grants
+  all-sites access. Never calls the gateway directly. It may ask the worker only the three
+  `inline.*` requests (`shared/inline/contracts.ts`), and the worker takes the site from the
+  browser's record of the frame, never from the page.
 - **side panel** — the chat surface. Talks to the worker over a long-lived port, because
   `sendMessage` cannot stream and a port tells the worker when the panel closed.
-- **popup** — gateway status, and the way into the panel. Also the surface that opens it, because
-  `sidePanel.open()` needs a user-gesture context that a message round-trip loses.
+- **toolbar icon** — opens the panel directly, no popup in between. Chrome does it natively
+  (`sidePanel.setPanelBehavior`); Firefox toggles the sidebar inside the click handler, because
+  opening it needs a user-gesture context that a message round-trip loses
+  (`src/background/action.ts`).
 
 Breaking that split is a security regression, not a style preference: a content script runs in a
 context the page can influence, so it must never hold a direct handle to the gateway.
@@ -34,12 +40,12 @@ generated per target from one source of truth in `scripts/build-manifest.mjs` �
 
 ## Design — Off Grid brand, but EXTENSION-first
 
-The popup is not a desktop window. It is a ~400×600 surface someone opens for fifteen seconds.
+The panel is not a desktop window. It is a ~400px-wide surface someone opens for fifteen seconds.
 
 - **Density serves speed, not volume.** One primary action visible without scrolling. The desktop
   repo's "use the screen real estate" rule inverts here — you do not have any.
 - **Never block on the gateway.** Render the shell immediately; the reachability check and the
-  model list stream in. A popup that shows a spinner before anything is a broken popup.
+  model list stream in. A panel that shows a spinner before anything is a broken panel.
 - **Brand tokens from `@offgrid/design`** where they apply. Icons are `@phosphor-icons/react`
   only, never lucide. No emojis in UI.
 - **Content-script UI must not fight the host page.** Shadow DOM with adopted stylesheets, a
@@ -50,7 +56,7 @@ The popup is not a desktop window. It is a ~400×600 surface someone opens for f
 
 - Verify with `npm run typecheck` before declaring done.
 - **Reloading**: background worker changes need an extension reload (`chrome://extensions` →
-  reload); content-script changes need a reload **and** a tab refresh; popup changes hot-reload.
+  reload); content-script changes need a reload **and** a tab refresh; panel changes hot-reload.
   Forgetting the tab refresh is the single most common "my change did nothing" cause here.
 - **Both targets, every time.** A change verified only in Chrome is unverified. Firefox MV3
   differs on service-worker lifetime, `browser.*` promises, and CSP. Run `npm run build` (both)
@@ -160,7 +166,7 @@ Without evidence the PR is not ready to merge.
 ## Reuse before building — check the inventory FIRST
 
 A hard rule, not a preference. Before writing ANY new component, hook, or service, `grep -rn` the
-existing inventory (`src/popup/components/`, `src/shared/`) for something that already does it,
+existing inventory (`src/sidepanel/`, `src/ui/`, `src/shared/`) for something that already does it,
 and reuse it. If something close exists, **extend it with a prop** — never fork a parallel copy.
 Two surfaces showing the same kind of thing MUST use the same component. Only build new when
 nothing fits, and say why.
@@ -179,7 +185,7 @@ questions — out loud, in the response:**
    interface rather than the concretes? A `kind === 'x'` / `instanceof` / per-type `switch` in a
    caller is the tell that the decision belongs behind a service.
 3. **Are we actually using it?** A mapping or rule is defined ONCE. If the same check appears in
-   both the worker and the popup, that's duplication — collapse it to a single source of truth in
+   both the worker and the panel, that's duplication — collapse it to a single source of truth in
    `shared/` and have both call it.
 
 If the answer to 1 is "no", say so and write the simple version.
@@ -191,7 +197,9 @@ it is asked for.
 
 ## Security — the rules that are not negotiable
 
-- **Loopback only.** Never add a remote host to `host_permissions`. Never add `<all_urls>`.
+- **Local by default.** Required `host_permissions` stay loopback-only. Custom desktop addresses
+  use optional host access granted when the user saves the address. The desktop bridge admits only
+  loopback, LAN and Tailscale peers and keeps native pairing confirmation and sealed messages.
 - **No remote code.** No CDN scripts, no `eval`, no `new Function`, no remotely-fetched config.
   MV3 forbids it and so do we.
 - **Content scripts never hold credentials or a network handle.** Everything goes through the

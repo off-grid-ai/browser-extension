@@ -1,47 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import {
-  fromPersisted,
-  MAX_STORED_CHARS,
-  MAX_STORED_TURNS,
-  toPersisted,
-  type PersistedTurn
-} from './persisted'
+import { fromPersisted, MAX_STORED_CHARS, MAX_STORED_STEPS, type PersistedTurn } from './persisted'
 
 const turn = (role: PersistedTurn['role'], content: string): PersistedTurn => ({ role, content })
-
-describe('toPersisted', () => {
-  it('stamps version and time', () => {
-    const out = toPersisted([turn('user', 'q')], 1000)
-    expect(out.version).toBe(1)
-    expect(out.updatedAt).toBe(1000)
-  })
-
-  it('keeps only the most recent turns', () => {
-    const many = Array.from({ length: 100 }, (_, i) => turn('user', String(i)))
-    const out = toPersisted(many, 0)
-    expect(out.turns).toHaveLength(MAX_STORED_TURNS)
-    expect(out.turns.at(-1)?.content).toBe('99')
-  })
-
-  it('truncates an oversized turn rather than blowing the storage quota', () => {
-    // One pasted document should not make the whole conversation unsaveable.
-    const out = toPersisted([turn('user', 'x'.repeat(MAX_STORED_CHARS + 500))], 0)
-    expect(out.turns[0]?.content).toHaveLength(MAX_STORED_CHARS)
-  })
-
-  it('leaves a normal turn untouched', () => {
-    expect(toPersisted([turn('user', 'short')], 0).turns[0]?.content).toBe('short')
-  })
-
-  it('handles an empty conversation', () => {
-    expect(toPersisted([], 0).turns).toEqual([])
-  })
-})
 
 describe('fromPersisted', () => {
   it('round-trips', () => {
     const turns = [turn('user', 'q'), turn('assistant', 'a')]
-    expect(fromPersisted(toPersisted(turns, 0))).toEqual(turns)
+    expect(fromPersisted({ version: 1, updatedAt: 0, turns })).toEqual(turns)
   })
 
   it('accepts an empty stored conversation', () => {
@@ -80,5 +45,90 @@ describe('fromPersisted', () => {
   it('discards a future version rather than guessing at it', () => {
     // Losing a transcript is better than replaying one whose shape we half understand.
     expect(fromPersisted({ version: 99, turns: [{ role: 'user', content: 'q' }] })).toBeNull()
+  })
+})
+
+describe('fromPersisted — images', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('keeps a valid stored image on its turn', () => {
+    const out = fromPersisted({
+      version: 1,
+      turns: [{ role: 'assistant', content: '', image: PNG }]
+    })
+    expect(out).toEqual([{ role: 'assistant', content: '', image: PNG }])
+  })
+
+  it.each([
+    'data:image/svg+xml;base64,PHN2Zz4=',
+    'https://x/a.png',
+    3,
+    `data:image/png;base64,${'A'.repeat(1_600_000)}`
+  ])('drops an unsafe or oversized image but keeps the turn: %#', (image) => {
+    const out = fromPersisted({ version: 1, turns: [{ role: 'assistant', content: 'x', image }] })
+    expect(out).toEqual([{ role: 'assistant', content: 'x' }])
+  })
+})
+
+describe('fromPersisted — turn details, kept so a reopened chat looks as it did', () => {
+  // The desktop keeps reasoning, tool rows and timing across a reload; the extension lost them.
+  const turn = {
+    role: 'assistant',
+    content: 'Done.',
+    reasoning: 'Thinking about it.',
+    createdAt: 1000,
+    generationMs: 2500,
+    metrics: { promptTokens: 10, completionTokens: 5, tokensPerSecond: 12.5, model: 'm' },
+    steps: [{ id: 's1', label: 'Reading the page', status: 'done', summary: 'Read it.', ms: 30 }],
+    context: { page: true, image: false }
+  }
+
+  it('keeps valid details', () => {
+    expect(fromPersisted({ version: 1, turns: [turn] })?.[0]).toEqual(turn)
+  })
+
+  it('drops malformed details and keeps the turn', () => {
+    const bad = {
+      role: 'assistant',
+      content: 'x',
+      reasoning: 5,
+      createdAt: -1,
+      generationMs: 'slow',
+      metrics: { promptTokens: 'a' },
+      steps: [{ id: 's', label: 'L', status: 'exploded' }, 'nope'],
+      context: { page: 'yes' }
+    }
+    expect(fromPersisted({ version: 1, turns: [bad] })?.[0]).toEqual({
+      role: 'assistant',
+      content: 'x'
+    })
+  })
+
+  it('caps long reasoning and many steps', () => {
+    const long = {
+      role: 'assistant',
+      content: 'x',
+      reasoning: 'r'.repeat(MAX_STORED_CHARS + 50),
+      steps: Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, label: 'L', status: 'done' }))
+    }
+    const out = fromPersisted({ version: 1, turns: [long] })?.[0]
+    expect(out?.reasoning?.length).toBe(MAX_STORED_CHARS)
+    expect(out?.steps).toHaveLength(MAX_STORED_STEPS)
+  })
+})
+
+describe('fromPersisted — a stopped turn', () => {
+  it('keeps the stopped mark, and only a real true', () => {
+    const turns = fromPersisted({
+      version: 1,
+      turns: [
+        { role: 'user', content: 'q' },
+        { role: 'assistant', content: 'partial', stopped: true },
+        { role: 'user', content: 'q2' },
+        { role: 'assistant', content: 'a', stopped: 'yes' }
+      ]
+    })
+    expect(turns?.[1]).toMatchObject({ stopped: true })
+    expect(turns?.[3]?.stopped).toBeUndefined()
   })
 })

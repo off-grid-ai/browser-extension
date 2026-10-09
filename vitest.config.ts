@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config'
 // can't be unit-tested directly — cover the logic you pulled out of them.
 //
 // The 85% floor is enforced here and on pre-push. Unlike desktop (which ratchets UP to 85
-// from a legacy baseline), this repo is greenfield and starts AT the standard. `all: true`
+// from a legacy baseline), this repo is greenfield and starts AT the standard. `include`
 // means a new pure module with no test drags the number down, so untested logic cannot
 // sneak in. The floor only ever rises — never lower it to make a push pass.
 export default defineConfig({
@@ -32,11 +32,10 @@ export default defineConfig({
     clearMocks: true,
     coverage: {
       provider: 'v8',
-      // all:true + an `include` of the LOGIC surface => every logic file is in the
+      // An explicit `include` of the LOGIC surface => every logic file is in the
       // denominator whether or not a test imports it, so untested modules show as 0% and
       // are VISIBLE. Without this, an unimported module simply vanishes from the report
       // and flatters the percentage.
-      all: true,
       // .ts only. UI (.tsx) is deliberately NOT in the denominator — this repo covers
       // rendered surfaces via the Playwright e2e tour on the BUILT extension, the same
       // split the desktop repo uses. A popup component asserted in jsdom proves far less
@@ -58,14 +57,45 @@ export default defineConfig({
         // MV3 context entry points: register listeners. No logic.
         'src/background/index.ts',
         'src/content/index.ts',
+        'src/content/inline.ts',
+        'src/content/inline-view.ts',
+        'src/content/inline-suggest.ts',
+        'src/content/inline-suggest-view.ts',
+        'src/content/agent-pointer.ts',
         // browser.* shells. Their decisions live in shared/ and ARE measured:
         // transport satisfies the Transport seam (a second impl is in the tests),
         // tab-access defers to shared/extract + shared/screenshot,
         // useChat wires a port to the reducer in chat-state.ts.
         'src/background/transport.ts',
+        'src/background/requests.ts',
+        'src/background/agent.ts',
+        'src/background/tool-support.ts',
+        'src/background/desktop.ts',
+        'src/background/vault.ts',
+        'src/background/chats.ts',
+        'src/background/shortcuts.ts',
+        'src/background/action.ts',
+        'src/background/panel.ts',
+        'src/background/inline.ts',
+        'src/background/inline-register.ts',
+        'src/background/browser-tasks.ts',
         'src/background/tab-access.ts',
         'src/sidepanel/useChat.ts',
-        'src/sidepanel/persistence.ts',
+        'src/sidepanel/useActiveTab.ts',
+        'src/sidepanel/library-store.ts',
+        'src/sidepanel/rpc.ts',
+        'src/sidepanel/usePrefs.ts',
+        'src/sidepanel/useSpeech.ts',
+        'src/sidepanel/useRecorder.ts',
+        'src/sidepanel/useGateway.ts',
+        'src/sidepanel/useSubmit.ts',
+        'src/sidepanel/useSiteAccess.ts',
+        'src/sidepanel/useNotice.ts',
+        'src/sidepanel/usePendingPrompt.ts',
+        'src/sidepanel/usePanelRoute.ts',
+        'src/sidepanel/closePanel.ts',
+        'src/ui/applyTheme.ts',
+        'src/permissions/**',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'

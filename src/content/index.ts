@@ -1,5 +1,7 @@
 // Content script — injected programmatically by the worker under `activeTab`, never
-// declared in the manifest (see scripts/manifest.shared.mjs for why).
+// declared in the manifest (see scripts/manifest.shared.mjs for why). Once the user grants
+// all-sites access it is also registered for every page (background/inline-register.ts), so
+// the in-field vault can show without a click first.
 //
 // A SHELL by design: it extracts text and replies. It has no network access and must never
 // import src/shared/gateway/** — enforced by eslint (`contextBoundaries`) and by the import
@@ -9,29 +11,135 @@
 import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
+import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
+import { runPageTool } from '@shared/agent/aria'
+import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
+import { inlineTarget, startInlineVault } from './inline'
+import { installPressGuard } from './inline-view'
+import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
+import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
+import type { ContentPointerRequest } from '@shared/messaging/contracts'
+import { hidePointer, pointTo, showPointer } from './agent-pointer'
+
+type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
+type Handler = (req: ContentRequest) => unknown
+type Of<T extends ContentRequest['type']> = Extract<ContentRequest, { type: T }>
+
+/**
+ * The agent's pointer goes to the element first, as the desktop's web_use pointer does, so
+ * whoever watches the tab sees what is being done. Best effort: it never blocks the action.
+ */
+async function pointFirst(req: ContentPointerRequest): Promise<void> {
+  const el = pointerTarget(document, req)
+  if (!el) {
+    // A step on no element (a scroll, a key, a read) still shows the agent is here.
+    showPointer()
+    return
+  }
+  el.scrollIntoView?.({ block: 'center' })
+  const view = { width: window.innerWidth, height: window.innerHeight }
+  await pointTo(aimAt(el.getBoundingClientRect(), view), pointerPresses(req)).catch(() => undefined)
+}
+
+// What the content script answers, one line each. Fills are only ever asked for by the
+// worker after a click in extension UI; the trigger is a user action and the click's
+// isTrusted rides along to the safety gate.
+const HANDLERS = {
+  'agent.snapshot': () => {
+    showPointer()
+    const snapshot = snapshotPage(document)
+    return { text: formatSnapshot(snapshot), title: snapshot.title }
+  },
+  'agent.act': async (req: Of<'agent.act'>) => {
+    await pointFirst(req)
+    return performAction(document, req.action)
+  },
+  'page.call': async (req: Of<'page.call'>) => {
+    await pointFirst(req)
+    return runPageTool(document, req)
+  },
+  'agent.end': () => {
+    hidePointer()
+    return { ok: true }
+  },
+  'agent.show': () => {
+    showPointer()
+    return { ok: true }
+  },
+  'autofill.fill': (req: Of<'autofill.fill'>) => {
+    const within = req.inField ? inlineTarget() : null
+    return fillItem(document, req.item, {
+      trigger: 'user-action',
+      isTrusted: req.isTrusted,
+      revealedFor: req.origin,
+      ...(req.totp ? { totp: req.totp } : {}),
+      ...(within ? { within } : {})
+    })
+  },
+  'autofill.newPassword': (req: Of<'autofill.newPassword'>) =>
+    fillNewPassword(document, req.password, { trigger: 'user-action', isTrusted: req.isTrusted }),
+  'autofill.scan': () => scanForms(document),
+  pageText: () => {
+    const page = extractPage(document)
+    return {
+      ok: true,
+      title: page.title,
+      url: page.url,
+      text: page.text,
+      truncated: page.truncated
+    }
+  }
+}
 
 // The worker re-injects on every request rather than tracking which tabs are primed, so
 // this guard is what keeps a second injection from stacking a second listener and replying
 // twice to the same message.
+function opacityOf(el: Element | null): number {
+  const v = el ? Number.parseFloat(getComputedStyle(el).opacity) : 1
+  return Number.isNaN(v) ? 1 : v
+}
+
+function frameEnv(): FrameEnv {
+  let sandboxed = false
+  try {
+    sandboxed = window.frameElement?.hasAttribute('sandbox') ?? false
+  } catch {
+    // A cross-origin parent hides frameElement; window.origin still catches opaque sandboxes.
+  }
+  return {
+    protocol: location.protocol,
+    origin: window.origin,
+    sandboxed,
+    htmlOpacity: opacityOf(document.documentElement),
+    bodyOpacity: opacityOf(document.body)
+  }
+}
+
 const FLAG = '__offgridContentReady'
 const self_ = globalThis as unknown as Record<string, boolean>
 
 if (!self_[FLAG]) {
   self_[FLAG] = true
 
+  // Before any page script: our presses on the key icon list are caught first (inline-view).
+  installPressGuard()
+
+  // The key icon in sign-in fields: web pages only, never a sandboxed or faded-out frame.
+  // Judged once the document exists; this script starts before it does.
+  const startWhenReady = () => {
+    if (inlineAllowed(frameEnv())) {
+      startInlineVault()
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startWhenReady, { once: true })
+  } else {
+    startWhenReady()
+  }
+
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
     const req = parseRequest(raw)
-    if (req?.type !== 'pageText') {
-      return undefined
-    }
-
-    const page = extractPage(document)
-    return envelope({
-      ok: true,
-      title: page.title,
-      url: page.url,
-      text: page.text,
-      truncated: page.truncated
-    })
+    const handle = req ? (HANDLERS[req.type as keyof typeof HANDLERS] as Handler | undefined) : null
+    return handle && req ? envelope(await handle(req as never)) : undefined
   })
 }

@@ -1,7 +1,7 @@
 // Single source of truth for both browser manifests.
 //
 // Chrome and Firefox MV3 differ in exactly three documented places (background form,
-// the gecko settings block, and the action key's popup path resolution). Everything
+// the gecko settings block, and the chat surface key). Everything
 // else — permissions above all — is shared, so a permission can never be added to one
 // target and quietly missed on the other.
 //
@@ -25,10 +25,11 @@ export const GATEWAY_ORIGINS = ['http://127.0.0.1:7878/*', 'http://localhost:787
 //   scripting    — inject the content script programmatically (see below)
 //   storage      — settings (gateway URL, default model), stored locally
 //   contextMenus — the right-click selection actions
+//   alarms       — wake once a minute to reconnect to the desktop for web tasks (no data)
 //
 // Deliberately NOT requested: `tabs` (would expose every tab's URL), `<all_urls>` host
 // access, history, cookies, downloads.
-export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
+export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus', 'alarms']
 
 // Permissions that exist on ONE target only, because the API itself does. Keeping this
 // list explicit (rather than letting each target build its own permission array) means
@@ -38,7 +39,43 @@ export const PERMISSIONS = ['activeTab', 'scripting', 'storage', 'contextMenus']
 //
 //   sidePanel — Chrome's chrome.sidePanel API. Firefox has no equivalent permission; it
 //               uses the sidebar_action manifest key instead, which is not permission-gated.
-export const CHROME_ONLY_PERMISSIONS = ['sidePanel']
+//   tabGroups — put the tab a desktop web task works in into a group labeled "Off Grid AI",
+//               so the user sees which tab it is driving. Grants no access to any page and
+//               shows no install warning.
+//   debugger  — the desktop drives the tab a web task owns with Playwright over Chrome's
+//               debugger: trusted clicks and keys, screenshots of a tab in the background,
+//               cross-origin frames and file uploads. Only task tabs are attached, and Chrome
+//               shows its "started debugging this browser" bar while one is. Chrome refuses it
+//               as optional, so it is required. Firefox has no debugger API.
+export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups', 'debugger']
+
+// Site access the user can grant at runtime, never at install. Requested from a click in the
+// panel ("Allow on this site" or "Allow on all sites") and revocable in Settings. Nothing is
+// granted by installing the extension: host_permissions stays loopback-only.
+//
+//   <all_urls> (optional) — read the page and act on it without clicking the toolbar icon
+//               on every tab, and show the vault's in-field icons and save prompts.
+//               permissions.request() can ask for a single origin out of it, which is what
+//               "Allow on this site" does.
+export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
+
+// No optional API permissions. Chrome refuses some, `debugger` among them, as optional
+// ("cannot be listed as optional") and drops them, so `debugger` is required on Chrome above.
+
+export const COMMANDS = {
+  'open-panel': {
+    suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
+    description: 'Open Off Grid AI'
+  },
+  'fill-login': {
+    suggested_key: { default: 'Ctrl+Shift+L', mac: 'Command+Shift+L' },
+    description: 'Fill the saved login for this site'
+  },
+  'generate-password': {
+    suggested_key: { default: 'Ctrl+Shift+9', mac: 'Command+Shift+9' },
+    description: 'Generate a password and fill it into this sign-up form'
+  }
+}
 
 export function buildManifest(target) {
   if (target !== 'chrome' && target !== 'firefox') {
@@ -53,9 +90,10 @@ export function buildManifest(target) {
     homepage_url: pkg.homepage,
     permissions: PERMISSIONS,
     host_permissions: GATEWAY_ORIGINS,
+    optional_host_permissions: OPTIONAL_HOST_PERMISSIONS,
+    // No popup: clicking the icon opens the chat panel (src/background/action.ts).
     action: {
-      default_title: 'Off Grid AI',
-      default_popup: 'src/popup/index.html'
+      default_title: 'Off Grid AI'
     },
     // NO declarative `content_scripts` block, deliberately. A declared content script
     // needs a `matches` pattern, and the only pattern that makes a "works on any page"
@@ -64,9 +102,12 @@ export function buildManifest(target) {
     //
     // Instead the worker injects src/content on demand via chrome.scripting.executeScript
     // under `activeTab`, which grants access to exactly one tab, at the moment the user
-    // clicks. Same feature, a fraction of the exposure. This is what lets the README say
-    // the extension cannot read pages you have not acted on, as a mechanism rather than
-    // a promise. Do not "simplify" this back into a declared content script.
+    // clicks, or under the optional all-sites access. A declared script would run on every
+    // page whether or not the extension is used there.
+    // Keyboard shortcuts, the LastPass/Bitwarden set. Rebindable at chrome://extensions/shortcuts.
+    // Chrome allows four suggested keys; these are three. A shortcut press is a user gesture,
+    // which is what lets the worker open the panel and treat a fill as user-initiated.
+    commands: COMMANDS,
     icons: {
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',
@@ -109,7 +150,10 @@ export function buildManifest(target) {
     browser_specific_settings: {
       gecko: {
         id: 'extension@getoffgridai.co',
-        strict_min_version: '128.0'
+        strict_min_version: '128.0',
+        // AMO's data-collection declaration. Nothing is collected or transmitted: the only
+        // gateway destination is the user's selected desktop.
+        data_collection_permissions: { required: ['none'] }
       }
     }
   }

@@ -55,13 +55,21 @@ already serves at `http://127.0.0.1:7878/v1`.
 
 That split is the point. The desktop app owns the models, the weights, and the hardware
 acceleration; the extension owns the page. Nothing routes through a server we own, there is no
-account, and the only network destination the manifest permits is your own loopback address.
+account. The default desktop address is loopback. You can select a desktop on your LAN or
+Tailscale network in Settings > General > Connection.
 
-- **Zero model weights in the extension** — the download is under a megabyte.
+- **No model weights in the extension.** The desktop supplies the models.
 - **Every modality the desktop has** — text, vision, and speech arrive for free as the gateway
   gains them.
-- **Loopback-only by manifest.** `host_permissions` lists `127.0.0.1:7878` and nothing else, so
-  the extension is incapable of talking to a remote server even if it wanted to.
+- **Local access by default.** Required gateway permissions cover loopback. Saving another
+  desktop address requests optional browser access to that host.
+
+For a remote desktop, enter its IP address or machine name, with an optional port, and select
+Save address. For example, `100.100.12.42:7878`. Connect both computers to the same private
+network, then open Settings > Desktop and pair. Confirm the matching words on that desktop.
+The remote desktop needs the bridge update that accepts private peers. Changing the route to
+the same desktop keeps its existing pairing keys. Another desktop requires its own pairing.
+Text settings can be read remotely, but must be changed in the desktop app.
 
 ## How it works
 
@@ -75,14 +83,14 @@ account, and the only network destination the manifest permits is your own loopb
                      runtime port    │        │  captureVisibleTab
                     (streamed) ──────┘        └────── (activeTab only)
                           │
-                 ┌──────────────┐   ┌──────────────┐
-                 │ side panel   │   │    popup     │
-                 │   (chat)     │   │  (status)    │
-                 └──────────────┘   └──────────────┘
+                 ┌──────────────┐
+                 │ side panel   │  <- opened by the toolbar icon
+                 │   (chat)     │
+                 └──────────────┘
 ```
 
-The **background service worker** is the only component that touches the network. The panel,
-the popup, and content scripts reach it over runtime messaging, so page context never gets a
+The **background service worker** is the only component that touches the network. The panel
+and content scripts reach it over runtime messaging, so page context never gets a
 direct handle on the gateway.
 
 Chat uses a **long-lived port** rather than request/response, for two reasons: `sendMessage`
@@ -96,9 +104,9 @@ one.
 ## Features
 
 - **Chat in a side panel** — persists across navigation, streams token by token, with Stop to
-  cancel mid-generation. Chrome side panel, Firefox sidebar.
-- **Ask about this page** — tick **Use page** and the current tab's readable text is extracted
-  and sent with your question. Navigation, headers, footers and forms are stripped first.
+  cancel mid-generation. The release target is Chrome. Firefox builds are available for development; release verification is pending.
+- **Ask about this page** - readable text from the current tab goes with your question when
+  site access permits it. Navigation, headers, footers and forms are stripped first.
 - **Ask about a screenshot** — attach a capture of the visible tab and ask a vision model about
   it. Downscaled and re-encoded to fit the request.
 - **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
@@ -113,13 +121,17 @@ Screenshot attachment appears **only when the active model can read images** —
 advertises this via the `kind` field on `/v1/models`, so a text-only model never offers a
 control that would fail.
 
-Chats are stored in the extension, **not** in the desktop app's chat list. The gateway has no
-conversation endpoints; what that would take is written up in
-[docs/GATEWAY_CHATS.md](docs/GATEWAY_CHATS.md).
+Chats are stored locally in the extension. Pair with a compatible desktop to sync chats in
+both directions over the encrypted link. Each browser tab has its own chat. See
+[docs/SYNC_BRIDGE.md](docs/SYNC_BRIDGE.md) for pairing and the desktop requirements.
 
-**Vault autofill is designed but not built.** It needs a native-messaging host on the desktop
-side; the full protocol, threat model, and work breakdown are in
-[docs/VAULT_AUTOFILL.md](docs/VAULT_AUTOFILL.md).
+**Agent mode** can use the paired desktop's tools and run browser tasks in the chat's tab.
+Without a paired Pro desktop, the extension uses its own page tools.
+
+**Vault support** uses the paired Pro desktop's vault. You can search saved logins, fill them
+from the panel or the key icon in a sign-in field, and generate passwords for sign-up forms.
+The desktop must be unlocked before it releases a login. See
+[docs/AUTOFILL_CORNER_CASES.md](docs/AUTOFILL_CORNER_CASES.md) for supported cases and limits.
 
 ## Install
 
@@ -134,7 +146,7 @@ npm run build:chrome        # → dist/chrome
 Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
 `dist/chrome`.
 
-**Firefox**
+**Firefox (development only; not release verified)**
 
 ```bash
 npm run build:firefox       # → dist/firefox
@@ -149,6 +161,8 @@ running with at least one model activated. Confirm the gateway is up:
 ```bash
 curl http://127.0.0.1:7878/v1/models
 ```
+
+For package preparation and manual release checks, see [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Build from source
 
@@ -181,15 +195,13 @@ Stack: TypeScript + React 19 + Tailwind v4 on Vite, MV3 for both targets via
 ```
 src/
   background/     service worker — the ONLY network caller
-    transport.ts    the one real Transport: fetch to loopback, streamed
+    transport.ts    the one real Transport: fetch to the selected desktop, streamed
     tab-access.ts   page text + screenshot capture under activeTab
   content/        per-tab script, injected on demand — page text extraction
-  popup/          gateway status, and the way into the panel
   sidepanel/      the chat surface
     chat-state.ts   pure transcript reducer (unit tested)
     useChat.ts      port wiring (a shell)
-  ui/             components shared by popup and panel
-  ui/             components shared by popup and panel, plus the design tokens
+  ui/             shared components, plus the design tokens
   shared/
     gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
     messaging/    validated contracts — one-shot requests and the streaming port protocol
@@ -218,13 +230,18 @@ the generated manifests are asserted loopback-only on every push
 
 ## Privacy
 
-The page content you act on is sent to `127.0.0.1` and nowhere else. There is no telemetry, no
-analytics, no remote config, and no account. `host_permissions` is loopback-only, which is a
-mechanism rather than a promise — you can verify it in `scripts/build-manifest.mjs` and in the
-generated `dist/*/manifest.json`.
+Page content goes to the desktop address selected in Settings. That desktop's selected model
+determines whether inference runs there or on a remote model server. There is no telemetry,
+analytics, or account. Required `host_permissions` remain loopback-only; optional access to a
+custom desktop is requested when you save its address.
 
-The extension requests `activeTab` (page text, only on your action) and `storage` (your settings,
-locally). It does not request `<all_urls>`, history, cookies, or downloads.
+The extension requests `activeTab` (page text from the tab you act on) and `storage` (your
+settings, locally). All-sites access is optional for browser tasks and automatic vault fills. In
+Chrome it also requests `debugger`: when Off Grid AI Desktop runs a web task in your browser, it
+drives that task's tab through Chrome's debugger, for real clicks and typing, screenshots of a tab
+in the background, cross-origin frames and file uploads. Chrome shows "started debugging this
+browser" while a task tab is attached, and Cancel on that bar stops it. Firefox has no debugger
+API, so tasks there use the page itself. History, cookies, and downloads access are not requested.
 
 ## Contributing
 

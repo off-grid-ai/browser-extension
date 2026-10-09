@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic two-step sign in</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 16rem;
+      }
+      .hidden {
+        height: 0;
+        overflow: hidden;
+      }
+      iframe {
+        width: 16rem;
+        height: 3rem;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sign in, step one</h1>
+      <p>
+        Synthetic page shaped like a two-step sign in: the email first, with a hidden helper
+        password box, and an unrelated frame on the page.
+      </p>
+      <form id="identifier" onsubmit="event.preventDefault()">
+        <input
+          type="email"
+          name="identifier"
+          autocomplete="username webauthn"
+          aria-label="Email or phone"
+          value="someone@elsewhere.test"
+        />
+        <div class="hidden">
+          <input type="password" name="hiddenPassword" tabindex="-1" aria-hidden="true" />
+        </div>
+        <button type="submit">Next</button>
+      </form>
+      <iframe title="Unrelated frame" src="/pages/shop.html"></iframe>
+    </main>
+  </body>
+</html>

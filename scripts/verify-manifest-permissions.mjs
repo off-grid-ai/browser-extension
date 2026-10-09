@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Privacy guard — runs on pre-push and in CI.
 //
-// The README makes a specific, checkable claim: this extension can only talk to your own
-// loopback address, and it cannot read pages you have not acted on. That claim is the
-// product. This script turns it into a gate, so a permission regression fails a push
-// instead of shipping.
+// The README makes a specific, checkable claim: the extension's required host access is your
+// own loopback address, and every permission it holds is documented in manifest.shared.mjs.
+// This script turns that into a gate, so an undocumented permission fails a push instead of
+// shipping.
 //
 // It checks the GENERATED manifests for both targets, not the source, so a bug in the
 // generator is caught too.
@@ -13,6 +13,7 @@ import {
   buildManifest,
   CHROME_ONLY_PERMISSIONS,
   GATEWAY_ORIGINS,
+  OPTIONAL_HOST_PERMISSIONS,
   PERMISSIONS
 } from './manifest.shared.mjs'
 
@@ -30,7 +31,6 @@ const FORBIDDEN_PERMISSIONS = new Set([
   'browsingData',
   'management',
   'proxy',
-  'debugger',
   'privacy',
   'nativeMessaging'
 ])
@@ -105,6 +105,18 @@ function check(target) {
       }
     }
   }
+  // Site access may only ever be OPTIONAL: asked for at runtime from a click, revocable.
+  // Anything optional must be exactly the documented list.
+  const optional = JSON.stringify(m.optional_host_permissions ?? [])
+  if (optional !== JSON.stringify(OPTIONAL_HOST_PERMISSIONS)) {
+    at(`optional_host_permissions drifted from the documented list: ${optional}`)
+  }
+  // No optional API permissions at all. Chrome refuses some (debugger) as optional and drops
+  // them silently, so a feature built on one would never be grantable.
+  const optionalApi = m.optional_permissions ?? []
+  if (optionalApi.length > 0) {
+    at(`optional_permissions must stay empty: ${JSON.stringify(optionalApi)}`)
+  }
   const hosts = JSON.stringify(m.host_permissions)
   if (hosts !== JSON.stringify(GATEWAY_ORIGINS)) {
     at(`host_permissions drifted from the shared list: ${hosts}`)
@@ -125,5 +137,5 @@ if (failures.length) {
 }
 
 console.warn(
-  `[verify-manifest] OK — ${TARGETS.join(' + ')}: loopback-only, no standing access, no remote code.`
+  `[verify-manifest] OK — ${TARGETS.join(' + ')}: loopback-only, documented permissions, no remote code.`
 )

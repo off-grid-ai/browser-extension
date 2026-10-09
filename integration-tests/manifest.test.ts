@@ -27,8 +27,21 @@ describe.each(TARGETS)('%s manifest', (target) => {
     }
   })
 
-  it('never requests <all_urls>', () => {
-    expect(JSON.stringify(m)).not.toContain('<all_urls>')
+  it('never requests <all_urls> at install', () => {
+    expect(m.host_permissions).not.toContain('<all_urls>')
+    expect(JSON.stringify(m.permissions)).not.toContain('<all_urls>')
+    expect(m.content_scripts).toBeUndefined()
+  })
+
+  it('declares the fill and panel shortcuts', () => {
+    expect(Object.keys(m.commands)).toEqual(['open-panel', 'fill-login', 'generate-password'])
+    for (const cmd of Object.values(m.commands) as Array<{ suggested_key: { default: string } }>) {
+      expect(cmd.suggested_key.default).toMatch(/^Ctrl\+Shift\+/)
+    }
+  })
+
+  it('offers site access only as an optional, runtime grant', () => {
+    expect(m.optional_host_permissions).toEqual(['<all_urls>'])
   })
 
   it('declares no content script — injection is programmatic under activeTab', () => {
@@ -61,6 +74,10 @@ describe.each(TARGETS)('%s manifest', (target) => {
       expect(allowed, `${perm} is undocumented for ${target}`).toContain(perm)
     }
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
+  })
+
+  it('has no popup: the toolbar icon opens the chat panel', () => {
+    expect(m.action).toEqual({ default_title: 'Off Grid AI' })
   })
 
   it('exposes the chat surface as the same HTML page on both targets', () => {
@@ -107,6 +124,7 @@ describe('target differences', () => {
         side_panel: _sp,
         sidebar_action: _sa,
         permissions: _p,
+        optional_permissions: _op,
         ...rest
       } = m
       return rest
@@ -120,6 +138,15 @@ describe('target differences', () => {
     const extra = chrome.permissions.filter((p: string) => !firefox.permissions.includes(p))
     expect(extra).toEqual(CHROME_ONLY_PERMISSIONS)
     expect(firefox.permissions.filter((p: string) => !chrome.permissions.includes(p))).toEqual([])
+  })
+
+  it('asks for no optional API permission; the debugger is required, and on Chrome only', () => {
+    // Chrome refuses debugger as optional and drops it, so desktop web tasks require it there.
+    // Firefox has no debugger API.
+    expect(chrome.optional_permissions).toBeUndefined()
+    expect(firefox.optional_permissions).toBeUndefined()
+    expect(chrome.permissions).toContain('debugger')
+    expect(firefox.permissions).not.toContain('debugger')
   })
 
   it('rejects an unknown target rather than emitting a silently-wrong manifest', () => {

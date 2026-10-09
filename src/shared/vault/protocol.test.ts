@@ -1,0 +1,343 @@
+import { describe, expect, it } from 'vitest'
+import {
+  EXPECTED_RESPONSE,
+  NATIVE_HOST_NAME,
+  VAULT_PROTOCOL_VERSION,
+  isOrigin,
+  isResponseFor,
+  parseRequest,
+  parseResponse,
+  type VaultItem,
+  type VaultRequest,
+  type VaultRequestType,
+  type VaultResponse
+} from './protocol'
+import { MAX_ARRAY_LENGTH, MAX_STRING_LENGTH } from './validate'
+
+const login: VaultItem = {
+  kind: 'login',
+  title: 'Example',
+  urls: ['https://example.com/login'],
+  username: 'demo@example.com',
+  password: 'correct horse',
+  totpSecret: 'JBSWY3DPEHPK3PXP',
+  notes: 'demo',
+  folder: 'Work',
+  favorite: true
+}
+const note: VaultItem = { kind: 'note', title: 'Wifi', body: 'line1\nline2' }
+const card: VaultItem = {
+  kind: 'card',
+  title: 'Visa',
+  cardholder: 'Demo User',
+  number: '4111111111111111',
+  expMonth: 12,
+  expYear: 2030,
+  cvv: '123',
+  brand: 'Visa'
+}
+const identity: VaultItem = {
+  kind: 'identity',
+  title: 'Home',
+  fullName: 'Demo User',
+  email: 'demo@example.com',
+  phone: '+1 555 0100',
+  address1: '1 Main St',
+  address2: '',
+  city: 'Springfield',
+  region: 'IL',
+  postalCode: '62701',
+  country: 'US',
+  company: 'Demo Co'
+}
+
+const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
+  hello: { id: '1', type: 'hello', version: 1, extensionId: 'abc' },
+  status: { id: '2', type: 'status' },
+  requestUnlock: { id: '3', type: 'requestUnlock' },
+  lock: { id: '4', type: 'lock' },
+  match: { id: '5', type: 'match', origin: 'https://example.com' },
+  reveal: { id: '6', type: 'reveal', uuid: 'u1', origin: 'https://example.com' },
+  list: { id: '7', type: 'list', kind: 'card', query: 'visa' },
+  get: { id: '8', type: 'get', uuid: 'u1' },
+  create: { id: '9', type: 'create', item: login },
+  update: { id: '10', type: 'update', uuid: 'u1', item: card },
+  delete: { id: '11', type: 'delete', uuid: 'u1' },
+  saveLogin: {
+    id: '12',
+    type: 'saveLogin',
+    origin: 'https://example.com',
+    username: 'demo',
+    password: 'pw'
+  },
+  generateTotp: { id: '13', type: 'generateTotp', uuid: 'u1', origin: 'https://example.com' },
+  audit: { id: '14', type: 'audit' },
+  pairingCode: { id: '15', type: 'pairingCode' }
+}
+
+const VALID_RESPONSES: VaultResponse[] = [
+  { id: 'a', type: 'status', state: 'locked' },
+  { id: 'a', type: 'status', state: 'not_paired' },
+  {
+    id: 'a',
+    type: 'matches',
+    entries: [{ uuid: 'u1', title: 'Example', username: 'demo', kind: 'login' }]
+  },
+  { id: 'a', type: 'credential', username: 'demo', password: 'pw' },
+  { id: 'a', type: 'credential', username: 'demo', password: 'pw', totp: '123456' },
+  {
+    id: 'a',
+    type: 'items',
+    entries: [
+      { uuid: 'u1', kind: 'login', title: 'Ex', subtitle: 'demo', favorite: false },
+      {
+        uuid: 'u2',
+        kind: 'card',
+        title: 'Visa',
+        subtitle: '**** 1111',
+        folder: 'F',
+        favorite: true
+      }
+    ]
+  },
+  { id: 'a', type: 'item', uuid: 'u1', item: login },
+  { id: 'a', type: 'item', uuid: 'u2', item: note },
+  { id: 'a', type: 'item', uuid: 'u3', item: card },
+  { id: 'a', type: 'item', uuid: 'u4', item: identity },
+  { id: 'a', type: 'saved', uuid: 'u1' },
+  { id: 'a', type: 'deleted' },
+  { id: 'a', type: 'totp', code: '12345678', expiresAt: 1_700_000_000_000 },
+  { id: 'a', type: 'audit', weak: ['u1'], reused: [['u2', 'u3']], old: [], score: 72 },
+  { id: 'a', type: 'pairing', code: 'apple-river-stone-cloud-maple-tiger' },
+  { id: 'a', type: 'denied', reason: 'origin_mismatch' },
+  { id: 'a', type: 'error', message: 'boom' }
+]
+
+describe('protocol constants', () => {
+  it('pins the host name and version the desktop installs against', () => {
+    expect(NATIVE_HOST_NAME).toBe('co.getoffgridai.proxy')
+    expect(VAULT_PROTOCOL_VERSION).toBe(1)
+  })
+})
+
+describe('isOrigin', () => {
+  it.each(['https://example.com', 'http://localhost:3000', 'https://[::1]:8443'])(
+    'accepts %s',
+    (o) => expect(isOrigin(o)).toBe(true)
+  )
+  it.each([
+    'https://example.com/',
+    'https://example.com/path',
+    'HTTPS://EXAMPLE.COM',
+    'ftp://example.com',
+    'not a url',
+    42,
+    null
+  ])('rejects %s', (o) => expect(isOrigin(o)).toBe(false))
+})
+
+describe('parseRequest', () => {
+  it.each(Object.entries(VALID_REQUESTS))('round-trips a valid %s frame', (_t, frame) => {
+    expect(parseRequest(JSON.parse(JSON.stringify(frame)))).toEqual(frame)
+  })
+
+  it('accepts list with no filters', () => {
+    expect(parseRequest({ id: 'x', type: 'list' })).toEqual({ id: 'x', type: 'list' })
+  })
+
+  it('drops unknown fields instead of passing them through', () => {
+    expect(parseRequest({ id: 'x', type: 'status', smuggled: 'secret' })).toEqual({
+      id: 'x',
+      type: 'status'
+    })
+  })
+
+  it.each([
+    ['non-object', 'status'],
+    ['array', [1]],
+    ['null', null],
+    ['missing id', { type: 'status' }],
+    ['empty id', { id: '', type: 'status' }],
+    ['numeric type', { id: 'x', type: 1 }],
+    ['unknown type', { id: 'x', type: 'dump' }],
+    ['prototype key as type', { id: 'x', type: 'toString' }],
+    ['hello wrong version', { id: 'x', type: 'hello', version: 2, extensionId: 'a' }],
+    ['hello no extensionId', { id: 'x', type: 'hello', version: 1 }],
+    ['match path in origin', { id: 'x', type: 'match', origin: 'https://a.com/login' }],
+    ['match javascript origin', { id: 'x', type: 'match', origin: 'javascript:alert(1)' }],
+    ['reveal no uuid', { id: 'x', type: 'reveal', origin: 'https://a.com' }],
+    ['reveal no origin', { id: 'x', type: 'reveal', uuid: 'u' }],
+    ['generateTotp bad origin', { id: 'x', type: 'generateTotp', uuid: 'u', origin: 'a.com' }],
+    ['list bad kind', { id: 'x', type: 'list', kind: 'secret' }],
+    ['list bad query', { id: 'x', type: 'list', query: 5 }],
+    ['get no uuid', { id: 'x', type: 'get' }],
+    ['delete empty uuid', { id: 'x', type: 'delete', uuid: '' }],
+    ['create bad item', { id: 'x', type: 'create', item: { kind: 'login' } }],
+    ['update no uuid', { id: 'x', type: 'update', item: note }],
+    ['update bad item', { id: 'x', type: 'update', uuid: 'u', item: null }],
+    [
+      'saveLogin empty password',
+      { id: 'x', type: 'saveLogin', origin: 'https://a.com', username: 'u', password: '' }
+    ],
+    [
+      'saveLogin bad username',
+      { id: 'x', type: 'saveLogin', origin: 'https://a.com', username: 1, password: 'p' }
+    ]
+  ])('rejects %s', (_name, raw) => {
+    expect(parseRequest(raw)).toBeNull()
+  })
+})
+
+describe('item validation (via create)', () => {
+  const create = (item: unknown): unknown => parseRequest({ id: 'x', type: 'create', item })
+
+  it.each([
+    ['unknown kind', { ...note, kind: 'passport' }],
+    ['missing title', { kind: 'note', body: 'b' }],
+    ['bad folder', { ...note, folder: 3 }],
+    ['bad favorite', { ...note, favorite: 'yes' }],
+    ['note body not string', { kind: 'note', title: 't', body: 1 }],
+    ['login urls not array', { ...login, urls: 'https://a.com' }],
+    ['login url not string', { ...login, urls: [1] }],
+    ['login missing password', { kind: 'login', title: 't', urls: [], username: 'u' }],
+    ['login bad totp', { ...login, totpSecret: 1 }],
+    ['login bad notes', { ...login, notes: false }],
+    ['card number with spaces', { ...card, number: '4111 1111 1111 1111' }],
+    ['card number too short', { ...card, number: '4111' }],
+    ['card cvv letters', { ...card, cvv: 'abc' }],
+    ['card month 13', { ...card, expMonth: 13 }],
+    ['card month 0', { ...card, expMonth: 0 }],
+    ['card month fractional', { ...card, expMonth: 1.5 }],
+    ['card year 3 digits', { ...card, expYear: 999 }],
+    ['card brand not string', { ...card, brand: 1 }],
+    ['card missing cardholder', { ...card, cardholder: undefined }],
+    ['identity missing city', { ...identity, city: undefined }],
+    ['identity bad company', { ...identity, company: 7 }],
+    ['oversize string', { ...note, body: 'x'.repeat(MAX_STRING_LENGTH + 1) }],
+    ['oversize array', { ...login, urls: new Array(MAX_ARRAY_LENGTH + 1).fill('a') }]
+  ])('rejects %s', (_name, item) => {
+    expect(create(item)).toBeNull()
+  })
+
+  it('accepts a card with an empty cvv and no brand', () => {
+    const { brand: _b, ...noBrand } = card as { brand: string }
+    expect(create({ ...noBrand, cvv: '' })).not.toBeNull()
+  })
+
+  it('accepts an identity without company', () => {
+    const { company: _c, ...rest } = identity as { company: string }
+    expect(create(rest)).toEqual({ id: 'x', type: 'create', item: rest })
+  })
+})
+
+describe('parseResponse', () => {
+  it.each(VALID_RESPONSES.map((r) => [r.type, r] as const))('round-trips a valid %s', (_t, r) => {
+    expect(parseResponse(JSON.parse(JSON.stringify(r)))).toEqual(r)
+  })
+
+  it('a match entry never carries a password, even if the desktop sends one', () => {
+    const parsed = parseResponse({
+      id: 'a',
+      type: 'matches',
+      entries: [{ uuid: 'u', title: 't', username: 'n', kind: 'login', password: 'leak' }]
+    })
+    expect(JSON.stringify(parsed)).not.toContain('leak')
+  })
+
+  it('a list summary never carries a password, even if the desktop sends one', () => {
+    const parsed = parseResponse({
+      id: 'a',
+      type: 'items',
+      entries: [
+        { uuid: 'u', kind: 'login', title: 't', subtitle: 's', favorite: false, password: 'leak' }
+      ]
+    })
+    expect(JSON.stringify(parsed)).not.toContain('leak')
+  })
+
+  it.each([
+    ['not an object', 'x'],
+    ['no id', { type: 'deleted' }],
+    ['unknown type', { id: 'a', type: 'credentials' }],
+    ['status bad state', { id: 'a', type: 'status', state: 'open' }],
+    ['matches not array', { id: 'a', type: 'matches', entries: {} }],
+    [
+      'match entry no uuid',
+      { id: 'a', type: 'matches', entries: [{ title: 't', username: 'u', kind: 'login' }] }
+    ],
+    [
+      'match entry bad kind',
+      { id: 'a', type: 'matches', entries: [{ uuid: 'u', title: 't', username: 'u', kind: 'x' }] }
+    ],
+    ['match entry not object', { id: 'a', type: 'matches', entries: [null] }],
+    ['credential no password', { id: 'a', type: 'credential', username: 'u' }],
+    [
+      'credential bad totp',
+      { id: 'a', type: 'credential', username: 'u', password: 'p', totp: '12ab56' }
+    ],
+    [
+      'credential totp not string',
+      { id: 'a', type: 'credential', username: 'u', password: 'p', totp: 123456 }
+    ],
+    ['items bad summary', { id: 'a', type: 'items', entries: [{ uuid: 'u' }] }],
+    ['summary not object', { id: 'a', type: 'items', entries: ['u'] }],
+    [
+      'summary no favorite',
+      { id: 'a', type: 'items', entries: [{ uuid: 'u', kind: 'note', title: 't', subtitle: '' }] }
+    ],
+    [
+      'summary bad folder',
+      {
+        id: 'a',
+        type: 'items',
+        entries: [{ uuid: 'u', kind: 'note', title: 't', subtitle: '', favorite: true, folder: 1 }]
+      }
+    ],
+    ['item no uuid', { id: 'a', type: 'item', item: note }],
+    ['item bad item', { id: 'a', type: 'item', uuid: 'u', item: 'note' }],
+    ['saved no uuid', { id: 'a', type: 'saved' }],
+    ['totp 5 digits', { id: 'a', type: 'totp', code: '12345', expiresAt: 1 }],
+    ['totp bad expiry', { id: 'a', type: 'totp', code: '123456', expiresAt: -1 }],
+    ['totp float expiry', { id: 'a', type: 'totp', code: '123456', expiresAt: 1.5 }],
+    ['audit score > 100', { id: 'a', type: 'audit', weak: [], reused: [], old: [], score: 101 }],
+    [
+      'audit reused singleton group',
+      { id: 'a', type: 'audit', weak: [], reused: [['u']], old: [], score: 1 }
+    ],
+    [
+      'audit weak empty uuid',
+      { id: 'a', type: 'audit', weak: [''], reused: [], old: [], score: 1 }
+    ],
+    ['audit old missing', { id: 'a', type: 'audit', weak: [], reused: [], score: 1 }],
+    ['pairing 5 words', { id: 'a', type: 'pairing', code: 'a-b-c-d-e' }],
+    ['pairing uppercase', { id: 'a', type: 'pairing', code: 'A-b-c-d-e-f' }],
+    ['pairing not string', { id: 'a', type: 'pairing', code: 1 }],
+    ['denied empty reason', { id: 'a', type: 'denied', reason: '' }],
+    ['error no message', { id: 'a', type: 'error' }]
+  ])('rejects %s', (_name, raw) => {
+    expect(parseResponse(raw)).toBeNull()
+  })
+})
+
+describe('request/response pairing', () => {
+  it('every request type has an expected response type the parser knows', () => {
+    for (const type of Object.keys(VALID_REQUESTS) as VaultRequestType[]) {
+      const expected = EXPECTED_RESPONSE[type]
+      expect(VALID_RESPONSES.some((r) => r.type === expected)).toBe(true)
+    }
+  })
+
+  it('accepts the success type, denied and error for any request', () => {
+    expect(
+      isResponseFor('reveal', { id: 'a', type: 'credential', username: '', password: 'p' })
+    ).toBe(true)
+    expect(isResponseFor('reveal', { id: 'a', type: 'denied', reason: 'locked' })).toBe(true)
+    expect(isResponseFor('reveal', { id: 'a', type: 'error', message: 'x' })).toBe(true)
+  })
+
+  it('rejects a credential answering a match (secrets must only follow reveal)', () => {
+    expect(
+      isResponseFor('match', { id: 'a', type: 'credential', username: '', password: 'p' })
+    ).toBe(false)
+  })
+})

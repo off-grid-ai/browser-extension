@@ -128,6 +128,93 @@ describe('parseCommand — history', () => {
   })
 })
 
+describe('parseCommand — image mode', () => {
+  it('carries image mode', () => {
+    expect(parseCommand(start({ mode: 'image' }))).toMatchObject({ mode: 'image' })
+  })
+
+  it('treats chat mode as the default and omits it', () => {
+    expect('mode' in (parseCommand(start({ mode: 'chat' })) as object)).toBe(false)
+  })
+
+  it('carries agent mode', () => {
+    expect(parseCommand(start({ mode: 'agent' }))).toMatchObject({ mode: 'agent' })
+  })
+
+  it.each(['web', 3, null])('rejects mode %j', (mode) => {
+    expect(parseCommand(start({ mode }))).toBeNull()
+  })
+})
+
+describe("parseCommand — the chat's tab", () => {
+  it('carries the tab the chat belongs to', () => {
+    expect(parseCommand(start({ tabId: 42 }))).toMatchObject({ tabId: 42 })
+  })
+
+  it('omits it when absent', () => {
+    expect('tabId' in (parseCommand(start({})) as object)).toBe(false)
+  })
+
+  it.each([-1, 1.5, '42', null, Number.MAX_SAFE_INTEGER + 1])('rejects tabId %j', (tabId) => {
+    expect(parseCommand(start({ tabId }))).toBeNull()
+  })
+})
+
+describe('parseEvent — agent steps', () => {
+  it('parses a step', () => {
+    expect(
+      parseEvent(portFrame({ type: 'step', id: 's1', label: 'Reading', status: 'running' }))
+    ).toEqual({
+      type: 'step',
+      id: 's1',
+      label: 'Reading',
+      status: 'running'
+    })
+  })
+
+  it("keeps a finished step's result line and duration, and drops bad ones", () => {
+    const frame = { type: 'step', id: 's', label: 'Read', status: 'done' }
+    expect(parseEvent(portFrame({ ...frame, summary: 'Read the page.', ms: 12 }))).toEqual({
+      ...frame,
+      summary: 'Read the page.',
+      ms: 12
+    })
+    expect(parseEvent(portFrame({ ...frame, summary: 3, ms: -1 }))).toEqual(frame)
+  })
+
+  it('caps a long label', () => {
+    const e = parseEvent(
+      portFrame({ type: 'step', id: 's', label: 'x'.repeat(500), status: 'done' })
+    )
+    expect(e?.type === 'step' && e.label.length).toBe(200)
+  })
+
+  it.each([
+    { id: '', label: 'x', status: 'done' },
+    { id: 's', label: '', status: 'done' },
+    { id: 's', label: 'x', status: 'exploded' },
+    { id: 's', label: 'x', status: 3 }
+  ])('rejects %j', (fields) => {
+    expect(parseEvent(portFrame({ type: 'step', ...fields }))).toBeNull()
+  })
+})
+
+describe('parseEvent — image', () => {
+  it('parses a generated image', () => {
+    expect(parseEvent(portFrame({ type: 'image', dataUrl: PNG }))).toEqual({
+      type: 'image',
+      dataUrl: PNG
+    })
+  })
+
+  it.each(['data:image/svg+xml;base64,PHN2Zz4=', 'https://x/a.png', 3])(
+    'rejects image %j',
+    (dataUrl) => {
+      expect(parseEvent(portFrame({ type: 'image', dataUrl }))).toBeNull()
+    }
+  )
+})
+
 describe('parseEvent', () => {
   it('parses a delta', () => {
     expect(parseEvent(portFrame({ type: 'delta', content: 'hi', reasoning: '' }))).toEqual({
@@ -174,5 +261,53 @@ describe('CHAT_PORT', () => {
     // Imported by the worker and the panel; asserted against the constant rather than a
     // re-typed literal so a rename cannot half-land.
     expect(CHAT_PORT).toBe('offgrid-chat')
+  })
+})
+
+describe('parseEvent — event types', () => {
+  it('ignores a frame whose type names an inherited property', () => {
+    for (const type of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(parseEvent(portFrame({ type }))).toBeNull()
+    }
+  })
+
+  it('carries a desktop web task and its step screens, and drops malformed ones', () => {
+    expect(
+      parseEvent(
+        portFrame({
+          type: 'task',
+          task: { goal: 'find boots', status: 'running', action: 'Typing', steps: ['opened'] }
+        })
+      )
+    ).toEqual({
+      type: 'task',
+      task: { goal: 'find boots', status: 'running', action: 'Typing', steps: ['opened'] }
+    })
+    expect(parseEvent(portFrame({ type: 'task', task: { status: 'sideways' } }))).toBeNull()
+    const image = 'data:image/jpeg;base64,/9j/2Q=='
+    expect(
+      parseEvent(
+        portFrame({
+          type: 'taskFrame',
+          frame: { image, label: 'Clicked Go', at: { x: 0.5, y: 0.2 } }
+        })
+      )
+    ).toEqual({ type: 'taskFrame', frame: { image, label: 'Clicked Go', at: { x: 0.5, y: 0.2 } } })
+    expect(
+      parseEvent(
+        portFrame({ type: 'taskFrame', frame: { image: 'data:image/svg+xml;base64,AA==' } })
+      )
+    ).toBeNull()
+  })
+})
+
+describe('suggest events', () => {
+  it('carries one clean next step, and drops anything else', () => {
+    expect(parseEvent(portFrame({ type: 'suggest', text: 'Sort by price.' }))).toEqual({
+      type: 'suggest',
+      text: 'Sort by price'
+    })
+    expect(parseEvent(portFrame({ type: 'suggest', text: 'NONE' }))).toBeNull()
+    expect(parseEvent(portFrame({ type: 'suggest', text: 7 }))).toBeNull()
   })
 })

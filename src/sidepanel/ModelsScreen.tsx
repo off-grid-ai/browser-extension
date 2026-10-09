@@ -1,0 +1,217 @@
+// Models: switch the desktop's model for each kind without leaving the browser. A consumer,
+// like Off Grid AI Mobile: it lists what the desktop already has (installed, or served by a
+// connected remote server) and asks it to switch. Downloading and deleting stay in the
+// desktop's own Models screen.
+//
+// Which cards show, in what order, and which is active is shared/gateway/model-cards.ts
+// (tested). This file renders them.
+
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { CheckCircle, MagnifyingGlass } from '@phosphor-icons/react'
+import type {
+  ActionResult,
+  TaskRoleResult,
+  CatalogKind,
+  InventoryResult,
+  ModelInventory
+} from '@shared/messaging/contracts'
+import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
+import { formatBytes } from '@shared/gateway/models'
+import { isActiveModel, modelCards, type ModelCard } from '@shared/gateway/model-cards'
+import { rpc } from './rpc'
+import { PillTabs, Screen, Spinner, TabPanel } from './ui'
+import { TaskLineups } from './TaskLineups'
+import type { TaskLineup, TaskRoleSlot } from '@shared/gateway/task-roles'
+
+const TABS = MODEL_TABS.map((id) => ({ id, label: KIND_LABEL[id] }))
+
+export function ModelsScreen(props: {
+  readonly onBack: () => void
+  readonly onChanged: () => void
+  readonly initialTab?: CatalogKind
+}) {
+  const [tab, setTab] = useState<CatalogKind>(props.initialTab ?? 'text')
+  const [query, setQuery] = useState('')
+  const tabsId = useId()
+  const [inventory, setInventory] = useState<ModelInventory | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const refresh = useCallback(async (): Promise<ModelInventory | null> => {
+    const result = await rpc<InventoryResult>({ type: 'models.inventory' })
+    if (result?.ok) {
+      setInventory(result.value)
+      setError(null)
+      return result.value
+    }
+    setError(result?.error.message ?? 'Off Grid AI Desktop is not reachable.')
+    return null
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  // Switch, then read the desktop back: the switch counts only once it reports it.
+  const use = useCallback(
+    async (card: ModelCard) => {
+      setBusy(card.id)
+      const result = await rpc<ActionResult>({ type: 'models.activate', id: card.id, kind: tab })
+      const after = result?.ok ? await refresh() : null
+      setBusy(null)
+      if (!result?.ok) {
+        setError(result?.error.message ?? 'The request failed.')
+        return
+      }
+      if (after && !isActiveModel(card, after.active[tab], after.activeIds)) {
+        setError('Off Grid AI Desktop did not confirm the switch.')
+        return
+      }
+      props.onChanged()
+    },
+    [refresh, props, tab]
+  )
+
+  // Give a model a role in a task, through the desktop's one role setter, then read it back.
+  const chooseRole = useCallback(
+    async (lineup: TaskLineup, slot: TaskRoleSlot, modelId: string) => {
+      if (modelId === slot.modelId || slot.role === 'reasoner') {
+        return
+      }
+      setBusy(modelId)
+      const result = await rpc<TaskRoleResult>({
+        type: 'models.taskRole',
+        task: lineup.task,
+        role: slot.role === 'decision' ? 'decision' : 'grounding',
+        id: modelId
+      })
+      await refresh()
+      setBusy(null)
+      if (!result?.ok) {
+        // The desktop's own reason, e.g. that the model cannot fill this role.
+        setError(result?.error ?? 'Could not reach Off Grid AI Desktop.')
+        return
+      }
+      props.onChanged()
+    },
+    [refresh, props]
+  )
+
+  const cards = useMemo(
+    () => (inventory ? modelCards(inventory, tab, query) : []),
+    [inventory, tab, query]
+  )
+
+  return (
+    <Screen title="Models" onBack={props.onBack}>
+      <div className="flex flex-col gap-2 px-3 pt-3">
+        <PillTabs label="Model kind" idBase={tabsId} tabs={TABS} value={tab} onChange={setTab} />
+        <label className="flex items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
+          <MagnifyingGlass size={14} />
+          <input
+            aria-label="Search models"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search models"
+            className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
+          />
+        </label>
+        {error && (
+          <p role="status" className="text-meta text-text-secondary">
+            {error}
+          </p>
+        )}
+      </div>
+      <TabPanel idBase={tabsId} value={tab}>
+        {tab === 'computer_use' && inventory?.taskRoles && (
+          <TaskLineups
+            view={inventory.taskRoles}
+            cards={cards}
+            busy={busy !== null}
+            onChoose={(lineup, slot, id) => void chooseRole(lineup, slot, id)}
+          />
+        )}
+        <ul className="flex flex-col gap-2 p-3">
+          {inventory === null && !error && (
+            <li className="flex items-center gap-2 text-meta text-text-muted">
+              <Spinner /> Loading models
+            </li>
+          )}
+          {inventory && cards.length === 0 && (
+            <li className="text-meta text-text-muted">
+              {query
+                ? `No ${KIND_LABEL[tab]} models match.`
+                : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+            </li>
+          )}
+          {cards.map((card) => (
+            <Card
+              key={card.id}
+              card={card}
+              role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
+              busy={busy === card.id}
+              onUse={() => void use(card)}
+            />
+          ))}
+        </ul>
+      </TabPanel>
+    </Screen>
+  )
+}
+
+function Card(props: {
+  card: ModelCard
+  /** The role this task model plays, from the desktop: several are active at once. */
+  role?: string | undefined
+  busy: boolean
+  onUse: () => void
+}) {
+  const { card } = props
+  const meta = [
+    card.remote ? 'Remote' : card.org,
+    card.params,
+    card.sizeBytes ? formatBytes(card.sizeBytes) : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const active = card.state === 'active'
+  return (
+    <li
+      aria-label={card.name}
+      className={`rounded-md border p-3 ${
+        active ? 'border-primary/50 bg-primary/5' : 'border-border bg-surface/40'
+      }`}
+    >
+      <div className="truncate text-h3 text-text">{card.name}</div>
+      {meta && <div className="text-meta text-text-muted">{meta}</div>}
+      {card.tags.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {card.tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mt-2.5 text-meta">
+        {active ? (
+          <span className="flex items-center gap-1 uppercase tracking-wider text-primary">
+            <CheckCircle size={13} weight="fill" /> {props.role ?? 'Active'}
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={props.busy}
+            onClick={props.onUse}
+            className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
+          >
+            {props.busy ? 'Switching' : 'Use'}
+          </button>
+        )}
+      </div>
+    </li>
+  )
+}

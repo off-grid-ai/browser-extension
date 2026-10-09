@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { historyFor, initialState, reduce, type ChatState } from './chat-state'
+import {
+  historyFor,
+  MAX_FRAMES,
+  IMAGE_PLACEHOLDER,
+  initialState,
+  lastPrompt,
+  reduce,
+  transcriptFor,
+  type ChatState
+} from './chat-state'
 import type { ChatEvent } from '@shared/messaging/port'
 
 // The reducer is tested directly rather than through a render. Every case below is an
@@ -40,7 +49,7 @@ describe('delta', () => {
   })
 
   it('ignores an empty delta rather than repainting', () => {
-    // Reasoning-only frames carry no visible content and arrive per-token.
+    // A frame with neither content nor reasoning changes nothing.
     const s = send(initialState)
     const after = event(s, delta(''))
     expect(after.messages).toEqual(s.messages)
@@ -52,14 +61,14 @@ describe('delta', () => {
     expect(s.messages).toEqual([])
   })
 
-  it('drops a delta that arrives AFTER the turn already errored', () => {
-    // The real race: cancel lands, the error renders, and one more in-flight frame arrives.
+  it('drops a delta that arrives AFTER the turn was stopped', () => {
+    // The real race: cancel lands, the stop renders, and one more in-flight frame arrives.
     let s = send(initialState)
     s = event(s, delta('partial'))
     s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
     s = event(s, delta(' late token'))
     expect(s.messages.at(-1)?.content).toBe('partial')
-    expect(s.messages.at(-1)?.error).toBe('Stopped.')
+    expect(s.messages.at(-1)?.stopped).toBe(true)
   })
 
   it('drops a delta that arrives after done', () => {
@@ -114,6 +123,48 @@ describe('accepted', () => {
     const s = event(send(initialState), { type: 'accepted', usedPageText: true, usedImage: false })
     expect(s.usedPageText).toBe(true)
     expect(s.usedImage).toBe(false)
+  })
+
+  it('tags the user turn it belongs to, so the transcript can show what was attached', () => {
+    let s = event(send(initialState, 'first'), { type: 'done' })
+    s = event(send(s, 'second'), { type: 'accepted', usedPageText: true, usedImage: true })
+    expect(s.messages[0]?.context).toBeUndefined()
+    expect(s.messages[2]?.context).toEqual({ page: true, image: true })
+  })
+
+  it('is harmless with no user turn', () => {
+    const s = event(initialState, { type: 'accepted', usedPageText: true, usedImage: false })
+    expect(s.messages).toEqual([])
+  })
+})
+
+describe('retract', () => {
+  it('drops the last question and its answer', () => {
+    let s = event(event(send(initialState, 'one'), delta('a1')), { type: 'done' })
+    s = event(event(send(s, 'two'), delta('a2')), { type: 'done' })
+    s = reduce(s, { type: 'retract' })
+    expect(s.messages.map((m) => m.content)).toEqual(['one', 'a1'])
+  })
+
+  it('does nothing while a turn is streaming', () => {
+    const s = send(initialState)
+    expect(reduce(s, { type: 'retract' })).toBe(s)
+  })
+
+  it('is a no-op on an empty transcript', () => {
+    expect(reduce(initialState, { type: 'retract' }).messages).toEqual([])
+  })
+})
+
+describe('lastPrompt', () => {
+  it('returns the latest question', () => {
+    let s = event(event(send(initialState, 'one'), delta('a1')), { type: 'done' })
+    s = event(send(s, 'two'), { type: 'done' })
+    expect(lastPrompt(s)).toBe('two')
+  })
+
+  it('is null with nothing asked', () => {
+    expect(lastPrompt(initialState)).toBeNull()
   })
 })
 
@@ -258,5 +309,250 @@ describe('historyFor — never ends on a user turn', () => {
   it('yields nothing when the only turn is an unanswered question', () => {
     const s = send(initialState, 'q')
     expect(historyFor(s)).toEqual([])
+  })
+})
+
+describe('generated images', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+  const drawn = () =>
+    event(event(send(initialState, 'a fox'), { type: 'image', dataUrl: PNG }), { type: 'done' })
+
+  it('attaches the image to the open answer and settles it', () => {
+    const s = drawn()
+    expect(s.messages.at(-1)).toEqual({
+      role: 'assistant',
+      content: '',
+      streaming: false,
+      image: PNG
+    })
+    expect(s.busy).toBe(false)
+  })
+
+  it('tells the model a placeholder, never the pixels', () => {
+    expect(historyFor(drawn())).toEqual([
+      { role: 'user', content: 'a fox' },
+      { role: 'assistant', content: IMAGE_PLACEHOLDER }
+    ])
+  })
+
+  it('stores the image so a reopened chat shows it', () => {
+    expect(transcriptFor(drawn())).toEqual([
+      { role: 'user', content: 'a fox' },
+      { role: 'assistant', content: '', image: PNG }
+    ])
+  })
+
+  it('restores an image turn', () => {
+    const s = reduce(initialState, { type: 'restore', turns: transcriptFor(drawn()) })
+    expect(s.messages[1]?.image).toBe(PNG)
+  })
+
+  it('keeps the image through a later error on the same turn', () => {
+    let s = event(send(initialState, 'a fox'), { type: 'image', dataUrl: PNG })
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    expect(s.messages.at(-1)?.image).toBe(PNG)
+  })
+
+  it('ignores an image with no open turn', () => {
+    expect(event(initialState, { type: 'image', dataUrl: PNG }).messages).toEqual([])
+  })
+})
+
+describe('agent steps', () => {
+  it('appends new steps and updates a step by id', () => {
+    let s = send(initialState, 'do it')
+    s = event(s, { type: 'step', id: 'a', label: 'Reading the page', status: 'running' })
+    s = event(s, { type: 'step', id: 'a', label: 'Reading the page', status: 'done' })
+    s = event(s, { type: 'step', id: 'b', label: 'Clicking "Buy"', status: 'running' })
+    expect(s.messages.at(-1)?.steps).toEqual([
+      { id: 'a', label: 'Reading the page', status: 'done' },
+      { id: 'b', label: 'Clicking "Buy"', status: 'running' }
+    ])
+  })
+
+  it('keeps steps when the answer streams in and settles', () => {
+    let s = event(send(initialState), { type: 'step', id: 'a', label: 'x', status: 'done' })
+    s = event(event(s, delta('Done.')), { type: 'done' })
+    expect(s.messages.at(-1)).toMatchObject({ content: 'Done.', steps: [{ id: 'a' }] })
+  })
+
+  it('ignores a step with no open turn', () => {
+    expect(
+      event(initialState, { type: 'step', id: 'a', label: 'x', status: 'done' }).messages
+    ).toEqual([])
+  })
+})
+
+describe('reasoning', () => {
+  const think = (reasoning: string): ChatEvent => ({ type: 'delta', content: '', reasoning })
+
+  it('keeps reasoning that arrives before the answer', () => {
+    let s = event(event(send(initialState), think('Let me ')), think('see.'))
+    expect(s.messages.at(-1)).toMatchObject({
+      content: '',
+      reasoning: 'Let me see.',
+      streaming: true
+    })
+    s = event(event(s, delta('Answer.')), { type: 'done' })
+    expect(s.messages.at(-1)).toMatchObject({
+      content: 'Answer.',
+      reasoning: 'Let me see.',
+      streaming: false
+    })
+  })
+
+  it('ignores a frame with neither content nor reasoning', () => {
+    const s = send(initialState)
+    expect(event(s, { type: 'delta', content: '', reasoning: '' })).toBe(s)
+  })
+
+  it('does not send reasoning back to the model', () => {
+    const s = event(event(event(send(initialState, 'q'), think('hmm')), delta('a')), {
+      type: 'done'
+    })
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a' }
+    ])
+  })
+})
+
+describe('rewind: Edit and Resend act on the original message', () => {
+  const chat: ChatState = {
+    ...initialState,
+    messages: [
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'one' },
+      { role: 'user', content: 'second' },
+      { role: 'assistant', content: 'two' }
+    ]
+  }
+
+  it('drops that message and everything after it, so it is asked again in place', () => {
+    // Reported: Edit and Resend sent a new message at the end instead.
+    expect(reduce(chat, { type: 'rewind', index: 0 }).messages).toEqual([])
+    expect(reduce(chat, { type: 'rewind', index: 2 }).messages).toEqual(chat.messages.slice(0, 2))
+  })
+
+  it('does nothing while an answer streams, or for an answer or a missing index', () => {
+    expect(reduce({ ...chat, busy: true }, { type: 'rewind', index: 2 })).toEqual({
+      ...chat,
+      busy: true
+    })
+    expect(reduce(chat, { type: 'rewind', index: 1 })).toBe(chat)
+    expect(reduce(chat, { type: 'rewind', index: 9 })).toBe(chat)
+  })
+})
+
+describe('a reopened chat shows what it showed', () => {
+  it('stores and restores thinking, steps, timing and chips, but never sends them to the model', () => {
+    // The desktop keeps these across a reload; the extension showed bare text.
+    const s: ChatState = {
+      ...initialState,
+      messages: [
+        { role: 'user', content: 'q', createdAt: 1, context: { page: true, image: false } },
+        {
+          role: 'assistant',
+          content: 'a',
+          reasoning: 'hm',
+          createdAt: 2,
+          generationMs: 30,
+          metrics: { promptTokens: 3 },
+          steps: [{ id: 's', label: 'Reading the page', status: 'done' }]
+        }
+      ]
+    }
+    const back = reduce(initialState, { type: 'restore', turns: transcriptFor(s) })
+    expect(back.messages).toEqual(s.messages)
+    expect(historyFor(s)).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a' }
+    ])
+  })
+})
+
+describe('a stopped turn', () => {
+  it('keeps what arrived, is not an error, and is marked stopped', () => {
+    let s = event(send(initialState, 'q'), delta('partial answer'))
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    const last = s.messages.at(-1)
+    expect(s.busy).toBe(false)
+    expect(last).toMatchObject({ content: 'partial answer', stopped: true })
+    expect(last?.error).toBeUndefined()
+  })
+
+  it('is still an error for anything but a stop', () => {
+    let s = send(initialState, 'q')
+    s = event(s, { type: 'error', kind: 'unreachable', message: 'Desktop is not running.' })
+    expect(s.messages.at(-1)).toMatchObject({ error: 'Desktop is not running.' })
+    expect(s.messages.at(-1)?.stopped).toBeUndefined()
+  })
+
+  it('stays stopped in the saved chat, and its partial answer is history', () => {
+    let s = event(send(initialState, 'q'), delta('partial'))
+    s = event(s, { type: 'error', kind: 'aborted', message: 'Stopped.' })
+    expect(transcriptFor(s).at(-1)).toMatchObject({ content: 'partial', stopped: true })
+    expect(historyFor(s).at(-1)).toEqual({ role: 'assistant', content: 'partial' })
+    expect(
+      reduce(initialState, { type: 'restore', turns: transcriptFor(s) }).messages.at(-1)
+    ).toMatchObject({ stopped: true })
+  })
+})
+
+describe("a desktop web task's row", () => {
+  const task = { goal: 'find boots', status: 'running' as const, action: 'Typing', steps: [] }
+  const frame = (label: string) => ({ image: 'data:image/jpeg;base64,/9j/2Q==', label })
+
+  it('follows the task on the open turn, with each step screen in order', () => {
+    let s = event(send(initialState, 'find boots'), { type: 'task', task })
+    s = event(s, { type: 'taskFrame', frame: frame('Opened shop') })
+    s = event(s, { type: 'taskFrame', frame: frame('Typed "boots"') })
+    s = event(s, { type: 'task', task: { ...task, status: 'done', action: '' } })
+    const last = s.messages.at(-1)
+    expect(last?.task?.status).toBe('done')
+    expect(last?.frames?.map((f) => f.label)).toEqual(['Opened shop', 'Typed "boots"'])
+  })
+
+  it('keeps the newest screens when a long task has many', () => {
+    let s = send(initialState, 'q')
+    for (let i = 0; i < MAX_FRAMES + 5; i++) {
+      s = event(s, { type: 'taskFrame', frame: frame(`step ${i}`) })
+    }
+    expect(s.messages.at(-1)?.frames).toHaveLength(MAX_FRAMES)
+    expect(s.messages.at(-1)?.frames?.at(-1)?.label).toBe(`step ${MAX_FRAMES + 4}`)
+  })
+
+  it('saves the row but never the screens of your pages', () => {
+    let s = event(send(initialState, 'q'), { type: 'task', task })
+    s = event(s, { type: 'taskFrame', frame: frame('Opened shop') })
+    s = event(s, delta('Found Trail boots.'))
+    s = event(s, { type: 'done' })
+    const saved = transcriptFor(s).at(-1)
+    expect(saved).toMatchObject({ task })
+    expect(JSON.stringify(saved)).not.toContain('base64')
+  })
+})
+
+describe('a suggested next step after an Agent run', () => {
+  const settled = reduce(reduce(initialState, { type: 'send', prompt: 'find boots' }), {
+    type: 'event',
+    event: { type: 'done' }
+  })
+
+  it('is kept once the turn is over, and goes when anything is asked', () => {
+    const offered = reduce(settled, {
+      type: 'event',
+      event: { type: 'suggest', text: 'Add Trail boots to the cart' }
+    })
+    expect(offered.suggestion).toBe('Add Trail boots to the cart')
+    expect(reduce(offered, { type: 'send', prompt: 'next' }).suggestion).toBeUndefined()
+    expect(reduce(offered, { type: 'again' }).suggestion).toBeUndefined()
+  })
+
+  it('is ignored while a turn is running', () => {
+    const busy = reduce(initialState, { type: 'send', prompt: 'x' })
+    expect(
+      reduce(busy, { type: 'event', event: { type: 'suggest', text: 'Sort by price' } }).suggestion
+    ).toBeUndefined()
   })
 })

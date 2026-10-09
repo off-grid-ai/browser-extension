@@ -1,0 +1,193 @@
+// The suggested password on a new-password field, and the offer to save it after the form is
+// submitted, 1Password and LastPass style. A shell (excluded from coverage): the generator
+// and its choices are shared/inline/suggest.ts, the offer's rules shared/inline/save-offer.ts,
+// the words shared/inline/view-model.ts, the fill and its safety gate shared/autofill/fill.ts.
+//
+// The password is made here, from crypto.getRandomValues, and goes only into the page's own
+// fields, the clipboard when the person asks, and the worker's sealed vault path when they
+// choose Save. It is never logged.
+
+import browser from 'webextension-polyfill'
+import { fillNewPassword } from '@shared/autofill/fill'
+import { captureSubmission } from '@shared/autofill/fields'
+import { shouldOfferSave, type SaveOffer } from '@shared/inline/save-offer'
+import {
+  DEFAULT_SUGGEST,
+  parseSuggestPrefs,
+  stepLength,
+  SUGGEST_PREFS_KEY,
+  suggestPassword,
+  toggleOption,
+  type SuggestPrefs
+} from '@shared/inline/suggest'
+import { SAVE_COPY, saveOfferText, SUGGEST_COPY } from '@shared/inline/view-model'
+import { fillRefusalText } from '@shared/vault/copy'
+import type { SuggestAction, SuggestContent } from './inline-suggest-view'
+import type { InlineView } from './inline-view'
+
+type Ask = <T>(payload: unknown) => Promise<T | null>
+
+interface Suggester {
+  /** The menu content for a new-password field: a fresh suggestion the first time. */
+  content(): SuggestContent
+  act(action: SuggestAction, e: MouseEvent, field: HTMLInputElement): void
+  /** Offer to save when a form is submitted with the password we filled. */
+  onSubmit(form: HTMLFormElement): void
+  /** Show an offer held for this page (after a submit that navigated here). */
+  showPending(): void
+}
+
+export function createSuggester(deps: {
+  readonly ask: Ask
+  readonly view: () => InlineView | null
+  /** Draw the menu again with the current content. */
+  readonly rerender: () => void
+  readonly close: () => void
+}): Suggester {
+  let prefs: SuggestPrefs = DEFAULT_SUGGEST
+  let password = ''
+  let customizing = false
+  let copied = false
+  let note: string | undefined
+  /** The password filled into this page, until its form is submitted. */
+  let filled: string | null = null
+
+  void browser.storage.local
+    .get(SUGGEST_PREFS_KEY)
+    .then((stored) => {
+      prefs = parseSuggestPrefs(stored[SUGGEST_PREFS_KEY])
+    })
+    .catch(() => undefined)
+
+  const fresh = () => {
+    password = suggestPassword(prefs)
+    copied = false
+    note = undefined
+  }
+  const change = (next: SuggestPrefs) => {
+    prefs = next
+    void browser.storage.local.set({ [SUGGEST_PREFS_KEY]: prefs }).catch(() => undefined)
+    fresh()
+  }
+
+  const fill = (e: MouseEvent, field: HTMLInputElement) => {
+    // Close the menu first: drawn over the confirm box, it would make that box count as covered.
+    deps.close()
+    const r = fillNewPassword(document, password, {
+      trigger: 'user-action',
+      isTrusted: e.isTrusted,
+      within: field
+    })
+    if (r.ok) {
+      filled = password
+      return
+    }
+    note = fillRefusalText(r.reason)
+  }
+
+  const copy = () => {
+    navigator.clipboard
+      .writeText(password)
+      .then(() => {
+        copied = true
+        note = undefined
+      })
+      .catch(() => {
+        note = SUGGEST_COPY.copyFailed
+      })
+      .finally(deps.rerender)
+  }
+
+  const viewSaved = (e: MouseEvent) => {
+    void deps
+      .ask<{ ok: boolean; reason?: string }>({
+        type: 'inline.openVault',
+        isTrusted: e.isTrusted
+      })
+      .then((r) => {
+        if (r?.ok) {
+          deps.close()
+        } else {
+          note = r?.reason ?? SUGGEST_COPY.openPanel
+          deps.rerender()
+        }
+      })
+  }
+
+  const ACTIONS: Record<SuggestAction, (e: MouseEvent, field: HTMLInputElement) => void> = {
+    fill,
+    copy,
+    viewSaved,
+    regenerate: fresh,
+    customize: () => {
+      customizing = !customizing
+    },
+    shorter: () => change(stepLength(prefs, -1)),
+    longer: () => change(stepLength(prefs, 1)),
+    symbols: () => change(toggleOption(prefs, 'symbols')),
+    digits: () => change(toggleOption(prefs, 'digits')),
+    upper: () => change(toggleOption(prefs, 'upper'))
+  }
+
+  const showOffer = (offer: SaveOffer) => {
+    deps.view()?.showOffer(saveOfferText(offer), {
+      onSave: (e) => {
+        if (!e.isTrusted) {
+          return
+        }
+        void deps
+          .ask<{ ok: boolean; reason?: string }>({ type: 'inline.save', isTrusted: true })
+          .then((r) => {
+            deps.view()?.showOffer(r?.ok ? SAVE_COPY.saved : (r?.reason ?? 'Not saved.'), null)
+            window.setTimeout(() => deps.view()?.hideOffer(), 4000)
+          })
+      },
+      onDismiss: () => {
+        void deps.ask({ type: 'inline.discardSave' })
+        deps.view()?.hideOffer()
+      }
+    })
+  }
+
+  const showPending = () => {
+    void deps.ask<SaveOffer>({ type: 'inline.pendingSave' }).then((offer) => {
+      if (offer) {
+        showOffer(offer)
+      }
+    })
+  }
+
+  return {
+    content() {
+      if (!password) {
+        fresh()
+      }
+      return { password, prefs, customizing, copied, ...(note ? { note } : {}) }
+    },
+    act(action, e, field) {
+      if (!e.isTrusted) {
+        return
+      }
+      ACTIONS[action](e, field)
+      if (action !== 'fill' || note) {
+        deps.rerender()
+      }
+    },
+    onSubmit(form) {
+      const submitted = captureSubmission(form)
+      if (!submitted || !shouldOfferSave(submitted, filled)) {
+        return
+      }
+      filled = null
+      password = ''
+      void deps
+        .ask({
+          type: 'inline.offerSave',
+          username: submitted.username,
+          password: submitted.password
+        })
+        .then(showPending)
+    },
+    showPending
+  }
+}
