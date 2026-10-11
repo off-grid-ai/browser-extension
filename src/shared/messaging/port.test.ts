@@ -11,6 +11,24 @@ describe('parseCommand', () => {
     expect(parseCommand(start())).toEqual({ type: 'start', prompt: 'summarize', model: 'qwen3' })
   })
 
+  it('accepts a task control, and only a known one', () => {
+    expect(parseCommand(portFrame({ type: 'control', intent: 'resume' }))).toEqual({
+      type: 'control',
+      intent: 'resume'
+    })
+    expect(parseCommand(portFrame({ type: 'control', intent: 'delete' }))).toBeNull()
+    expect(parseCommand(portFrame({ type: 'control' }))).toBeNull()
+  })
+
+  it('accepts guidance for the task, within its limit', () => {
+    expect(parseCommand(portFrame({ type: 'guide', text: 'I finished the CAPTCHA.' }))).toEqual({
+      type: 'guide',
+      text: 'I finished the CAPTCHA.'
+    })
+    expect(parseCommand(portFrame({ type: 'guide', text: '   ' }))).toBeNull()
+    expect(parseCommand(portFrame({ type: 'guide', text: 'x'.repeat(2001) }))).toBeNull()
+  })
+
   it('accepts a cancel', () => {
     expect(parseCommand(portFrame({ type: 'cancel' }))).toEqual({ type: 'cancel' })
   })
@@ -309,5 +327,17 @@ describe('suggest events', () => {
     })
     expect(parseEvent(portFrame({ type: 'suggest', text: 'NONE' }))).toBeNull()
     expect(parseEvent(portFrame({ type: 'suggest', text: 7 }))).toBeNull()
+  })
+})
+
+describe('parseEvent - task guidance', () => {
+  it("reads Desktop's answer to guidance, and never trusts its shape", () => {
+    expect(
+      parseEvent(portFrame({ type: 'taskGuidance', result: { accepted: true, reason: '' } }))
+    ).toEqual({ type: 'taskGuidance', result: { accepted: true, reason: '' } })
+    expect(parseEvent(portFrame({ type: 'taskGuidance', result: { accepted: 'yes' } }))).toEqual({
+      type: 'taskGuidance',
+      result: { accepted: false, reason: '' }
+    })
   })
 })

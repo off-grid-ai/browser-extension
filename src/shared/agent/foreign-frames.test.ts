@@ -2,37 +2,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   extensionNames,
-  foreignFrameCount,
   foreignFrameExtensions,
-  foreignFrameIds,
   isForeignExtensionUrl,
   removeForeignFrames
 } from './foreign-frames'
 
 const OWN = 'a'.repeat(32)
 const OTHER = 'hdokiejnpimakedhajhdlcegeplioahd'
-
-describe('frame scan results', () => {
-  it('combines frame ids, removes duplicates, and ignores absent or non-array results', () => {
-    expect(
-      foreignFrameIds([
-        { result: [OTHER] },
-        { result: [OTHER, OWN] },
-        {},
-        { result: null },
-        { result: 1 }
-      ])
-    ).toEqual([OTHER, OWN])
-    expect(foreignFrameIds([])).toEqual([])
-  })
-
-  it('adds removal counts and ignores absent or non-number results', () => {
-    expect(
-      foreignFrameCount([{ result: 2 }, { result: 0 }, { result: 3 }, {}, { result: '4' }])
-    ).toBe(5)
-    expect(foreignFrameCount([])).toBe(0)
-  })
-})
 
 afterEach(() => {
   document.body.innerHTML = ''

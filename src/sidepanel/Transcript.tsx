@@ -13,6 +13,7 @@ import { ThinkingBlock } from './ThinkingBlock'
 import { ChatMarkdown } from './ChatMarkdown'
 import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
+import type { TaskControlIntent } from '@shared/agent/task-view'
 import { MessageActions, type MessageActionHandlers } from './MessageActions'
 
 export interface TranscriptProps {
@@ -34,9 +35,18 @@ export interface TranscriptProps {
   readonly showDetails?: boolean
   /** Stop the open turn: a running Web Use task offers it on its row, as OGAM does. */
   readonly onStop?: () => void
+  /** Pause, Continue, Resume or Take Over the open turn's Desktop task. */
+  readonly onTaskControl?: (intent: Exclude<TaskControlIntent, 'stop'>) => void
+  /** A detail or a correction for the open turn's Desktop task. */
+  readonly onTaskGuide?: (text: string) => void
 }
 
 export function Transcript(props: TranscriptProps) {
+  const taskHandlers: TaskHandlers = {
+    ...(props.onStop ? { onStop: props.onStop } : {}),
+    ...(props.onTaskControl ? { onTaskControl: props.onTaskControl } : {}),
+    ...(props.onTaskGuide ? { onTaskGuide: props.onTaskGuide } : {})
+  }
   return (
     <ul className="flex flex-col gap-5">
       {props.messages.map((message, i) =>
@@ -53,7 +63,7 @@ export function Transcript(props: TranscriptProps) {
           <AssistantTurn
             key={i}
             message={message}
-            {...(props.onStop ? { onStop: props.onStop } : {})}
+            task={taskHandlers}
             handlers={{
               onRegenerate: () => props.onRegenerate(i),
               waiting: props.busy,
@@ -184,10 +194,17 @@ function EditMessage(props: {
   )
 }
 
+/** What the open turn's Desktop task row can do: Stop the turn, or control the task. */
+interface TaskHandlers {
+  onStop?: () => void
+  onTaskControl?: (intent: Exclude<TaskControlIntent, 'stop'>) => void
+  onTaskGuide?: (text: string) => void
+}
+
 function AssistantTurn(props: {
   message: Message
   handlers: MessageActionHandlers
-  onStop?: () => void
+  task: TaskHandlers
 }) {
   const { message } = props
   // A failed answer keeps its actions too, so it can be regenerated, as in the desktop.
@@ -206,7 +223,7 @@ function AssistantTurn(props: {
           live={Boolean(message.streaming)}
         />
       )}
-      <WorkRows message={message} {...(props.onStop ? { onStop: props.onStop } : {})} />
+      <WorkRows message={message} task={props.task} />
       {message.image && <GeneratedImage src={message.image} />}
       <AnswerBody message={message} />
       {/* Stopped by the user: what arrived stays, said as the desktop says it, no error. */}
@@ -233,7 +250,8 @@ function AssistantTurn(props: {
 }
 
 /** What the turn did: the desktop's Web Use task, and any step rows of the panel's own run. */
-function WorkRows({ message, onStop }: { message: Message; onStop?: () => void }) {
+function WorkRows({ message, task }: { message: Message; task: TaskHandlers }) {
+  const { onStop, onTaskControl, onTaskGuide } = task
   return (
     <>
       {message.task && (
@@ -247,6 +265,9 @@ function WorkRows({ message, onStop }: { message: Message; onStop?: () => void }
           live={Boolean(message.streaming)}
           {...(message.generationMs === undefined ? {} : { ms: message.generationMs })}
           {...(onStop ? { onStop } : {})}
+          {...(onTaskControl ? { onControl: onTaskControl } : {})}
+          {...(onTaskGuide ? { onGuide: onTaskGuide } : {})}
+          {...(message.guidance ? { guidance: message.guidance } : {})}
         />
       )}
       {message.steps && message.steps.length > 0 && (

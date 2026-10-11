@@ -18,7 +18,6 @@ import {
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
-import { createFrameLog } from '@shared/agent/frame-log'
 import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { gatewayAddress } from './transport'
@@ -32,53 +31,20 @@ browser.tabs.onRemoved.addListener((tabId) => {
     )
     .catch(() => undefined)
 })
-import { frameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
-import { captureWhileFront } from '@shared/agent/capture-guard'
+import { frameLabel } from '@shared/agent/task-view'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
 import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
-import { clearForeignFrames, foreignFramesIn } from './task-tab'
+import {
+  afterDebuggerCommand,
+  captureTaskFrame,
+  clearForeignFrames,
+  foreignFramesIn
+} from './task-tab'
 
 const ALARM = 'offgrid-browser-tasks'
-
-/** Step screens of the tasks the panel handed over, for its Web Use row. Memory only. */
-export const frameLog = createFrameLog()
-
-/** JPEG at this quality keeps a step's screen well under MAX_FRAME_CHARS. */
-const FRAME_QUALITY = 50
-
-/**
- * The tab's screen after a step, for a watched task only, and only while the tab is the one
- * showing in its window for the whole capture (captureVisibleTab takes whatever is in front, not
- * a tab by id: capture-guard.ts). Best effort.
- */
-async function recordStep(tabId: number, tool: PageTool, args: Record<string, unknown>) {
-  if (!frameLog.watching(tabId)) {
-    return
-  }
-  const tab = await browser.tabs.get(tabId).catch(() => null)
-  if (!tab?.active || tab.windowId === undefined) {
-    return
-  }
-  const windowId = tab.windowId
-  const image = await captureWhileFront({
-    front: async () => (await browser.tabs.get(tabId).catch(() => null))?.active === true,
-    capture: () =>
-      browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: FRAME_QUALITY }),
-    watch: (changed) => {
-      const activated = (info: browser.Tabs.OnActivatedActiveInfoType): void => {
-        if (info.windowId === windowId) changed()
-      }
-      browser.tabs.onActivated.addListener(activated)
-      return () => browser.tabs.onActivated.removeListener(activated)
-    }
-  })
-  if (image && image.length <= MAX_FRAME_CHARS) {
-    frameLog.push(tabId, { image, label: frameLabel(tool, args) })
-  }
-}
 
 /** One Playwright tool in the tab, then its screen when the panel is watching the task. */
 async function pageTool(
@@ -88,7 +54,7 @@ async function pageTool(
 ): Promise<PageToolResult> {
   const result = await runPageTool(tabId, tool, args)
   if (!result.isError) {
-    await recordStep(tabId, tool, args)
+    await captureTaskFrame(tabId, frameLabel(tool, args))
   }
   return result
 }
@@ -147,6 +113,7 @@ const debuggerTabs = debuggerApi
       ownId: browser.runtime.id
     })
   : null
+
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
 /** What the user sees on the tabs a desktop task works in. */
@@ -154,7 +121,7 @@ const TASK_GROUP = { title: 'Off Grid AI', color: 'green' } as const
 
 /**
  * Put a task's tab in the "Off Grid AI" group of its window, so it is plain which tab the desktop
- * is driving. Chrome only (tabGroups); elsewhere the tab is simply brought to the front.
+ * is driving. Chrome only (tabGroups); elsewhere the tab is left as it is.
  */
 async function showAsTaskTab(tabId: number): Promise<void> {
   const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome
@@ -179,6 +146,8 @@ const DRIVER: TabDriver = {
   cdp: debuggerTabs !== null,
   page: pageTool,
   async create(url) {
+    // In front: a tab in the background draws no frames, and the debugger's click then waits
+    // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
     if (tab.id !== undefined) await showAsTaskTab(tab.id)
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
@@ -189,6 +158,7 @@ const DRIVER: TabDriver = {
     // Keep the original tab's group and show the work beside its chat.
     const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
     await browser.storage.session.set({ [TASK_TABS_KEY]: withTaskTab(saved, taskTab, tabId) })
+    // Debugger input to a background tab never settles (see create), so bring it to the front.
     await browser.tabs.update(taskTab, { active: true })
     if (url) {
       const loaded = waitForLoad(taskTab, SETTLE_MS)
@@ -201,7 +171,10 @@ const DRIVER: TabDriver = {
   close: async (tabId) => {
     await browser.tabs.remove(tabId)
   },
-  attach: (tabId) => debuggerTabs?.attach(tabId) ?? noDebugger(),
+  async attach(tabId) {
+    await (debuggerTabs?.attach(tabId) ?? noDebugger())
+    void captureTaskFrame(tabId, 'Read the page')
+  },
   // The desktop is done with the tab: the pointer it drove leaves the page, and so does Chrome's
   // debugger, which takes its "started debugging" bar with it.
   detach: async (tabId) => {
@@ -210,7 +183,12 @@ const DRIVER: TabDriver = {
       .catch(() => undefined)
     await debuggerTabs?.detach(tabId)
   },
-  send: (tabId, command) => debuggerTabs?.send(tabId, command) ?? noDebugger()
+  // A debugger step's screen, as a page step's: the live view follows the work either way.
+  async send(tabId, command) {
+    const result = await (debuggerTabs?.send(tabId, command) ?? noDebugger())
+    afterDebuggerCommand(tabId, command.method, command.params)
+    return result
+  }
 }
 
 let socket: BrowserSocket | null = null

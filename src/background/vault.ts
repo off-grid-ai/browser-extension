@@ -11,6 +11,7 @@ import { originForRequest } from '@shared/autofill/origin'
 import { fillRefusalText, refusalText } from '@shared/vault/copy'
 import type { VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
+import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
 import { desktop } from './desktop'
 import { messageActiveTab, messageTab } from './tab-access'
 
@@ -85,4 +86,44 @@ export async function fillFromVault(uuid: string, isTrusted: boolean): Promise<F
 
 export function fillPassword(password: string, isTrusted: boolean): Promise<FillResult> {
   return fill({ type: 'autofill.newPassword', password, isTrusted })
+}
+
+/**
+ * A sign-up form waiting on a new password, done on one click: Desktop's vault generates it,
+ * the page's new-password fields get it, and the vault saves the login for this site. Filled
+ * first, so the vault never keeps a password the page did not take; a failed save is said
+ * before the user submits. The model that may be driving the tab never sees the password.
+ */
+export async function fillNewLogin(isTrusted: boolean): Promise<FillResult> {
+  const site = await scanActiveTab()
+  if (!site.origin || !site.tab) {
+    return { ok: false, reason: 'This page cannot be filled (not HTTPS, or no access to the tab).' }
+  }
+  const generated = await desktop.vault({
+    id: newRequestId(),
+    type: 'generatePassword',
+    spec: { mode: 'random', ...DEFAULT_RANDOM }
+  })
+  if (generated.type !== 'password') {
+    return { ok: false, reason: refusalText(generated, 'Unlock the vault in Desktop first.') }
+  }
+  type Reply = { ok: boolean; filled?: number; reason?: string; username?: string }
+  const { password } = generated
+  const r = await messageTab<Reply>(site.tab, { type: 'autofill.newPassword', password, isTrusted })
+  if (!r.ok || !r.value.ok) {
+    return { ok: false, reason: r.ok ? fillRefusalText(r.value.reason) : r.reason }
+  }
+  const saved = await desktop.vault({
+    id: newRequestId(),
+    type: 'saveLogin',
+    origin: site.origin,
+    username: r.value.username ?? '',
+    password
+  })
+  return saved.type === 'saved'
+    ? { ok: true, filled: r.value.filled ?? 0 }
+    : {
+        ok: false,
+        reason: `Filled, but the vault did not save it (${refusalText(saved, 'no reason given')}). Do not submit until it is saved.`
+      }
 }

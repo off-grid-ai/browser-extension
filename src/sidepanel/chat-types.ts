@@ -2,7 +2,7 @@
 // helpers (chat-history.ts, chat-variants.ts) can share them without importing each other.
 
 import type { GenerationMetrics } from '@shared/gateway/sse'
-import type { TaskFrame, TaskView } from '@shared/agent/task-view'
+import type { TaskFrame, TaskGuidanceResult, TaskView } from '@shared/agent/task-view'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
@@ -23,6 +23,8 @@ export interface Message {
   readonly task?: TaskView
   /** That task's step screens, in order. Memory only: never saved, never synced. */
   readonly frames?: readonly TaskFrame[]
+  /** Desktop's answer to the last guidance the user sent that task. */
+  readonly guidance?: TaskGuidanceResult
   /** On an assistant turn: a generated image. */
   readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */

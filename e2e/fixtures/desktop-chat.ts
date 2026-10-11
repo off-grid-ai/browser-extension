@@ -185,6 +185,14 @@ export function createDesktopChat(options: {
       run.done = true
       return true
     }
+    if (request.action === 'guide') {
+      return { accepted: true, reason: '' }
+    }
+    if (request.action === 'control') {
+      // The scripted task only runs or stops; it has nothing to pause or hand over.
+      const task = options.webTask.latest(0)
+      return request.intent === 'stop' && task ? options.webTask.stop(task.taskId) : false
+    }
     return snapshot(run, request.cursor)
   }
 }

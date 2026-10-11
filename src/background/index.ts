@@ -13,7 +13,7 @@ import { parseInlineRequest } from '@shared/inline/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { handleRequest } from './requests'
 import { keepAliveWhile } from '@shared/messaging/keep-alive'
-import { runDesktopChat, resumeDesktopChat } from './agent'
+import { controlRun, guideRun, runDesktopChat, resumeDesktopChat } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
 import { handleInline } from './inline'
@@ -72,6 +72,16 @@ browser.runtime.onConnect.addListener((port) => {
 
     if (command.type === 'cancel') {
       inFlight.get(port)?.abort()
+      return
+    }
+
+    if (command.type === 'control') {
+      void controlRun(inFlight.get(port), command.intent)
+      return
+    }
+
+    if (command.type === 'guide') {
+      void guideRun(inFlight.get(port), command.text, send)
       return
     }
 

@@ -1,4 +1,5 @@
 import type { ChatStart, ChatRead } from '../bridge/chat'
+import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
 // The desktop link: the one interface every caller uses to reach Off Grid AI Desktop.
 //
 // Two implementations: bridge-link.ts, the real one, a private end-to-end sealed link to the
@@ -88,6 +89,10 @@ export interface DesktopLink {
   startChat(input: ChatStart): Promise<ChatRead>
   readChat(runId: string, cursor: number): Promise<ChatRead>
   stopChat(runId: string): Promise<boolean>
+  /** Pause, Continue, Resume, Take Over or Stop the task this run started. */
+  controlChat(runId: string, intent: TaskControlIntent): Promise<boolean>
+  /** Guidance for the task this run started: a detail or a correction, used once. */
+  guideChat(runId: string, text: string): Promise<TaskGuidanceResult>
   state(): Promise<LinkState>
   /** Start pairing. The returned six-word code is shown in the extension and approved in OGAD. */
   pair(): Promise<{ code: string }>

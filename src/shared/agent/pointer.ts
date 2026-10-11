@@ -62,6 +62,15 @@ export function glideMs(from: Point, to: Point): number {
 /** The bar across the top of a page Off Grid AI is driving, with the pointer. */
 export const WORKING_BANNER = 'Off Grid AI is working in this tab'
 
+/** Marks the tab icon Off Grid AI put up while it drives the tab. */
+export const TAB_ICON_ID = 'offgrid-agent-tab-icon'
+
+/** A page's own tab icon: a <link> whose rel names an icon, other than the one put up here. */
+export const isPageIcon = (el: Element): boolean =>
+  el.tagName === 'LINK' &&
+  el.id !== TAB_ICON_ID &&
+  /(^|\s)icon(\s|$)/i.test(el.getAttribute('rel') ?? '')
+
 /** Where the pointer starts on a page it has not been on yet. */
 export const POINTER_START: Point = { x: 32, y: 32 }
 

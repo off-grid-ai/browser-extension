@@ -113,6 +113,8 @@ export function createStubLink(
       throw new Error('Connect Desktop to read a chat.')
     },
     stopChat: async () => false,
+    controlChat: async () => false,
+    guideChat: async () => ({ accepted: false, reason: 'Desktop is not connected.' }),
     state: async (): Promise<LinkState> => ({
       mode: 'stub',
       paired: await isPaired(),

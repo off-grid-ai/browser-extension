@@ -6,6 +6,7 @@
 // in-process (chat-sessions.test.ts). useChat.ts only wires it to the browser.
 
 import { parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import type { TaskControlIntent } from '@shared/agent/task-view'
 import { initialState, reduce, transcriptFor, type ChatAction, type ChatState } from './chat-state'
 import type { PersistedTurn } from '@shared/chat/persisted'
 import { nextToSend, type Queued } from './composer-keys'
@@ -69,6 +70,10 @@ export interface ChatSessions {
   /** A local change to the transcript (showing another version) that should be saved. */
   edit(tab: string, action: ChatAction): void
   cancel(tab: string): void
+  /** Pause, Continue, Resume or Take Over the task the tab's open run started. */
+  control(tab: string, intent: Exclude<TaskControlIntent, 'stop'>): void
+  /** A detail or a correction for the task the tab's open run started. */
+  guide(tab: string, text: string): void
   /** Queues a message written while the reply runs; `now` sends it on its own, first. */
   enqueue(tab: string, text: string, now?: boolean): void
   /** Removes one queued message. */
@@ -225,6 +230,10 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
     },
 
     cancel,
+
+    control: (tab, intent) => sessions.get(tab)?.link?.post(portFrame({ type: 'control', intent })),
+
+    guide: (tab, text) => sessions.get(tab)?.link?.post(portFrame({ type: 'guide', text })),
 
     enqueue(tab, text, now = false) {
       const s = live(tab)

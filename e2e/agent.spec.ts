@@ -45,15 +45,22 @@ test.describe('agent mode', () => {
     await expect(card).toContainText('Using Web Use: Search this store for boots')
     await expect(card.getByText('LIVE VIEW')).toBeVisible()
     await expect(card.getByTestId('task-control-stop')).toBeVisible()
-    // What the desktop is doing right now; its raw plan is not shown.
+    // What the desktop is doing right now, and its plan, as mobile's task card shows them.
     await expect(card).toContainText(/Finding the search box|Typing boots/, { timeout: 20_000 })
-    await expect(panel.getByText('Search the shop for boots')).toHaveCount(0)
+    await expect(card.getByTestId('task-plan')).toContainText('Search the shop for boots')
     await expect(taskTab.locator('offgrid-agent-pointer')).toHaveCount(1, { timeout: 20_000 })
     // Each step's screen, captured from the tab.
     await expect(card.getByRole('img', { name: 'Live view from this tab' })).toBeVisible({
       timeout: 20_000
     })
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use.png' })
+    // While it runs, earlier screens are one step back, and Forward returns to live.
+    const back = card.getByTestId('task-session-previous')
+    if (await back.isEnabled()) {
+      await back.click()
+      await expect(card.getByText(/^Step \d+ of \d+$/)).toBeVisible()
+      await card.getByTestId('task-session-next').click()
+    }
 
     // The search loaded a new page: the working bar is back on it before the next step.
     await expect(taskTab.getByText('Results for boots')).toBeVisible({ timeout: 20_000 })

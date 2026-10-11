@@ -253,6 +253,9 @@ function applyEvent(
     case 'task':
       return onStreaming(state, (m) => ({ ...m, task: event.task }))
 
+    case 'taskGuidance':
+      return onStreaming(state, (m) => ({ ...m, guidance: event.result }))
+
     case 'suggest':
       // Only once the turn is over and nothing else was asked meanwhile.
       return state.busy ? state : { ...state, suggestion: event.text }

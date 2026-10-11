@@ -9,7 +9,7 @@
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
 // switches on an unvalidated `type` is a liability.
 
-import { parseTaskFrame, parseTaskView, type TaskFrame, type TaskView } from '../agent/task-view'
+import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent } from './port-task'
 import { cleanSuggestion } from '../agent/next-action'
 import type { GenerationMetrics } from '../gateway/sse'
 import { MESSAGE_SOURCE } from './contracts'
@@ -53,6 +53,7 @@ export type ChatCommand =
     }
   | { readonly type: 'resume'; readonly conversationId: string }
   | { readonly type: 'cancel' }
+  | TaskCommand
 
 /** chat: a reply. image: generate a picture. agent: operate the current tab with tools. */
 export type ChatMode = 'chat' | 'image' | 'agent'
@@ -80,9 +81,7 @@ export type ChatEvent =
   /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
   | { readonly type: 'image'; readonly dataUrl: string }
   /** The desktop's web task for this turn, as it stands (shared/agent/task-view.ts). */
-  | { readonly type: 'task'; readonly task: TaskView }
-  /** One step's screen for that task, in order. Memory only. */
-  | { readonly type: 'taskFrame'; readonly frame: TaskFrame }
+  | TaskEvent
   /** After an Agent run: a next step to offer as the composer's placeholder (Tab takes it). */
   | { readonly type: 'suggest'; readonly text: string }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
@@ -133,6 +132,9 @@ export function parseCommand(raw: unknown): ChatCommand | null {
     return { type: 'resume', conversationId: frame.conversationId }
   if (frame.type === 'cancel') {
     return { type: 'cancel' }
+  }
+  if (frame.type === 'control' || frame.type === 'guide') {
+    return parseTaskCommand(frame)
   }
   if (frame.type !== 'start') {
     return null
@@ -241,6 +243,7 @@ type EventParser = (frame: Record<string, unknown>) => ChatEvent | null
 
 /** One validator per event type; each rebuilds the event it accepts. */
 const EVENT_PARSERS: Record<string, EventParser> = {
+  ...TASK_EVENT_PARSERS,
   identity: (f) =>
     typeof f.conversationId === 'string'
       ? { type: 'identity', conversationId: f.conversationId }
@@ -257,14 +260,6 @@ const EVENT_PARSERS: Record<string, EventParser> = {
       : null,
   done: (f) => doneEvent(f.metrics),
   step: (f) => parseStep(f),
-  task: (f) => {
-    const task = parseTaskView(f.task)
-    return task ? { type: 'task', task } : null
-  },
-  taskFrame: (f) => {
-    const shot = parseTaskFrame(f.frame)
-    return shot ? { type: 'taskFrame', frame: shot } : null
-  },
   suggest: (f) => {
     const text = typeof f.text === 'string' ? cleanSuggestion(f.text) : null
     return text ? { type: 'suggest', text } : null
