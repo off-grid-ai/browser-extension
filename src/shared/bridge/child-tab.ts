@@ -1,3 +1,4 @@
+import type { TaskTabRegistration } from '../agent/task-tabs'
 import type { SocketEvent } from './socket'
 
 /** Browser tab metadata only. No identity is taken from page content. */
@@ -23,13 +24,13 @@ export async function followChildTab(
   tab: ChildTab,
   context: {
     socket: { readonly taskTabs: ReadonlySet<number>; emit(event: SocketEvent): void } | null
-    register(tabId: number, owner: number): Promise<void>
+    register(tabId: number, owner: number, kind: TaskTabRegistration): Promise<void>
   }
 ): Promise<void> {
   const { socket, register } = context
   if (!socket || !isTaskChild(tab, socket.taskTabs, socket.taskTabs.size > 0)) return
   if (tab.id === undefined || tab.openerTabId === undefined) return
-  await register(tab.id, tab.openerTabId)
+  await register(tab.id, tab.openerTabId, 'child')
   socket.emit({
     event: 'tab.opened',
     tabId: tab.id,

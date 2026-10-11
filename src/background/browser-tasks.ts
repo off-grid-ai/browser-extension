@@ -114,13 +114,13 @@ const DRIVER: TabDriver = {
     // In front: a tab in the background draws no frames, and the debugger's click then waits
     // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
-    if (tab.id !== undefined) await registerTaskTab(tab.id, tab.id)
+    if (tab.id !== undefined) await registerTaskTab(tab.id, tab.id, 'created')
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
   // The fence checked the offer. Work in that same tab, preserving its live page state.
   async adopt(tabId, url) {
     const taskTab = tabId
-    await registerTaskTab(taskTab, tabId)
+    await registerTaskTab(taskTab, tabId, 'adopted')
     // Debugger input to a background tab never settles (see create), so bring it to the front.
     await browser.tabs.update(taskTab, { active: true })
     if (url) {

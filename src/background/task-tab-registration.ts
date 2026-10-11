@@ -1,6 +1,13 @@
 // Browser calls for task-tab registration. Child-tab policy is in shared/bridge/child-tab.
 import browser from 'webextension-polyfill'
-import { TASK_TABS_KEY, chatTabFor, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
+import {
+  TASK_TABS_KEY,
+  chatTabFor,
+  withTaskTab,
+  withoutTab,
+  shouldGroupTaskTab,
+  type TaskTabRegistration
+} from '@shared/agent/task-tabs'
 import { exclusive } from '@shared/storage/lock'
 import { followChildTab } from '@shared/bridge/child-tab'
 import type { BrowserSocket } from '@shared/bridge/socket-client'
@@ -35,14 +42,18 @@ async function showAsTaskTab(tabId: number): Promise<void> {
 }
 
 /** Register every task tab through the same storage and marker path. */
-export async function registerTaskTab(tabId: number, ownerTabId: number): Promise<void> {
+export async function registerTaskTab(
+  tabId: number,
+  ownerTabId: number,
+  kind: TaskTabRegistration
+): Promise<void> {
   await write(TASK_TABS_KEY, async () => {
     const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
     await browser.storage.session.set({
       [TASK_TABS_KEY]: withTaskTab(saved, tabId, chatTabFor(saved, ownerTabId))
     })
   })
-  await showAsTaskTab(tabId)
+  if (shouldGroupTaskTab(kind)) await showAsTaskTab(tabId)
   await showTaskTab(tabId)
 }
 

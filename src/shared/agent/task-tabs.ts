@@ -27,3 +27,8 @@ export function withoutTab(tabs: unknown, tabId: number): TaskTabs {
 function isTaskTabs(v: unknown): v is TaskTabs {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
+
+/** Only tabs opened by the task belong in its browser tab group. */
+export type TaskTabRegistration = 'created' | 'adopted' | 'child'
+
+export const shouldGroupTaskTab = (kind: TaskTabRegistration): boolean => kind !== 'adopted'

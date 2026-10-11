@@ -94,11 +94,11 @@ async function linked() {
   const driver: TabDriver = {
     cdp: true,
     create: async (url) => {
-      await registerTaskTab(7, 7)
+      await registerTaskTab(7, 7, 'created')
       return { tabId: 7, url, title: '' }
     },
     adopt: async (id) => {
-      await registerTaskTab(id, id)
+      await registerTaskTab(id, id, 'adopted')
       return { tabId: id, url: '', title: '' }
     },
     attach: async () => undefined,
@@ -214,3 +214,26 @@ it('reports url when there is no pending url', async () => {
   created({ id: 8, openerTabId: 7, url: 'https://apply.test/' })
   expect(await receive()).toMatchObject({ data: { url: 'https://apply.test/', title: '' } })
 })
+
+it.each(['created', 'adopted', 'child'] as const)(
+  'registers %s tabs without moving the adopted user tab into a group',
+  async (kind) => {
+    const group = vi.fn().mockResolvedValue(3)
+    vi.stubGlobal('chrome', {
+      tabs: { get: async () => ({ windowId: 1 }), group },
+      tabGroups: { query: async () => [], update: async () => undefined }
+    })
+    try {
+      await registerTaskTab(7, 7, kind)
+      expect(group).toHaveBeenCalledTimes(kind === 'adopted' ? 0 : 1)
+      expect(api.stored[TASK_TABS_KEY]).toEqual({ '7': 7 })
+      expect(api.sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ payload: { type: 'agent.show' } }),
+        { frameId: 0 }
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+)
