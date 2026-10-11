@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { FREE } from './fixtures/desktop-bridge'
-import { launch, pageWithPanel } from './fixtures/extension'
+import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
 
 // The private extension <-> desktop link: real keys, real sealed calls, the real bridge
 // service. Only the desktop's data (demo) and its confirm click are stand-ins.
@@ -20,8 +20,6 @@ test.describe('private desktop link', () => {
   test('shows the same six words the desktop confirms, then pairs', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
 
     await expect(panel.getByText('Waiting for the desktop')).toBeVisible()
@@ -30,12 +28,11 @@ test.describe('private desktop link', () => {
     await expect(panel.getByText(words, { exact: true })).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/desktop-pairing-code.png' })
 
-    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
-    await expect(panel.getByText('Vault')).toBeVisible()
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Vault', exact: true })).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/desktop-paired-pro.png' })
 
     // Nothing readable on loopback after pairing: every call is sealed.
-    await panel.getByRole('button', { name: 'Back' }).click()
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText('(demo)')
     const rpc = gateway?.desktop.wire.filter((w) => w.includes('"d":')) ?? []
@@ -52,39 +49,32 @@ test.describe('private desktop link', () => {
       gateway.desktop.approve = false
     }
     const { panel } = await pageWithPanel(context, LOGIN)
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(panel.getByText('Pairing was declined in the desktop.')).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Pair with desktop' })).toBeVisible()
   })
 
-  test('Free desktop: chats and connectors work, the vault says Pro', async () => {
+  test('Free desktop keeps chat, tools and vault behind the Pro gate', async () => {
     ;({ context, gateway } = await launch('ok'))
     if (gateway) {
       gateway.desktop.features = FREE
     }
     const { panel } = await pageWithPanel(context, LOGIN)
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await expect(panel.getByText('Off Grid AI Pro').first()).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/desktop-paired-free.png' })
 
-    await panel.getByRole('button', { name: 'Back' }).click()
-    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
-    await expect(panel.getByText(/The vault is part of Off Grid AI Pro/)).toBeVisible()
-    await panel.screenshot({ path: 'e2e/screenshots/vault-pro-required.png' })
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Vault', exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('tab', { name: 'Connectors' })).toHaveCount(0)
   })
 
   test("the desktop's accounts show in Connectors, and removing one asks first", async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
+    await pairPanel(panel)
     await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
-    await panel.getByRole('button', { name: 'Pair with desktop' }).click()
-    await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
     await panel.getByRole('tab', { name: 'Connectors' }).click()
 
     const google = panel.getByRole('group', { name: 'Google (demo@example.com)' })

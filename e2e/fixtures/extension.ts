@@ -112,3 +112,17 @@ export async function pageWithPanel(
   await panel.setViewportSize({ width: 400, height: 700 })
   return { page, panel }
 }
+
+/** Pair through the public setup screen before using Pro features. */
+export async function pairPanel(panel: Page): Promise<void> {
+  await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+  await expect(panel.getByRole('textbox', { name: 'Message' })).toBeVisible()
+}
+
+export async function openPairedPanel(context: BrowserContext): Promise<Page> {
+  const panel = await openPanel(context)
+  const pairing = panel.getByRole('button', { name: 'Pair with desktop' })
+  await expect(pairing.or(panel.getByRole('textbox', { name: 'Message' }))).toBeVisible()
+  if (await pairing.isVisible()) await pairPanel(panel)
+  return panel
+}

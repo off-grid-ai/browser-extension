@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel, send } from './fixtures/extension'
+import { launch, openPairedPanel as openPanel, send } from './fixtures/extension'
 
 // Voice in, voice out, and image generation: each one round-trips through the worker to the
 // stub gateway, which logs what it received.
@@ -90,7 +90,7 @@ test.describe('capabilities from the gateway', () => {
     await gateway?.close()
   })
 
-  test('a text-only desktop hides voice, read aloud, and offers image and agent as installs', async () => {
+  test('a text-only desktop hides media controls but keeps Desktop Agent available', async () => {
     ;({ context, gateway } = await launch('chat-only'))
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
@@ -108,10 +108,8 @@ test.describe('capabilities from the gateway', () => {
     await expect(
       page.getByRole('menuitem', { name: /Create image\s*Install an image model/ })
     ).toBeVisible()
-    // The probe got prose back, so the model cannot call tools.
-    await expect(
-      page.getByRole('menuitem', { name: /Agent\s*This model cannot call tools/ })
-    ).toBeVisible()
+    // Desktop owns tool selection. The browser does not disable its agent from a local probe.
+    await expect(page.getByRole('menuitemcheckbox', { name: /Agent/ })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/capabilities-text-only.png' })
 
     // Choosing the unavailable image item takes the user to install one.

@@ -57,7 +57,7 @@ export async function startStubGateway(
   const pace = { agentDelayMs: 0, chatDelayMs: 0 }
   const chatBodies: string[] = []
   const management = createManagementState()
-  const desktop = await createStubDesktopBridge()
+  const desktop = await createStubDesktopBridge(undefined, `http://127.0.0.1:${port}/v1`)
   if (scenario === 'vision') {
     // The runtime's model is not in the catalog: the picker falls back to its id.
     management.active.text = 'stub-vision'

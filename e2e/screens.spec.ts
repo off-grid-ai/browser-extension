@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel, send } from './fixtures/extension'
+import { launch, openPairedPanel as openPanel, send } from './fixtures/extension'
 
 // The Models and Settings screens: the desktop's model management and runtime settings,
 // driven over the gateway from the panel. The stub records every request, so these assert
@@ -205,7 +205,7 @@ test.describe('models and settings', () => {
 
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'General' }).click()
-    await expect(page.getByText('1 saved in this browser', { exact: false })).toBeVisible()
+    await expect(page.getByText('2 saved in this browser', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Delete all' })).toHaveCount(0)
   })
   test('Settings switches between light, dark and system themes', async () => {

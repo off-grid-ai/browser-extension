@@ -1,6 +1,11 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel, send } from './fixtures/extension'
+import {
+  launch,
+  openPairedPanel as openPanel,
+  openPanel as openSetup,
+  send
+} from './fixtures/extension'
 
 // Drives the side panel page from the BUILT extension against the stub gateway. This is the
 // one check the unit suite cannot give: the real worker, the real port, the real manifest.
@@ -274,13 +279,11 @@ test.describe('side panel chat', () => {
 
   test('reports the desktop app as offline when nothing is listening', async () => {
     ;({ context, gateway } = await launch(null))
-    const page = await openPanel(context)
+    const page = await openSetup(context)
 
-    await expect(page.getByText(/Cannot reach Off Grid AI Desktop/)).toBeVisible()
-    // With no model there is nothing to send to, so the control must be disabled rather
-    // than accepting a message that can only fail.
-    await page.getByRole('textbox', { name: 'Message' }).fill('hello')
-    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await expect(page.getByText(/Check the desktop address in General settings/)).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })
   })
 
@@ -317,6 +320,7 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
+    await page.getByRole('button', { name: 'Remove Agent' }).click()
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-screenshot-offered.png' })
@@ -329,6 +333,7 @@ test.describe('side panel chat', () => {
     await expect(page.getByRole('button', { name: /^Model: stub-vision/ })).toBeVisible()
 
     await expect(page.getByRole('button', { name: /^Model: / })).toContainText('vision')
+    await page.getByRole('button', { name: 'Remove Agent' }).click()
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
@@ -543,6 +548,7 @@ test.describe('side panel chat', () => {
 
     const stop = page.getByRole('button', { name: 'Stop' })
     await expect(stop).toBeVisible()
+    await expect(page.getByLabel('Off Grid', { exact: true }).last()).toContainText('Working')
     await stop.click()
     // Cancelling must settle the turn, not leave the panel stuck on Stop forever.
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
