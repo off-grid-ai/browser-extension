@@ -1,11 +1,5 @@
-// Chat sync through the desktop link, and the one owner of library changes. A shell (excluded
-// from coverage): applying changes, the sync, merging, caps and validation are
-// shared/desktop/chat-sync.ts, shared/desktop/merge.ts and shared/chat/library.ts, all tested.
-//
-// The local library stays the source of what the panel shows (and works offline). A sync runs
-// both ways: the desktop's list is merged in, and every local chat it lacks (or holds an
-// older copy of) is sent to it. It runs when the panel opens and the moment pairing
-// completes; each saved chat is also sent as it is saved.
+// The worker owns the browser display cache. Desktop supplies the transcript; explicit
+// renames and deletes are sent back. A panel save only updates this browser cache.
 
 import browser from 'webextension-polyfill'
 import { createChatSync, type LibraryChange, type PullResult } from '@shared/desktop/chat-sync'

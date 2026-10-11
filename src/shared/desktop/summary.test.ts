@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { browserTasksHint, featureRows } from './summary'
 
 describe('featureRows', () => {
-  it('Free: chats and connectors, vault and tools say Pro', () => {
+  it('Free: all extension features say Pro', () => {
     const rows = featureRows({
       pro: false,
       chats: true,
@@ -11,8 +11,8 @@ describe('featureRows', () => {
       vault: false
     })
     expect(rows.map((r) => [r.label, r.on, r.note])).toEqual([
-      ['Chats in the desktop chat list', true, undefined],
-      ['Connectors', true, undefined],
+      ['Chats in the desktop chat list', false, 'Off Grid AI Pro'],
+      ['Connectors', false, 'Off Grid AI Pro'],
       ['Desktop tools', false, 'Off Grid AI Pro'],
       ['Vault', false, 'Off Grid AI Pro']
     ])

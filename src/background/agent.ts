@@ -1,349 +1,140 @@
-// Agent mode wiring: real dependencies for shared/agent/run.ts. A shell (excluded from
-// coverage) — the loop, tool validation, and every decision are in shared/agent and tested.
-
+import { runAddresses } from '@shared/desktop/run-addresses'
+import { exclusive } from '@shared/storage/lock'
+import { DesktopRequestError } from '@shared/desktop/link'
+// The browser offers its tab and displays Desktop events. Desktop owns the model and tools.
 import browser from 'webextension-polyfill'
-import { AgentGateway } from '@shared/gateway/agent'
-import { runAgent, type AgentResult, type ToolOutcome } from '@shared/agent/run'
-import {
-  HANDOFF_TOOL,
-  HERE_LABEL,
-  NO_LINK,
-  routeAgent,
-  runHandoff,
-  type AgentRoute
-} from '@shared/agent/handoff'
+import { parseEvent, portFrame, type ChatCommand, type ChatEvent } from '@shared/messaging/port'
+import type { ChatRead } from '@shared/bridge/chat'
+import { desktop } from './desktop'
 import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
 import type { OfferHandle } from '@shared/bridge/start-tab'
-import { actionMayNavigate, isOwnPage, stepLabel } from '@shared/agent/tools'
-import { suggestNext } from './agent-suggest'
-import { desktopToolsForRun, namesTaskTool } from '@shared/agent/desktop-tools'
-import { runDesktopTool } from '@shared/agent/desktop-task-wait'
-import type { AgentAction } from '@shared/agent/tools'
-import { LIBRARY_KEY, parseLibrary, searchChats } from '@shared/chat/library'
-import type { ChatEvent, ChatCommand } from '@shared/messaging/port'
-import { fetchTransport } from './transport'
-import {
-  activeTab,
-  actInTab,
-  goBackTab,
-  messageTab,
-  navigateTab,
-  SETTLE_MS,
-  tabSettled
-} from './tab-access'
-import { desktop } from './desktop'
-import { settings } from './requests'
-import { agentOptions } from '@shared/gateway/text-settings'
-
-const agentGateway = new AgentGateway(fetchTransport)
 
 type Start = Extract<ChatCommand, { type: 'start' }>
-
-async function searchPreviousChats(query: string): Promise<ToolOutcome> {
-  const stored = await browser.storage.local.get(LIBRARY_KEY)
-  const hits = searchChats(parseLibrary(stored[LIBRARY_KEY]), query, { limit: 5 })
-  if (hits.length === 0) {
-    return { ok: true, output: `No previous chats mention "${query}".` }
-  }
-  const lines = hits.map(
-    (h) => `- "${h.title}" (${new Date(h.updatedAt).toISOString().slice(0, 10)}): ${h.snippet}`
-  )
-  // Previous chats can quote page text, so they are fenced like page content.
-  return { ok: true, untrusted: true, output: `Matching previous chats:\n${lines.join('\n')}` }
-}
-
-type PageReply = { ok: boolean; message: string; label?: string }
-
-/** A page action in the run's tab, waiting for any page it opens (tab-access actInTab). */
-async function act(tab: browser.Tabs.Tab, action: AgentAction): Promise<ToolOutcome> {
-  const tabId = tab.id ?? -1
-  const { reply, navigated } = await actInTab(tabId, actionMayNavigate(action), async () => {
-    const r = await messageTab<PageReply>(tab, { type: 'agent.act', action })
-    return r.ok ? r.value : null
-  })
-  if (reply) {
-    return { ok: reply.ok, output: reply.message, label: stepLabel(action, reply.label) }
-  }
-  // The action left the page before it could answer: it did happen.
-  return navigated
-    ? { ok: true, output: 'Done. The page changed; call read_page to see it.' }
-    : { ok: false, output: 'Error: The page did not answer.' }
-}
-
-async function readPage(tab: browser.Tabs.Tab): Promise<ToolOutcome> {
-  await tabSettled(tab.id ?? -1, SETTLE_MS)
-  // The tab's current URL, so a page opened by the last step is the one read.
-  const current = await browser.tabs.get(tab.id ?? -1).catch(() => tab)
-  const r = await messageTab<{ text: string }>(current, { type: 'agent.snapshot' })
-  return r.ok
-    ? { ok: true, untrusted: true, output: r.value.text }
-    : { ok: false, output: `Error: ${r.reason}` }
-}
-
-/**
- * The run's tab: the one its chat belongs to, else the active one. Never the panel's own page.
- * A new tab or a browser page is still the run's: navigate opens the site in it.
- */
-async function startingTab(tabId: number | undefined): Promise<browser.Tabs.Tab | null> {
-  const tab =
-    tabId === undefined ? await activeTab() : await browser.tabs.get(tabId).catch(() => null)
-  return tab?.id !== undefined && !isOwnPage(tab.url, browser.runtime.getURL('')) ? tab : null
-}
-
-/** With no tab at all, navigate opens one, which the run then keeps. */
-async function openTab(url: string): Promise<browser.Tabs.Tab> {
-  const tab = await browser.tabs.create({ url, active: true })
-  await tabSettled(tab.id ?? -1, SETTLE_MS)
-  return tab
-}
-
-/**
- * A desktop tool, behind the desktop's own approval rules (shared/agent/desktop-task-wait).
- */
-async function runDesktop(
-  action: Extract<AgentAction, { tool: 'desktop' }>,
-  signal: AbortSignal
-): Promise<ToolOutcome> {
-  const result = await runDesktopTool(
-    {
-      runTool: (name, args) => desktop.runTool(name, args),
-      latest: (since, taskId) => desktop.latestTask(since, taskId),
-      stop: (taskId) => desktop.stopTask(taskId),
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      aborted: () => signal.aborted,
-      now: Date.now
-    },
-    action.name,
-    action.args
-  )
-  return { ...result, untrusted: true }
-}
-
-/**
- * The run's tools, bound to the tab it started in: switching tabs mid-run must not move the
- * agent onto whatever the user is looking at now.
- */
-function toolsFor(
-  start: browser.Tabs.Tab | null,
-  signal: AbortSignal
-): { run: (action: AgentAction) => Promise<ToolOutcome>; tab: () => browser.Tabs.Tab | null } {
-  let tab = start
-  const run = async (action: AgentAction): Promise<ToolOutcome> => {
-    if (action.tool === 'search_chats') {
-      return searchPreviousChats(action.query)
-    }
-    if (action.tool === 'desktop') {
-      return runDesktop(action, signal)
-    }
-    if (!tab?.id && action.tool === 'navigate') {
-      tab = await openTab(action.url)
-      return { ok: true, output: `Opened ${action.url} in a new tab.` }
-    }
-    if (!tab?.id) {
-      return { ok: false, output: 'Error: No tab is open. Use navigate to open one.' }
-    }
-    switch (action.tool) {
-      case 'read_page':
-        return readPage(tab)
-      case 'navigate':
-        return { ok: true, output: await navigateTab(tab.id, action.url) }
-      case 'go_back':
-        return { ok: true, output: await goBackTab(tab.id) }
-      default:
-        return act(await browser.tabs.get(tab.id).catch(() => tab as browser.Tabs.Tab), action)
-    }
-  }
-  return { run, tab: () => tab }
-}
-
 type Send = (event: ChatEvent) => void
+const addresses = runAddresses(browser.storage.session, exclusive(navigator.locks))
 
-/**
- * The task to Off Grid AI Desktop's web_use, as it is, in the chat's tab: the desktop plans it,
- * decides each step and checks the page; the panel shows its plan and steps live and gives its
- * summary as the answer (shared/agent/handoff.ts). Null when the live link cannot open.
- */
-function handOff(
-  goal: string,
-  run: { tab: browser.Tabs.Tab & { id: number }; controller: AbortController },
-  send: Send
-): Promise<AgentResult | null> {
-  const { tab, controller } = run
-  frameLog.watch(tab.id)
-  // The chat's tab, lent to this task only, for as long as it runs (shared/bridge/start-tab.ts).
-  let lent: OfferHandle | null = null
-  const work = holdLinkFor((linked) =>
-    linked
-      ? runHandoff(
-          {
-            start: async (brief) => {
-              lent = tabOffer.offer(tab.id)
-              const started = await desktop.runTool(HANDOFF_TOOL, { goal: brief }, tab.id)
-              if (started.ok && started.taskId) {
-                lent.bind(started.taskId)
-              }
-              return started
-            },
-            over: () => lent?.release(),
-            latest: (since, taskId) => desktop.latestTask(since, taskId),
-            stop: (taskId) => desktop.stopTask(taskId),
-            task: (task) => send({ type: 'task', task }),
-            frames: () => frameLog.take(tab.id),
-            frame: (frame) => send({ type: 'taskFrame', frame }),
-            sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-            aborted: () => controller.signal.aborted,
-            now: Date.now
-          },
-          goal
-        )
-      : Promise.resolve(null)
-  )
-  return work.finally(() => frameLog.unwatch(tab.id))
-}
-
-/** The extension's own loop: no paired Pro desktop, no tab, or no live link. */
-async function runHere(
-  command: Start,
-  run: {
-    start: browser.Tabs.Tab | null
-    controller: AbortController
-    /** A paired Pro desktop and a tab: web tasks go to the desktop's web_use in this tab. */
-    webUseTab?: browser.Tabs.Tab & { id: number }
-  },
-  send: Send
-): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
-  const { start, controller, webUseTab } = run
-  // Every tool the desktop has on joins the browser tools for this run.
-  const catalog = desktopToolsForRun(await desktop.tools().catch(() => []), {
-    webUse: webUseTab !== undefined
-  })
-  const extraTools = catalog.map((t) => ({
-    type: 'function',
-    function: { name: t.name, description: t.description, parameters: t.parameters }
-  }))
-  // The desktop's Text settings, shaped for short tool decisions.
-  const read = await settings.get().catch(() => null)
-  const sampling = agentOptions(read?.ok ? read.value : null)
-  const own = toolsFor(start, controller.signal)
-  // The model chose web_use: the desktop plans and drives this tab, shown live as its Web Use
-  // row, and its result goes back to the model to answer from.
-  const tools = {
-    ...own,
-    run: async (action: AgentAction): Promise<ToolOutcome> => {
-      if (!webUseTab || action.tool !== 'desktop' || action.name !== HANDOFF_TOOL) {
-        return own.run(action)
+async function observe(
+  snapshot: ChatRead,
+  controller: AbortController,
+  view: { send: Send; offer: OfferHandle | null }
+): Promise<void> {
+  const { send, offer } = view
+  const runId = snapshot.runId
+  const stop = () => {
+    void desktop.stopChat(runId).catch(() => false)
+  }
+  controller.signal.addEventListener('abort', stop, { once: true })
+  if (controller.signal.aborted) stop()
+  const tabId = snapshot.tabId
+  try {
+    let current = snapshot
+    while (true) {
+      for (const raw of current.events) {
+        const frame = raw as { type?: string; taskId?: string }
+        if (frame.type === 'taskLink' && frame.taskId) offer?.bind(frame.taskId)
+        const event = parseEvent(portFrame(raw))
+        if (event) send(event)
       }
-      const goal = typeof action.args.goal === 'string' && action.args.goal.trim()
-      const handed = await handOff(goal || command.prompt, { tab: webUseTab, controller }, send)
-      if (!handed) return { ok: false, output: NO_LINK }
-      return handed.ok
-        ? { ok: true, output: handed.answer, untrusted: true }
-        : { ok: false, output: handed.message }
+      if (tabId !== undefined)
+        for (const frame of frameLog.take(tabId)) send({ type: 'taskFrame', frame })
+      if (current.done) break
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      current = await desktop.readChat(runId, current.cursor)
     }
+    await addresses.replace(snapshot.conversationId, runId)
+  } finally {
+    controller.signal.removeEventListener('abort', stop)
   }
-  const result = await runAgent(
-    {
-      desktopTools: new Set(catalog.map((t) => t.name)),
-      actsThroughDesktop: webUseTab !== undefined,
-      complete: (messages, options) =>
-        agentGateway.complete(command.model, messages, {
-          signal: controller.signal,
-          extraTools,
-          sampling,
-          // With the desktop's web_use, as in OGAD's chat, the page tools step aside; a run the
-          // user gave to web_use or computer_use is that tool's alone.
-          browserTools: !webUseTab && !namesTaskTool(command.prompt),
-          ...options
-        }),
-      run: tools.run,
-      // The tab's page comes with the task, so the model starts from what the user sees; or,
-      // when it cannot be read (a new tab), a note saying so (run.ts unreadableTab).
-      ...(start ? { observe: () => readPage(start) } : {}),
-      step: (e) => send({ type: 'step', ...e }),
-      aborted: () => controller.signal.aborted
-    },
-    {
-      task: command.prompt,
-      history: command.history ?? [],
-      // The desktop's Maximum tool calls, as its own chat uses it.
-      ...(read?.ok && read.value.maxToolCalls ? { maxSteps: read.value.maxToolCalls } : {})
-    }
-  )
-  return { result, tab: tools.tab() }
 }
 
-async function route(tab: browser.Tabs.Tab | null): Promise<AgentRoute> {
-  const state = await desktop.state().catch(() => null)
-  const tools = await desktop.tools().catch(() => [])
-  return routeAgent({
-    paired: state?.mode === 'sync' && state.paired,
-    tools,
-    tab: tab?.id !== undefined
-  })
-}
-
-/** Runs the task where the route says, and says so as the first row. */
-async function runRouted(
-  command: Start,
-  run: { start: browser.Tabs.Tab | null; controller: AbortController },
-  send: Send
-): Promise<{ result: AgentResult; tab: browser.Tabs.Tab | null }> {
-  const { start } = run
-  const path = await route(start)
-  if (path.desktop && start?.id !== undefined) {
-    const tab = { ...start, id: start.id }
-    // The model decides, as in OGAD's chat: a web task goes to web_use, anything else is
-    // answered. Only a task the user gave to web_use by name goes straight to the desktop.
-    if (!/\bweb_use\b/.test(command.prompt)) {
-      return runHere(command, { ...run, webUseTab: tab }, send)
-    }
-    // The Web Use row is the route here (task events): no row of its own.
-    const handed = await handOff(command.prompt, { tab, ...run }, send)
-    if (handed) {
-      return { result: handed, tab: start }
-    }
-    send({ type: 'step', id: 'route', label: HERE_LABEL, status: 'done', summary: NO_LINK })
-  } else if (!path.desktop) {
-    send({ type: 'step', id: 'route', label: HERE_LABEL, status: 'done', summary: path.why })
-  }
-  return runHere(command, run, send)
-}
-
-export async function runAgentMode(
+export async function runDesktopChat(
   command: Start,
   controller: AbortController,
   send: Send
 ): Promise<void> {
-  send({ type: 'accepted', usedPageText: true, usedImage: false })
-  const start = await startingTab(command.tabId)
-  if (start?.id !== undefined) {
-    workingTabs.add(start.id)
+  const runId = command.runId ?? crypto.randomUUID()
+  const conversationId = command.conversationId ?? crypto.randomUUID()
+  const tabId = command.tabId
+  let previous: string | undefined
+  let accepted = false
+  let offer: OfferHandle | null = null
+  if (tabId !== undefined) {
+    offer = tabOffer.offer(tabId)
+    frameLog.watch(tabId)
   }
-  const ran = await runRouted(command, { start, controller }, send).finally(() => {
-    if (start?.id !== undefined) {
-      workingTabs.delete(start.id)
-    }
-  })
-  // The run is over, however it ended: its pointer and bar leave the page.
-  if (ran.tab) {
-    void messageTab(ran.tab, { type: 'agent.end' }).catch(() => undefined)
-  }
-  if (ran.result.ok) {
-    send({ type: 'delta', content: ran.result.answer, reasoning: '' })
-    send({ type: 'done' })
-    void suggestNext(command, ran, send)
-  } else {
-    send({ type: 'error', kind: ran.result.kind, message: ran.result.message })
+  try {
+    // Remember only the run's address. The transcript and run state are in Desktop.
+    previous = await addresses.set(conversationId, runId)
+    await holdLinkFor(async () => {
+      const read = await desktop.startChat({
+        runId,
+        conversationId,
+        prompt: command.prompt,
+        mode: command.mode ?? 'chat',
+        branch: command.branch,
+        history: command.history ? [...command.history] : undefined,
+        pageText: command.pageText,
+        imageDataUrl: command.imageDataUrl,
+        tabId
+      })
+      accepted = true
+      if (read.conversationId !== conversationId)
+        await addresses.replace(conversationId, runId, previous)
+      await addresses.set(read.conversationId, runId)
+      send({ type: 'identity', conversationId: read.conversationId })
+      await observe(read, controller, { send, offer })
+    })
+  } catch (error) {
+    if (!accepted && error instanceof DesktopRequestError)
+      await addresses.replace(conversationId, runId, previous)
+    send({
+      type: 'error',
+      kind: 'desktop',
+      message: error instanceof Error ? error.message : 'Desktop could not complete the request.'
+    })
+  } finally {
+    offer?.release()
+    if (tabId !== undefined) frameLog.unwatch(tabId)
   }
 }
 
-/** Tabs a run is working in now: a page that loads there gets the working bar back at once. */
-const workingTabs = new Set<number>()
-
-export function registerWorkingTabs(): void {
-  browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-    if (change.status === 'complete' && workingTabs.has(tabId)) {
-      void messageTab(tab, { type: 'agent.show' }).catch(() => undefined)
+export async function resumeDesktopChat(
+  conversationId: string,
+  controller: AbortController,
+  send: Send
+): Promise<void> {
+  const runId = await addresses.read(conversationId)
+  if (typeof runId !== 'string') return
+  let offer: OfferHandle | null = null
+  let tabId: number | undefined
+  try {
+    const read = await desktop.readChat(runId, 0)
+    if (!read.done && read.tabId !== undefined) {
+      const tab = await browser.tabs.get(read.tabId).catch(() => null)
+      if (tab?.id !== undefined) {
+        tabId = tab.id
+        offer = tabOffer.offer(tabId)
+        frameLog.watch(tabId)
+      }
     }
-  })
+    send({
+      type: 'resume',
+      conversationId: read.conversationId,
+      prompt: read.prompt ?? '',
+      history: read.history ?? []
+    })
+    await holdLinkFor(() => observe(read, controller, { send, offer }))
+  } catch (error) {
+    send({
+      type: 'error',
+      kind: 'desktop',
+      message:
+        error instanceof Error
+          ? error.message
+          : 'Desktop is not available. Open the chat again to reconnect.'
+    })
+  } finally {
+    offer?.release()
+    if (tabId !== undefined) frameLog.unwatch(tabId)
+  }
 }

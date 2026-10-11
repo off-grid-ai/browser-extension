@@ -1,3 +1,4 @@
+import type { ChatStart, ChatRead } from '../bridge/chat'
 // The desktop link: the one interface every caller uses to reach Off Grid AI Desktop.
 //
 // Two implementations: bridge-link.ts, the real one, a private end-to-end sealed link to the
@@ -84,6 +85,9 @@ export interface DesktopConversation {
 }
 
 export interface DesktopLink {
+  startChat(input: ChatStart): Promise<ChatRead>
+  readChat(runId: string, cursor: number): Promise<ChatRead>
+  stopChat(runId: string): Promise<boolean>
   state(): Promise<LinkState>
   /** Start pairing. The returned six-word code is shown in the extension and approved in OGAD. */
   pair(): Promise<{ code: string }>
@@ -97,7 +101,7 @@ export interface DesktopLink {
   /** Rejects with DesktopLinkError when not paired. Deleting an unknown id is a no-op. */
   deleteConversation(id: string): Promise<void>
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
-  tools(): Promise<DesktopTool[]>
+  tools(task?: string): Promise<DesktopTool[]>
   /** `tabId`: for web_use, the chat's tab the task should work in (shared/bridge/start-tab.ts). */
   runTool(name: string, args: Record<string, unknown>, tabId?: number): Promise<ToolRun>
   /** This browser's latest desktop task started at or after `since` (ms); null when none yet. */
@@ -161,3 +165,6 @@ export class DesktopLinkError extends Error {
     this.code = code
   }
 }
+
+/** A verified rejection from Desktop, distinct from an uncertain transport failure. */
+export class DesktopRequestError extends Error {}

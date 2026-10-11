@@ -25,7 +25,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   const pushed: unknown[] = []
   const roles: unknown[] = []
   const data: BridgeData = {
-    features: () => opts.features ?? FREE,
+    features: () => opts.features ?? PRO,
     desktopName: () => 'Off Grid AI Desktop',
     listConversations: async () => [
       {
@@ -51,32 +51,33 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     deleteConversation: async () => undefined,
     // As the desktop lists them: connector tools always, its own tools only when it has them.
-    listTools: async () => [
-      {
-        name: 'notion_search',
-        description: 'Search Notion',
-        parameters: { type: 'object' },
-        source: 'connector',
-        connector: 'Notion'
-      },
-      { name: 'bad name!' },
-      ...((opts.features ?? FREE).tools
-        ? [
-            {
-              name: 'mail_send',
-              description: 'Send mail',
-              parameters: { type: 'object' },
-              source: 'native'
-            },
-            {
-              name: 'web_use',
-              description: 'Web task',
-              parameters: { type: 'object' },
-              source: 'native'
-            }
-          ]
-        : [])
-    ],
+    listTools: async (task) =>
+      [
+        {
+          name: 'notion_search',
+          description: 'Search Notion',
+          parameters: { type: 'object' },
+          source: 'connector',
+          connector: 'Notion'
+        },
+        { name: 'bad name!' },
+        ...((opts.features ?? PRO).tools
+          ? [
+              {
+                name: 'mail_send',
+                description: 'Send mail',
+                parameters: { type: 'object' },
+                source: 'native'
+              },
+              {
+                name: 'web_use',
+                description: 'Web task',
+                parameters: { type: 'object' },
+                source: 'native'
+              }
+            ]
+          : [])
+      ].filter((tool) => task === undefined || task.includes(tool.name)),
     runTool: async (name, _args, _browser, tabId) => ({
       ok: true,
       output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`
@@ -177,7 +178,7 @@ describe('BridgeLink against the real bridge service', () => {
     await expect.poll(async () => (await w.link.state()).paired).toBe(true)
     expect(await w.link.state()).toMatchObject({
       mode: 'sync',
-      features: FREE,
+      features: PRO,
       desktopName: 'Off Grid AI Desktop'
     })
   })
@@ -196,11 +197,25 @@ describe('BridgeLink against the real bridge service', () => {
     ).rejects.toThrow()
   })
 
+  it('requests task-selected tools while preserving the full catalog without a task', async () => {
+    const w = await paired(PRO)
+    expect((await w.link.tools()).map((tool) => tool.name)).toEqual([
+      'notion_search',
+      'mail_send',
+      'web_use'
+    ])
+    expect((await w.link.tools('Use mail_send for this task')).map((tool) => tool.name)).toEqual([
+      'mail_send'
+    ])
+  })
+
   it('syncs chats and tools, dropping malformed entries', async () => {
     const w = await paired()
     expect((await w.link.listConversations()).map((c) => c.title)).toEqual(['Trip notes'])
     expect((await w.link.tools()).map((t) => [t.name, t.source, t.connector])).toEqual([
-      ['notion_search', 'connector', 'Notion']
+      ['notion_search', 'connector', 'Notion'],
+      ['mail_send', 'native', undefined],
+      ['web_use', 'native', undefined]
     ])
     await w.link.putConversation({
       id: 'conv-abcdefgh',
@@ -276,7 +291,7 @@ describe('BridgeLink against the real bridge service', () => {
     })
     expect(await w.link.runTool('mail_send', {})).toEqual({
       ok: false,
-      output: 'This tool needs Off Grid AI Pro on the desktop.'
+      output: 'The browser extension needs Off Grid AI Pro on the desktop.'
     })
   })
 
@@ -325,7 +340,7 @@ describe('BridgeLink against the real bridge service', () => {
     const w = await paired(PRO)
     expect(await w.link.stopTask('task-1')).toBe(true)
     expect(await w.link.stopTask('other')).toBe(false)
-    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(false)
+    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(true)
   })
 
   it('reads and changes the desktop settings over the sealed link', async () => {

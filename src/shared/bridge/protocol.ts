@@ -1,3 +1,4 @@
+// SHARED VERBATIM with off-grid-ai/browser-extension src/shared/bridge/protocol.ts. Change both.
 // The private channel between the browser extension and Off Grid AI Desktop.
 //
 // THIS FILE IS SHARED VERBATIM with the desktop (src/main/extension-bridge/bridge-protocol.ts).
@@ -176,6 +177,9 @@ export interface RpcEnvelope extends Sealed {
 
 export const RPC_METHODS = [
   'state',
+  'chat.start',
+  'chat.read',
+  'chat.stop',
   'conversations.list',
   'conversations.put',
   'conversations.delete',

@@ -52,7 +52,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'desktop.state': async () => {
     void syncBrowserTasks()
     const state = await desktop.state()
-    syncOnPairing(state.paired)
+    syncOnPairing(state.paired && state.features?.pro === true)
     return state
   },
   'desktop.pair': () =>
@@ -78,6 +78,10 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   speak: (r) => media.speak(speakableText(r.text), r.voice)
 }
 
-export function handleRequest(req: Request): Promise<unknown> {
+export async function handleRequest(req: Request): Promise<unknown> {
+  if (req.type !== 'desktop.state' && req.type !== 'desktop.pair') {
+    const state = await desktop.state()
+    if (!state.paired || !state.features?.pro) return null
+  }
   return (HANDLERS[req.type] as Handler<typeof req.type>)(req as never)
 }

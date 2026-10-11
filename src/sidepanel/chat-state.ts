@@ -69,6 +69,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       }
 
     case 'event': {
+      if (action.event.type === 'identity') return state
+      if (action.event.type === 'resume') return resume(state, action.event, action.at)
       const next = applyEvent(state, action.event, action.at)
       return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
     }
@@ -209,7 +211,11 @@ const onStreaming = (state: ChatState, change: (m: Message) => Message): ChatSta
   messages: state.messages.map((m) => (m.streaming ? change(m) : m))
 })
 
-function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState {
+function applyEvent(
+  state: ChatState,
+  event: Exclude<ChatEvent, { type: 'identity' | 'resume' }>,
+  at?: number
+): ChatState {
   switch (event.type) {
     case 'accepted':
       return {
@@ -328,4 +334,16 @@ function appendToStreaming(
 
 function settle(messages: readonly Message[]): Message[] {
   return messages.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+}
+
+function resume(
+  _state: ChatState,
+  event: Extract<ChatEvent, { type: 'resume' }>,
+  at?: number
+): ChatState {
+  return reduce(reduce(initialState, { type: 'restore', turns: event.history }), {
+    type: 'send',
+    prompt: event.prompt,
+    ...(at === undefined ? {} : { at })
+  })
 }

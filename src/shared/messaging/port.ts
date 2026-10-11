@@ -27,6 +27,9 @@ export interface HistoryTurn {
 export type ChatCommand =
   | {
       readonly type: 'start'
+      readonly branch?: boolean
+      readonly conversationId?: string
+      readonly runId?: string
       readonly prompt: string
       readonly model: string
       /**
@@ -48,6 +51,7 @@ export type ChatCommand =
       /** The tab this chat belongs to: an agent run drives that tab, not whichever is active. */
       readonly tabId?: number
     }
+  | { readonly type: 'resume'; readonly conversationId: string }
   | { readonly type: 'cancel' }
 
 /** chat: a reply. image: generate a picture. agent: operate the current tab with tools. */
@@ -55,6 +59,13 @@ export type ChatMode = 'chat' | 'image' | 'agent'
 
 /** What the worker streams back. */
 export type ChatEvent =
+  | { readonly type: 'identity'; readonly conversationId: string }
+  | {
+      readonly type: 'resume'
+      readonly conversationId: string
+      readonly prompt: string
+      readonly history: readonly HistoryTurn[]
+    }
   | { readonly type: 'delta'; readonly content: string; readonly reasoning: string }
   | { readonly type: 'done'; readonly metrics?: GenerationMetrics }
   /** An agent step started or finished (mode 'agent'); same id updates the same step. */
@@ -118,6 +129,8 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   if (!frame) {
     return null
   }
+  if (frame.type === 'resume' && typeof frame.conversationId === 'string')
+    return { type: 'resume', conversationId: frame.conversationId }
   if (frame.type === 'cancel') {
     return { type: 'cancel' }
   }
@@ -158,7 +171,10 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
 
   return {
     type: 'start',
+    ...(typeof frame.conversationId === 'string' ? { conversationId: frame.conversationId } : {}),
+    ...(typeof frame.runId === 'string' ? { runId: frame.runId } : {}),
     prompt: frame.prompt,
+    ...(frame.branch === true ? { branch: true } : {}),
     model: frame.model,
     ...(history === undefined ? {} : { history }),
     ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
@@ -225,6 +241,16 @@ type EventParser = (frame: Record<string, unknown>) => ChatEvent | null
 
 /** One validator per event type; each rebuilds the event it accepts. */
 const EVENT_PARSERS: Record<string, EventParser> = {
+  identity: (f) =>
+    typeof f.conversationId === 'string'
+      ? { type: 'identity', conversationId: f.conversationId }
+      : null,
+  resume: (f) => {
+    const history = parseHistory(f.history)
+    return typeof f.conversationId === 'string' && typeof f.prompt === 'string' && history
+      ? { type: 'resume', conversationId: f.conversationId, prompt: f.prompt, history }
+      : null
+  },
   delta: (f) =>
     typeof f.content === 'string' && typeof f.reasoning === 'string'
       ? { type: 'delta', content: f.content, reasoning: f.reasoning }

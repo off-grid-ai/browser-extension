@@ -32,7 +32,7 @@ export type { Message } from './chat-state'
 
 export type SendOptions = Omit<
   Extract<ChatCommand, { type: 'start' }>,
-  'type' | 'prompt' | 'history'
+  'type' | 'prompt' | 'history' | 'conversationId' | 'runId'
 >
 
 export interface UseChat extends ChatState {
@@ -120,13 +120,17 @@ export function useChat(): UseChat {
       }
       tabChats.current = ((stored as Record<string, unknown>)[TAB_CHATS_KEY] as TabChats) ?? {}
       setLibrary(lib)
-      setLoaded(true)
-      void pullFromDesktop().then((pulled) => {
-        if (!cancelled && pulled) {
-          setLibrary(pulled.library)
-          setOrigins(pulled.origins)
-        }
-      })
+      void pullFromDesktop()
+        .then((pulled) => {
+          if (!cancelled && pulled) {
+            setLibrary(pulled.library)
+            setOrigins(pulled.origins)
+          }
+          if (!cancelled) setLoaded(true)
+        })
+        .catch(() => {
+          if (!cancelled) setLoaded(true)
+        })
     })
     return () => {
       cancelled = true
@@ -142,7 +146,7 @@ export function useChat(): UseChat {
     if (loaded && tab && !sessions.has(tab)) {
       const id = tabChats.current?.[tab]
       const chat = id ? library.chats.find((c) => c.id === id) : undefined
-      sessions.open(tab, chat ?? null)
+      sessions.open(tab, chat ?? (id ? { id, turns: [] } : null))
     }
   }, [loaded, tab, library, sessions])
 
@@ -193,10 +197,14 @@ export function useChat(): UseChat {
       const prompt = promptFor(state, answer)
       if (prompt && !state.busy) {
         // That answer stays as an earlier version (‹ 1/2 ›); what came after it goes.
-        post(prompt, options, {
-          base: reduce(state, { type: 'retract', index: answer }),
-          next: reduce(state, { type: 'again', at: Date.now(), index: answer })
-        })
+        post(
+          prompt,
+          { ...options, branch: true },
+          {
+            base: reduce(state, { type: 'retract', index: answer }),
+            next: reduce(state, { type: 'again', at: Date.now(), index: answer })
+          }
+        )
       }
     },
     [post]
@@ -208,10 +216,14 @@ export function useChat(): UseChat {
       const trimmed = prompt.trim()
       const base = reduce(state, { type: 'rewind', index })
       if (trimmed && base !== state) {
-        post(trimmed, options, {
-          base,
-          next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
-        })
+        post(
+          trimmed,
+          { ...options, branch: true },
+          {
+            base,
+            next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
+          }
+        )
       }
     },
     [post]

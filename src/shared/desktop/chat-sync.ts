@@ -1,12 +1,5 @@
-// The one owner of the chat library in storage, and its sync with the desktop.
-//
-// The library is one storage value that the panel's saves and the desktop sync both change.
-// Each of them used to read it, decide, and write the whole value back, so a save landing
-// between a sync's read and its write was replaced by the sync's older copy. Here every change
-// (a saved answer, a new title, a delete, a sync's merge) is read-latest, apply, write, under one
-// lock, so each applies to the library as it is now. Sending a chat to the desktop reads the
-// latest copy at send time, one send per chat at a time, so the last one sent is the newest.
-// The worker is the shell (src/background/chats.ts); the panel sends it changes.
+// Serialises browser display-cache changes. Desktop owns the transcript; only explicit
+// renames and deletes are sent back. The worker owns storage and the panel sends changes.
 
 import {
   deleteChat,
@@ -139,7 +132,7 @@ interface ChatSync {
   change(change: LibraryChange): Promise<ChatLibrary>
   /** Tell the desktop about a change just applied. False when there is nothing to tell or no desktop. */
   share(change: LibraryChange): Promise<boolean>
-  /** Both ways: the desktop's list merged in, and every local chat it lacks or holds older sent. */
+  /** Refresh the display cache from Desktop without uploading cached transcripts. */
   pull(): Promise<PullResult>
 }
 
@@ -172,7 +165,10 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
         return false
       }
       try {
-        await desktop.putConversation(toDesktopConversation(chat, origins[id] ?? 'browser'))
+        await desktop.putConversation({
+          ...toDesktopConversation(chat, origins[id] ?? 'browser'),
+          turns: []
+        })
       } catch (error) {
         if (isConflict(error)) {
           await mark(id, true)
@@ -214,7 +210,7 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
       }),
 
     async share(change) {
-      if (change.kind === 'clear' || !(await paired())) {
+      if (change.kind === 'clear' || change.kind === 'save' || !(await paired())) {
         return false
       }
       if (change.kind === 'remove') {
@@ -240,7 +236,7 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
         await store.set({ [LIBRARY_KEY]: plan.library, [ORIGINS_KEY]: origins })
         return { plan, origins }
       })
-      await Promise.allSettled(synced.plan.push.map((chat) => send(chat.id)))
+      // Desktop already stores generated turns. Browser-only development chats stay in this cache.
       return { library: synced.plan.library, origins: synced.origins }
     }
   }
