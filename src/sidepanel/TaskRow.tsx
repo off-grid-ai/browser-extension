@@ -3,7 +3,7 @@
 // "Web Use" once it settles, with a replay of each step's screen. The plan is not shown.
 
 import { useEffect, useState } from 'react'
-import { ArrowsOut, Globe, Pause, Play, Stop, X } from '@phosphor-icons/react'
+import { ArrowsOut, Desktop, Globe, Pause, Play, Stop, X } from '@phosphor-icons/react'
 import { taskTitle, type TaskFrame, type TaskView } from '@shared/agent/task-view'
 import { LiveDisclosure } from './LiveDisclosure'
 
@@ -12,6 +12,7 @@ const REPLAY_STEP_MS = 1200
 
 export function TaskRow(props: {
   readonly task: TaskView
+  readonly toolName?: string
   readonly frames: readonly TaskFrame[]
   /** The turn is still open: the task may still be running. */
   readonly live: boolean
@@ -24,11 +25,15 @@ export function TaskRow(props: {
     <div data-testid="task-chat-card">
       <LiveDisclosure
         live={running}
-        testId="tool-result-accordion-web_use"
+        testId={`tool-result-accordion-${props.toolName ?? 'web_use'}`}
         summary={
           <span className={`inline-flex items-center gap-1.5 ${running ? 'text-primary' : ''}`}>
-            <Globe size={12} aria-hidden="true" />
-            {taskTitle(running ? props.task : { ...props.task, status: 'done' })}
+            {props.toolName === 'computer_use' ? (
+              <Desktop size={12} aria-hidden="true" />
+            ) : (
+              <Globe size={12} aria-hidden="true" />
+            )}
+            {taskTitle(running ? props.task : { ...props.task, status: 'done' }, props.toolName)}
             {took}
           </span>
         }

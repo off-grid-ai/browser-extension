@@ -239,6 +239,10 @@ function WorkRows({ message, onStop }: { message: Message; onStop?: () => void }
       {message.task && (
         <TaskRow
           task={message.task}
+          toolName={
+            message.steps?.find((step) => step.label === 'web_use' || step.label === 'computer_use')
+              ?.label ?? 'web_use'
+          }
           frames={message.frames ?? []}
           live={Boolean(message.streaming)}
           {...(message.generationMs === undefined ? {} : { ms: message.generationMs })}

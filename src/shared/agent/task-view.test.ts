@@ -4,6 +4,12 @@ import { frameLabel, MAX_FRAME_CHARS, parseTaskFrame, parseTaskView, taskTitle }
 const view = (status: string) => ({ goal: 'find boots', status, action: '', steps: [] })
 
 describe('taskTitle', () => {
+  it('shows Computer Use when that is the tool Desktop actually called', () => {
+    expect(taskTitle(parseTaskView(view('running'))!, 'computer_use')).toBe(
+      'Using Computer Use: find boots'
+    )
+    expect(taskTitle(parseTaskView(view('failed'))!, 'computer_use')).toBe('Computer Use')
+  })
   it("reads as OGAM's row: 'Using Web Use: goal' while it runs, 'Web Use' after", () => {
     expect(taskTitle(parseTaskView(view('running'))!)).toBe('Using Web Use: find boots')
     for (const s of ['done', 'failed', 'stopped', 'waiting']) {

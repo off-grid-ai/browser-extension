@@ -25,8 +25,10 @@ export interface TaskFrame {
 }
 
 /** The row's title, OGAM's wording. */
-export const taskTitle = (task: TaskView): string =>
-  task.status === 'running' ? `Using ${TASK_TOOL_LABEL}: ${task.goal}` : TASK_TOOL_LABEL
+export const taskTitle = (task: TaskView, toolName = 'web_use'): string => {
+  const label = toolName === 'computer_use' ? 'Computer Use' : TASK_TOOL_LABEL
+  return task.status === 'running' ? `Using ${label}: ${task.goal}` : label
+}
 
 const STATUSES: ReadonlySet<string> = new Set(['running', 'done', 'failed', 'stopped', 'waiting'])
 const MAX_TEXT = 300
