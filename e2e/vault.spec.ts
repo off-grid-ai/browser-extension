@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
-import type { StubGateway } from './fixtures/gateway'
+import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
 import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
 
@@ -313,8 +313,22 @@ test.describe('vault and desktop link', () => {
   })
 
   test('the key icon suggests a strong password on a sign-up form, fills it and offers to save it', async () => {
-    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
-    const { page, panel } = await pageWithPanel(context, SIGNUP)
+    const port = Number(process.env.OFFGRID_VAULT_E2E_PORT ?? 7878)
+    gateway = await startStubGateway('ok', port)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(
+      context,
+      `http://127.0.0.1:${port}/pages/signup.html`
+    )
+    if (port !== 7878) {
+      await panel.getByRole('tab', { name: 'General' }).click()
+      await panel.getByLabel('Desktop address').fill(gateway.url)
+      await panel.getByRole('button', { name: 'Save address' }).click()
+      await expect(
+        panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
+      ).toBeVisible()
+      await panel.getByRole('tab', { name: 'Desktop' }).click()
+    }
     await pairPanel(panel)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
@@ -328,7 +342,9 @@ test.describe('vault and desktop link', () => {
     // Focusing the new-password box opens the suggestion under it.
     await fresh.click()
     await expect.poll(() => locateInShadow(page, 'button', 'Fill')).not.toBeNull()
-    await page.waitForTimeout(300)
+    await expect
+      .poll(() => locateInShadow(page, 'StaticText', 'Generating in Desktop...'))
+      .toBeNull()
     await page.screenshot({ path: 'e2e/screenshots/inline-suggest.png' })
 
     // From the keyboard alone: ArrowDown moves into the menu, Enter on Fill fills both boxes.
@@ -348,11 +364,22 @@ test.describe('vault and desktop link', () => {
     await confirm.click()
     await expect.poll(() => locateInShadow(page, 'button', 'Customize\u2026')).not.toBeNull()
     await pressInShadow(page, 'button', 'Customize\u2026')
-    for (let i = 0; i < 3; i++) {
+    await expect.poll(() => locateInShadow(page, 'StaticText', 'Length: 20')).not.toBeNull()
+    // Each change makes a new Desktop request and rebuilds the menu. Wait for its public
+    // result before locating the next button, whose position changes during generation.
+    for (const length of [16, 12, 8]) {
       await pressInShadow(page, 'button', 'Shorter')
+      await expect
+        .poll(() => locateInShadow(page, 'StaticText', `Length: ${length}`))
+        .not.toBeNull()
+      await expect
+        .poll(() => locateInShadow(page, 'StaticText', 'Generating in Desktop...'))
+        .toBeNull()
     }
     await pressInShadow(page, 'button', 'Symbols')
-    await page.waitForTimeout(300)
+    await expect
+      .poll(() => locateInShadow(page, 'StaticText', 'Generating in Desktop...'))
+      .toBeNull()
     await page.screenshot({ path: 'e2e/screenshots/inline-suggest-customize.png' })
     await pressInShadow(page, 'button', 'Fill')
     await expect(fresh).not.toHaveValue(first)
@@ -364,7 +391,6 @@ test.describe('vault and desktop link', () => {
     // Submitting the generated password offers to save it; Save puts it in the vault.
     await page.getByRole('button', { name: 'Create account' }).click()
     await expect.poll(() => locateInShadow(page, 'button', 'Save')).not.toBeNull()
-    await page.waitForTimeout(300)
     await page.screenshot({ path: 'e2e/screenshots/inline-save-offer.png' })
     await pressInShadow(page, 'button', 'Save')
     await expect
