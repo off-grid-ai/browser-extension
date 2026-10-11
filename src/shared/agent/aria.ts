@@ -64,8 +64,10 @@ function elementLine(e: SnapshotElement): string {
   if (e.checked !== undefined) {
     bits.push(e.checked ? '[checked]' : '[unchecked]')
   }
-  if (e.disabled) {
-    bits.push('[disabled]')
+  for (const state of ['disabled', 'required', 'invalid', 'filled'] as const) {
+    if (e[state]) {
+      bits.push(`[${state}]`)
+    }
   }
   bits.push(`[ref=e${e.id}]`)
   const tail = e.value ? `: ${quote(e.value)}` : e.href ? `: ${e.href}` : ''

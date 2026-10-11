@@ -8,6 +8,13 @@
 import { extractPage } from '../extract/page-text'
 import type { AgentAction } from './tools'
 import { setInputValue } from '../dom/input'
+import {
+  FIELD_TAGS,
+  fieldState,
+  isDisabled,
+  isSensitiveField,
+  type FieldState
+} from './field-state'
 
 export const ID_ATTR = 'data-offgrid-id'
 
@@ -28,7 +35,7 @@ const INTERACTIVE = [
 export const MAX_ELEMENTS = 120
 const PAGE_TEXT_CHARS = 4000
 
-export interface SnapshotElement {
+export interface SnapshotElement extends FieldState {
   readonly id: number
   readonly tag: string
   readonly label: string
@@ -148,7 +155,7 @@ function describe(el: Element, id: number): SnapshotElement {
   const type = tag === 'input' ? input.type : undefined
   const isSecret = type === 'password'
   const value =
-    !isSecret && (tag === 'input' || tag === 'textarea' || tag === 'select') && type !== 'checkbox'
+    !isSecret && FIELD_TAGS.has(tag) && type !== 'checkbox'
       ? clean((el as HTMLInputElement).value)
       : undefined
   const href = tag === 'a' ? (el as HTMLAnchorElement).href : undefined
@@ -160,7 +167,8 @@ function describe(el: Element, id: number): SnapshotElement {
     ...(value ? { value } : {}),
     ...(href ? { href } : {}),
     ...(type === 'checkbox' || type === 'radio' ? { checked: input.checked } : {}),
-    ...((el as HTMLButtonElement).disabled ? { disabled: true } : {})
+    ...(isDisabled(el) ? { disabled: true } : {}),
+    ...fieldState(el, type)
   }
 }
 
@@ -212,6 +220,9 @@ export function formatSnapshot(s: PageSnapshot): string {
       e.value && `value="${e.value}"`,
       e.checked !== undefined && (e.checked ? 'checked' : 'unchecked'),
       e.disabled && 'disabled',
+      e.required && 'required',
+      e.invalid && 'invalid',
+      e.filled && 'filled',
       e.href && `-> ${e.href}`
     ]
     return bits.filter(Boolean).join(' ')
@@ -244,25 +255,6 @@ function pressEnter(el: HTMLElement) {
 
 type ElementAction = Extract<AgentAction, { id: number }>
 
-/** Codes, cards and CAPTCHAs, as the desktop matches them (isPrivateSemanticTarget). */
-const SENSITIVE =
-  /password|passcode|one[- ]?time|verification code|\botp\b|captcha|card number|cvv|cvc|security code/i
-const SENSITIVE_AUTOCOMPLETE = /one-time-code|cc-(number|csc|exp)|current-password|new-password/
-
-/** Fields whose entry stays with the user, whatever the model asks. */
-function isSensitiveField(el: HTMLInputElement): boolean {
-  if (el.type === 'password' || SENSITIVE_AUTOCOMPLETE.test(el.autocomplete ?? '')) {
-    return true
-  }
-  const described = [
-    elementLabel(el),
-    el.name,
-    el.id.replace(/[-_]/g, ' '),
-    el.placeholder ?? ''
-  ].join(' ')
-  return SENSITIVE.test(described)
-}
-
 /** A rich-text editor (mail and chat composers): contenteditable, not a form field. */
 const isEditable = (el: HTMLElement): boolean =>
   ['', 'true', 'plaintext-only'].includes(el.getAttribute('contenteditable') ?? 'none')
@@ -279,12 +271,23 @@ function typeIntoEditor(el: HTMLElement, text: string, label: string): ActResult
   return { ok: true, message: `Typed into "${label}".` }
 }
 
+function click(el: HTMLElement, label: string): ActResult {
+  if (isDisabled(el)) {
+    // A silent no-op; reporting "Clicked" sent the model round the same button until it quit.
+    return {
+      ok: false,
+      message: `"${label}" is disabled, so clicking it does nothing. Fill the fields marked required or invalid first.`
+    }
+  }
+  el.scrollIntoView?.({ block: 'center' })
+  el.click()
+  return { ok: true, message: `Clicked "${label}".` }
+}
+
 function actOn(el: HTMLElement, action: ElementAction): ActResult {
   const label = elementLabel(el) || el.tagName.toLowerCase()
   if (action.tool === 'click') {
-    el.scrollIntoView?.({ block: 'center' })
-    el.click()
-    return { ok: true, message: `Clicked "${label}".` }
+    return click(el, label)
   }
   if (action.tool === 'type' && isEditable(el)) {
     return typeIntoEditor(el, action.text, label)
@@ -296,7 +299,7 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
     ) {
       return { ok: false, message: `Element ${action.id} is not a text field.` }
     }
-    if (isSensitiveField(el as HTMLInputElement)) {
+    if (isSensitiveField(el as HTMLInputElement, elementLabel(el))) {
       return {
         ok: false,
         message: 'Refused: the agent does not type passwords, codes or card details. Ask the user.'
