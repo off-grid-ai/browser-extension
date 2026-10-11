@@ -5,6 +5,7 @@
 // The fence: the desktop may drive only tabs it opened on this link. It can never attach to,
 // read or close the user's other tabs, and every tab it opened is released when the link ends.
 
+import { isTaskChild } from './child-tab'
 import { open, seal } from './protocol'
 import {
   createChannel,
@@ -59,6 +60,7 @@ export interface TabDriver {
 }
 
 export interface BrowserSocket {
+  readonly taskTabs: ReadonlySet<number>
   /** Report something that happened in a tab. Ignored for tabs the desktop does not own. */
   emit(event: SocketEvent): void
   close(): void
@@ -293,7 +295,14 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
   ws.addEventListener('close', release)
 
   return {
+    taskTabs: owned,
     emit(event) {
+      if (event.event === 'tab.opened') {
+        const openerTabId = event.data.openerTabId
+        if (typeof openerTabId !== 'number' || !isTaskChild({ openerTabId }, owned, owned.size > 0))
+          return
+        owned.add(event.tabId)
+      }
       if (owned.has(event.tabId)) {
         if (event.event === 'tab.removed') {
           owned.delete(event.tabId)

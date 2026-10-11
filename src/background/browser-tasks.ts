@@ -18,19 +18,10 @@ import {
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
-import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
+import { registerTaskTab, registerTaskTabListeners } from './task-tab-registration'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { gatewayAddress } from './transport'
 
-// A closed tab is no longer a task's tab, nor a chat with one.
-browser.tabs.onRemoved.addListener((tabId) => {
-  void browser.storage.session
-    .get(TASK_TABS_KEY)
-    .then((got) =>
-      browser.storage.session.set({ [TASK_TABS_KEY]: withoutTab(got[TASK_TABS_KEY], tabId) })
-    )
-    .catch(() => undefined)
-})
 import { frameLabel } from '@shared/agent/task-view'
 import type { PageTool, PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
@@ -116,32 +107,6 @@ const debuggerTabs = debuggerApi
 
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
-/** What the user sees on the tabs a desktop task works in. */
-const TASK_GROUP = { title: 'Off Grid AI', color: 'green' } as const
-
-/**
- * Put a task's tab in the "Off Grid AI" group of its window, so it is plain which tab the desktop
- * is driving. Chrome only (tabGroups); elsewhere the tab is left as it is.
- */
-async function showAsTaskTab(tabId: number): Promise<void> {
-  const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome
-  if (!chromeApi?.tabGroups?.query) return
-  try {
-    const tab = await chromeApi.tabs.get(tabId)
-    const [existing] = await chromeApi.tabGroups.query({
-      windowId: tab.windowId,
-      title: TASK_GROUP.title
-    })
-    const groupId = await chromeApi.tabs.group({
-      tabIds: [tabId],
-      ...(existing ? { groupId: existing.id } : { createProperties: { windowId: tab.windowId } })
-    })
-    await chromeApi.tabGroups.update(groupId, { ...TASK_GROUP, collapsed: false })
-  } catch {
-    // A label is a courtesy: the task runs the same without it.
-  }
-}
-
 const DRIVER: TabDriver = {
   cdp: debuggerTabs !== null,
   page: pageTool,
@@ -149,15 +114,13 @@ const DRIVER: TabDriver = {
     // In front: a tab in the background draws no frames, and the debugger's click then waits
     // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
-    if (tab.id !== undefined) await showAsTaskTab(tab.id)
+    if (tab.id !== undefined) await registerTaskTab(tab.id, tab.id)
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
   // The fence checked the offer. Work in that same tab, preserving its live page state.
   async adopt(tabId, url) {
     const taskTab = tabId
-    // Keep the original tab's group and show the work beside its chat.
-    const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
-    await browser.storage.session.set({ [TASK_TABS_KEY]: withTaskTab(saved, taskTab, tabId) })
+    await registerTaskTab(taskTab, tabId)
     // Debugger input to a background tab never settles (see create), so bring it to the front.
     await browser.tabs.update(taskTab, { active: true })
     if (url) {
@@ -273,9 +236,7 @@ export async function holdLinkFor<T>(work: (linked: boolean) => Promise<T>): Pro
 }
 
 export function registerBrowserTasks(): void {
-  browser.tabs.onRemoved.addListener((tabId) => {
-    socket?.emit({ event: 'tab.removed', tabId, data: {} })
-  })
+  registerTaskTabListeners(() => socket)
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.url !== undefined || change.title !== undefined) {
       socket?.emit({

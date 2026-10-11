@@ -175,6 +175,25 @@ describe('message shapes', () => {
     expect(parseCommand({ id: 1, op: 'tabs.list' })).toBeNull()
   })
 
+  it('parses a child task tab event and rejects malformed fields', () => {
+    const data = { tabId: 8, openerTabId: 7, url: 'https://apply.test/', title: 'Apply' }
+    const event = { event: 'tab.opened', tabId: 8, data }
+    expect(parseUpstream(event)).toEqual(event)
+    for (const bad of [
+      null,
+      [],
+      {},
+      { ...data, tabId: 9 },
+      { ...data, openerTabId: '7' },
+      { ...data, openerTabId: 1.5 },
+      { ...data, url: null },
+      { ...data, title: undefined }
+    ]) {
+      expect(parseUpstream({ ...event, data: bad })).toBeNull()
+    }
+    expect(parseUpstream({ ...event, tabId: '8' })).toBeNull()
+  })
+
   it('accepts replies and known events from the browser', () => {
     expect(parseUpstream({ id: 1, ok: true, result: 5 })).toEqual({ id: 1, ok: true, result: 5 })
     expect(parseUpstream({ id: 1, ok: false, error: 'no' })).toEqual({

@@ -173,6 +173,28 @@ describe('connectBrowserSocket', () => {
     expect(driver.log).toContain('detach 101')
   })
 
+  it('admits reported children only through a current task opener', async () => {
+    const { command, socket, ws } = await linked()
+    try {
+      await command(1, 'tab.create', { url: 'https://a.test/' })
+      socket.emit({
+        event: 'tab.opened',
+        tabId: 102,
+        data: { tabId: 102, openerTabId: 7, url: '', title: '' }
+      })
+      expect(await command(2, 'tabs.list', {})).toEqual([{ id: 2, ok: true, result: [101] }])
+      socket.emit({
+        event: 'tab.opened',
+        tabId: 102,
+        data: { tabId: 102, openerTabId: 101, url: '', title: '' }
+      })
+      expect([...socket.taskTabs]).toEqual([101, 102])
+      await vi.waitFor(() => expect(ws.sent).toHaveLength(4))
+    } finally {
+      ws.close()
+    }
+  })
+
   it('drops the link on a frame it cannot open', async () => {
     const { ws } = await linked()
     ws.fire('message', '{"n":"AAAAAAAAAAAAAAAA","c":"AAAA"}')
