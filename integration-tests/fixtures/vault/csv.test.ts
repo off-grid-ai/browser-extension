@@ -349,6 +349,11 @@ describe('lastpass structured notes', () => {
 
   it.each([
     ['January,2027', { month: 1, year: 2027 }],
+    ['January2027', { month: 1, year: 2027 }],
+    ['January 2027', { month: 1, year: 2027 }],
+    ['January , 2027', { month: 1, year: 2027 }],
+    ['  January\t,\t2027  ', { month: 1, year: 2027 }],
+    ['January\t27', { month: 1, year: 2027 }],
     ['december, 30', { month: 12, year: 2030 }],
     ['01/2027', { month: 1, year: 2027 }],
     ['9/27', { month: 9, year: 2027 }],
@@ -358,6 +363,16 @@ describe('lastpass structured notes', () => {
   })
   it.each(['', ',', 'Smarch,2027', '13/2027', '0/27', 'soon'])('parseExpiry rejects %j', (raw) => {
     expect(parseExpiry(raw)).toBeNull()
+  })
+
+  it('rejects a large malformed expiry without excessive backtracking', () => {
+    const raw = `January${' '.repeat(200_000)}x`
+    const start = process.cpuUsage()
+    expect(parseExpiry(raw)).toBeNull()
+    const elapsed = process.cpuUsage(start)
+    // A generous one-second CPU budget tolerates CI load; the overlapping pattern used
+    // many seconds for this valid-size CSV field. No timers or parser internals are mocked.
+    expect(elapsed.user + elapsed.system).toBeLessThan(1_000_000)
   })
 
   it('parsePhone handles JSON, plain, and malformed JSON', () => {

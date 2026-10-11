@@ -53,7 +53,7 @@ export function parseNoteFields(extra: string): Map<string, string> | null {
 /** "January,2027", "01/2027", "1/27", "2027-01". Null when unreadable. */
 export function parseExpiry(raw: string): { month: number; year: number } | null {
   const s = raw.trim().toLowerCase()
-  const named = /^([a-z]+)\s*,?\s*(\d{2}|\d{4})$/.exec(s)
+  const named = /^([a-z]+)\s*(?:,\s*)?(\d{2}|\d{4})$/.exec(s)
   const numeric = /^(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})$/.exec(s)
   const iso = /^(\d{4})-(\d{1,2})$/.exec(s)
   let month = NaN
