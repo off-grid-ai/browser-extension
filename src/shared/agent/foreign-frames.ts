@@ -93,3 +93,13 @@ export function isForeignExtensionUrl(url: unknown, ownId: string): boolean {
   const id = typeof url === 'string' ? /^chrome-extension:\/\/([a-p]{32})\//.exec(url)?.[1] : null
   return Boolean(id && id !== ownId)
 }
+
+/** Unique extension ids from successful frame scans; missing results contribute nothing. */
+export function foreignFrameIds(results: readonly { result?: unknown }[]): string[] {
+  return [...new Set(results.flatMap(({ result }) => (Array.isArray(result) ? result : [])))]
+}
+
+/** Total removals from successful frame scans; missing results contribute nothing. */
+export function foreignFrameCount(results: readonly { result?: unknown }[]): number {
+  return results.reduce((sum, { result }) => sum + (typeof result === 'number' ? result : 0), 0)
+}

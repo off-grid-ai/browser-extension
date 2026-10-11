@@ -39,6 +39,7 @@ import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
 import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
+import { clearForeignFrames, foreignFramesIn } from './task-tab'
 
 const ALARM = 'offgrid-browser-tasks'
 
@@ -140,7 +141,11 @@ async function inPage(
 const debuggerApi = (globalThis as { chrome?: { debugger?: DebuggerApi } }).chrome?.debugger
 /** The task tabs attached to it; their protocol events go to the desktop over the live link. */
 const debuggerTabs = debuggerApi
-  ? createDebuggerTabs(debuggerApi, (event) => socket?.emit(event))
+  ? createDebuggerTabs(debuggerApi, (event) => socket?.emit(event), {
+      find: foreignFramesIn,
+      clear: clearForeignFrames,
+      ownId: browser.runtime.id
+    })
   : null
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
