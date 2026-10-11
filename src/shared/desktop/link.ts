@@ -31,6 +31,8 @@ export interface LinkFeatures {
 
 export type LinkState = {
   readonly mode: LinkMode
+  /** False when no definitive pairing or entitlement answer could be obtained. */
+  readonly reachable: boolean
   readonly paired: boolean
   /** How the desktop lists this browser, e.g. "Chrome on this Mac". */
   readonly deviceName: string

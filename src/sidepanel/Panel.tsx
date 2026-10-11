@@ -11,6 +11,7 @@ import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
 import { usePairing } from './DesktopPairing'
+import { showsSetup } from './panel-gate'
 import { SettingsScreen } from './SettingsScreen'
 import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
@@ -37,13 +38,13 @@ import type { ChatMode } from '@shared/messaging/port'
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
 export function Panel() {
-  const { state, refresh } = usePairing()
+  const { gate, refresh } = usePairing()
   const [prefs, setPrefs] = usePrefs()
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 2000)
     return () => clearInterval(timer)
   }, [refresh])
-  if (!state?.paired || !state.features?.pro) {
+  if (showsSetup(gate)) {
     return (
       <SettingsScreen
         setupOnly

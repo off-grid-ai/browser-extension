@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
@@ -123,8 +123,20 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     now: () => Date.now(),
     newId: () => 'device000001'
   })
+  let failure: 'offline' | 'unauthorized' | 'malformed' | null = null
   const transport: Transport = {
     async request(url, init) {
+      if (failure === 'offline') {
+        throw new Error('Connection refused')
+      }
+      if (failure) {
+        return {
+          ok: false,
+          status: failure === 'unauthorized' ? 401 : 503,
+          text: async () => 'Unavailable',
+          async *stream() {}
+        }
+      }
       wire.push(String(init.body ?? ''))
       const body = init.body ? JSON.parse(String(init.body)) : null
       const reply = url.endsWith('/extension/info')
@@ -152,6 +164,10 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   })
   return {
     link,
+    data,
+    fail: (value: typeof failure) => {
+      failure = value
+    },
     wire,
     pushed,
     roles,
@@ -169,18 +185,97 @@ async function paired(features?: BridgeFeatures) {
 }
 
 describe('BridgeLink against the real bridge service', () => {
+  it.each(['deviceId', 'desktopKey'] as const)(
+    'reports unpaired without a network probe when stored keys lack %s',
+    async (missing) => {
+      const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+      const identity: BridgeIdentity = {
+        keyPair: await generateKeyPair(false),
+        deviceId: 'device000001',
+        desktopKey: 'unused',
+        [missing]: undefined
+      }
+      const link = createBridgeLink({
+        transport: { request },
+        keys: { load: async () => identity, save: async () => undefined },
+        deviceName: 'Chrome',
+        now: Date.now,
+        newId: () => 'req00000001'
+      })
+      expect(await link.state()).toMatchObject({ reachable: true, paired: false })
+      expect(request).not.toHaveBeenCalled()
+    }
+  )
+
+  it('drops invalid features and uses the default name from a malformed desktop state', async () => {
+    const w = await paired()
+    // Invalid values at the desktop boundary still arrive over the real sealed transport.
+    vi.spyOn(w.data, 'features').mockReturnValue({ pro: 'yes' } as unknown as BridgeFeatures)
+    vi.spyOn(w.data, 'desktopName').mockReturnValue(42 as unknown as string)
+    const state = await w.link.state()
+    expect(state).toMatchObject({
+      reachable: true,
+      paired: true,
+      desktopName: 'Off Grid AI Desktop'
+    })
+    expect(state).not.toHaveProperty('features')
+  })
+
+  it('reports no stored pairing without a network probe', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+    const link = createBridgeLink({
+      transport: { request },
+      keys: { load: async () => null, save: async () => undefined },
+      deviceName: 'Chrome',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    expect(await link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('pairs: shows a six-word code, waits for the desktop, then is paired', async () => {
     const w = await world()
     const { code } = await w.link.pair()
     expect(code.split('-')).toHaveLength(6)
-    expect(await w.link.state()).toMatchObject({ paired: false, pairing: 'waiting' })
+    expect(await w.link.state()).toMatchObject({
+      reachable: true,
+      paired: false,
+      pairing: 'waiting'
+    })
     w.approve()
     await expect.poll(async () => (await w.link.state()).paired).toBe(true)
     expect(await w.link.state()).toMatchObject({
       mode: 'sync',
+      reachable: true,
+      paired: true,
       features: PRO,
       desktopName: 'Off Grid AI Desktop'
     })
+  })
+
+  it('marks transport failures as uncertain and recovers on the next state poll', async () => {
+    const w = await paired()
+    for (const failure of ['offline', 'malformed'] as const) {
+      w.fail(failure)
+      expect(await w.link.state()).toMatchObject({ reachable: false, paired: false })
+    }
+    w.fail(null)
+    expect(await w.link.state()).toMatchObject({ reachable: true, paired: true, features: PRO })
+  })
+
+  it('distinguishes a desktop pairing rejection from a transport failure', async () => {
+    const w = await paired()
+    w.fail('unauthorized')
+    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+  })
+
+  it('reports a definitive unpaired answer without keys even when Desktop is offline', async () => {
+    const w = await world()
+    w.fail('offline')
+    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+    w.fail(null)
+    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
   })
 
   it('reports a declined pairing', async () => {
@@ -355,7 +450,7 @@ describe('BridgeLink against the real bridge service', () => {
 
   it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
     const w = await world()
-    expect(await w.link.state()).toMatchObject({ paired: false })
+    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
     expect(await w.link.listConversations()).toEqual([])
     expect(await w.link.tools()).toEqual([])
     expect(await w.link.settings('tasks')).toBeNull()

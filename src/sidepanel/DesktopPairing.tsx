@@ -4,7 +4,7 @@
 // The flow mirrors pairing a phone: both sides show the same six words, and the user
 // confirms them in the desktop's own window. Matching words mean nothing sat in between.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { PREFS_KEY } from '@shared/prefs/prefs'
 import { Check, Desktop, Minus } from '@phosphor-icons/react'
@@ -13,15 +13,19 @@ import { featureRows } from '@shared/desktop/summary'
 import type { Prefs } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { Spinner } from './ui'
+import { panelGate } from './panel-gate'
 
 const POLL_MS = 1500
 
 export function usePairing(onPaired?: () => void) {
   const [state, setState] = useState<LinkState | null>(null)
+  const [gate, updateGate] = useReducer(panelGate, 'pending')
   const [code, setCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const refresh = useCallback(async () => {
-    setState(await rpc<LinkState>({ type: 'desktop.state' }))
+    const result = await rpc<LinkState>({ type: 'desktop.state' })
+    setState(result)
+    updateGate(result)
   }, [])
   useEffect(() => {
     void refresh()
@@ -56,7 +60,7 @@ export function usePairing(onPaired?: () => void) {
     setError(r?.code ? null : (r?.error ?? 'Could not reach Off Grid AI Desktop.'))
     await refresh()
   }, [refresh])
-  return { state, code, error, pair, refresh }
+  return { state, gate, code, error, pair, refresh }
 }
 
 function PrimaryButton(props: { onClick: () => void; children: string }) {

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { exportPublicKey, generateKeyPair } from '../bridge/protocol'
+import { panelGate } from '../../sidepanel/panel-gate'
+import { createBridgeLink } from './bridge-link'
 import type { Transport } from '../gateway/client'
 import type { DesktopLink } from './link'
 import {
@@ -15,7 +18,14 @@ const reply = (status: number, text: string): Transport => ({
 
 const bridge = (): DesktopLink => ({
   ...unavailableLink('b'),
-  state: async () => ({ mode: 'sync', paired: true, deviceName: 'b', desktopName: 'D' })
+  pair: async () => ({ code: 'test-code' }),
+  state: async () => ({
+    mode: 'sync',
+    reachable: true,
+    paired: true,
+    deviceName: 'b',
+    desktopName: 'D'
+  })
 })
 
 describe('probeBridge', () => {
@@ -53,6 +63,16 @@ describe('cached', () => {
 })
 
 describe('createSelectingLink', () => {
+  it('reports unavailable state with the supplied device name', async () => {
+    expect(await unavailableLink('Test browser').state()).toEqual({
+      mode: 'unavailable',
+      reachable: false,
+      paired: false,
+      deviceName: 'Test browser',
+      desktopName: 'Off Grid AI Desktop'
+    })
+  })
+
   const opts = (up: boolean) => ({
     bridge: bridge(),
     bridgeUp: async () => up,
@@ -63,9 +83,13 @@ describe('createSelectingLink', () => {
     expect((await createSelectingLink(opts(true)).state()).mode).toBe('sync')
   })
 
-  it('otherwise says the desktop is unavailable, and refuses honestly', async () => {
+  it('preserves bridge state while refusing operations when Desktop is unavailable', async () => {
     const link = createSelectingLink(opts(false))
-    expect(await link.state()).toMatchObject({ mode: 'unavailable', paired: false })
+    expect(await link.state()).toMatchObject({
+      mode: 'sync',
+      reachable: true,
+      paired: true
+    })
     expect(await link.vault({ id: 'v1', type: 'status' })).toEqual({
       id: 'v1',
       type: 'denied',
@@ -88,11 +112,44 @@ describe('createSelectingLink', () => {
     ).rejects.toThrow(UNAVAILABLE_MESSAGE)
   })
 
+  it.each([false, true])(
+    'reports local pairing state with stored keys = %s while offline',
+    async (hasKeys) => {
+      const keyPair = await generateKeyPair(false)
+      const identity = hasKeys
+        ? {
+            keyPair,
+            deviceId: 'device000001',
+            desktopKey: await exportPublicKey(keyPair.publicKey)
+          }
+        : null
+      const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+      const bridgeUp = vi.fn().mockResolvedValue(false)
+      const link = createSelectingLink({
+        bridge: createBridgeLink({
+          transport: { request },
+          keys: { load: async () => identity, save: async () => undefined },
+          deviceName: 'Chrome',
+          now: Date.now,
+          newId: () => 'req00000001'
+        }),
+        bridgeUp,
+        deviceName: 'Chrome'
+      })
+      const state = await link.state()
+      expect(state).toMatchObject({ reachable: !hasKeys, paired: false })
+      expect(panelGate('pending', state)).toBe(hasKeys ? 'pending' : 'setup')
+      expect(panelGate('chat', state)).toBe(hasKeys ? 'chat' : 'setup')
+      expect(bridgeUp).not.toHaveBeenCalled()
+      expect(request).toHaveBeenCalledTimes(hasKeys ? 1 : 0)
+    }
+  )
+
   it('switches to the bridge as soon as the desktop starts', async () => {
     let up = false
     const link = createSelectingLink({ ...opts(false), bridgeUp: async () => up })
-    expect((await link.state()).mode).toBe('unavailable')
+    await expect(link.pair()).rejects.toThrow(UNAVAILABLE_MESSAGE)
     up = true
-    expect((await link.state()).mode).toBe('sync')
+    expect(await link.pair()).toEqual({ code: 'test-code' })
   })
 })

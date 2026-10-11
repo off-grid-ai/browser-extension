@@ -60,6 +60,7 @@ export interface BridgeLinkOptions {
 }
 
 class Unauthorized extends Error {}
+class PairingRejected extends Unauthorized {}
 
 const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change task models.'
 
@@ -146,7 +147,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
     })
     const text = await res.text()
     if (res.status === 401) {
-      throw new Unauthorized()
+      throw new PairingRejected()
     }
     const reply = parseRpcResponse(
       res.ok ? await open(key, responseAad(paired.deviceId, requestId), JSON.parse(text)) : null,
@@ -183,6 +184,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
 
   const base_state = (paired: boolean, extra: Partial<LinkState> = {}): LinkState => ({
     mode: 'sync',
+    reachable: true,
     paired,
     deviceName: opts.deviceName,
     desktopName: DESKTOP_NAME,
@@ -217,17 +219,20 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
     ...chatLink(rpc),
     async state() {
       try {
+        const id = await opts.keys.load()
+        if (!id?.deviceId || !id.desktopKey) {
+          return base_state(false)
+        }
         const s = (await rpc('state')) as { features?: unknown; desktopName?: unknown }
         const features = parseFeatures(s.features)
         return base_state(true, {
           ...(features ? { features } : {}),
           ...(typeof s.desktopName === 'string' ? { desktopName: s.desktopName } : {})
         })
-      } catch {
-        return base_state(false)
+      } catch (error) {
+        return base_state(false, { reachable: error instanceof PairingRejected })
       }
     },
-
     pair,
 
     async vault(request: VaultRequest): Promise<VaultResponse> {

@@ -41,6 +41,7 @@ describe('stub link: unpaired', () => {
     const link = createStubLink(createMemoryStore(), () => NOW)
     expect(await link.state()).toEqual({
       mode: 'stub',
+      reachable: true,
       paired: false,
       deviceName: DEFAULT_DEVICE_NAME,
       desktopName: STUB_DESKTOP_NAME

@@ -75,7 +75,13 @@ function fakeDesktop(remote: DesktopConversation[] = [], paired = true) {
     deletes,
     onList: (f: () => void) => (beforeList = f),
     link: {
-      state: async () => ({ mode: 'sync' as const, paired, deviceName: 'b', desktopName: 'D' }),
+      state: async () => ({
+        mode: 'sync' as const,
+        reachable: true,
+        paired,
+        deviceName: 'b',
+        desktopName: 'D'
+      }),
       listConversations: async () => {
         beforeList()
         return remote
