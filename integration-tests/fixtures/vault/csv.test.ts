@@ -122,6 +122,7 @@ describe('parseLastPassCsv', () => {
   })
 
   it('maps http://sn rows to secure notes with multi-line bodies', () => {
+    expect(SECURE_NOTE_URL).toBe('http://sn')
     const csv = `${HEADER}\n${SECURE_NOTE_URL},,,,"line 1\nline 2",Wifi,(none),0\n`
     expect(parseLastPassCsv(csv).items).toEqual([
       { kind: 'note', title: 'Wifi', body: 'line 1\nline 2' }

@@ -35,7 +35,7 @@ export const LASTPASS_HEADER = [
 type Column = (typeof LASTPASS_HEADER)[number]
 
 /** The url LastPass gives every secure note. */
-export const SECURE_NOTE_URL = 'http://sn'
+export const SECURE_NOTE_URL = 'http://sn' // NOSONAR: LastPass CSV type marker; never a network address.
 /** Columns an export must have for us to read it at all. */
 const REQUIRED: readonly Column[] = ['url', 'username', 'password', 'name']
 
