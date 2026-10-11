@@ -12,6 +12,7 @@ import {
   taskRowControls,
   taskRowStatus,
   taskTabShowDue,
+  taskTabReleaseDue,
   TASK_TAB_SHOW_MS,
   taskTitle
 } from './task-view'
@@ -253,4 +254,15 @@ describe('cdpFrameLabel', () => {
   it('never puts what was typed in the label', () => {
     expect(cdpFrameLabel('Input.insertText', { text: 'hunter2' })).not.toContain('hunter2')
   })
+})
+
+it.each([
+  ['running', false],
+  ['waiting', false],
+  ['paused', false],
+  ['done', true],
+  ['failed', true],
+  ['stopped', true]
+] as const)('releases the task tab for %s: %s', (status, release) => {
+  expect(taskTabReleaseDue(status)).toBe(release)
 })

@@ -40,6 +40,9 @@ export interface TaskView {
 export const isTaskActive = (status: TaskStatus): boolean =>
   status === 'running' || status === 'waiting' || status === 'paused'
 
+/** A terminal task must release its page marker, even without Desktop's detach. */
+export const taskTabReleaseDue = (status: TaskStatus): boolean => !isTaskActive(status)
+
 export const isTaskControlIntent = (v: unknown): v is TaskControlIntent =>
   (TASK_CONTROL_INTENTS as readonly unknown[]).includes(v)
 

@@ -29,6 +29,7 @@ import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
 import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
 import {
+  hideTaskTab,
   afterDebuggerCommand,
   captureTaskFrame,
   clearForeignFrames,
@@ -141,9 +142,7 @@ const DRIVER: TabDriver = {
   // The desktop is done with the tab: the pointer it drove leaves the page, and so does Chrome's
   // debugger, which takes its "started debugging" bar with it.
   detach: async (tabId) => {
-    await browser.tabs
-      .sendMessage(tabId, envelope({ type: 'agent.end' }), { frameId: 0 })
-      .catch(() => undefined)
+    await hideTaskTab(tabId)
     await debuggerTabs?.detach(tabId)
   },
   // A debugger step's screen, as a page step's: the live view follows the work either way.

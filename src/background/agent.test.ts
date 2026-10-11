@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatRead, ChatStart } from '@shared/bridge/chat'
 import { runDesktopChat, resumeDesktopChat } from './agent'
 import { tabOffer } from './browser-tasks'
-import { frameLog } from './task-tab'
+import { frameLog, releaseTaskTabs, showTaskTab } from './task-tab'
 
 const api = vi.hoisted(() => {
   vi.stubGlobal('navigator', {})
@@ -45,7 +45,7 @@ vi.mock('./browser-tasks', async () => {
 
 vi.mock('./task-tab', async () => {
   const { createFrameLog } = await import('@shared/agent/frame-log')
-  return { frameLog: createFrameLog(), showTaskTab: vi.fn() }
+  return { frameLog: createFrameLog(), showTaskTab: vi.fn(), releaseTaskTabs: vi.fn() }
 })
 
 const command = {
@@ -142,5 +142,55 @@ describe('Desktop chat tab lending', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'resume' }))
     expect(tabOffer.take(command.tabId)).toBe(false)
     expect(frameLog.watching(command.tabId)).toBe(false)
+  })
+})
+
+describe('terminal task page release', () => {
+  const taskEvent = (status: string) => ({
+    type: 'task',
+    task: { goal: 'Search', status, action: '', steps: [] }
+  })
+
+  it.each(['stopped', 'failed', 'done'])(
+    'releases the tab on %s without a Desktop detach, and never refreshes it afterward',
+    async (status) => {
+      api.rpc
+        .mockResolvedValueOnce({
+          ...snapshot,
+          done: false,
+          tabId: command.tabId,
+          events: [taskEvent('running')]
+        })
+        .mockResolvedValueOnce({
+          ...snapshot,
+          done: false,
+          tabId: command.tabId,
+          events: [taskEvent(status)]
+        })
+        .mockImplementationOnce(async () => {
+          vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 30_000)
+          return {
+            ...snapshot,
+            tabId: command.tabId,
+            events: [taskEvent('running')]
+          }
+        })
+      await runDesktopChat({ ...command, mode: 'agent' }, new AbortController(), vi.fn())
+      expect(releaseTaskTabs).toHaveBeenCalledWith(command.tabId)
+      expect(showTaskTab).toHaveBeenCalledTimes(1)
+      expect(tabOffer.take(command.tabId)).toBe(false)
+    }
+  )
+
+  it('releases a terminal task when resuming an already finished run', async () => {
+    api.stored.set(`offgrid.chat-run:${command.conversationId}`, command.runId)
+    api.rpc.mockResolvedValue({
+      ...snapshot,
+      tabId: command.tabId,
+      events: [taskEvent('stopped')]
+    })
+    await resumeDesktopChat(command.conversationId, new AbortController(), vi.fn())
+    expect(releaseTaskTabs).toHaveBeenCalledWith(command.tabId)
+    expect(showTaskTab).not.toHaveBeenCalled()
   })
 })

@@ -8,9 +8,14 @@ import { parseEvent, portFrame, type ChatCommand, type ChatEvent } from '@shared
 import type { ChatRead } from '@shared/bridge/chat'
 import { desktop } from './desktop'
 import { holdLinkFor, tabOffer } from './browser-tasks'
-import { frameLog, showTaskTab } from './task-tab'
+import { frameLog, showTaskTab, releaseTaskTabs } from './task-tab'
 import type { OfferHandle } from '@shared/bridge/start-tab'
-import { taskTabShowDue, type TaskControlIntent, type TaskStatus } from '@shared/agent/task-view'
+import {
+  taskTabShowDue,
+  taskTabReleaseDue,
+  type TaskControlIntent,
+  type TaskStatus
+} from '@shared/agent/task-view'
 
 type Start = Extract<ChatCommand, { type: 'start' }>
 type Send = (event: ChatEvent) => void
@@ -42,6 +47,38 @@ export async function controlRun(
   return runId ? desktop.controlChat(runId, intent).catch(() => false) : false
 }
 
+interface TaskMarker {
+  status: TaskStatus
+  at: number
+  released: boolean
+}
+
+/** Terminal task events release the page even when Desktop sends no detach command. */
+async function relayTaskEvents(
+  events: readonly unknown[],
+  shown: TaskMarker,
+  view: { send: Send; offer: OfferHandle | null; tabId: number | undefined }
+): Promise<void> {
+  const { send, offer, tabId } = view
+  for (const raw of events) {
+    const frame = raw as { type?: string; taskId?: string }
+    if (frame.type === 'taskLink' && frame.taskId) {
+      offer?.bind(frame.taskId)
+      shown.released = false
+    }
+    const event = parseEvent(portFrame(raw))
+    if (event?.type === 'task') {
+      shown.status = event.task.status
+      if (taskTabReleaseDue(shown.status)) {
+        shown.released = true
+        offer?.release()
+        if (tabId !== undefined) await releaseTaskTabs(tabId)
+      }
+    }
+    if (event) send(event)
+  }
+}
+
 async function observe(
   snapshot: ChatRead,
   controller: AbortController,
@@ -57,20 +94,18 @@ async function observe(
   if (controller.signal.aborted) stop()
   const tabId = snapshot.tabId
   // Keeps the tab's banner up while the task is in hand (task-view.ts taskTabShowDue).
-  const shown = { status: 'done' as TaskStatus, at: 0 }
+  const shown = { status: 'done' as TaskStatus, at: 0, released: false }
   try {
     let current = snapshot
     while (true) {
-      for (const raw of current.events) {
-        const frame = raw as { type?: string; taskId?: string }
-        if (frame.type === 'taskLink' && frame.taskId) offer?.bind(frame.taskId)
-        const event = parseEvent(portFrame(raw))
-        if (event?.type === 'task') shown.status = event.task.status
-        if (event) send(event)
-      }
-      if (tabId !== undefined && taskTabShowDue(shown.status, shown.at, Date.now())) {
+      await relayTaskEvents(current.events, shown, { send, offer, tabId })
+      if (
+        !shown.released &&
+        tabId !== undefined &&
+        taskTabShowDue(shown.status, shown.at, Date.now())
+      ) {
         shown.at = Date.now()
-        void showTaskTab(tabId)
+        await showTaskTab(tabId)
       }
       if (tabId !== undefined)
         for (const frame of frameLog.take(tabId)) send({ type: 'taskFrame', frame })

@@ -4,20 +4,47 @@
 // shared/agent (task-view.ts, capture-guard.ts, foreign-frames.ts).
 
 import browser from 'webextension-polyfill'
+import { TASK_TABS_KEY, chatTabFor } from '@shared/agent/task-tabs'
+import { exclusive } from '@shared/storage/lock'
 import { envelope } from '@shared/messaging/contracts'
 import { foreignFrameExtensions, removeForeignFrames } from '@shared/agent/foreign-frames'
 import { createFrameLog } from '@shared/agent/frame-log'
 import { captureWhileFront } from '@shared/agent/capture-guard'
 import { cdpFrameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
 
+// Serialize marker changes so a slow show cannot finish after an end message.
+const markerChange = exclusive(globalThis.navigator?.locks)
+
+/** Remove the marker through the same path used by Desktop's detach. */
+export async function hideTaskTab(tabId: number): Promise<void> {
+  await markerChange(`offgrid.taskMarker:${tabId}`, async () => {
+    await browser.tabs
+      .sendMessage(tabId, envelope({ type: 'agent.end' }), { frameId: 0 })
+      .catch(() => undefined)
+  })
+}
+
+/** The offered tab and its registered descendants all leave the task's page UI. */
+export async function releaseTaskTabs(tabId: number): Promise<void> {
+  const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
+  const owner = chatTabFor(saved, tabId)
+  const tabs = new Set([tabId])
+  for (const id of Object.keys(saved ?? {})) {
+    if (chatTabFor(saved, Number(id)) === owner) tabs.add(Number(id))
+  }
+  await Promise.all([...tabs].map(hideTaskTab))
+}
+
 export /** Shows the banner on a task tab again, injecting the content script if it never ran there. */
 async function showTaskTab(tabId: number): Promise<void> {
-  await browser.scripting
-    .executeScript({ target: { tabId, frameIds: [0] }, files: ['content.js'] })
-    .catch(() => undefined)
-  await browser.tabs
-    .sendMessage(tabId, envelope({ type: 'agent.show' }), { frameId: 0 })
-    .catch(() => undefined)
+  await markerChange(`offgrid.taskMarker:${tabId}`, async () => {
+    await browser.scripting
+      .executeScript({ target: { tabId, frameIds: [0] }, files: ['content.js'] })
+      .catch(() => undefined)
+    await browser.tabs
+      .sendMessage(tabId, envelope({ type: 'agent.show' }), { frameId: 0 })
+      .catch(() => undefined)
+  })
 }
 
 export /**

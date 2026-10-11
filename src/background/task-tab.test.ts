@@ -1,21 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { foreignFrameExtensions, removeForeignFrames } from '@shared/agent/foreign-frames'
-import { clearForeignFrames, foreignFramesIn } from './task-tab'
+import {
+  clearForeignFrames,
+  foreignFramesIn,
+  showTaskTab,
+  hideTaskTab,
+  releaseTaskTabs
+} from './task-tab'
 
 const api = vi.hoisted(() => ({
   executeScript: vi.fn(),
+  sendMessage: vi.fn(),
+  get: vi.fn(),
   ownId: 'a'.repeat(32)
 }))
 
 vi.mock('webextension-polyfill', () => ({
   default: {
     runtime: { id: api.ownId },
+    tabs: { sendMessage: api.sendMessage },
+    storage: { session: { get: api.get } },
     scripting: { executeScript: api.executeScript }
   }
 }))
 
 beforeEach(() => {
   api.executeScript.mockReset()
+  api.sendMessage.mockReset().mockResolvedValue(undefined)
+  api.get.mockReset()
 })
 
 describe('foreign frame browser calls', () => {
@@ -71,5 +83,42 @@ describe('foreign frame browser calls', () => {
   it('returns zero if neither clear call is accessible', async () => {
     api.executeScript.mockRejectedValue(new Error('Tab closed'))
     expect(await clearForeignFrames(7)).toBe(0)
+  })
+})
+
+describe('task page marker release', () => {
+  it('ends the offered tab and its children without touching another chat', async () => {
+    api.get.mockResolvedValue({ 'offgrid.taskTabs.v1': { '7': 7, '8': 7, '9': 7, '10': 10 } })
+    await releaseTaskTabs(7)
+    expect(api.sendMessage.mock.calls).toEqual(
+      [7, 8, 9].map((tabId) => [
+        tabId,
+        expect.objectContaining({ payload: { type: 'agent.end' } }),
+        { frameId: 0 }
+      ])
+    )
+    expect(api.executeScript).not.toHaveBeenCalled()
+  })
+
+  it('ends an offered tab that was never registered, even if its page closed', async () => {
+    api.get.mockResolvedValue({})
+    api.sendMessage.mockRejectedValue(new Error('Tab closed'))
+    await expect(releaseTaskTabs(7)).resolves.toBeUndefined()
+  })
+
+  it('orders end after an unfinished show so the pointer cannot return', async () => {
+    let finishShow!: () => void
+    api.executeScript.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishShow = resolve))
+    )
+    const showing = showTaskTab(7)
+    await vi.waitFor(() => expect(api.executeScript).toHaveBeenCalledTimes(1))
+    const hiding = hideTaskTab(7)
+    finishShow()
+    await Promise.all([showing, hiding])
+    expect(api.sendMessage.mock.calls.map((call) => call[1].payload.type)).toEqual([
+      'agent.show',
+      'agent.end'
+    ])
   })
 })
