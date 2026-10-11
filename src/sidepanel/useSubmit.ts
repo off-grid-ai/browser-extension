@@ -11,11 +11,12 @@ import type { NoticeInput, NoticeSink } from './Banner'
 
 /**
  * What a send carries for the composer's mode, for a new message and for Edit and Resend alike:
- * in chat the page goes along whenever it can be read; Agent and Image read nothing up front
- * and say their mode.
+ * Chat and Agent include the readable page; Image only carries the image request.
  */
 export function modeRequest(mode: ChatMode): Pick<SubmitRequest, 'withPage' | 'mode'> {
-  return mode === 'chat' ? { withPage: 'auto' } : { withPage: false, mode }
+  return mode === 'chat'
+    ? { withPage: 'auto' }
+    : { withPage: mode === 'agent' ? 'auto' : false, mode }
 }
 
 export interface SubmitRequest {
@@ -48,7 +49,7 @@ export function useSubmit(
       if (request.withPage) {
         const result = await rpc<PageTextResult>({ type: 'pageText' })
         if (result?.ok) {
-          pageText = result.text
+          pageText = `Title: ${result.title}\nURL: ${result.url}\n\n${result.text}`
         } else if (request.withPage === true) {
           // Say so rather than silently sending a context-free question — the user asked
           // about the page and would otherwise read the answer as being about it. With

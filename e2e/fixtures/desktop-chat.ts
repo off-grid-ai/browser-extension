@@ -23,6 +23,7 @@ export function createDesktopChat(options: {
   demo: DesktopLink
   url: string
   webTask: ScriptedWebTask
+  requests?: ChatStart[]
 }) {
   const runs = new Map<string, Run>()
   const client = new GatewayClient(fetchTransport, options.url)
@@ -141,6 +142,7 @@ export function createDesktopChat(options: {
     }
     if (request.action === 'conversations') return options.demo.listConversations()
     if (request.action === 'start') {
+      options.requests?.push(request.input)
       const existing = runs.get(request.input.runId)
       if (existing) return snapshot(existing)
       const input = {

@@ -26,6 +26,7 @@ import {
 } from '../../src/shared/bridge/service'
 import { createStubLink } from '../../src/shared/desktop/stub-link'
 import { createDesktopChat } from './desktop-chat'
+import type { ChatStart } from '../../src/shared/bridge/chat'
 import { generate } from '../../integration-tests/fixtures/vault/generator'
 import { parseLastPassCsv, serializeLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
 import type { VaultItem } from '../../src/shared/vault/protocol'
@@ -65,6 +66,7 @@ export interface StubDesktopBridge {
   readonly codes: string[]
   /** Every raw request body the bridge received: what an observer on loopback could see. */
   readonly wire: string[]
+  readonly chatRequests: ChatStart[]
   features: BridgeFeatures
   approve: boolean
   /** The desktop's web_use, scripted: what it does with a task the panel hands it. */
@@ -97,6 +99,7 @@ export async function createStubDesktopBridge(
   const bridge: StubDesktopBridge = {
     codes: [],
     wire: [],
+    chatRequests: [],
     features,
     approve: true,
     conversations: () => demo.listConversations(),
@@ -126,7 +129,12 @@ export async function createStubDesktopBridge(
       return bridge.approve
     },
     data: {
-      chat: createDesktopChat({ demo, url, webTask: bridge.webTask }),
+      chat: createDesktopChat({
+        demo,
+        url,
+        webTask: bridge.webTask,
+        requests: bridge.chatRequests
+      }),
       // As the desktop does: web tasks are on when Tasks > Web Use > Browser is Default browser.
       features: () =>
         settings.read('tasks').web.browserTarget === 'default_browser'
