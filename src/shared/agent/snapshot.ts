@@ -8,6 +8,7 @@
 import { extractPage } from '../extract/page-text'
 import type { AgentAction } from './tools'
 import { setInputValue } from '../dom/input'
+import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
   FIELD_TAGS,
   fieldState,
@@ -279,9 +280,8 @@ function click(el: HTMLElement, label: string): ActResult {
       message: `"${label}" is disabled, so clicking it does nothing. Fill the fields marked required or invalid first.`
     }
   }
-  el.scrollIntoView?.({ block: 'center' })
-  el.click()
-  return { ok: true, message: `Clicked "${label}".` }
+  const { skippedScript } = activate(el)
+  return { ok: true, message: `Clicked "${label}".${skippedScript ? SKIPPED_SCRIPT_NOTE : ''}` }
 }
 
 function actOn(el: HTMLElement, action: ElementAction): ActResult {

@@ -11,6 +11,7 @@
 
 import type { PageToolResult } from '../bridge/socket'
 import { setInputValue } from '../dom/input'
+import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
   isRendered,
   performAction,
@@ -162,8 +163,8 @@ function pressEnter(el: HTMLElement): string | null {
     return newLine(el as HTMLTextAreaElement)
   }
   if (el.matches(ACTIVATES_ON_ENTER)) {
-    el.click()
-    return `Pressed Enter on "${nameOf(el)}".`
+    const { skippedScript } = activate(el)
+    return `Pressed Enter on "${nameOf(el)}".${skippedScript ? SKIPPED_SCRIPT_NOTE : ''}`
   }
   const form = isTextField(el) ? el.closest('form') : null
   if (form) {
