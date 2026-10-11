@@ -1,3 +1,5 @@
+import type { GeneratorSpec } from './generator'
+import type { Strength } from './strength'
 // Vault protocol types: the frames exchanged with the desktop app over native messaging.
 //
 // This file IS the protocol spec for the desktop side (docs/VAULT_AUTOFILL.md §4). The
@@ -105,6 +107,11 @@ export type KnownDeniedReason = (typeof DENIED_REASONS)[number]
 // ---- Requests (extension -> desktop) ------------------------------------------------------
 
 export type VaultRequest =
+  | { readonly id: string; readonly type: 'generatePassword'; readonly spec: GeneratorSpec }
+  | { readonly id: string; readonly type: 'strength'; readonly password: string }
+  | { readonly id: string; readonly type: 'importCsv'; readonly text: string }
+  | { readonly id: string; readonly type: 'exportCsv' }
+  | { readonly id: string; readonly type: 'previewTotp'; readonly secret: string }
   | {
       readonly id: string
       readonly type: 'hello'
@@ -214,7 +221,35 @@ export type ErrorResponse = {
   readonly message: string
 }
 
+export type PasswordResponse = {
+  readonly id: string
+  readonly type: 'password'
+  readonly password: string
+}
+export type StrengthResponse = {
+  readonly id: string
+  readonly type: 'strength'
+  readonly value: Strength
+}
+export type ImportResponse = {
+  readonly id: string
+  readonly type: 'imported'
+  readonly saved: number
+  readonly skipped: number
+  readonly failed: number
+}
+export type ExportResponse = {
+  readonly id: string
+  readonly type: 'exported'
+  readonly text: string
+  readonly count: number
+}
+
 export type VaultResponse =
+  | PasswordResponse
+  | StrengthResponse
+  | ImportResponse
+  | ExportResponse
   | StatusResponse
   | MatchesResponse
   | CredentialResponse
@@ -232,6 +267,11 @@ export type VaultResponseType = VaultResponse['type']
 
 /** The success response each request expects. `denied` and `error` are valid for every one. */
 export interface ResponseMap {
+  generatePassword: PasswordResponse
+  strength: StrengthResponse
+  importCsv: ImportResponse
+  exportCsv: ExportResponse
+  previewTotp: TotpResponse
   hello: StatusResponse
   status: StatusResponse
   requestUnlock: StatusResponse

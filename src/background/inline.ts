@@ -1,3 +1,4 @@
+import { suggestOptions } from '@shared/inline/suggest'
 // The in-field vault (key icon in a login field, LastPass-style), answered for the exact
 // frame that asked. A shell, excluded from coverage: the request contract is
 // shared/inline/contracts.ts, the vault states are shared/vault/gate.ts, the origin rules are
@@ -145,6 +146,15 @@ export async function handleInline(
   if (!frame) {
     // Not an https page (or loopback): nothing here is ever filled.
     return req.type === 'inline.matches' ? { state: 'ready', site: '', accounts: [] } : null
+  }
+  if (req.type === 'inline.generate') {
+    if (!frame.sameSiteAsTop) return null
+    const r = await desktop.vault({
+      id: newRequestId(),
+      type: 'generatePassword',
+      spec: { mode: 'random', ...suggestOptions(req.prefs) }
+    })
+    return r.type === 'password' ? { password: r.password } : null
   }
   if (req.type === 'inline.matches') {
     return matches(frame)

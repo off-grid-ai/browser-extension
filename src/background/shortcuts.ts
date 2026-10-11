@@ -7,7 +7,6 @@
 
 import browser from 'webextension-polyfill'
 import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor } from '@shared/shortcuts'
-import { generate } from '@shared/vault/generator'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator'
 import { desktop } from './desktop'
@@ -27,7 +26,12 @@ async function fillBestLogin(): Promise<void> {
 }
 
 async function generateAndFill(): Promise<void> {
-  await fillPassword(generate({ mode: 'random', ...DEFAULT_RANDOM }), true)
+  const result = await desktop.vault({
+    id: newRequestId(),
+    type: 'generatePassword',
+    spec: { mode: 'random', ...DEFAULT_RANDOM }
+  })
+  if (result.type === 'password') await fillPassword(result.password, true)
 }
 
 export function registerShortcuts(): void {

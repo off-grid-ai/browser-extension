@@ -1,3 +1,4 @@
+import { DEFAULT_SPEC } from './generator'
 import { describe, expect, it } from 'vitest'
 import {
   EXPECTED_RESPONSE,
@@ -52,6 +53,11 @@ const identity: VaultItem = {
 }
 
 const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
+  generatePassword: { id: 'gen', type: 'generatePassword', spec: DEFAULT_SPEC },
+  strength: { id: 'str', type: 'strength', password: 'test' },
+  importCsv: { id: 'imp', type: 'importCsv', text: 'csv' },
+  exportCsv: { id: 'exp', type: 'exportCsv' },
+  previewTotp: { id: 'tot', type: 'previewTotp', secret: 'ABC' },
   hello: { id: '1', type: 'hello', version: 1, extensionId: 'abc' },
   status: { id: '2', type: 'status' },
   requestUnlock: { id: '3', type: 'requestUnlock' },
@@ -76,6 +82,10 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
 }
 
 const VALID_RESPONSES: VaultResponse[] = [
+  { id: 'new', type: 'password', password: 'example' },
+  { id: 'new', type: 'strength', value: { score: 1, label: 'Weak', entropyBits: 30 } },
+  { id: 'new', type: 'imported', saved: 2, skipped: 1, failed: 0 },
+  { id: 'new', type: 'exported', text: 'csv', count: 2 },
   { id: 'a', type: 'status', state: 'locked' },
   { id: 'a', type: 'status', state: 'not_paired' },
   {

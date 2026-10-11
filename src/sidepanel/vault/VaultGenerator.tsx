@@ -1,13 +1,12 @@
 // The password generator: random, pronounceable or passphrase, with strength, copy, and
 // "Use on this page" to fill a sign-up form's new-password boxes.
 
-import { useId, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useState, type MouseEvent } from 'react'
 import { ArrowClockwise, Copy } from '@phosphor-icons/react'
 import type { FillResult } from '@shared/messaging/contracts'
 import {
   DEFAULT_PASSPHRASE,
   DEFAULT_RANDOM,
-  generate,
   MAX_LENGTH,
   MIN_LENGTH,
   type GeneratorSpec
@@ -15,6 +14,7 @@ import {
 import { IconButton } from '../IconButton'
 import { rpc } from '../rpc'
 import { PillTabs, Row, Screen, Slider, TabPanel, Toggle } from '../ui'
+import { vaultCall } from './useVault'
 import { StrengthBar } from './VaultItemView'
 
 type Mode = GeneratorSpec['mode']
@@ -51,24 +51,27 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
     symbols: true,
     avoidAmbiguous: false
   })
-  const make = (m = mode, l = length, f = flags) => {
-    try {
-      return generate(specFor(m, l, f))
-    } catch {
-      return ''
-    }
-  }
-  const [password, setPassword] = useState(() => make())
+  const [password, setPassword] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let current = true
+    setPassword('')
+    void vaultCall({ type: 'generatePassword', spec: specFor(mode, length, flags) }).then((r) => {
+      if (!current) return
+      setPassword(r?.type === 'password' ? r.password : '')
+      setNotice(
+        r?.type === 'password' ? null : 'Unlock the vault in Desktop to generate a password.'
+      )
+    })
+    return () => {
+      current = false
+    }
+  }, [mode, length, flags, revision])
   const update = (next: { mode?: Mode; length?: number; flags?: Record<string, boolean> }) => {
-    const m = next.mode ?? mode
-    const l = next.length ?? length
-    const f = next.flags ?? flags
-    setMode(m)
-    setLength(l)
-    setFlags(f)
-    setPassword(make(m, l, f))
+    setMode(next.mode ?? mode)
+    setLength(next.length ?? length)
+    setFlags(next.flags ?? flags)
   }
 
   const fillHere = async (e: MouseEvent) => {
@@ -94,7 +97,7 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
           >
             {password}
           </output>
-          <IconButton label="Regenerate" onClick={() => setPassword(make())}>
+          <IconButton label="Regenerate" onClick={() => setRevision((n) => n + 1)}>
             <ArrowClockwise size={15} />
           </IconButton>
           <IconButton
@@ -107,6 +110,7 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
         <StrengthBar password={password} />
         <button
           type="button"
+          disabled={!password}
           onClick={(e) => void fillHere(e)}
           className="self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background active:scale-95"
         >

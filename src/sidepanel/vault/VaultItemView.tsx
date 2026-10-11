@@ -11,10 +11,8 @@ import {
   readyToSave,
   type FieldSpec
 } from '@shared/vault/edit'
-import { generate } from '@shared/vault/generator'
 import { DEFAULT_SPEC } from '@shared/vault/generator'
-import { strength } from '@shared/vault/strength'
-import { previewTotp } from '@shared/vault/totp'
+import type { Strength } from '@shared/vault/strength'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { Screen, Spinner } from '../ui'
@@ -201,7 +199,9 @@ function EditField(props: {
             <IconButton
               label="Generate password"
               onClick={() => {
-                set(generate(DEFAULT_SPEC))
+                void vaultCall({ type: 'generatePassword', spec: DEFAULT_SPEC }).then((r) => {
+                  if (r?.type === 'password') set(r.password)
+                })
                 setShown(true)
               }}
             >
@@ -216,7 +216,21 @@ function EditField(props: {
 }
 
 export function StrengthBar({ password }: { password: string }) {
-  const s = strength(password)
+  const [s, setStrength] = useState<Strength | null>(null)
+  useEffect(() => {
+    let current = true
+    setStrength(null)
+    const timer = setTimeout(() => {
+      void vaultCall({ type: 'strength', password }).then((r) => {
+        if (current) setStrength(r?.type === 'strength' ? r.value : null)
+      })
+    }, 200)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [password])
+  if (!s) return null
   return (
     <span className="flex items-center gap-2" aria-label={`Strength: ${s.label}`}>
       <span className="flex h-1 flex-1 gap-0.5">
@@ -239,7 +253,9 @@ function TotpCode({ secret }: { secret: string }) {
     const tick = () => {
       const t = Date.now()
       setNow(t)
-      void previewTotp(secret, t).then(setCode)
+      void vaultCall({ type: 'previewTotp', secret }).then((r) =>
+        setCode(r?.type === 'totp' ? r : null)
+      )
     }
     tick()
     const timer = setInterval(tick, 1000)

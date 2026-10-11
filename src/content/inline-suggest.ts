@@ -16,7 +16,6 @@ import {
   parseSuggestPrefs,
   stepLength,
   SUGGEST_PREFS_KEY,
-  suggestPassword,
   toggleOption,
   type SuggestPrefs
 } from '@shared/inline/suggest'
@@ -59,10 +58,21 @@ export function createSuggester(deps: {
     })
     .catch(() => undefined)
 
+  let generating = false
+  let generation = 0
   const fresh = () => {
-    password = suggestPassword(prefs)
+    const id = ++generation
+    generating = true
+    password = ''
     copied = false
-    note = undefined
+    note = 'Generating in Desktop...'
+    void deps.ask<{ password: string }>({ type: 'inline.generate', prefs }).then((r) => {
+      if (id !== generation) return
+      generating = false
+      password = r?.password ?? ''
+      note = password ? undefined : 'Unlock the vault in Desktop to generate a password.'
+      deps.rerender()
+    })
   }
   const change = (next: SuggestPrefs) => {
     prefs = next
@@ -72,6 +82,7 @@ export function createSuggester(deps: {
 
   const fill = (e: MouseEvent, field: HTMLInputElement) => {
     // Close the menu first: drawn over the confirm box, it would make that box count as covered.
+    if (!password || generating) return
     deps.close()
     const r = fillNewPassword(document, password, {
       trigger: 'user-action',
@@ -159,7 +170,7 @@ export function createSuggester(deps: {
 
   return {
     content() {
-      if (!password) {
+      if (!password && !generating && !note) {
         fresh()
       }
       return { password, prefs, customizing, copied, ...(note ? { note } : {}) }

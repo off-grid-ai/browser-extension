@@ -399,6 +399,30 @@ describe('stub vault: bad input and failures', () => {
     expect(await v.call({ type: 'audit' })).toMatchObject({ score: 100, weak: [], reused: [] })
   })
 
+  it('refuses Desktop-only utility operations in the test fixture', async () => {
+    const v = setup()
+    for (const req of [
+      {
+        type: 'generatePassword',
+        spec: {
+          mode: 'random',
+          length: 20,
+          upper: true,
+          lower: true,
+          digits: true,
+          symbols: true,
+          avoidAmbiguous: false
+        }
+      },
+      { type: 'strength', password: 'synthetic' },
+      { type: 'previewTotp', secret: 'SYNTHETIC' },
+      { type: 'importCsv', text: 'url,name' },
+      { type: 'exportCsv' }
+    ] as const) {
+      expect(await v.call(req)).toMatchObject({ type: 'error' })
+    }
+  })
+
   it('covered every request type in the protocol', () => {
     expect([...exercised].sort()).toEqual(Object.keys(EXPECTED_RESPONSE).sort())
   })
