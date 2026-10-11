@@ -61,6 +61,7 @@ afterEach(() => {
 describe('e2e Desktop contract shapes', () => {
   it.each([FREE, PRO])('pins state features for pro=$pro', (profile) => {
     expect(desktopFeatures(profile, 'offgrid_browser')).toEqual({
+      browserChat: profile.pro ? 2 : 0,
       pro: profile.pro,
       chats: profile.pro,
       tools: profile.pro,

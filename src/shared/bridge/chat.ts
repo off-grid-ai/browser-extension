@@ -1,3 +1,4 @@
+// SHARED VERBATIM with off-grid-ai/desktop src/main/extension-bridge/bridge-chat.ts. Change both.
 // Shared bridge contract. Desktop owns execution; browsers read bounded event pages.
 import type { TaskControlIntent } from '../agent/task-view'
 export interface ChatTurn {

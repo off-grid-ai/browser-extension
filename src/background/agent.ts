@@ -1,3 +1,4 @@
+import { browserChatError } from '@shared/desktop/chat-capability'
 import { promptIndex } from '@shared/desktop/turn-index'
 import { runAddresses } from '@shared/desktop/run-addresses'
 import { exclusive } from '@shared/storage/lock'
@@ -79,6 +80,13 @@ async function observe(
   })
 }
 
+async function checkBrowserChat(): Promise<void> {
+  const error = browserChatError(await desktop.state())
+  if (error) {
+    throw new Error(error)
+  }
+}
+
 export async function runDesktopChat(
   command: Start,
   controller: AbortController,
@@ -90,11 +98,12 @@ export async function runDesktopChat(
   let previous: string | undefined
   let accepted = false
   let offer: OfferHandle | null = null
-  if (tabId !== undefined) {
-    offer = tabOffer.offer(tabId)
-    frameLog.watch(tabId)
-  }
   try {
+    await checkBrowserChat()
+    if (tabId !== undefined) {
+      offer = tabOffer.offer(tabId)
+      frameLog.watch(tabId)
+    }
     if (command.branch && command.branchFrom === undefined) {
       throw new Error('This chat changed in Desktop. Open it again before you send.')
     }
@@ -166,6 +175,7 @@ export async function resumeDesktopChat(
   let offer: OfferHandle | null = null
   let tabId: number | undefined
   try {
+    await checkBrowserChat()
     const read = await desktop.readChat(runId, 0)
     if (!read.done && read.tabId !== undefined) {
       const tab = await browser.tabs.get(read.tabId).catch(() => null)

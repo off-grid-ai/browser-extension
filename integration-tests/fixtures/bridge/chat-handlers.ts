@@ -1,5 +1,10 @@
-import { isTaskControlIntent, TASK_GUIDE_MAX_CHARS } from '../../../src/shared/agent/task-view'
+// SHARED VERBATIM with off-grid-ai/desktop src/main/extension-bridge/bridge-chat-handlers.ts. Change both.
+import { TASK_CONTROL_INTENTS, type TaskControlIntent } from '../../../src/shared/agent/task-view'
+import { TASK_GUIDE_MAX_CHARS } from '../../../src/shared/agent/task-view'
 import { parseChatStart, validChatId, type ChatRequest } from '../../../src/shared/bridge/chat'
+
+const isTaskControlIntent = (v: unknown): v is TaskControlIntent =>
+  (TASK_CONTROL_INTENTS as readonly unknown[]).includes(v)
 
 type Handler<Browser> = (params: Record<string, unknown>, browser: Browser) => Promise<unknown>
 export function chatHandlers<Browser>(

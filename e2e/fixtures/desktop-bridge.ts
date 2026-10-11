@@ -37,6 +37,7 @@ import { createStubSettings } from '../../integration-tests/fixtures/desktop/stu
 import { createScriptedWebTask, type ScriptedWebTask } from './desktop-web-task'
 
 export const PRO: BridgeFeatures = {
+  browserChat: 2,
   pro: true,
   chats: true,
   tools: true,
@@ -45,6 +46,7 @@ export const PRO: BridgeFeatures = {
   browserTasks: false
 }
 export const FREE: BridgeFeatures = {
+  browserChat: 0,
   pro: false,
   chats: false,
   tools: false,

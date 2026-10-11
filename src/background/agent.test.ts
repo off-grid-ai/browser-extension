@@ -10,6 +10,7 @@ const api = vi.hoisted(() => {
   vi.stubGlobal('navigator', {})
   return {
     stored: new Map<string, unknown>(),
+    state: vi.fn(),
     rpc: vi.fn(),
     getTab: vi.fn()
   }
@@ -34,7 +35,7 @@ vi.mock('webextension-polyfill', () => ({
 
 vi.mock('./desktop', async () => {
   const { chatLink } = await import('@shared/desktop/chat-link')
-  return { desktop: chatLink(api.rpc) }
+  return { desktop: { ...chatLink(api.rpc), state: api.state } }
 })
 
 vi.mock('./browser-tasks', async () => {
@@ -71,6 +72,7 @@ const snapshot: ChatRead = {
 beforeEach(() => {
   vi.restoreAllMocks()
   api.stored.clear()
+  api.state.mockResolvedValue({ features: { browserChat: 2 } })
   api.rpc.mockReset()
   api.getTab.mockReset()
 })
@@ -246,4 +248,27 @@ describe('branch contract', () => {
       command.runId
     )
   })
+})
+
+describe('browser chat capability gate', () => {
+  it.each([0, undefined])(
+    'blocks start and resume for capability %j before chat calls',
+    async (browserChat) => {
+      api.state.mockResolvedValue({ features: { browserChat } })
+      const send = vi.fn()
+      await runDesktopChat(command, new AbortController(), send)
+      api.stored.set(`offgrid.chat-run:${command.conversationId}`, command.runId)
+      await resumeDesktopChat(command.conversationId, new AbortController(), send)
+      expect(api.rpc).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenCalledWith(
+        {
+          type: 'error',
+          kind: 'desktop',
+          message: 'Update Off Grid AI Desktop to chat from the browser.'
+        },
+        command.runId
+      )
+    }
+  )
 })

@@ -1,3 +1,4 @@
+import type { BridgeFeatures } from '../bridge/protocol'
 import type { ChatStart, ChatRead } from '../bridge/chat'
 import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
 // The desktop link: the one interface every caller uses to reach Off Grid AI Desktop.
@@ -15,19 +16,7 @@ export type { VaultRequest, VaultResponse }
 
 export type LinkMode = 'stub' | 'sync' | 'unavailable'
 
-/** What the desktop offers this browser, from its real entitlement (Free vs Pro). */
-export interface LinkFeatures {
-  readonly pro: boolean
-  readonly chats: boolean
-  /** The desktop's native action tools (Pro). */
-  readonly tools: boolean
-  /** The user's MCP connectors (core). */
-  readonly connectors: boolean
-  /** The vault (Pro). */
-  readonly vault: boolean
-  /** The desktop runs web tasks in this browser (Tasks > Web Use > Default browser). */
-  readonly browserTasks?: boolean
-}
+export type LinkFeatures = BridgeFeatures
 
 export type LinkState = {
   readonly mode: LinkMode

@@ -1,3 +1,4 @@
+// SHARED VERBATIM with off-grid-ai/desktop src/main/extension-bridge/bridge-socket-protocol.ts. Change both.
 // The live channel between a paired browser and Off Grid AI Desktop, for work that needs a
 // stream rather than request/response: the desktop driving a tab (web_use in the default
 // browser) sends many commands and receives many events.

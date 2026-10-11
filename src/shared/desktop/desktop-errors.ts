@@ -1,5 +1,6 @@
 /** Desktop codes have one copy table. Unknown details never become user copy. */
 export const ERROR_COPY = {
+  browser_chat_required: 'Update Off Grid AI Desktop to chat from the browser.',
   pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
   tools_unavailable:
     'Off Grid AI Desktop has no tools for the browser yet. Update it to the latest version.',
