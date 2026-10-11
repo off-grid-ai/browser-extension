@@ -513,6 +513,12 @@ describe("a desktop web task's row", () => {
     expect(last?.frames?.map((f) => f.label)).toEqual(['Opened shop', 'Typed "boots"'])
   })
 
+  it("keeps Desktop's answer to guidance on the open turn's task", () => {
+    let s = event(send(initialState, 'find boots'), { type: 'task', task })
+    s = event(s, { type: 'taskGuidance', result: { accepted: true, reason: '' } })
+    expect(s.messages.at(-1)?.guidance).toEqual({ accepted: true, reason: '' })
+  })
+
   it('keeps the newest screens when a long task has many', () => {
     let s = send(initialState, 'q')
     for (let i = 0; i < MAX_FRAMES + 5; i++) {

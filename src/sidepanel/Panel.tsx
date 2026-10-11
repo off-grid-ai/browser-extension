@@ -201,6 +201,8 @@ function ChatPanel() {
             <Transcript
               messages={chat.messages}
               onStop={stopTurn}
+              onTaskControl={chat.controlTask}
+              onTaskGuide={chat.guideTask}
               showDetails={prefs.showGenerationDetails}
               busy={chat.busy}
               chatKey={chat.chatId ?? ''}

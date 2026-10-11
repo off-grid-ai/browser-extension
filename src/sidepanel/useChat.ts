@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { CHAT_PORT, type ChatCommand } from '@shared/messaging/port'
+import type { TaskControlIntent } from '@shared/agent/task-view'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
@@ -48,6 +49,10 @@ export interface UseChat extends ChatState {
   /** Show another version of a regenerated answer. */
   showVersion(index: number, version: number): void
   cancel(): void
+  /** Pause, Continue, Resume or Take Over the open turn's Desktop task. */
+  controlTask(intent: Exclude<TaskControlIntent, 'stop'>): void
+  /** A detail or a correction for the open turn's Desktop task. */
+  guideTask(text: string): void
   newChat(): void
   openChat(id: string): void
   deleteChat(id: string): void
@@ -234,6 +239,11 @@ export function useChat(): UseChat {
     [sessions, tab]
   )
   const cancel = useCallback(() => sessions.cancel(tab), [sessions, tab])
+  const controlTask = useCallback(
+    (intent: Exclude<TaskControlIntent, 'stop'>) => sessions.control(tab, intent),
+    [sessions, tab]
+  )
+  const guideTask = useCallback((text: string) => sessions.guide(tab, text), [sessions, tab])
   const newChat = useCallback(() => sessions.open(tab, null), [sessions, tab])
 
   const openChat = useCallback(
@@ -288,6 +298,8 @@ export function useChat(): UseChat {
     askAgainFrom,
     showVersion,
     cancel,
+    controlTask,
+    guideTask,
     newChat,
     openChat,
     deleteChat,

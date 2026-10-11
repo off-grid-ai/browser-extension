@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { portFrame, type ChatEvent } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
 import { createChatSessions, tabIdOf, type SessionDeps } from './chat-sessions'
-import { initialState, reduce } from './chat-state'
+import { historyFor, initialState, reduce } from './chat-state'
 
 /** A fake worker link per tab: records what was posted, and lets a test push events back. */
 function harness() {
@@ -44,6 +44,56 @@ const sendIn = (h: ReturnType<typeof harness>, tab: string, prompt: string) =>
 const delta = (content: string): ChatEvent => ({ type: 'delta', content, reasoning: '' })
 
 describe('chat sessions, one per tab', () => {
+  it('continues a selected saved branch and routes queued follow-ups to its Desktop identity', () => {
+    const h = harness()
+    h.sessions.open('1', {
+      id: 'original-chat',
+      turns: [
+        { role: 'user', content: 'Question' },
+        { role: 'assistant', content: 'First answer' }
+      ]
+    })
+    const original = h.sessions.get('1').state
+    h.sessions.start(
+      '1',
+      { prompt: 'Question', model: 'm', history: [], branch: true },
+      reduce(original, { type: 'again' })
+    )
+    h.links[0]!.emit({ type: 'identity', conversationId: 'regenerated-chat' })
+    h.links[0]!.emit(delta('Second answer'))
+    h.links[0]!.emit({ type: 'done' })
+    expect(h.sessions.get('1').chatId).toBe('regenerated-chat')
+    h.sessions.edit('1', { type: 'show', index: 1, version: 0 })
+    expect(h.bound['1']).toBe('original-chat')
+    expect(h.saved.at(-1)?.chatId).toBe('original-chat')
+    h.sessions.enqueue('1', 'Continue the chosen answer')
+    const prompt = h.sessions.takeNext('1')!
+    const chosen = h.sessions.get('1').state
+    h.sessions.start(
+      '1',
+      { prompt, model: 'm', history: historyFor(chosen) },
+      reduce(chosen, { type: 'send', prompt })
+    )
+    expect(h.links[0]!.posted.at(-1)).toMatchObject({
+      frame: {
+        type: 'start',
+        conversationId: 'original-chat',
+        branch: true,
+        history: [
+          { role: 'user', content: 'Question' },
+          { role: 'assistant', content: 'First answer' }
+        ]
+      }
+    })
+    h.links[0]!.emit({ type: 'identity', conversationId: 'continued-chat' })
+    h.sessions.edit('1', { type: 'show', index: 1, version: 1 })
+    expect(h.bound['1']).toBe('continued-chat')
+    expect(h.sessions.get('1').state.messages).toHaveLength(4)
+    h.links[0]!.emit(delta('Follow-up answer'))
+    h.links[0]!.emit({ type: 'done' })
+    expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('Follow-up answer')
+  })
+
   it('a tab nobody used shows a fresh chat', () => {
     const h = harness()
     expect(h.sessions.get('7')).toEqual({ chatId: null, state: initialState, queue: [] })
