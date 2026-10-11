@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
@@ -8,8 +7,6 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 // configured inference engine. This validates Desktop integration, not model quality. Opt-in:
 //
 //   OFFGRID_REAL_DESKTOP=1                 run these at all
-//   OFFGRID_APPROVE_PAIR='<command>'        clicks Pair in the desktop's own dialog (e.g. an
-//                                          xdotool script for a virtual display)
 //   OFFGRID_REAL_PAGES=http://127.0.0.1:N   e2e/fixtures/pages served on another loopback port
 //                                          (the desktop holds 7878): synthetic pages only
 //   OFFGRID_REAL_VAULT=1                    the desktop's vault holds the demo login for them
@@ -69,10 +66,7 @@ test('pairs with the real desktop through its own confirm dialog', async () => {
   await pair.click()
   await expect(panel.getByText('Waiting for the desktop')).toBeVisible()
   await panel.screenshot({ path: test.info().outputPath('pairing-challenge.png') })
-  const approve = process.env.OFFGRID_APPROVE_PAIR
-  if (approve) {
-    execSync(approve, { stdio: 'inherit', timeout: 60_000 })
-  }
+  // Confirm the matching challenge in the Desktop UI. This test never runs a shell command.
   await expect(chat).toBeVisible({ timeout: 120_000 })
 })
 
