@@ -1,4 +1,4 @@
-import type { BrowserSocket } from './socket-client'
+import type { SocketEvent } from './socket'
 
 /** Browser tab metadata only. No identity is taken from page content. */
 export interface ChildTab {
@@ -21,7 +21,10 @@ export function isTaskChild(
 /** Register before reporting so Desktop can drive the child as soon as it sees the event. */
 export async function followChildTab(
   tab: ChildTab,
-  context: { socket: BrowserSocket | null; register(tabId: number, owner: number): Promise<void> }
+  context: {
+    socket: { readonly taskTabs: ReadonlySet<number>; emit(event: SocketEvent): void } | null
+    register(tabId: number, owner: number): Promise<void>
+  }
 ): Promise<void> {
   const { socket, register } = context
   if (!socket || !isTaskChild(tab, socket.taskTabs, socket.taskTabs.size > 0)) return
