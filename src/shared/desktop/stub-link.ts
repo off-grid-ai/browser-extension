@@ -8,9 +8,9 @@
 // approve it, the stub approves at once. Unpaired, the link behaves like an unpaired
 // device: vault answers not_paired, the lists are empty, writes and tool runs are refused.
 
-import { generatePassphrase } from '../vault/generator'
+import { generatePassphrase } from '../../../integration-tests/fixtures/vault/generator'
 import { PAIRING_CODE } from '../vault/protocol'
-import { cryptoRandom, type RandomSource } from '../vault/random'
+import { cryptoRandom, type RandomSource } from '../../../integration-tests/fixtures/vault/random'
 import { createSerialQueue } from './kv'
 import {
   DesktopLinkError,
@@ -113,6 +113,8 @@ export function createStubLink(
       throw new Error('Connect Desktop to read a chat.')
     },
     stopChat: async () => false,
+    controlChat: async () => false,
+    guideChat: async () => ({ accepted: false, reason: 'Desktop is not connected.' }),
     state: async (): Promise<LinkState> => ({
       mode: 'stub',
       paired: await isPaired(),

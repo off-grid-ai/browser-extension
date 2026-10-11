@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Transport } from '../gateway/client'
 import type { DesktopLink } from './link'
 import {
@@ -32,24 +32,23 @@ describe('probeBridge', () => {
 describe('cached', () => {
   it('asks once per window', async () => {
     let t = 0
-    const check = vi.fn(async () => true)
+    let reachable = true
+    const check = async () => reachable
     const c = cached(check, () => t, { ttl: 100 })
-    await c()
-    await c()
-    expect(check).toHaveBeenCalledTimes(1)
+    expect(await c()).toBe(true)
+    reachable = false
+    expect(await c()).toBe(true)
     t = 100
-    await c()
-    expect(check).toHaveBeenCalledTimes(2)
+    expect(await c()).toBe(false)
   })
 
   it('asks again at once when the desktop address changes', async () => {
     let address = 'http://192.0.2.10:7878/v1'
-    const check = vi.fn(async () => address.includes('192.0.2.20'))
+    const check = async () => address.includes('192.0.2.20')
     const c = cached(check, () => 0, { key: async () => address })
     expect(await c()).toBe(false)
     address = 'http://192.0.2.20:7878/v1'
     expect(await c()).toBe(true)
-    expect(check).toHaveBeenCalledTimes(2)
   })
 })
 

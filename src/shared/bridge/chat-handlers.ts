@@ -1,13 +1,16 @@
+import { isTaskControlIntent, TASK_GUIDE_MAX_CHARS } from '../agent/task-view'
 import { parseChatStart, validChatId, type ChatRequest } from './chat'
-import type { BridgeData, PairedBrowser } from './service'
 
-type Handler = (params: Record<string, unknown>, browser: PairedBrowser) => Promise<unknown>
-export function chatHandlers(
-  data: BridgeData
-): Record<'chat.start' | 'chat.read' | 'chat.stop', Handler> {
-  const chat = (request: ChatRequest, browser: PairedBrowser): Promise<unknown> => {
-    if (!data.chat) throw new Error('chat_unavailable')
-    return data.chat(request, browser)
+type Handler<Browser> = (params: Record<string, unknown>, browser: Browser) => Promise<unknown>
+export function chatHandlers<Browser>(
+  execute: ((request: ChatRequest, browser: Browser) => Promise<unknown>) | undefined
+): Record<
+  'chat.start' | 'chat.read' | 'chat.stop' | 'chat.control' | 'chat.guide',
+  Handler<Browser>
+> {
+  const chat = (request: ChatRequest, browser: Browser): Promise<unknown> => {
+    if (!execute) throw new Error('chat_unavailable')
+    return execute(request, browser)
   }
   return {
     'chat.start': async (p, browser) => {
@@ -23,6 +26,17 @@ export function chatHandlers(
     'chat.stop': async (p, browser) => {
       if (!validChatId(p.runId)) throw new Error('invalid')
       return chat({ action: 'stop', runId: p.runId }, browser)
+    },
+    'chat.control': async (p, browser) => {
+      if (!validChatId(p.runId) || !isTaskControlIntent(p.intent)) throw new Error('invalid')
+      return chat({ action: 'control', runId: p.runId, intent: p.intent }, browser)
+    },
+    'chat.guide': async (p, browser) => {
+      const text = typeof p.text === 'string' ? p.text : ''
+      if (!validChatId(p.runId) || !text.trim() || text.length > TASK_GUIDE_MAX_CHARS) {
+        throw new Error('invalid')
+      }
+      return chat({ action: 'guide', runId: p.runId, text }, browser)
     }
   }
 }
