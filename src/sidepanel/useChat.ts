@@ -73,6 +73,7 @@ export function useChat(): UseChat {
   const [origins, setOrigins] = useState<ChatOrigins>({})
   const tabChats = useRef<TabChats | null>(null)
 
+  // The session manager stores run IDs and gives only matching events to the reducer.
   const sessions = useMemo<ChatSessions>(
     () =>
       createChatSessions({

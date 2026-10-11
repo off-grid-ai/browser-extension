@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_PORT, parseCommand, parseEvent, portFrame } from './port'
+import { CHAT_PORT, parseCommand, parseEvent, parseRunEvent, portFrame as wrap } from './port'
+const portFrame = <T>(frame: T) => wrap(frame, 'test-run')
 
 const start = (over: Record<string, unknown> = {}) =>
   portFrame({ type: 'start', prompt: 'summarize', model: 'qwen3', ...over })
@@ -339,5 +340,21 @@ describe('parseEvent - task guidance', () => {
       type: 'taskGuidance',
       result: { accepted: false, reason: '' }
     })
+  })
+})
+
+describe('event run envelope', () => {
+  it('keeps the run ID with the parsed event', () => {
+    expect(parseRunEvent(wrap({ type: 'done' }, 'current-run'))).toEqual({
+      runId: 'current-run',
+      event: { type: 'done' }
+    })
+  })
+  it.each([undefined, null, 1, '', '   '])('rejects invalid run ID %s', (runId) => {
+    expect(parseEvent({ ...wrap({ type: 'done' }), runId })).toBeNull()
+  })
+  it('rejects foreign sources and array payloads', () => {
+    expect(parseEvent({ source: 'foreign', runId: 'run', frame: { type: 'done' } })).toBeNull()
+    expect(parseEvent(wrap([], 'run'))).toBeNull()
   })
 })

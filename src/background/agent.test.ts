@@ -139,7 +139,7 @@ describe('Desktop chat tab lending', () => {
 
     expect(api.getTab).toHaveBeenCalledWith(command.tabId)
     expect(watch).toHaveBeenCalledWith(command.tabId)
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'resume' }))
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'resume' }), command.runId)
     expect(tabOffer.take(command.tabId)).toBe(false)
     expect(frameLog.watching(command.tabId)).toBe(false)
   })

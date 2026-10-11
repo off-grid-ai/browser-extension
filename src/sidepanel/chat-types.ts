@@ -49,6 +49,7 @@ export interface AgentStep {
 }
 
 export interface ChatState {
+  readonly runId?: string | undefined
   readonly messages: readonly Message[]
   readonly busy: boolean
   /** What context the worker confirmed it used for the in-flight turn. */

@@ -95,10 +95,11 @@ export type ChatEvent =
 export interface PortFrame<T> {
   readonly source: typeof MESSAGE_SOURCE
   readonly frame: T
+  readonly runId?: string
 }
 
-export function portFrame<T>(frame: T): PortFrame<T> {
-  return { source: MESSAGE_SOURCE, frame }
+export function portFrame<T>(frame: T, runId?: string): PortFrame<T> {
+  return { source: MESSAGE_SOURCE, frame, ...(runId === undefined ? {} : { runId }) }
 }
 
 /** Unwrap and source-check a port frame. Returns null for anything foreign. */
@@ -280,7 +281,24 @@ const EVENT_PARSERS: Record<string, EventParser> = {
 }
 
 export function parseEvent(raw: unknown): ChatEvent | null {
+  const envelope = parseRunEvent(raw)
+  return envelope?.event ?? null
+}
+
+export function parseRunEvent(raw: unknown): { runId: string; event: ChatEvent } | null {
   const frame = unwrap(raw)
+  const runId = (raw as { runId?: unknown } | null)?.runId
+  if (!frame || !isNonEmptyString(runId) || !runId.trim()) return null
+  const event = parseDesktopEvent(frame)
+  return event ? { runId, event } : null
+}
+
+/** Desktop event pages have no port envelope; the observer supplies their run ID. */
+export function parseDesktopEvent(raw: unknown): ChatEvent | null {
+  const frame =
+    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null
   // Own keys only: a frame typed "constructor" or "toString" must not reach an inherited function.
   const parse =
     frame && typeof frame.type === 'string' && Object.hasOwn(EVENT_PARSERS, frame.type)

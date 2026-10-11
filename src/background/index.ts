@@ -56,9 +56,9 @@ browser.runtime.onConnect.addListener((port) => {
     return
   }
 
-  const send = (event: ChatEvent): void => {
+  const send = (event: ChatEvent, runId: string): void => {
     try {
-      port.postMessage(portFrame(event))
+      port.postMessage(portFrame(event, runId))
     } catch {
       // The panel closed between our check and this post. Nothing to recover.
     }
@@ -86,6 +86,7 @@ browser.runtime.onConnect.addListener((port) => {
     }
 
     if (command.type === 'resume') {
+      inFlight.get(port)?.abort()
       const controller = new AbortController()
       inFlight.set(port, controller)
       void resumeDesktopChat(command.conversationId, controller, send)
@@ -94,7 +95,11 @@ browser.runtime.onConnect.addListener((port) => {
     inFlight.get(port)?.abort()
     const controller = new AbortController()
     inFlight.set(port, controller)
-    void run({ command, controller, send })
+    void run({
+      command: { ...command, runId: command.runId ?? crypto.randomUUID() },
+      controller,
+      send
+    })
   })
 
   port.onDisconnect.addListener(() => {
@@ -106,7 +111,7 @@ browser.runtime.onConnect.addListener((port) => {
 interface RunContext {
   readonly command: Extract<ReturnType<typeof parseCommand>, { type: 'start' }>
   readonly controller: AbortController
-  readonly send: (event: ChatEvent) => void
+  readonly send: (event: ChatEvent, runId: string) => void
 }
 
 /** Every run keeps the worker alive while it is in flight (shared/messaging/keep-alive.ts). */
@@ -126,13 +131,17 @@ function run(context: RunContext): Promise<void> {
 async function runMode(context: RunContext): Promise<void> {
   const access = await desktop.state().catch(() => null)
   if (!access?.paired || !access.features?.pro) {
-    context.send({
-      type: 'error',
-      kind: 'desktop',
-      message: access?.paired
-        ? 'The browser extension needs Off Grid AI Pro on the desktop.'
-        : 'Connect this browser to Off Grid AI Desktop with Pro active.'
-    })
+    if (!context.controller.signal.aborted)
+      context.send(
+        {
+          type: 'error',
+          kind: 'desktop',
+          message: access?.paired
+            ? 'The browser extension needs Off Grid AI Pro on the desktop.'
+            : 'Connect this browser to Off Grid AI Desktop with Pro active.'
+        },
+        context.command.runId!
+      )
     return
   }
   return runDesktopChat(context.command, context.controller, context.send)

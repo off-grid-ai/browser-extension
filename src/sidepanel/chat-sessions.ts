@@ -5,7 +5,7 @@
 // Pure: the port and the library writes are injected, so the whole lifecycle is tested
 // in-process (chat-sessions.test.ts). useChat.ts only wires it to the browser.
 
-import { parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import { parseRunEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
 import type { TaskControlIntent } from '@shared/agent/task-view'
 import { initialState, reduce, transcriptFor, type ChatAction, type ChatState } from './chat-state'
 import type { PersistedTurn } from '@shared/chat/persisted'
@@ -41,6 +41,7 @@ interface Live {
   link: SessionLink | null
   /** Set when a turn is sent, cleared when it is saved: reading a chat never re-saves it. */
   dirty: boolean
+  resumePending?: boolean
   /** What get() hands out: a new object per change, so a subscriber sees that it changed. */
   snap: Session
 }
@@ -130,14 +131,20 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
     if (!s.link) {
       const link = deps.connect(
         (raw) => {
-          const event = parseEvent(raw)
-          if (event && s.link === link) {
+          const envelope = parseRunEvent(raw)
+          if (envelope && s.link === link) {
+            const { event, runId } = envelope
+            if (s.resumePending && event.type === 'resume') {
+              s.state = { ...s.state, runId }
+              s.resumePending = false
+            }
+            if (runId !== s.state.runId) return
             if (event.type === 'identity' || event.type === 'resume') {
               s.chatId = event.conversationId
               deps.bind(tabFor(s), s.chatId)
             }
             if (event.type === 'resume') s.dirty = true
-            apply(s, { type: 'event', event, at: deps.now() })
+            apply(s, { type: 'event', event, runId, at: deps.now() })
           }
         },
         () => {
@@ -184,7 +191,10 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
         })
       s.dirty = false
       deps.bind(tab, s.chatId)
-      if (s.chatId) linkFor(s).post(portFrame({ type: 'resume', conversationId: s.chatId }))
+      if (s.chatId) {
+        s.resumePending = true
+        linkFor(s).post(portFrame({ type: 'resume', conversationId: s.chatId }))
+      }
       notify(s)
     },
 
@@ -197,7 +207,9 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       s.dirty = true
       const selected = s.state.messages.at(-1)
       const selectedBranch = selected?.variants && selected.desktopConversationId
-      s.state = next
+      const runId = deps.newId()
+      s.resumePending = false
+      s.state = { ...next, runId }
       linkFor(s).post(
         portFrame({
           type: 'start',
@@ -205,7 +217,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
           ...command,
           ...(selectedBranch ? { branch: true } : {}),
           conversationId: s.chatId,
-          runId: deps.newId()
+          runId
         })
       )
       notify(s)

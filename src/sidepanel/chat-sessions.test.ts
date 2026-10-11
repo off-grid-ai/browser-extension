@@ -9,7 +9,7 @@ function harness() {
   const links: Array<{
     posted: unknown[]
     closed: boolean
-    emit: (e: ChatEvent) => void
+    emit: (e: ChatEvent, runId?: string) => void
     gone: () => void
   }> = []
   const saved: Array<{ chatId: string; turns: readonly PersistedTurn[] }> = []
@@ -20,7 +20,13 @@ function harness() {
       const link = {
         posted: [] as unknown[],
         closed: false,
-        emit: (e: ChatEvent) => onEvent(portFrame(e)),
+        emit: (e: ChatEvent, runId?: string) => {
+          const start = [...link.posted]
+            .reverse()
+            .find((raw) => (raw as { frame: { type: string } }).frame.type === 'start') as
+            { frame: { runId: string } } | undefined
+          onEvent(portFrame(e, runId ?? start?.frame.runId ?? 'resumed-run'))
+        },
         gone: onGone
       }
       links.push(link)
@@ -290,4 +296,29 @@ describe('chat sessions, one per tab', () => {
     expect(h.sessions.takeNext('1')).toBe('urgent')
     expect(h.sessions.takeNext('1')).toBe('later')
   })
+})
+
+it('drops stale identity, resume, deltas and stop errors on a reused panel port', () => {
+  const h = harness()
+  sendIn(h, '1', 'first')
+  const firstRun = h.sessions.get('1').state.runId!
+  h.sessions.start(
+    '1',
+    { prompt: 'second', model: 'm' },
+    reduce(initialState, { type: 'send', prompt: 'second' })
+  )
+  const link = h.links[0]!
+  for (const event of [
+    { type: 'identity', conversationId: 'stale-chat' } as const,
+    { type: 'resume', conversationId: 'stale-chat', prompt: 'old', history: [] } as const,
+    delta('late'),
+    { type: 'error', kind: 'aborted', message: 'Stopped.' } as const
+  ])
+    link.emit(event, firstRun)
+  expect(h.sessions.get('1').chatId).not.toBe('stale-chat')
+  expect(h.sessions.get('1').state.busy).toBe(true)
+  expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('')
+  link.emit(delta('second reply'))
+  link.emit({ type: 'done' })
+  expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('second reply')
 })

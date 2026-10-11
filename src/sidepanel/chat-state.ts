@@ -1,5 +1,4 @@
 // Pure transcript reducer: stream ordering, cancellation, and response navigation.
-// Keep browser/port access in useChat.ts so these transitions run without an extension.
 
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
@@ -20,7 +19,7 @@ export { historyFor, IMAGE_PLACEHOLDER, transcriptFor } from './chat-history'
 export type ChatAction =
   | { type: 'send'; prompt: string; at?: number }
   | { type: 'restore'; turns: readonly (HistoryTurn | PersistedTurn)[] }
-  | { type: 'event'; event: ChatEvent; at?: number }
+  | { type: 'event'; event: ChatEvent; runId?: string; at?: number }
   | { type: 'disconnected' }
   | { type: 'clear' }
   /** Drop an exchange (by its answer's index, the last by default) and everything after it. */
@@ -32,12 +31,7 @@ export type ChatAction =
   /** Drop the user message at `index` and everything after it: Edit and Resend ask from there. */
   | { type: 'rewind'; index: number }
 
-/**
- * Fold an action into state.
- *
- * Exported and tested directly. The invariant it protects: there is at most one streaming
- * assistant message, and it is always the last one.
- */
+/** Keep at most one streaming assistant message, always last. */
 export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'send':
@@ -60,18 +54,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         messages: action.turns.map(restored)
       }
 
-    case 'event': {
-      if (action.event.type === 'identity') {
-        return withDesktopConversation(state, action.event.conversationId)
-      }
-      if (action.event.type === 'resume')
-        return withDesktopConversation(
-          resume(state, action.event, action.at),
-          action.event.conversationId
-        )
-      const next = applyEvent(state, action.event, action.at)
-      return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
-    }
+    case 'event':
+      return eventState(state, action)
 
     case 'disconnected':
       // The worker died or the port closed mid-stream. Close out the open turn so the UI
@@ -106,6 +90,21 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     default:
       return state
   }
+}
+
+function eventState(state: ChatState, action: Extract<ChatAction, { type: 'event' }>): ChatState {
+  if (action.runId !== state.runId) return state
+  if (action.event.type === 'identity') {
+    return withDesktopConversation(state, action.event.conversationId)
+  }
+  if (action.event.type === 'resume') {
+    return withDesktopConversation(
+      { ...resume(state, action.event, action.at), runId: state.runId },
+      action.event.conversationId
+    )
+  }
+  const next = applyEvent(state, action.event, action.at)
+  return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
 }
 
 /** Back to before the user message at `index`, so it can be asked again in place. */
