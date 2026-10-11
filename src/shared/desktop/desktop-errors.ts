@@ -1,4 +1,7 @@
-/** Desktop codes have one copy table. Unknown details never become user copy. */
+/**
+ * Map Desktop machine codes through one copy table, with generic copy for unknown codes.
+ * Keep non-empty Desktop sentences as text after prefix and whitespace cleanup, capped at 600.
+ */
 export const ERROR_COPY = {
   browser_chat_required: 'Update Off Grid AI Desktop to chat from the browser.',
   pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
@@ -13,28 +16,25 @@ export const ERROR_COPY = {
 
 export const GENERIC_DESKTOP_ERROR = 'Desktop could not finish the request.'
 
-export const DESKTOP_SENTENCES = [
-  'The reply is too long.',
-  'This chat changed in Desktop. Open it again before you send.',
-  'Desktop is busy. Wait for a run to finish.',
-  'This chat is already running.',
-  'Generate one image per request.',
-  'The browser task stopped before it finished.',
-  'Stopped.',
-  GENERIC_DESKTOP_ERROR,
-  'Desktop could not save the answer.'
-] as const
-
 export function desktopErrorCopy(error: unknown): string {
   const message = error instanceof Error ? error.message : error
   if (typeof message !== 'string') {
     return GENERIC_DESKTOP_ERROR
   }
-  if (Object.hasOwn(ERROR_COPY, message)) {
-    return ERROR_COPY[message as keyof typeof ERROR_COPY]
+  const copy = message
+    .trim()
+    .replace(/^(?:(?:Error:|Error invoking remote method '[^']*':)(?:\s+|$))+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!copy) {
+    return GENERIC_DESKTOP_ERROR
   }
-  const known = [...Object.values(ERROR_COPY), ...DESKTOP_SENTENCES]
-  return known.some((copy) => copy === message) ? message : GENERIC_DESKTOP_ERROR
+  if (/^[a-z][a-z0-9_]*$/.test(copy)) {
+    return Object.hasOwn(ERROR_COPY, copy)
+      ? ERROR_COPY[copy as keyof typeof ERROR_COPY]
+      : GENERIC_DESKTOP_ERROR
+  }
+  return copy.length > 600 ? `${copy.slice(0, 599)}…` : copy
 }
 
 /** A rejected pairing also covers Desktop versions without chat methods. */
