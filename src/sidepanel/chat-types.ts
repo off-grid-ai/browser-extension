@@ -7,6 +7,8 @@ import type { TaskFrame, TaskView } from '@shared/agent/task-view'
 export interface Message {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  /** Desktop's saved branch containing this answer. Display/navigation metadata only. */
+  readonly desktopConversationId?: string
   /** Set when this assistant turn ended in a failure. */
   readonly error?: string
   /** The user stopped this turn: what arrived is kept, and it is not an error (as the desktop). */

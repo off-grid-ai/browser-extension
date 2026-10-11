@@ -172,6 +172,11 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       stop(s)
       s.chatId = chat?.id ?? null
       s.state = chat ? reduce(initialState, { type: 'restore', turns: chat.turns }) : initialState
+      if (chat)
+        s.state = reduce(s.state, {
+          type: 'event',
+          event: { type: 'identity', conversationId: chat.id }
+        })
       s.dirty = false
       deps.bind(tab, s.chatId)
       if (s.chatId) linkFor(s).post(portFrame({ type: 'resume', conversationId: s.chatId }))
@@ -185,12 +190,15 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
         deps.bind(tab, s.chatId)
       }
       s.dirty = true
+      const selected = s.state.messages.at(-1)
+      const selectedBranch = selected?.variants && selected.desktopConversationId
       s.state = next
       linkFor(s).post(
         portFrame({
           type: 'start',
           ...tabIdOf(tab),
           ...command,
+          ...(selectedBranch ? { branch: true } : {}),
           conversationId: s.chatId,
           runId: deps.newId()
         })
@@ -200,8 +208,20 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
 
     edit(tab, action) {
       const s = live(tab)
+      const next = reduce(s.state, action)
+      const selected = next.messages.at(-1)
+      if (
+        action.type === 'show' &&
+        next.messages !== s.state.messages &&
+        selected?.desktopConversationId
+      ) {
+        s.chatId = selected.desktopConversationId
+        deps.bind(tab, s.chatId)
+      }
       s.dirty = true
-      apply(s, action)
+      s.state = next
+      settle(s)
+      notify(s)
     },
 
     cancel,

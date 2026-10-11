@@ -45,6 +45,12 @@ export async function launch(
     channel: 'chromium',
     // Dark, Off Grid's primary theme; the theme spec flips it to check light and system.
     colorScheme: 'dark',
+    // Opt-in evidence for synthetic UI runs; no user browsing is recorded.
+    ...(process.env.OFFGRID_E2E_VIDEO_DIR
+      ? {
+          recordVideo: { dir: process.env.OFFGRID_E2E_VIDEO_DIR, size: { width: 400, height: 700 } }
+        }
+      : {}),
     // Opt-in override for environments whose preinstalled Chromium differs from the pinned
     // Playwright build (e.g. cloud containers). Unset everywhere else.
     ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),

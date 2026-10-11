@@ -17,6 +17,7 @@ const PAGES = resolve(dirname(fileURLToPath(import.meta.url)), 'pages')
 
 export type Scenario =
   | 'ok'
+  | 'versions' // different answers expose which response is used as later context
   | 'no-model' // gateway up, nothing activated
   | 'truncated' // stream cut before [DONE]
   | 'malformed' // one unparseable frame mid-stream
@@ -56,6 +57,7 @@ export async function startStubGateway(
 ): Promise<StubGateway> {
   const pace = { agentDelayMs: 0, chatDelayMs: 0 }
   const chatBodies: string[] = []
+  let answerVersion = 0
   const management = createManagementState()
   const desktop = await createStubDesktopBridge(undefined, `http://127.0.0.1:${port}/v1`)
   if (scenario === 'vision') {
@@ -167,6 +169,13 @@ export async function startStubGateway(
       })
 
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+
+      if (scenario === 'versions') {
+        answerVersion += 1
+        res.write(frame(`Answer version ${answerVersion}.`))
+        res.end('data: [DONE]\n\n')
+        return
+      }
 
       if (scenario === 'slow') {
         // First token, then hold the connection open indefinitely. Without this there is no

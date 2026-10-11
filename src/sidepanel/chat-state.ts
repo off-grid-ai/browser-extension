@@ -1,17 +1,9 @@
-// Chat transcript state — the pure half of the side panel.
-//
-// Deliberately in its own module with NO `browser` import. webextension-polyfill throws on
-// load outside an extension context, so a reducer living next to it is untestable in
-// vitest — which is exactly the trap CLAUDE.md's "keep logic pure and extension-free" rule
-// exists to prevent. The hook that owns the port lives in useChat.ts and imports this.
-//
-// The reducer is where every ORDERING question lives (a delta arriving after an error, a
-// done with no deltas, a cancel racing the first token), and those are the cases a render
-// test would never cover.
+// Pure transcript reducer: stream ordering, cancellation, and response navigation.
+// Keep browser/port access in useChat.ts so these transitions run without an extension.
 
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import { nextVersion, settleVersions, showVersion } from './chat-variants'
+import { nextVersion, settleVersions, showVersion, withDesktopConversation } from './chat-variants'
 import type { AgentStep, ChatState, Message } from './chat-types'
 
 export type { AgentStep, ChatState, Message } from './chat-types'
@@ -69,8 +61,14 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       }
 
     case 'event': {
-      if (action.event.type === 'identity') return state
-      if (action.event.type === 'resume') return resume(state, action.event, action.at)
+      if (action.event.type === 'identity') {
+        return withDesktopConversation(state, action.event.conversationId)
+      }
+      if (action.event.type === 'resume')
+        return withDesktopConversation(
+          resume(state, action.event, action.at),
+          action.event.conversationId
+        )
       const next = applyEvent(state, action.event, action.at)
       return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
     }

@@ -1,3 +1,4 @@
+import { createServer } from 'node:net'
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import {
@@ -73,6 +74,26 @@ test.describe('side panel chat', () => {
     await expect(page.getByText('Hello from the stub')).toBeVisible()
     expect(gateway?.chatBodies()).toHaveLength(2)
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
+  })
+
+  test('a follow-up uses the selected older answer after a panel reload', async () => {
+    ;({ context, gateway } = await launch('versions'))
+    const page = await openPanel(context)
+    await send(page, 'Keep two answers')
+    await expect(page.getByText('Answer version 1.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await page.getByRole('menuitem', { name: 'Regenerate' }).click()
+    await expect(page.getByText('Answer version 2.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Previous answer' }).click()
+    await expect(page.getByText('1/2', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Answer version 1.', { exact: true })).toBeVisible()
+    await send(page, 'Continue from the selected answer')
+    await expect(page.getByText('Answer version 3.', { exact: true })).toBeVisible()
+    await expect.poll(() => gateway?.chatBodies().length).toBe(3)
+    const messages = (JSON.parse(gateway!.chatBodies()[2]!) as { messages: unknown[] }).messages
+    expect(messages).toContainEqual({ role: 'assistant', content: 'Answer version 1.' })
+    expect(messages).not.toContainEqual({ role: 'assistant', content: 'Answer version 2.' })
   })
 
   test('Regenerate works on an earlier answer and drops what came after it', async () => {
@@ -278,8 +299,20 @@ test.describe('side panel chat', () => {
   })
 
   test('reports the desktop app as offline when nothing is listening', async () => {
-    ;({ context, gateway } = await launch(null))
+    ;({ context, gateway } = await launch(null, { grantAllSites: true }))
+    const reservation = createServer()
+    await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve))
+    const address = reservation.address()
+    if (!address || typeof address === 'string') throw new Error('No loopback port allocated')
+    await new Promise<void>((resolve) => reservation.close(() => resolve()))
     const page = await openSetup(context)
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByLabel('Desktop address').fill(`http://127.0.0.1:${address.port}/v1`)
+    await page.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await page.getByRole('tab', { name: 'Desktop' }).click()
 
     await expect(page.getByText(/Check the desktop address in General settings/)).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)

@@ -64,9 +64,9 @@ test.describe('models and settings', () => {
     await card.getByRole('button', { name: 'Use' }).click()
     await expect(card).toContainText('Active')
     await expect(page.getByRole('status')).toHaveCount(0)
-    expect(gateway?.management.log).toContain(
-      'POST /v1/models/activate {"id":"stub-image","kind":"image"}'
-    )
+    await expect
+      .poll(() => gateway?.management.log)
+      .toContain('POST /v1/models/activate {"id":"stub-image","kind":"image"}')
     await page.screenshot({ path: 'e2e/screenshots/models-image-active.png' })
   })
 
@@ -253,8 +253,8 @@ test.describe('models and settings', () => {
 
     await menu.getByRole('menuitemradio', { name: /Gemini Flash/ }).click()
     await expect(picker).toHaveAccessibleName('Model: Gemini Flash (demo)')
-    expect(gateway?.management.log).toContain(
-      'POST /v1/models/activate {"id":"remote-gemini","kind":"text"}'
-    )
+    await expect
+      .poll(() => gateway?.management.log)
+      .toContain('POST /v1/models/activate {"id":"remote-gemini","kind":"text"}')
   })
 })

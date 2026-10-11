@@ -5,7 +5,22 @@
 // `variantIndex` says which one is shown; while a new version streams, its index is one past
 // the end until it settles. Pure: chat-state.ts calls these from the reducer.
 
-import type { Message } from './chat-types'
+import type { ChatState, Message } from './chat-types'
+
+/** Keep Desktop's branch reference with the answer, including when it becomes a version. */
+export function withDesktopConversation(
+  state: ChatState,
+  desktopConversationId: string
+): ChatState {
+  return {
+    ...state,
+    messages: state.messages.map((message) =>
+      message.role === 'assistant' && (message.streaming || !message.desktopConversationId)
+        ? { ...message, desktopConversationId }
+        : message
+    )
+  }
+}
 
 /** A version, without the bookkeeping that belongs to the message. */
 function strip(m: Message): Message {
@@ -43,10 +58,11 @@ export function showVersion(
 ): readonly Message[] {
   const m = messages[target.index]
   const version = m?.variants?.[target.version]
-  if (!m || m.streaming || !version || !m.variants) {
+  if (!m || m.streaming || !version || !m.variants || m.variantIndex === target.version) {
     return messages
   }
-  const next = [...messages]
+  // Later replies belong to the previously selected answer.
+  const next = messages.slice(0, target.index + 1)
   next[target.index] = { ...version, variants: m.variants, variantIndex: target.version }
   return next
 }
