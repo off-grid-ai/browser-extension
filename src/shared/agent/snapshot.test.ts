@@ -38,7 +38,7 @@ describe('snapshotPage', () => {
     expect(s.elements).toEqual([
       { id: 1, tag: 'a', label: 'Cart', href: 'http://localhost:3000/cart' },
       { id: 2, tag: 'input', label: 'Search', type: 'text', value: 'shoes' },
-      { id: 3, tag: 'input', label: 'Password', type: 'password' },
+      { id: 3, tag: 'input', label: 'Password', type: 'password', filled: true },
       { id: 4, tag: 'input', label: 'Remember me', type: 'checkbox', checked: true },
       { id: 5, tag: 'select', label: 'Size', value: 'M' },
       { id: 6, tag: 'button', label: 'Buy', disabled: true }
@@ -60,6 +60,50 @@ describe('snapshotPage', () => {
     expect(document.querySelector('.hide')?.hasAttribute(ID_ATTR)).toBe(false)
     snapshotPage(document, all)
     expect(document.querySelector('.hide')?.getAttribute(ID_ATTR)).toBe('2')
+  })
+
+  it('marks a control disabled by attribute, fieldset or aria-disabled', () => {
+    page(`
+      <fieldset disabled><button>In fieldset</button></fieldset>
+      <div role="button" aria-disabled="true">Custom</div>
+      <button aria-disabled="false">Live</button>`)
+    expect(snapshotPage(document, all).elements.map((e) => [e.label, e.disabled])).toEqual([
+      ['In fieldset', true],
+      ['Custom', true],
+      ['Live', undefined]
+    ])
+  })
+
+  it('says which fields are required, rejected or (for a password) filled', () => {
+    page(`
+      <input aria-label="Email" type="email" required value="not-an-email">
+      <input aria-label="Name" aria-required="true">
+      <input aria-label="Company" aria-invalid="true" value="x">
+      <input aria-label="Password" type="password" required>
+      <input aria-label="Confirm" type="password" value="s3cret">
+      <select aria-label="Country" required><option value="">-</option></select>
+      <input type="checkbox" required aria-label="Terms">
+      <button>Create Account</button>`)
+    const s = snapshotPage(document, all)
+    const state = s.elements.map(({ label, required, invalid, filled }) => ({
+      label,
+      required,
+      invalid,
+      filled
+    }))
+    expect(state).toEqual([
+      { label: 'Email', required: true, invalid: true, filled: undefined },
+      // Empty and required is shown by `required` with no value, not as invalid.
+      { label: 'Name', required: true, invalid: undefined, filled: undefined },
+      { label: 'Company', required: undefined, invalid: true, filled: undefined },
+      { label: 'Password', required: true, invalid: undefined, filled: undefined },
+      { label: 'Confirm', required: undefined, invalid: undefined, filled: true },
+      { label: 'Country', required: true, invalid: undefined, filled: undefined },
+      // Checkbox and button state is `checked` / `disabled`, not field state.
+      { label: 'Terms', required: undefined, invalid: undefined, filled: undefined },
+      { label: 'Create Account', required: undefined, invalid: undefined, filled: undefined }
+    ])
+    expect(JSON.stringify(s)).not.toContain('s3cret')
   })
 
   it('caps the element count', () => {
@@ -123,13 +167,23 @@ describe('formatSnapshot', () => {
         { id: 1, tag: 'input', type: 'checkbox', label: 'Agree', checked: false },
         { id: 2, tag: 'a', label: 'Cart', href: 'https://shop.example/cart' },
         { id: 3, tag: 'button', label: 'Buy', disabled: true },
-        { id: 4, tag: 'input', type: 'text', label: 'Q', value: 'x' }
+        {
+          id: 4,
+          tag: 'input',
+          type: 'text',
+          label: 'Q',
+          value: 'x',
+          required: true,
+          invalid: true
+        },
+        { id: 5, tag: 'input', type: 'password', label: 'P', filled: true }
       ]
     })
     expect(text).toContain('[1] input:checkbox "Agree" unchecked')
     expect(text).toContain('[2] a "Cart" -> https://shop.example/cart')
     expect(text).toContain('[3] button "Buy" disabled')
-    expect(text).toContain('[4] input:text "Q" value="x"')
+    expect(text).toContain('[4] input:text "Q" value="x" required invalid')
+    expect(text).toContain('[5] input:password "P" filled')
     expect(text).toContain('Page text:\nHello')
   })
 
@@ -150,6 +204,22 @@ describe('performAction', () => {
       label: 'Go'
     })
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('refuses to click a disabled control instead of reporting a click that did nothing', () => {
+    page(
+      `<button disabled>Create Account</button><div role="button" aria-disabled="true">Next</div>`
+    )
+    snapshotPage(document, all)
+    const onClick = vi.fn()
+    document.querySelector('div')?.addEventListener('click', onClick)
+    for (const id of [1, 2]) {
+      expect(performAction(document, { tool: 'click', id })).toMatchObject({
+        ok: false,
+        message: expect.stringContaining('is disabled, so clicking it does nothing')
+      })
+    }
+    expect(onClick).not.toHaveBeenCalled()
   })
 
   it('types with input events and can submit the form', () => {
