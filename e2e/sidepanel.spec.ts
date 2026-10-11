@@ -447,6 +447,8 @@ test.describe('side panel chat', () => {
     await page.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
     await send(page, 'first')
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+    await expect.poll(() => gateway!.chatBodies().length).toBe(1)
     const box = page.getByRole('textbox', { name: 'Message' })
     await box.fill('later')
     await box.press('Enter')
