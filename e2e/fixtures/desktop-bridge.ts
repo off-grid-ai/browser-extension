@@ -26,13 +26,13 @@ import {
 } from '../../integration-tests/fixtures/bridge/service'
 import { createStubLink } from '../../integration-tests/fixtures/desktop/stub-link'
 import { createDesktopChat } from './desktop-chat'
+import { createDesktopConversations, putDesktopConversation } from './desktop-conversations'
 import type { ChatStart } from '../../src/shared/bridge/chat'
 import { generate } from '../../integration-tests/fixtures/vault/generator'
 import { parseLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
 import { strength } from '../../integration-tests/fixtures/vault/strength'
 import { previewTotp } from '../../integration-tests/fixtures/vault/totp'
 import type { VaultRequest } from '../../src/shared/vault/protocol'
-import type { DesktopConversation } from '../../src/shared/desktop/link'
 import { createStubSettings } from '../../integration-tests/fixtures/desktop/stub-settings'
 import { createScriptedWebTask, type ScriptedWebTask } from './desktop-web-task'
 
@@ -41,14 +41,23 @@ export const PRO: BridgeFeatures = {
   chats: true,
   tools: true,
   connectors: true,
-  vault: true
+  vault: true,
+  browserTasks: false
 }
 export const FREE: BridgeFeatures = {
   pro: false,
-  chats: true,
+  chats: false,
   tools: false,
-  connectors: true,
-  vault: false
+  connectors: false,
+  vault: false,
+  browserTasks: false
+}
+
+export function desktopFeatures(features: BridgeFeatures, browserTarget: string): BridgeFeatures {
+  return {
+    ...features,
+    browserTasks: features.pro && browserTarget === 'default_browser'
+  }
 }
 
 /** The desktop's end of the live socket, for driving this browser's tabs in a test. */
@@ -79,7 +88,7 @@ export interface StubDesktopBridge {
 
 export async function createStubDesktopBridge(
   features = PRO,
-  url = 'http://127.0.0.1:7878/v1'
+  gatewayUrl = 'http://127.0.0.1:7878/v1'
 ): Promise<StubDesktopBridge> {
   const memory = new Map<string, unknown>()
   const settings = createStubSettings()
@@ -94,14 +103,15 @@ export async function createStubDesktopBridge(
     { deviceName: 'Off Grid AI Desktop' }
   )
   await demo.pair()
-  let saved: readonly PairedBrowser[] = []
+  const chats = createDesktopConversations(await demo.listConversations())
+  let browsers: readonly PairedBrowser[] = []
   const bridge: StubDesktopBridge = {
     codes: [],
     wire: [],
     chatRequests: [],
     features,
     approve: true,
-    conversations: () => demo.listConversations(),
+    conversations: () => chats.list(),
     lockVault: async () => {
       await demo.vault({ id: 'desktop-lock-01', type: 'lock' })
     },
@@ -116,9 +126,9 @@ export async function createStubDesktopBridge(
   const service = createBridgeService({
     keys: await generateKeyPair(),
     store: {
-      list: async () => saved,
+      list: async () => browsers,
       save: async (b) => {
-        saved = b
+        browsers = b
       }
     },
     confirmPairing: async (code) => {
@@ -129,31 +139,34 @@ export async function createStubDesktopBridge(
     },
     data: {
       chat: createDesktopChat({
-        demo,
-        url,
+        chats,
+        url: gatewayUrl,
         webTask: bridge.webTask,
-        requests: bridge.chatRequests
+        requests: bridge.chatRequests,
+        available: () => bridge.features.pro
       }),
       // As the desktop does: web tasks are on when Tasks > Web Use > Browser is Default browser.
-      features: () =>
-        settings.read('tasks').web.browserTarget === 'default_browser'
-          ? { ...bridge.features, browserTasks: true }
-          : bridge.features,
+      features: () => desktopFeatures(bridge.features, settings.read('tasks').web.browserTarget),
       desktopName: () => 'Off Grid AI Desktop',
-      listConversations: () => demo.listConversations(),
-      putConversation: (c) => demo.putConversation(c as DesktopConversation),
-      deleteConversation: (id) => demo.deleteConversation(id),
+      listConversations: () => chats.list(),
+      putConversation: (c) => putDesktopConversation(chats, c),
+      deleteConversation: (id) => chats.remove(id),
       listTools: () => demo.tools(),
       // web_use with the chat's tab: the desktop's web task, scripted (desktop-web-task.ts).
-      runTool: async (name, args, _browser, tabId) => {
+      runTool: async (name, args, ...context) => {
+        const [, tabId] = context
         if (name === 'web_use' && tabId !== undefined) {
           bridge.webTask.start(tabId, String(args.goal ?? ''))
-          return { ok: true, output: 'Web task started in your browser.' }
+          return {
+            ok: true,
+            output: 'Web task started in your browser.',
+            taskId: bridge.webTask.latest(0)!.taskId
+          }
         }
         return demo.runTool(name, args)
       },
       latestTask: async (_browser, since, taskId) => {
-        const task = bridge.webTask.latest(since)
+        const task = bridge.webTask.latest(since, taskId)
         return task && (taskId === undefined || task.taskId === taskId) ? task : null
       },
       stopTask: async (_browser, taskId) => bridge.webTask.stop(taskId),
@@ -162,10 +175,12 @@ export async function createStubDesktopBridge(
       writeSettings: async (section, patch) => settings.write(section, patch),
       vault: async (raw) => {
         const request = raw as VaultRequest
-        if (request.type === 'generatePassword')
+        if (request.type === 'generatePassword') {
           return { id: request.id, type: 'password', password: generate(request.spec) }
-        if (request.type === 'strength')
+        }
+        if (request.type === 'strength') {
           return { id: request.id, type: 'strength', value: strength(request.password) }
+        }
         if (request.type === 'previewTotp') {
           const code = await previewTotp(request.secret, Date.now())
           return code
@@ -174,8 +189,9 @@ export async function createStubDesktopBridge(
         }
         if (request.type === 'importCsv') {
           const parsed = parseLastPassCsv(request.text)
-          if (parsed.error)
+          if (parsed.error) {
             return { id: request.id, type: 'error', message: 'The CSV could not be read.' }
+          }
           let saved = 0
           let skipped = parsed.skipped.length
           let failed = 0
@@ -190,8 +206,11 @@ export async function createStubDesktopBridge(
               continue
             }
             const result = await demo.vault({ id: crypto.randomUUID(), type: 'create', item })
-            if (result.type === 'saved') saved++
-            else failed++
+            if (result.type === 'saved') {
+              saved++
+            } else {
+              failed++
+            }
           }
           return { id: request.id, type: 'imported', saved, skipped, failed }
         }
@@ -263,7 +282,9 @@ export async function createStubDesktopBridge(
     })
     activeSocket = ws
     ws.once('close', () => {
-      if (activeSocket !== ws) return
+      if (activeSocket !== ws) {
+        return
+      }
       activeSocket = null
       linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
     })

@@ -116,7 +116,7 @@ test.describe('agent mode', () => {
     await expect(panel.getByText('From your desktop calendar: demo events found.')).toBeVisible()
     await panel.getByRole('button', { name: 'Work done' }).click()
     await expect(panel.getByRole('list', { name: 'Tool calls' })).toContainText(
-      'Off Grid AI Desktop: calendar list events'
+      'calendar_list_events'
     )
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-tool.png' })
   })

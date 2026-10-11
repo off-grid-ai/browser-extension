@@ -2,21 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesktopChat } from '../e2e/fixtures/desktop-chat'
 import { createScriptedWebTask } from '../e2e/fixtures/desktop-web-task'
 import type { DesktopSide } from '../e2e/fixtures/desktop-bridge'
-import type { ChatRead } from '../src/shared/bridge/chat'
+import type { ChatRead, ChatRequest } from '../src/shared/bridge/chat'
 import { createStubLink } from './fixtures/desktop/stub-link'
 import { createMemoryStore } from './fixtures/desktop/kv'
 
 function harness() {
   const request = vi.fn<DesktopSide['request']>(async (op) => {
-    if (op === 'tab.adopt') return { tabId: 42 }
+    if (op === 'tab.adopt') {
+      return { tabId: 42 }
+    }
     return { text: 'textbox "Search products" [ref=e1]' }
   })
   const webTask = createScriptedWebTask(async () => ({ request, events: [] }))
-  const chat = createDesktopChat({
-    demo: createStubLink(createMemoryStore(), () => Date.now()),
+  const handler = createDesktopChat({
+    chats: createStubLink(createMemoryStore(), () => Date.now()).chats,
     url: 'http://127.0.0.1:7878/v1',
     webTask
   })
+  const chat = (value: ChatRequest) =>
+    handler(value, { id: 'browser1', name: 'Demo', publicKey: '', pairedAt: 1 })
   const start = () =>
     chat({
       action: 'start',
@@ -71,6 +75,30 @@ describe('stub Desktop stop contract', () => {
     const h = harness()
     await h.start()
     await h.chat({ action: 'stop', runId: 'test-run' })
+    await vi.advanceTimersByTimeAsync(800)
+    expect(h.request).not.toHaveBeenCalled()
+  })
+  it('keeps separate tasks and omits its internal timestamp from responses', async () => {
+    vi.useFakeTimers()
+    const h = harness()
+    h.webTask.start(41, 'demo one')
+    const first = h.webTask.latest(0)!
+    h.webTask.start(42, 'demo two')
+    const second = h.webTask.latest(0)!
+    expect(first.taskId).not.toBe(second.taskId)
+    expect(Object.keys(first).sort()).toEqual([
+      'action',
+      'phase',
+      'plan',
+      'status',
+      'steps',
+      'summary',
+      'taskId'
+    ])
+    expect(h.webTask.stop(first.taskId)).toBe(true)
+    expect(h.webTask.latest(0, first.taskId)?.status).toBe('stopped')
+    expect(h.webTask.latest(0, second.taskId)?.status).toBe('running')
+    h.webTask.stop(second.taskId)
     await vi.advanceTimersByTimeAsync(800)
     expect(h.request).not.toHaveBeenCalled()
   })

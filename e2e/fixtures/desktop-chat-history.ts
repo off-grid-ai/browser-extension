@@ -2,13 +2,17 @@ import { MAX_TURN_CHARS, type ChatStart } from '../../src/shared/bridge/chat'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
 
 export function storedHistory(input: ChatStart, prior?: DesktopConversation) {
-  if (!prior) return input.history ?? []
+  if (!prior) {
+    return input.history ?? []
+  }
   const stored = prior.turns
   if (input.branchFrom !== undefined) {
     if (input.branchFrom > stored.length) {
       throw new Error('This chat changed in Desktop. Open it again before you send.')
     }
-    if (input.branchFrom < stored.length) input.conversationId = crypto.randomUUID()
+    if (input.branchFrom < stored.length) {
+      input.conversationId = crypto.randomUUID()
+    }
     return stored.slice(0, input.branchFrom)
   }
   if (input.branch && input.history) {
@@ -27,7 +31,9 @@ export function storedHistory(input: ChatStart, prior?: DesktopConversation) {
       throw new Error('This chat changed in Desktop. Open it again before you send.')
     }
     const keep = requested.length ? start + requested.length : 0
-    if (keep < stored.length) input.conversationId = crypto.randomUUID()
+    if (!requested.length || keep < stored.length) {
+      input.conversationId = crypto.randomUUID()
+    }
     return stored.slice(0, keep)
   }
   return stored

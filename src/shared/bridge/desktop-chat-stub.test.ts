@@ -4,7 +4,7 @@ import { createDesktopChat } from '../../../e2e/fixtures/desktop-chat'
 import type { ScriptedWebTask } from '../../../e2e/fixtures/desktop-web-task'
 import type { DesktopConversation } from '../desktop/link'
 import type { StubLink } from '../../../integration-tests/fixtures/desktop/stub-link'
-import { parseChatStart, type ChatRead, type ChatStart } from './chat'
+import { parseChatStart, type ChatRead, type ChatStart, type ChatRequest } from './chat'
 const start = () =>
   parseChatStart({ runId: 'run00001', conversationId: 'chat0001', prompt: 'new', mode: 'chat' })!
 const prior: DesktopConversation = {
@@ -67,12 +67,14 @@ describe('e2e Desktop run contract', () => {
       }
     } as unknown as StubLink
     const requests: ChatStart[] = []
-    const request = createDesktopChat({
-      demo,
+    const handler = createDesktopChat({
+      chats: demo.chats,
       url: 'http://127.0.0.1:7878/v1',
       webTask: { latest: () => null } as unknown as ScriptedWebTask,
       requests
     })
+    const request = (value: ChatRequest) =>
+      handler(value, { id: 'browser1', name: 'Demo', publicKey: '', pairedAt: 1 })
     return { rows, request, requests }
   }
   afterEach(() => vi.unstubAllGlobals())
@@ -112,9 +114,13 @@ describe('e2e Desktop run contract', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init: RequestInit) => {
-        if (url.endsWith('/settings')) return new Response('{}')
+        if (url.endsWith('/settings')) {
+          return new Response('{}')
+        }
         streaming = true
-        if (kind === 'failed') return new Response('generation failed', { status: 500 })
+        if (kind === 'failed') {
+          return new Response('generation failed', { status: 500 })
+        }
         return await new Promise<Response>((_resolve, reject) => {
           init.signal?.addEventListener(
             'abort',
@@ -130,7 +136,9 @@ describe('e2e Desktop run contract', () => {
       input: { ...start(), conversationId: 'newchat01' }
     })) as ChatRead
     await vi.waitFor(() => expect(streaming).toBe(true))
-    if (kind === 'stopped') await f.request({ action: 'stop', runId: read.runId })
+    if (kind === 'stopped') {
+      await f.request({ action: 'stop', runId: read.runId })
+    }
     await vi.waitFor(async () =>
       expect(
         ((await f.request({ action: 'read', runId: read.runId, cursor: 0 })) as ChatRead).done
@@ -139,8 +147,10 @@ describe('e2e Desktop run contract', () => {
     const turns = f.rows.get('newchat01')!.turns
     expect(turns).toHaveLength(2)
     expect(turns[0]).toEqual({ role: 'user', content: 'new' })
-    if (kind === 'stopped')
+    if (kind === 'stopped') {
       expect(turns[1]).toEqual({ role: 'assistant', content: '', stopped: true })
-    else expect(turns[1]?.content.length).toBeGreaterThan(0)
+    } else {
+      expect(turns[1]?.content.length).toBeGreaterThan(0)
+    }
   })
 })
