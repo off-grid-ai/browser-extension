@@ -178,19 +178,13 @@ const DRIVER: TabDriver = {
     if (tab.id !== undefined) await showAsTaskTab(tab.id)
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
-  // The chat's tab was offered (the fence checked the offer). The task works in a copy of it, in
-  // its own labeled tab: the same page with the same sign-ins, while the user's tab stays theirs.
+  // The fence checked the offer. Work in that same tab, preserving its live page state.
   async adopt(tabId, url) {
-    const copy = await browser.tabs.duplicate(tabId)
-    const taskTab = copy?.id ?? tabId
-    // The chat's live view follows the work into the copy.
-    frameLog.follow(tabId, taskTab)
-    // In front, so the user sees it work (and its live view can be captured); the panel keeps
-    // showing the chat that started it (task-tabs.ts).
+    const taskTab = tabId
+    // Keep the original tab's group and show the work beside its chat.
     const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
     await browser.storage.session.set({ [TASK_TABS_KEY]: withTaskTab(saved, taskTab, tabId) })
     await browser.tabs.update(taskTab, { active: true })
-    await showAsTaskTab(taskTab)
     if (url) {
       const loaded = waitForLoad(taskTab, SETTLE_MS)
       await browser.tabs.update(taskTab, { url })

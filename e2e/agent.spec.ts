@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
-import type { StubGateway } from './fixtures/gateway'
+import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import { launch, pageWithPanel, pairPanel, send } from './fixtures/extension'
 
 // Agent mode on a real tab: the panel (in its own window, as a detached panel would be)
@@ -15,16 +15,21 @@ test.describe('agent mode', () => {
     await gateway?.close()
   })
 
-  test('with the desktop paired, a web task goes to its web_use, in its own labeled tab, step by step', async () => {
-    // Asked for: "why isn't it just using what OGAD does?" With the desktop paired, Agent mode is
-    // its web_use: it plans and does the task in a copy of the chat's tab (same page, same
-    // sign-ins), grouped as "Off Grid AI" so it is plain which tab it drives; the panel shows it
-    // as OGAM does (one Web Use row, live view, step replay) and answers with its result.
-    ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
+  test('with the desktop paired, web_use works in the original tab and keeps its chat', async () => {
+    gateway = await startStubGateway('agent', 17880)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
     const { page: shop, panel } = await pageWithPanel(
       context,
-      'http://127.0.0.1:7878/pages/shop.html'
+      'http://127.0.0.1:17880/pages/shop.html'
     )
+    await panel.getByRole('tab', { name: 'General' }).click()
+    await panel.getByLabel('Desktop address').fill(gateway.url)
+    await panel.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
     await pairPanel(panel)
     gateway!.desktop.webTask.pace.stepMs = 900
     const tabsBefore = context.pages().length
@@ -32,9 +37,8 @@ test.describe('agent mode', () => {
     // Agent is on by default once the model calls tools.
 
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
-    const opened = context.waitForEvent('page')
     await send(panel, 'Search this store for boots')
-    const taskTab = await opened
+    const taskTab = shop
 
     // OGAM's task row: one line saying what it is doing, the tab's live view, and Stop.
     const card = panel.getByTestId('task-chat-card')
@@ -70,14 +74,14 @@ test.describe('agent mode', () => {
     await panel.screenshot({ path: 'e2e/screenshots/agent-desktop-web-use-replay.png' })
     await card.getByTestId('task-session-open-fullscreen').click()
     await panel.getByRole('button', { name: 'Close full screen' }).click()
-    // It worked in one tab of its own, labeled, and left the user's tab as it was.
-    expect(context.pages().length).toBe(tabsBefore + 1)
-    await expect(shop.getByText('Results for boots')).toHaveCount(0)
+    // The original page changed; no duplicate tab or new tab group was created.
+    expect(context.pages().length).toBe(tabsBefore)
+    await expect(shop.getByText('Results for boots')).toBeVisible()
     const [worker] = context.serviceWorkers()
     const groups = await worker!.evaluate(async () =>
       (await chrome.tabGroups.query({})).map((g) => g.title)
     )
-    expect(groups).toContain('Off Grid AI')
+    expect(groups).not.toContain('Off Grid AI')
     // The browser sends no model request for an agent task; Desktop owns execution.
     expect(gateway?.chatBodies()).toHaveLength(0)
     // That next step is the placeholder, and Tab takes it.
