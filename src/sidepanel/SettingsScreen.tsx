@@ -56,6 +56,7 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
 ]
 
 export interface SettingsScreenProps {
+  readonly setupOnly?: boolean
   readonly onBack: () => void
   readonly prefs: Prefs
   readonly onPrefs: (change: Partial<Prefs>) => void
@@ -63,18 +64,20 @@ export interface SettingsScreenProps {
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
-  const [tab, setTab] = useState<Tab>('text')
+  const [tab, setTab] = useState<Tab>(props.setupOnly ? 'desktop' : 'text')
   const tabsId = useId()
   const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(
     new URL(configuredGateway(props.prefs.desktopAddress)).hostname
   )
   return (
-    <Screen title="Settings" onBack={props.onBack}>
+    <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
       <div className="og-settings-tabs px-3 pt-3">
         <PillTabs
           label="Settings section"
           idBase={tabsId}
-          tabs={TABS}
+          tabs={
+            props.setupOnly ? TABS.filter((t) => t.id === 'desktop' || t.id === 'general') : TABS
+          }
           value={tab}
           onChange={setTab}
         />

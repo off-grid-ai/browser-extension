@@ -1,3 +1,4 @@
+import { parseGeneratorSpec } from './generator-spec'
 // Vault native-messaging protocol: frame validators for both directions.
 //
 // Extension -> desktop frames are validated too (parseRequest), so the desktop bridge can
@@ -62,6 +63,23 @@ const bare =
   (_o, id) => ({ id, type })
 
 const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
+  generatePassword: (o, id) => {
+    const spec = parseGeneratorSpec(o.spec)
+    return spec ? { id, type: 'generatePassword', spec } : null
+  },
+  strength: (o, id) =>
+    typeof o.password === 'string' && o.password.length <= 4096
+      ? { id, type: 'strength', password: o.password }
+      : null,
+  importCsv: (o, id) =>
+    typeof o.text === 'string' && o.text.length <= 500_000
+      ? { id, type: 'importCsv', text: o.text }
+      : null,
+  exportCsv: (_o, id) => ({ id, type: 'exportCsv' }),
+  previewTotp: (o, id) =>
+    typeof o.secret === 'string' && o.secret.length <= 4096
+      ? { id, type: 'previewTotp', secret: o.secret }
+      : null,
   hello: (o, id) =>
     o.version === VAULT_PROTOCOL_VERSION && isNonEmptyString(o.extensionId)
       ? { id, type: 'hello', version: VAULT_PROTOCOL_VERSION, extensionId: o.extensionId }
@@ -134,6 +152,32 @@ export function parseRequest(raw: unknown): VaultRequest | null {
 type ResParser = (o: Obj, id: string) => VaultResponse | null
 
 const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
+  password: (o, id) =>
+    typeof o.password === 'string' && o.password.length <= 4096
+      ? { id, type: 'password', password: o.password }
+      : null,
+  strength: (o, id) => {
+    const v = asObject(o.value)
+    return v &&
+      isInt(v.score, 0, 4) &&
+      typeof v.label === 'string' &&
+      typeof v.entropyBits === 'number' &&
+      Number.isFinite(v.entropyBits)
+      ? {
+          id,
+          type: 'strength',
+          value: { score: v.score as 0 | 1 | 2 | 3 | 4, label: v.label, entropyBits: v.entropyBits }
+        }
+      : null
+  },
+  imported: (o, id) =>
+    isInt(o.saved, 0, 10000) && isInt(o.skipped, 0, 10000) && isInt(o.failed, 0, 10000)
+      ? { id, type: 'imported', saved: o.saved, skipped: o.skipped, failed: o.failed }
+      : null,
+  exported: (o, id) =>
+    typeof o.text === 'string' && isInt(o.count, 0, 10000)
+      ? { id, type: 'exported', text: o.text, count: o.count }
+      : null,
   status: (o, id) => {
     const state = VAULT_STATES.find((s) => s === o.state)
     return state === undefined ? null : { id, type: 'status', state }
@@ -215,6 +259,11 @@ export function parseResponse(raw: unknown): VaultResponse | null {
 
 /** The success response type each request expects. Single source of truth for ResponseMap. */
 export const EXPECTED_RESPONSE: Readonly<Record<VaultRequestType, VaultResponseType>> = {
+  generatePassword: 'password',
+  strength: 'strength',
+  importCsv: 'imported',
+  exportCsv: 'exported',
+  previewTotp: 'totp',
   hello: 'status',
   status: 'status',
   requestUnlock: 'status',

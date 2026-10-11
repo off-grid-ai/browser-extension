@@ -10,6 +10,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
+import { usePairing } from './DesktopPairing'
+import { SettingsScreen } from './SettingsScreen'
+import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
@@ -34,6 +37,27 @@ import type { ChatMode } from '@shared/messaging/port'
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
 export function Panel() {
+  const { state, refresh } = usePairing()
+  const [prefs, setPrefs] = usePrefs()
+  useEffect(() => {
+    const timer = setInterval(() => void refresh(), 2000)
+    return () => clearInterval(timer)
+  }, [refresh])
+  if (!state?.paired || !state.features?.pro) {
+    return (
+      <SettingsScreen
+        setupOnly
+        onBack={closePanel}
+        prefs={prefs}
+        onPrefs={setPrefs}
+        chatCount={0}
+      />
+    )
+  }
+  return <ChatPanel />
+}
+
+function ChatPanel() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')

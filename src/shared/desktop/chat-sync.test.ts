@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LIBRARY_KEY, parseLibrary, type ChatLibrary } from '../chat/library'
 import type { PersistedTurn } from '../chat/persisted'
 import { exclusive, type Exclusive } from '../storage/lock'
-import { DesktopLinkError, type DesktopConversation } from './link'
+import { type DesktopConversation } from './link'
 import { DELETED_KEY, ORIGINS_KEY, parseDeleted } from './merge'
 import {
   applyLibraryChange,
@@ -115,10 +115,10 @@ describe('chat sync and library changes', () => {
 
     expect(mem.library().chats.find((c) => c.id === 'chat-1')?.turns).toEqual([question, answer])
     const sent = desk.puts.filter((c) => c.id === 'chat-1')
-    expect(sent.at(-1)?.turns.map((t) => t.content)).toEqual([question.content, answer.content])
+    expect(sent).toEqual([])
   })
 
-  it('merges the desktop list in and sends what it lacks', async () => {
+  it('merges Desktop chats without uploading cached transcripts', async () => {
     const { mem, desk, sync } = setup(
       { [LIBRARY_KEY]: library({ id: 'local-1', turns: [question], at: 10 }) },
       fakeDesktop([
@@ -136,7 +136,7 @@ describe('chat sync and library changes', () => {
     expect(pulled.library.chats.map((c) => c.id)).toEqual(['desk-1', 'local-1'])
     expect(pulled.origins).toEqual({ 'desk-1': 'desktop', 'local-1': 'browser' })
     expect(mem.origins()).toEqual(pulled.origins)
-    expect(desk.puts.map((c) => c.id)).toEqual(['local-1'])
+    expect(desk.puts).toEqual([])
   })
 
   it('without a desktop, a pull is the local library and nothing is sent', async () => {
@@ -199,7 +199,7 @@ describe('a delete while an upload is on its way', () => {
     )
     const save: LibraryChange = { kind: 'save', id: 'chat-d', turns: [question, answer], at: 20 }
     await sync.change(save)
-    const uploading = sync.share(save)
+    const uploading = sync.share({ kind: 'rename', id: 'chat-d', title: 'Renamed', at: 21 })
     await putReached
 
     const remove: LibraryChange = { kind: 'remove', id: 'chat-d' }
@@ -214,52 +214,34 @@ describe('a delete while an upload is on its way', () => {
   })
 })
 
-describe('an edit the desktop refuses', () => {
-  it('stays local, is sent again, and is not overwritten by a newer desktop copy', async () => {
-    const edited: PersistedTurn = { role: 'user', content: 'What is synthetic data, briefly?' }
-    const desktopCopy = (updatedAt: number, extra: PersistedTurn[] = []): DesktopConversation => ({
-      id: 'chat-e',
-      title: 'chat-e',
-      createdAt: 1,
-      updatedAt,
-      origin: 'browser',
-      turns: [question, answer, ...extra]
-    })
-    const desk = fakeDesktop([desktopCopy(90)])
-    let refuse = true
-    const put = desk.link.putConversation
-    desk.link.putConversation = async (c) => {
-      if (refuse) {
-        throw new DesktopLinkError('conflict', 'conflict')
+describe('Desktop authority', () => {
+  it('replaces a newer local transcript without uploading it', async () => {
+    const desk = fakeDesktop([
+      {
+        id: 'chat-e',
+        title: 'Desktop',
+        createdAt: 1,
+        updatedAt: 90,
+        origin: 'browser',
+        turns: [question, answer]
       }
-      return put(c)
-    }
+    ])
     const { mem, sync } = setup(
-      { [LIBRARY_KEY]: library({ id: 'chat-e', turns: [edited], at: 100 }) },
+      {
+        [LIBRARY_KEY]: library({
+          id: 'chat-e',
+          turns: [{ role: 'user', content: 'Stale edit' }],
+          at: 100
+        })
+      },
       desk
     )
     await sync.pull()
-    expect(mem.library().chats[0]?.turns).toEqual([edited])
-
-    // The chat goes on on the desktop: its copy is now newer than the refused edit.
-    const later = setup(
-      { [LIBRARY_KEY]: mem.library(), ...mem.raw() },
-      fakeDesktop([desktopCopy(120, [{ role: 'user', content: 'Desktop follow-up' }])])
-    )
-    later.desk.link.putConversation = desk.link.putConversation
-    await later.sync.pull()
-    expect(later.mem.library().chats[0]?.turns).toEqual([edited])
-
-    // Once the desktop takes the edit, the chat syncs as usual again.
-    refuse = false
-    await later.sync.pull()
-    expect(desk.puts.at(-1)?.turns).toEqual([edited])
-    const after = setup(
-      { [LIBRARY_KEY]: later.mem.library(), ...later.mem.raw() },
-      fakeDesktop([desktopCopy(200, [{ role: 'user', content: 'Newer on the desktop' }])])
-    )
-    await after.sync.pull()
-    expect(after.mem.library().chats[0]?.turns.at(-1)?.content).toBe('Newer on the desktop')
+    expect(mem.library().chats[0]?.turns).toEqual([question, answer])
+    expect(desk.puts).toEqual([])
+    await sync.change({ kind: 'rename', id: 'chat-e', title: 'Renamed', at: 101 })
+    await sync.share({ kind: 'rename', id: 'chat-e', title: 'Renamed', at: 101 })
+    expect(desk.puts[0]).toMatchObject({ title: 'Renamed', turns: [] })
   })
 })
 
@@ -267,11 +249,11 @@ describe('a desktop round trip', () => {
   it('keeps a generated image the desktop does not store', async () => {
     const image = 'data:image/png;base64,c3ludGhldGlj'
     const drawn: PersistedTurn = { role: 'assistant', content: '', image, generationMs: 1200 }
-    const { mem, desk, sync } = setup({})
+    const { mem, sync } = setup({})
     await sync.change({ kind: 'save', id: 'chat-img', turns: [question, drawn], at: 10 })
     await sync.share({ kind: 'save', id: 'chat-img', turns: [], at: 10 })
     // The desktop keeps role and content only, then the chat goes on there.
-    const kept = desk.puts.at(-1)!
+    const kept = { ...mem.library().chats[0]!, origin: 'browser' as const }
     const later: DesktopConversation = {
       ...kept,
       updatedAt: 40,

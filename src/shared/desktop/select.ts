@@ -1,5 +1,4 @@
-// Which desktop link answers: the paired bridge when Off Grid AI Desktop offers one, the demo
-// desktop only when the user turned it on, otherwise an honest "not available" link.
+// Uses the paired Desktop bridge, or reports that Desktop is unavailable.
 //
 // Callers keep one DesktopLink; this decides per call, so starting or updating the desktop
 // takes effect without reloading the extension. The probe result is cached briefly so a
@@ -16,9 +15,6 @@ export const UNAVAILABLE_MESSAGE =
 
 export interface SelectOptions {
   readonly bridge: DesktopLink
-  /** The demo desktop, built on first use. */
-  readonly demo: () => DesktopLink
-  readonly demoEnabled: () => Promise<boolean>
   readonly bridgeUp: () => Promise<boolean>
   readonly deviceName: string
 }
@@ -68,6 +64,9 @@ export function unavailableLink(deviceName: string): DesktopLink {
       deviceName,
       desktopName: 'Off Grid AI Desktop'
     }),
+    startChat: refuse,
+    readChat: refuse,
+    stopChat: async () => false,
     pair: () => Promise.reject(new Error(UNAVAILABLE_MESSAGE)),
     vault: async (request) => ({ id: request.id, type: 'denied', reason: 'desktop_unavailable' }),
     listConversations: async () => [],
@@ -87,25 +86,23 @@ export function unavailableLink(deviceName: string): DesktopLink {
 
 export function createSelectingLink(opts: SelectOptions): DesktopLink {
   const none = unavailableLink(opts.deviceName)
-  let demo: DesktopLink | null = null
   const pick = async (): Promise<DesktopLink> => {
     if (await opts.bridgeUp()) {
       return opts.bridge
     }
-    if (await opts.demoEnabled()) {
-      demo ??= opts.demo()
-      return demo
-    }
     return none
   }
   return {
+    startChat: async (input) => (await pick()).startChat(input),
+    readChat: async (id, cursor) => (await pick()).readChat(id, cursor),
+    stopChat: async (id) => (await pick()).stopChat(id),
     state: async () => (await pick()).state(),
     pair: async () => (await pick()).pair(),
     vault: async (request) => (await pick()).vault(request),
     listConversations: async () => (await pick()).listConversations(),
     putConversation: async (c) => (await pick()).putConversation(c),
     deleteConversation: async (id) => (await pick()).deleteConversation(id),
-    tools: async () => (await pick()).tools(),
+    tools: async (task) => (await pick()).tools(task),
     runTool: async (name, args, tabId) => (await pick()).runTool(name, args, tabId),
     latestTask: async (since, taskId) => (await pick()).latestTask(since, taskId),
     stopTask: async (taskId) => (await pick()).stopTask(taskId),

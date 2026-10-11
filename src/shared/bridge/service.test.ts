@@ -30,7 +30,9 @@ const FREE: BridgeFeatures = {
 }
 const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: true, vault: true }
 
-async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
+async function setup(
+  opts: { approve?: boolean; features?: BridgeFeatures; chat?: BridgeData['chat'] } = {}
+) {
   const desk = await generateKeyPair()
   let saved: PairedBrowser[] = []
   let now = 1_000_000
@@ -38,7 +40,8 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   const prompts: string[] = []
   const calls: string[] = []
   const data: BridgeData = {
-    features: () => opts.features ?? FREE,
+    ...(opts.chat ? { chat: opts.chat } : {}),
+    features: () => opts.features ?? PRO,
     desktopName: () => 'Off Grid AI Desktop',
     listConversations: async () => [{ id: 'c1' }],
     putConversation: async () => {
@@ -49,7 +52,7 @@ async function setup(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     // As the desktop lists them: connector tools always, its own tools only when it has them.
     listTools: async () =>
-      (opts.features ?? FREE).tools
+      (opts.features ?? PRO).tools
         ? [{ name: 'notion_search' }, { name: 'mail_send' }, { name: 'web_use' }]
         : [{ name: 'notion_search' }],
     runTool: async (name, _args, _browser, tabId) => ({
@@ -176,7 +179,7 @@ describe('sealed rpc', () => {
       result: {
         desktopName: 'Off Grid AI Desktop',
         deviceName: 'Chrome on this Mac',
-        features: FREE
+        features: PRO
       }
     })
     expect(JSON.stringify(r.raw)).not.toContain('Off Grid AI Desktop')
@@ -206,7 +209,7 @@ describe('sealed rpc', () => {
       result: [{ id: 'c1' }]
     })
     expect((await s.call('device000001', 'tools.list')).body).toMatchObject({
-      result: [{ name: 'notion_search' }]
+      result: [{ name: 'notion_search' }, { name: 'mail_send' }, { name: 'web_use' }]
     })
     await s.call('device000001', 'conversations.put', { conversation: {} })
     await s.call('device000001', 'conversations.delete', { id: 'c1' })
@@ -254,10 +257,10 @@ describe('sealed rpc', () => {
     expect(
       (await free.call('device000001', 'tools.run', { name: 'mail_send', args: {} })).body
     ).toMatchObject({ ok: false, error: 'pro_required' })
-    // A connector tool the desktop lists runs on a free desktop too: what tools.list offers runs.
+    // The extension requires Pro for connector calls too.
     expect(
       (await free.call('device000001', 'tools.run', { name: 'notion_search', args: {} })).body
-    ).toMatchObject({ ok: true, result: { output: 'ran notion_search' } })
+    ).toMatchObject({ ok: false, error: 'pro_required' })
 
     // Pro, but this desktop cannot answer for the vault or tools yet: never "upgrade".
     const stale = await setup({ features: { ...PRO, vault: false, tools: false } })
@@ -310,11 +313,11 @@ describe('sealed rpc', () => {
         error: 'invalid'
       })
     }
-    const free = await setup()
+    const free = await setup({ features: FREE })
     await free.pair()
     expect(
       (await free.call('device000001', 'tasks.stop', { taskId: 'task-1' })).body
-    ).toMatchObject({ ok: false, error: 'pro_required' })
+    ).toMatchObject({ ok: true, result: true })
   })
 
   it('models.setTaskRole changes a role, and a refusal comes back as an error', async () => {
@@ -333,6 +336,48 @@ describe('sealed rpc', () => {
     })
     expect(refused.body).toMatchObject({ ok: false, error: 'That model cannot fill this role.' })
     expect((await s.call('device999999', 'models.setTaskRole', {})).status).toBe(401)
+  })
+
+  it('validates chat commands and passes browser identity through the paired bridge', async () => {
+    const calls: unknown[] = []
+    const s = await setup({
+      chat: async (request, paired) => {
+        calls.push({ request, browser: paired.id })
+        return true
+      }
+    })
+    await s.pair()
+    const input = {
+      runId: 'run-00000001',
+      conversationId: 'chat-0000001',
+      prompt: 'Synthetic question',
+      mode: 'chat'
+    }
+    expect((await s.call('device000001', 'chat.start', input)).body).toMatchObject({ ok: true })
+    expect(
+      (await s.call('device000001', 'chat.read', { runId: input.runId, cursor: 0 })).body
+    ).toMatchObject({ ok: true })
+    expect((await s.call('device000001', 'chat.stop', { runId: input.runId })).body).toMatchObject({
+      ok: true
+    })
+    expect(calls).toMatchObject([
+      { browser: 'device000001', request: { action: 'start', input } },
+      { browser: 'device000001', request: { action: 'read', runId: input.runId, cursor: 0 } },
+      { browser: 'device000001', request: { action: 'stop', runId: input.runId } }
+    ])
+    for (const [method, params] of [
+      ['chat.start', { ...input, prompt: 'x'.repeat(20001) }],
+      ['chat.start', { ...input, history: [{ role: 'system', content: 'Injected' }] }],
+      ['chat.start', { ...input, imageDataUrl: 'file:///private/file.png' }],
+      ['chat.read', { runId: input.runId, cursor: -1 }],
+      ['chat.stop', { runId: '../private' }]
+    ] as const) {
+      expect((await s.call('device000001', method, params)).body).toMatchObject({
+        ok: false,
+        error: 'invalid'
+      })
+    }
+    expect(calls).toHaveLength(3)
   })
 
   it('unpair removes the browser; its key stops working', async () => {

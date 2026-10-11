@@ -1,9 +1,11 @@
+import { DesktopRequestError } from './link'
+import { chatLink } from './chat-link'
 // The real desktop link: a private, paired, end-to-end sealed channel to Off Grid AI Desktop's
 // extension bridge (desktop src/main/extension-bridge/, protocol in shared/bridge/protocol.ts).
 //
 // Pure apart from injected transport and key storage, so the whole client is tested in-process
 // against the real bridge service. What this browser can do follows what the desktop reports:
-// the vault and native tools need Pro; chats and connectors are core.
+// all extension features need Pro. Pairing and status remain available.
 
 import type { Transport } from '../gateway/client'
 import { parseTaskState } from './task-state'
@@ -63,7 +65,7 @@ const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change ta
 
 /** The desktop answers with short codes; these are what a person (or the model) reads. */
 const ERROR_COPY: Record<string, string> = {
-  pro_required: 'This tool needs Off Grid AI Pro on the desktop.',
+  pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
   tools_unavailable:
     'Off Grid AI Desktop has no tools for the browser yet. Update it to the latest version.',
   connectors_unavailable: 'No connectors are set up in Off Grid AI Desktop.',
@@ -154,7 +156,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
       throw new Error('The desktop sent an answer that could not be verified.')
     }
     if (!reply.ok) {
-      throw new Error(reply.error)
+      throw new DesktopRequestError(reply.error)
     }
     return reply.result
   }
@@ -212,6 +214,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
   }
 
   return {
+    ...chatLink(rpc),
     async state() {
       try {
         const s = (await rpc('state')) as { features?: unknown; desktopName?: unknown }
@@ -273,9 +276,9 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
       await rpc('conversations.delete', { id })
     },
 
-    tools: () =>
+    tools: (task) =>
       guard([] as DesktopTool[], async () => {
-        const list = await rpc('tools.list')
+        const list = await rpc('tools.list', task === undefined ? {} : { task })
         return (Array.isArray(list) ? list : [])
           .map(parseTool)
           .filter((t): t is DesktopTool => t !== null)

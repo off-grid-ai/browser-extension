@@ -115,7 +115,7 @@ describe('deleteChat / renameChat', () => {
     const remote = lib.chats.map((c) => ({ ...c, origin: 'browser' as const }))
     expect(chatsToPush(renamed, remote).map((c) => c.id)).toEqual(['a'])
     expect(mergeLibrary(renamed, remote).library.chats.find((c) => c.id === 'a')?.title).toBe(
-      'Synthetic title'
+      lib.chats.find((c) => c.id === 'a')?.title
     )
   })
 

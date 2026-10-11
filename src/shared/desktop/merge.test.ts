@@ -65,12 +65,12 @@ describe('mergeLibrary', () => {
     expect(origins.x).toBe('browser')
   })
 
-  it('keeps the local copy when it is newer or tied, but reports the remote origin', () => {
+  it('uses Desktop content even when the local timestamp is newer or tied', () => {
     for (const remoteAt of [5, 10]) {
       const { library, origins } = mergeLibrary(lib(chat('x', 10, 'mine')), [
         remote('x', remoteAt, { title: 'theirs' })
       ])
-      expect(library.chats[0]?.title).toBe('mine')
+      expect(library.chats[0]?.title).toBe('theirs')
       expect(origins.x).toBe('desktop')
     }
   })
@@ -145,7 +145,7 @@ describe('planSync', () => {
     const deleted = rememberDeleted(parseDeleted(undefined), ['gone'], true)
     const plan = planSync(local, theirs, { deleted })
     expect(plan.library.chats.map((c) => c.id)).toEqual(['kept'])
-    expect(plan.push.map((c) => c.id)).toEqual(['kept'])
+    expect(plan.push).toEqual([])
   })
 })
 

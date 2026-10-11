@@ -1,10 +1,4 @@
-// Merging the desktop's conversations into the extension's chat library.
-//
-// The library (src/shared/chat/library.ts) stays the extension's source of truth for what
-// the panel shows; this folds the desktop's list into it. Union by id, the newer
-// `updatedAt` wins (the local copy on a tie, since it is the one being edited), and the
-// library's caps still hold. StoredChat has no origin field and library.ts is not changed
-// for it, so origins come back in a separate map keyed by chat id.
+// Desktop owns stored transcripts. The browser keeps a bounded display cache.
 
 import {
   parseLibrary,
@@ -113,7 +107,7 @@ function withLocalDetails(
 ): PersistedTurn[] {
   return theirs.map((t, i) => {
     const own = mine[i]
-    return own && own.role === t.role && own.content === t.content ? { ...t, ...own } : t
+    return own && own.role === t.role && own.content === t.content ? { ...own, ...t } : t
   })
 }
 
@@ -129,13 +123,12 @@ function toStoredChat(c: DesktopConversation, mine?: StoredChat): StoredChat {
 
 /**
  * Union of the local library and the desktop's list. Pure; neither input is modified.
- * `refused`: chats whose local edit the desktop refused (REFUSED_KEY). Their local copy stays,
- * whatever the desktop holds, until the desktop takes it.
+ * Desktop content always wins for a known ID. Browser-only display details can survive.
  */
 export function mergeLibrary(
   local: ChatLibrary,
   remote: readonly DesktopConversation[],
-  refused: readonly string[] = []
+  _refused: readonly string[] = []
 ): MergeResult {
   const byId = new Map<string, StoredChat>(local.chats.map((c) => [c.id, c]))
   const remoteOrigin = new Map<string, ConversationOrigin>()
@@ -146,9 +139,7 @@ export function mergeLibrary(
     }
     remoteOrigin.set(c.id, c.origin)
     const mine = byId.get(c.id)
-    if (mine === undefined || (c.updatedAt > mine.updatedAt && !refused.includes(c.id))) {
-      byId.set(c.id, toStoredChat(c, mine))
-    }
+    byId.set(c.id, toStoredChat(c, mine))
   }
   const chats = capChats([...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt))
   const origins: Record<string, ConversationOrigin> = {}
@@ -243,7 +234,7 @@ export function markRefused(refused: readonly string[], id: string, isRefused: b
 /**
  * One sync, decided against the deletions and refused edits known now. A chat deleted while the
  * desktop's list was on its way stays deleted: it is left out of the local library, out of what
- * came back, and out of what is sent back. A refused edit stays local and is sent again.
+ * came back, and out of what is sent back. Cached turns are never uploaded.
  */
 export function planSync(
   local: ChatLibrary,
@@ -255,6 +246,6 @@ export function planSync(
   const theirs = withoutDeleted(remote, deleted)
   return {
     ...mergeLibrary(kept, theirs, refused),
-    push: chatsToPush(kept, theirs, refused)
+    push: []
   }
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../gateway/client'
-import { createStubLink } from './stub-link'
 import type { DesktopLink } from './link'
 import {
   cached,
@@ -13,14 +12,6 @@ import {
 const reply = (status: number, text: string): Transport => ({
   request: async () => ({ ok: status < 300, status, text: async () => text, async *stream() {} })
 })
-
-function memoryStore() {
-  const m = new Map<string, unknown>()
-  return {
-    get: async (k: string) => m.get(k),
-    set: async (k: string, v: unknown) => void m.set(k, v)
-  }
-}
 
 const bridge = (): DesktopLink => ({
   ...unavailableLink('b'),
@@ -63,24 +54,18 @@ describe('cached', () => {
 })
 
 describe('createSelectingLink', () => {
-  const opts = (up: boolean, demoOn: boolean) => ({
+  const opts = (up: boolean) => ({
     bridge: bridge(),
-    demo: () => createStubLink(memoryStore(), Date.now),
     bridgeUp: async () => up,
-    demoEnabled: async () => demoOn,
     deviceName: 'Chrome'
   })
 
   it('uses the bridge whenever the desktop offers one', async () => {
-    expect((await createSelectingLink(opts(true, true)).state()).mode).toBe('sync')
-  })
-
-  it('uses the demo desktop only when turned on', async () => {
-    expect((await createSelectingLink(opts(false, true)).state()).mode).toBe('stub')
+    expect((await createSelectingLink(opts(true)).state()).mode).toBe('sync')
   })
 
   it('otherwise says the desktop is unavailable, and refuses honestly', async () => {
-    const link = createSelectingLink(opts(false, false))
+    const link = createSelectingLink(opts(false))
     expect(await link.state()).toMatchObject({ mode: 'unavailable', paired: false })
     expect(await link.vault({ id: 'v1', type: 'status' })).toEqual({
       id: 'v1',
@@ -106,7 +91,7 @@ describe('createSelectingLink', () => {
 
   it('switches to the bridge as soon as the desktop starts', async () => {
     let up = false
-    const link = createSelectingLink({ ...opts(false, false), bridgeUp: async () => up })
+    const link = createSelectingLink({ ...opts(false), bridgeUp: async () => up })
     expect((await link.state()).mode).toBe('unavailable')
     up = true
     expect((await link.state()).mode).toBe('sync')
