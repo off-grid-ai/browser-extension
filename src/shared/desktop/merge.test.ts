@@ -60,7 +60,12 @@ describe('mergeLibrary', () => {
     const { library, origins } = mergeLibrary(lib(chat('x', 10, 'old title')), [
       remote('x', 20, { title: 'new title', origin: 'browser' })
     ])
-    expect(library.chats).toEqual([{ ...chat('x', 20, 'new title') }])
+    expect(library.chats).toEqual([
+      {
+        ...chat('x', 20, 'new title'),
+        turns: turns.map((t, desktopTurnIndex) => ({ ...t, desktopTurnIndex }))
+      }
+    ])
     expect(origins.x).toBe('browser')
   })
 
@@ -147,7 +152,10 @@ describe('conversions', () => {
   it('toDesktopConversation round-trips through parseConversation', () => {
     const c = toDesktopConversation(chat('x', 3), 'browser')
     expect(c).toEqual({ ...chat('x', 3), origin: 'browser' })
-    expect(parseConversation(c)).toEqual(c)
+    expect(parseConversation(c)).toEqual({
+      ...c,
+      turns: turns.map((t, desktopTurnIndex) => ({ ...t, desktopTurnIndex }))
+    })
   })
 
   it('parseConversation rejects non-objects and bad origins', () => {

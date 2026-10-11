@@ -7,6 +7,7 @@ import type { TaskFrame, TaskGuidanceResult, TaskView } from '@shared/agent/task
 export interface Message {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  readonly desktopTurnIndex?: number
   /** Desktop's saved branch containing this answer. Display/navigation metadata only. */
   readonly desktopConversationId?: string
   /** Set when this assistant turn ended in a failure. */

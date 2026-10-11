@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { portFrame, type ChatEvent } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
 import { createChatSessions, tabIdOf, type SessionDeps } from './chat-sessions'
+import { MAX_PROMPT_CHARS } from '@shared/bridge/chat'
 import { historyFor, initialState, reduce } from './chat-state'
 
 /** A fake worker link per tab: records what was posted, and lets a test push events back. */
@@ -55,14 +56,14 @@ describe('chat sessions, one per tab', () => {
     h.sessions.open('1', {
       id: 'original-chat',
       turns: [
-        { role: 'user', content: 'Question' },
-        { role: 'assistant', content: 'First answer' }
+        { role: 'user', content: 'Question', desktopTurnIndex: 0 },
+        { role: 'assistant', content: 'First answer', desktopTurnIndex: 1 }
       ]
     })
     const original = h.sessions.get('1').state
     h.sessions.start(
       '1',
-      { prompt: 'Question', model: 'm', history: [], branch: true },
+      { prompt: 'Question', model: 'm', branch: true, branchFrom: 0 },
       reduce(original, { type: 'again' })
     )
     h.links[0]!.emit({ type: 'identity', conversationId: 'regenerated-chat' })
@@ -85,12 +86,10 @@ describe('chat sessions, one per tab', () => {
         type: 'start',
         conversationId: 'original-chat',
         branch: true,
-        history: [
-          { role: 'user', content: 'Question' },
-          { role: 'assistant', content: 'First answer' }
-        ]
+        branchFrom: 2
       }
     })
+    expect((h.links[0]!.posted.at(-1) as { frame: object }).frame).not.toHaveProperty('history')
     h.links[0]!.emit({ type: 'identity', conversationId: 'continued-chat' })
     h.sessions.edit('1', { type: 'show', index: 1, version: 1 })
     expect(h.bound['1']).toBe('continued-chat')
@@ -321,4 +320,13 @@ it('drops stale identity, resume, deltas and stop errors on a reused panel port'
   link.emit(delta('second reply'))
   link.emit({ type: 'done' })
   expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('second reply')
+})
+
+describe('prompt limits', () => {
+  it('does not post an over-long prompt', () => {
+    const h = harness()
+    sendIn(h, '1', 'x'.repeat(MAX_PROMPT_CHARS + 1))
+    expect(h.links).toHaveLength(0)
+    expect(h.sessions.get('1').chatId).toBeNull()
+  })
 })

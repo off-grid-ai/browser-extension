@@ -1,3 +1,4 @@
+import { promptIndex } from '@shared/desktop/turn-index'
 import { runAddresses } from '@shared/desktop/run-addresses'
 import { exclusive } from '@shared/storage/lock'
 import { runFailure } from '@shared/desktop/run-failure'
@@ -94,6 +95,9 @@ export async function runDesktopChat(
     frameLog.watch(tabId)
   }
   try {
+    if (command.branch && command.branchFrom === undefined) {
+      throw new Error('This chat changed in Desktop. Open it again before you send.')
+    }
     // Remember only the run's address. The transcript and run state are in Desktop.
     previous = await addresses.set(conversationId, runId)
     await holdLinkFor(async () => {
@@ -103,7 +107,8 @@ export async function runDesktopChat(
         prompt: command.prompt,
         mode: command.mode ?? 'chat',
         branch: command.branch,
-        history: command.history ? [...command.history] : undefined,
+        branchFrom: command.branchFrom,
+        ...(command.history === undefined ? {} : { history: [...command.history] }),
         pageText: command.pageText,
         imageDataUrl: command.imageDataUrl,
         ...(tabId === undefined ? {} : { tabId })
@@ -114,7 +119,15 @@ export async function runDesktopChat(
       }
       await addresses.set(read.conversationId, runId)
       if (!controller.signal.aborted) {
-        send({ type: 'identity', conversationId: read.conversationId }, runId)
+        const indexFields = await indexFor(read, command.branchFrom)
+        send(
+          {
+            type: 'identity',
+            conversationId: read.conversationId,
+            ...indexFields
+          },
+          runId
+        )
       }
       await observe(read, controller, { send, offer })
     })
@@ -163,9 +176,11 @@ export async function resumeDesktopChat(
       }
     }
     if (!controller.signal.aborted) {
+      const indexFields = await indexFor(read)
       send(
         {
           type: 'resume',
+          ...indexFields,
           conversationId: read.conversationId,
           prompt: read.prompt ?? '',
           history: read.history ?? []
@@ -195,4 +210,22 @@ export async function resumeDesktopChat(
       frameLog.unwatch(tabId)
     }
   }
+}
+
+async function indexFor(read: ChatRead, branchFrom?: number): Promise<{ promptIndex?: number }> {
+  if (branchFrom !== undefined) {
+    return { promptIndex: branchFrom }
+  }
+  if (read.history === undefined) {
+    return {}
+  }
+  const bounded = promptIndex(read)
+  if (bounded !== undefined) {
+    return { promptIndex: bounded }
+  }
+  const turns = (await desktop.listConversations().catch(() => [])).find(
+    (c) => c.id === read.conversationId
+  )?.turns
+  const index = promptIndex(read, turns)
+  return index === undefined ? {} : { promptIndex: index }
 }

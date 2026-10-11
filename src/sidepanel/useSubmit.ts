@@ -5,6 +5,7 @@
 import { useCallback } from 'react'
 import type { PageTextResult } from '@shared/messaging/contracts'
 import type { ChatMode } from '@shared/messaging/port'
+import { promptTooLong, LONG_PROMPT_COPY } from './chat-request'
 import { rpc } from './rpc'
 import type { UseChat } from './useChat'
 import type { NoticeInput, NoticeSink } from './Banner'
@@ -42,6 +43,10 @@ export function useSubmit(
   const submit = useCallback(
     async (request: SubmitRequest): Promise<boolean> => {
       if (!request.text.trim() || chat.busy || !modelId) {
+        return false
+      }
+      if (promptTooLong(request.text)) {
+        onNotice(LONG_PROMPT_COPY)
         return false
       }
       onNotice(null)

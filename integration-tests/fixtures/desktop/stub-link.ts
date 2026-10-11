@@ -21,7 +21,7 @@ import {
   type LinkState,
   type ToolRun
 } from '../../../src/shared/desktop/link'
-import { createStubChats } from './stub-chats'
+import { createStubChats, type StubChats } from './stub-chats'
 import { DEMO_PREFIX, runStubTool, STUB_TOOLS } from './stub-tools'
 import { createStubVault } from './stub-vault'
 import { createStubSettings } from './stub-settings'
@@ -39,6 +39,11 @@ export interface StubLinkOptions {
   readonly rng?: RandomSource
   /** Id source for new vault entries. Defaults to crypto.randomUUID. */
   readonly newId?: () => string
+}
+
+export interface StubLink extends DesktopLink {
+  /** Desktop-owned storage; browser access still goes through the paired link methods. */
+  readonly chats: StubChats
 }
 
 interface LinkRecord {
@@ -78,7 +83,7 @@ export function createStubLink(
   store: KeyValueStore,
   now: () => number,
   opts: StubLinkOptions = {}
-): DesktopLink {
+): StubLink {
   const rng = opts.rng ?? cryptoRandom
   const newId = opts.newId ?? keepassId
   const deviceName = opts.deviceName ?? DEFAULT_DEVICE_NAME
@@ -106,6 +111,7 @@ export function createStubLink(
   const settings = createStubSettings()
 
   return {
+    chats,
     startChat: async () => {
       throw new Error('Connect Desktop to run a chat.')
     },

@@ -103,6 +103,8 @@ test.describe('Desktop-owned run lifetime', () => {
     await expect(answer).toBeVisible()
     expect(context.pages()).toHaveLength(tabCount)
     expect(gateway!.desktop.chatRequests).toHaveLength(2)
+    expect(gateway!.desktop.chatRequests[1]?.branchFrom).toBe(0)
+    expect(gateway!.desktop.chatRequests[1]?.history).toBeUndefined()
     await expect(panel.getByLabel('You', { exact: true })).toHaveCount(1)
     expect(gateway!.chatBodies()).toHaveLength(0)
   })

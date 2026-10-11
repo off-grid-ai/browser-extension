@@ -21,6 +21,7 @@ export const CONVERSATION_KEY = 'offgrid.conversation.v1'
 export interface PersistedTurn {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  readonly desktopTurnIndex?: number
   /** A generated image on an assistant turn. Kept for display, never sent to the model. */
   readonly image?: string
   // Display only, never sent to the model: so a reopened chat looks as it did, as the
@@ -184,6 +185,9 @@ function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
     ...storedMetrics(t.metrics),
     ...(context ? { context } : {}),
     ...(t.stopped === true ? { stopped: true } : {}),
+    ...(Number.isSafeInteger(t.desktopTurnIndex) && Number(t.desktopTurnIndex) >= 0
+      ? { desktopTurnIndex: Number(t.desktopTurnIndex) }
+      : {}),
     ...storedTask(t.task)
   }
 }

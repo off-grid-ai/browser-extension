@@ -9,6 +9,7 @@ import { parseRunEvent, portFrame, type ChatCommand } from '@shared/messaging/po
 import type { TaskControlIntent } from '@shared/agent/task-view'
 import { initialState, reduce, transcriptFor, type ChatAction, type ChatState } from './chat-state'
 import type { PersistedTurn } from '@shared/chat/persisted'
+import { requestFor, promptTooLong, LONG_PROMPT_COPY } from './chat-request'
 import { nextToSend, type Queued } from './composer-keys'
 
 /** A run's link to the worker: one per tab, so runs in two tabs never mix. */
@@ -207,13 +208,29 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
 
     start(tab, command, next) {
       const s = live(tab)
+      if (promptTooLong(command.prompt)) {
+        apply(s, {
+          type: 'event',
+          event: { type: 'error', kind: 'desktop', message: LONG_PROMPT_COPY }
+        })
+        return
+      }
+      const existing = s.chatId !== null
       if (s.chatId === null) {
         s.chatId = deps.newId()
         deps.bind(tab, s.chatId)
       }
       s.dirty = true
       const selected = s.state.messages.at(-1)
-      const selectedBranch = selected?.variants && selected.desktopConversationId
+      const continuation =
+        selected?.variants && selected.desktopConversationId
+          ? {
+              branch: true,
+              ...(selected.desktopTurnIndex === undefined
+                ? {}
+                : { branchFrom: selected.desktopTurnIndex + 1 })
+            }
+          : {}
       const runId = deps.newId()
       s.resumePending = false
       s.state = { ...next, runId }
@@ -221,8 +238,7 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
         portFrame({
           type: 'start',
           ...tabIdOf(tab),
-          ...command,
-          ...(selectedBranch ? { branch: true } : {}),
+          ...requestFor({ ...continuation, ...command }, existing),
           conversationId: s.chatId,
           runId
         })

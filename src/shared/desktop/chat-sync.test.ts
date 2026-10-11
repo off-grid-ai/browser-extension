@@ -243,7 +243,9 @@ describe('Desktop authority', () => {
       desk
     )
     await sync.pull()
-    expect(mem.library().chats[0]?.turns).toEqual([question, answer])
+    expect(mem.library().chats[0]?.turns).toEqual(
+      [question, answer].map((t, desktopTurnIndex) => ({ ...t, desktopTurnIndex }))
+    )
     expect(desk.puts).toEqual([])
     await sync.change({ kind: 'rename', id: 'chat-e', title: 'Renamed', at: 101 })
     await sync.share({ kind: 'rename', id: 'chat-e', title: 'Renamed', at: 101 })
@@ -270,11 +272,12 @@ describe('a desktop round trip', () => {
     }
     const pulled = setup({ [LIBRARY_KEY]: mem.library() }, fakeDesktop([later]))
     await pulled.sync.pull()
-    expect(pulled.mem.library().chats[0]?.turns).toEqual([
-      question,
-      drawn,
-      { role: 'user', content: 'And another?' }
-    ])
+    expect(pulled.mem.library().chats[0]?.turns).toEqual(
+      [question, drawn, { role: 'user', content: 'And another?' }].map((t, desktopTurnIndex) => ({
+        ...t,
+        desktopTurnIndex
+      }))
+    )
   })
 })
 

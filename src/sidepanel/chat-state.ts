@@ -2,7 +2,14 @@
 
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import { nextVersion, settleVersions, showVersion, withDesktopConversation } from './chat-variants'
+import {
+  nextVersion,
+  settleVersions,
+  showVersion,
+  withDesktopConversation,
+  savedIndexes
+} from './chat-variants'
+import { resumedTurns } from './chat-history'
 import type { AgentStep, ChatState, Message } from './chat-types'
 
 export type { AgentStep, ChatState, Message } from './chat-types'
@@ -14,6 +21,7 @@ export const initialState: ChatState = {
   usedImage: false
 }
 
+export { promptFor, lastPrompt } from './chat-prompts'
 export { historyFor, IMAGE_PLACEHOLDER, transcriptFor } from './chat-history'
 
 export type ChatAction =
@@ -95,16 +103,19 @@ function eventState(state: ChatState, action: Extract<ChatAction, { type: 'event
     return state
   }
   if (action.event.type === 'identity') {
-    return withDesktopConversation(state, action.event.conversationId)
+    return withDesktopConversation(state, action.event.conversationId, action.event.promptIndex)
   }
   if (action.event.type === 'resume') {
     return withDesktopConversation(
       { ...resume(state, action.event, action.at), runId: state.runId },
-      action.event.conversationId
+      action.event.conversationId,
+      action.event.promptIndex
     )
   }
   const next = applyEvent(state, action.event, action.at)
-  return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
+  return next.busy
+    ? next
+    : { ...next, messages: settleVersions(savedIndexes(next.messages, state.messages)) }
 }
 
 /** Back to before the user message at `index`, so it can be asked again in place. */
@@ -149,31 +160,6 @@ function dropExchange(messages: readonly Message[], answerIndex?: number): Messa
     }
   }
   return [...messages]
-}
-
-/** The question behind the answer at `index`: what Regenerate on it asks again. */
-export function promptFor(state: ChatState, index: number): string | null {
-  if (state.messages[index]?.role !== 'assistant') {
-    return null
-  }
-  for (let i = index - 1; i >= 0; i--) {
-    const m = state.messages[i]
-    if (m?.role === 'user') {
-      return m.content
-    }
-  }
-  return null
-}
-
-/** The question behind the last answer: what Regenerate asks again. */
-export function lastPrompt(state: ChatState): string | null {
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const m = state.messages[i]
-    if (m?.role === 'user') {
-      return m.content
-    }
-  }
-  return null
 }
 
 const stamp = (at: number | undefined) => (at === undefined ? {} : { createdAt: at })
@@ -341,7 +327,7 @@ function resume(
   event: Extract<ChatEvent, { type: 'resume' }>,
   at?: number
 ): ChatState {
-  return reduce(reduce(initialState, { type: 'restore', turns: event.history }), {
+  return reduce(reduce(initialState, { type: 'restore', turns: resumedTurns(event) }), {
     type: 'send',
     prompt: event.prompt,
     ...(at === undefined ? {} : { at })

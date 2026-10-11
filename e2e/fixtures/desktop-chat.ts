@@ -6,8 +6,11 @@ import { fetchTransport } from '../../src/shared/gateway/fetch-transport'
 import { generateImage } from './image-client'
 import { SettingsClient } from '../../src/shared/gateway/settings'
 import { requestOptions } from '../../src/shared/gateway/text-settings'
+import { storedHistory } from './desktop-chat-history'
+import { parseChatStart, MAX_HISTORY_TURNS, MAX_TURN_CHARS } from '../../src/shared/bridge/chat'
 import type { ChatRequest, ChatRead, ChatStart } from '../../src/shared/bridge/chat'
-import type { DesktopLink, DesktopConversation } from '../../src/shared/desktop/link'
+import type { DesktopConversation } from '../../src/shared/desktop/link'
+import type { StubLink } from '../../integration-tests/fixtures/desktop/stub-link'
 import type { ChatEvent } from '../../src/shared/messaging/port'
 import type { ScriptedWebTask } from './desktop-web-task'
 
@@ -20,7 +23,7 @@ interface Run {
 }
 
 export function createDesktopChat(options: {
-  demo: DesktopLink
+  demo: StubLink
   url: string
   webTask: ScriptedWebTask
   requests?: ChatStart[]
@@ -28,14 +31,24 @@ export function createDesktopChat(options: {
   const runs = new Map<string, Run>()
   const client = new GatewayClient(fetchTransport, options.url)
   const snapshot = (run: Run, cursor = 0): ChatRead => ({
-    ...run.input,
-    history: run.conversation.turns.map(({ role, content }) => ({ role, content })),
+    runId: run.input.runId,
+    conversationId: run.input.conversationId,
+    ...(cursor === 0
+      ? {
+          prompt: run.input.prompt,
+          tabId: run.input.tabId,
+          history: run.conversation.turns
+            .slice(-MAX_HISTORY_TURNS)
+            .map(({ role, content }) => ({ role, content: content.slice(0, MAX_TURN_CHARS) }))
+        }
+      : {}),
     cursor: run.events.length,
     events: run.events.slice(cursor),
     done: run.done
   })
   async function execute(run: Run) {
     let content = ''
+    let terminal: ChatEvent = { type: 'done' }
     let imageDataUrl: string | undefined
     const emit = (event: ChatEvent) => {
       if (!run.controller.signal.aborted) run.events.push(event)
@@ -97,8 +110,8 @@ export function createDesktopChat(options: {
           const next = await stream.next()
           if (next.done) {
             if (next.value)
-              emit({ type: 'error', kind: next.value.kind, message: next.value.message })
-            else emit({ type: 'done', ...(metrics ? { metrics } : {}) })
+              terminal = { type: 'error', kind: next.value.kind, message: next.value.message }
+            else terminal = { type: 'done', ...(metrics ? { metrics } : {}) }
             break
           }
           content += next.value.content
@@ -106,30 +119,41 @@ export function createDesktopChat(options: {
           emit({ type: 'delta', content: next.value.content, reasoning: next.value.reasoning })
         }
       }
-      await options.demo.putConversation({
+    } catch (error) {
+      terminal = {
+        type: 'error',
+        kind: 'desktop',
+        message: error instanceof Error ? error.message : 'failed'
+      }
+    } finally {
+      const stopped = run.controller.signal.aborted
+      await options.demo.chats.put({
         ...run.conversation,
         updatedAt: Date.now(),
         turns: [
           ...run.conversation.turns,
           { role: 'user', content: run.input.prompt },
-          { role: 'assistant', content, ...(imageDataUrl ? { imageDataUrl } : {}) }
+          {
+            role: 'assistant',
+            content: stopped
+              ? content.trim()
+              : terminal.type === 'error'
+                ? terminal.message
+                : content,
+            ...(stopped ? { stopped: true } : {}),
+            ...(imageDataUrl ? { image: imageDataUrl } : {})
+          }
         ]
       })
+      run.events.push(stopped ? { type: 'error', kind: 'aborted', message: 'Stopped.' } : terminal)
       if (
-        !run.events.some(
-          (event) => (event as ChatEvent).type === 'done' || (event as ChatEvent).type === 'error'
-        )
-      )
-        emit({ type: 'done' })
-      if (run.input.mode === 'agent' && /boots|shop/.test(run.input.prompt))
-        emit({ type: 'suggest', text: 'Add Trail boots to the cart' })
-    } catch (error) {
-      emit({
-        type: 'error',
-        kind: 'desktop',
-        message: error instanceof Error ? error.message : 'failed'
-      })
-    } finally {
+        !stopped &&
+        terminal.type === 'done' &&
+        run.input.mode === 'agent' &&
+        /boots|shop/.test(run.input.prompt)
+      ) {
+        run.events.push({ type: 'suggest', text: 'Add Trail boots to the cart' })
+      }
       run.done = true
     }
   }
@@ -140,16 +164,20 @@ export function createDesktopChat(options: {
     }
     if (request.action === 'conversations') return options.demo.listConversations()
     if (request.action === 'start') {
-      options.requests?.push(request.input)
-      const existing = runs.get(request.input.runId)
+      const input = parseChatStart(request.input)
+      if (!input) throw new Error('invalid')
+      options.requests?.push(input)
+      const existing = runs.get(input.runId)
       if (existing) return snapshot(existing)
-      const input = {
-        ...request.input,
-        ...(request.input.branch ? { conversationId: crypto.randomUUID() } : {})
+      if (
+        [...runs.values()].some(
+          (run) => !run.done && run.input.conversationId === input.conversationId
+        )
+      ) {
+        throw new Error('This chat is already running.')
       }
-      const prior = (await options.demo.listConversations()).find(
-        (c) => c.id === request.input.conversationId
-      )
+      const prior = (await options.demo.chats.list()).find((c) => c.id === input.conversationId)
+      const history = storedHistory(input, prior)
       const conversation = prior ?? {
         id: input.conversationId,
         title: input.prompt,
@@ -163,12 +191,16 @@ export function createDesktopChat(options: {
         conversation: {
           ...conversation,
           id: input.conversationId,
-          turns: input.branch ? (input.history ?? []) : conversation.turns
+          turns: history
         },
         events: [],
         controller: new AbortController(),
         done: false
       }
+      await options.demo.chats.put({
+        ...run.conversation,
+        turns: [...history, { role: 'user', content: input.prompt }]
+      })
       runs.set(input.runId, run)
       void execute(run)
       return snapshot(run)
@@ -179,8 +211,6 @@ export function createDesktopChat(options: {
       run.controller.abort()
       const task = options.webTask.latest(0)
       if (task) options.webTask.stop(task.taskId)
-      run.events.push({ type: 'error', kind: 'aborted', message: 'Stopped.' })
-      run.done = true
       return true
     }
     if (request.action === 'guide') {

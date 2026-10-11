@@ -221,3 +221,29 @@ describe('Desktop run rejection cleanup', () => {
     )
   })
 })
+
+describe('branch contract', () => {
+  it('forwards a known branch index without history', async () => {
+    api.rpc.mockResolvedValue({ ...snapshot, history: [], prompt: command.prompt })
+    const send = vi.fn()
+    await runDesktopChat({ ...command, branchFrom: 0 }, new AbortController(), send)
+    expect(api.rpc).toHaveBeenCalledWith('chat.start', expect.objectContaining({ branchFrom: 0 }))
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'identity', promptIndex: 0 }),
+      command.runId
+    )
+  })
+  it('refuses an unknown index instead of appending to an existing chat', async () => {
+    const send = vi.fn()
+    await runDesktopChat({ ...command, branch: true }, new AbortController(), send)
+    expect(api.rpc).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith(
+      {
+        type: 'error',
+        kind: 'desktop',
+        message: 'This chat changed in Desktop. Open it again before you send.'
+      },
+      command.runId
+    )
+  })
+})

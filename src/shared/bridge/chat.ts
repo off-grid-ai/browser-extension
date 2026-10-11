@@ -10,6 +10,8 @@ export interface ChatStart {
   prompt: string
   mode: 'chat' | 'agent' | 'image'
   branch?: boolean | undefined
+  /** Number of Desktop-stored user and assistant turns to keep before the prompt. */
+  branchFrom?: number | undefined
   history?: ChatTurn[] | undefined
   pageText?: string | undefined
   imageDataUrl?: string | undefined
@@ -36,22 +38,27 @@ export type ChatRequest =
 
 export const validChatId = (v: unknown): v is string =>
   typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v)
+export const MAX_BRANCH_FROM = 10_000
+export const MAX_HISTORY_TURNS = 160
+export const MAX_TURN_CHARS = 20_000
+export const MAX_PROMPT_CHARS = 20_000
 const object = (raw: unknown): Record<string, unknown> | null =>
   raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
+const prompt = (v: unknown): v is string => text(v, MAX_PROMPT_CHARS) && !!v.trim()
 const optionalText = (v: unknown, max: number): boolean => v === undefined || text(v, max)
 const tab = (v: unknown): boolean => v === undefined || (Number.isSafeInteger(v) && Number(v) >= 0)
 function history(raw: unknown): ChatTurn[] | undefined | null {
   if (raw === undefined) {
     return undefined
   }
-  if (!Array.isArray(raw) || raw.length > 160) {
+  if (!Array.isArray(raw) || raw.length > MAX_HISTORY_TURNS) {
     return null
   }
   const turns: ChatTurn[] = []
   for (const value of raw) {
     const t = object(value)
-    if (!t || (t.role !== 'user' && t.role !== 'assistant') || !text(t.content, 20000)) {
+    if (!t || (t.role !== 'user' && t.role !== 'assistant') || !text(t.content, MAX_TURN_CHARS)) {
       return null
     }
     turns.push({ role: t.role, content: t.content })
@@ -75,10 +82,18 @@ export function parseChatStart(raw: unknown): ChatStart | null {
   if (!r || !validChatId(r.runId) || !validChatId(r.conversationId)) {
     return null
   }
-  if (!text(r.prompt, 20000) || !r.prompt.trim()) {
+  if (!prompt(r.prompt)) {
     return null
   }
   if (r.mode !== 'chat' && r.mode !== 'agent' && r.mode !== 'image') {
+    return null
+  }
+  if (
+    r.branchFrom !== undefined &&
+    (!Number.isSafeInteger(r.branchFrom) ||
+      Number(r.branchFrom) < 0 ||
+      Number(r.branchFrom) > MAX_BRANCH_FROM)
+  ) {
     return null
   }
   const turns = history(r.history)
@@ -95,6 +110,7 @@ export function parseChatStart(raw: unknown): ChatStart | null {
     prompt: r.prompt,
     mode: r.mode,
     branch: r.branch === true,
+    branchFrom: r.branchFrom as number | undefined,
     history: turns,
     pageText: r.pageText as string | undefined,
     imageDataUrl: r.imageDataUrl as string | undefined,
@@ -115,7 +131,7 @@ export function parseChatRead(raw: unknown): ChatRead | null {
     return null
   }
   const turns = history(r.history)
-  if (turns === null || !optionalText(r.prompt, 20000) || !tab(r.tabId)) {
+  if (turns === null || !optionalText(r.prompt, MAX_PROMPT_CHARS) || !tab(r.tabId)) {
     return null
   }
   return {

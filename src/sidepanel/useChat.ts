@@ -12,6 +12,7 @@ import type { TaskControlIntent } from '@shared/agent/task-view'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
+import { branchPoint } from './chat-request'
 import { useActiveTab } from './useActiveTab'
 import type { Queued } from './composer-keys'
 import {
@@ -209,7 +210,7 @@ export function useChat(): UseChat {
         // That answer stays as an earlier version (‹ 1/2 ›); what came after it goes.
         post(
           prompt,
-          { ...options, branch: true },
+          { ...options, ...branchPoint(state, answer) },
           {
             base: reduce(state, { type: 'retract', index: answer }),
             next: reduce(state, { type: 'again', at: Date.now(), index: answer })
@@ -228,7 +229,7 @@ export function useChat(): UseChat {
       if (trimmed && base !== state) {
         post(
           trimmed,
-          { ...options, branch: true },
+          { ...options, ...branchPoint(state, index) },
           {
             base,
             next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })

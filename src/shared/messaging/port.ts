@@ -10,6 +10,8 @@ import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent 
 import { eventErrorCopy } from '../desktop/desktop-errors'
 import { cleanSuggestion } from '../agent/next-action'
 import type { GenerationMetrics } from '../gateway/sse'
+import { MAX_BRANCH_FROM } from '../bridge/chat'
+import { doneEvent } from './port-metrics'
 import { MESSAGE_SOURCE } from './contracts'
 
 /** Port name the panel connects with. The worker rejects any other name. */
@@ -26,19 +28,12 @@ export type ChatCommand =
   | {
       readonly type: 'start'
       readonly branch?: boolean
+      readonly branchFrom?: number
       readonly conversationId?: string
       readonly runId?: string
       readonly prompt: string
       readonly model: string
-      /**
-       * The conversation so far, sent by the UI on EVERY request.
-       *
-       * The worker used to hold this in a WeakMap keyed by port. That was wrong: an MV3
-       * service worker is terminated on idle, so the map vanished between messages and every
-       * turn arrived with no context — the model was answering each question cold. The panel
-       * is the long-lived context here, so it owns the transcript and replays it. The worker
-       * is stateless by design, which is the only thing that survives worker restarts.
-       */
+      /** Initial history for a new Desktop conversation only. */
       readonly history?: readonly HistoryTurn[]
       /** Extracted text of the current tab, when the user enabled page context. */
       readonly pageText?: string
@@ -58,9 +53,10 @@ export type ChatMode = 'chat' | 'image' | 'agent'
 
 /** What the worker streams back. */
 export type ChatEvent =
-  | { readonly type: 'identity'; readonly conversationId: string }
+  | { readonly type: 'identity'; readonly conversationId: string; readonly promptIndex?: number }
   | {
       readonly type: 'resume'
+      readonly promptIndex?: number
       readonly conversationId: string
       readonly prompt: string
       readonly history: readonly HistoryTurn[]
@@ -142,15 +138,7 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   return parseStart(frame)
 }
 
-/**
- * Validate a `start` frame.
- *
- * Split out of parseCommand because that function tripped the complexity cap once history
- * validation was added. The cap is a design signal, not an obstacle — one function
- * dispatching on frame type, another validating the one frame with a payload.
- *
- * optionalFieldsValid narrows the optional fields; the casts in the return restate that.
- */
+/** Validate a start frame, including initial history. */
 function parseStart(frame: Record<string, unknown>): ChatCommand | null {
   // Reject an empty prompt before the worker starts a generation.
   if (!isNonEmptyString(frame.prompt) || !isNonEmptyString(frame.model)) {
@@ -176,6 +164,7 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     ...(typeof frame.runId === 'string' ? { runId: frame.runId } : {}),
     prompt: frame.prompt,
     ...(frame.branch === true ? { branch: true } : {}),
+    ...branchField(frame),
     model: frame.model,
     ...(history === undefined ? {} : { history }),
     ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
@@ -189,6 +178,14 @@ const MODES = new Set(['chat', 'image', 'agent'])
 
 /** The scalar optional fields of a start frame: page text, attached image, mode, tab. */
 function optionalFieldsValid(frame: Record<string, unknown>): boolean {
+  if (
+    frame.branchFrom !== undefined &&
+    (!Number.isSafeInteger(frame.branchFrom) ||
+      Number(frame.branchFrom) < 0 ||
+      Number(frame.branchFrom) > MAX_BRANCH_FROM)
+  ) {
+    return false
+  }
   if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
     return false
   }
@@ -245,12 +242,26 @@ const EVENT_PARSERS: Record<string, EventParser> = {
   ...TASK_EVENT_PARSERS,
   identity: (f) =>
     typeof f.conversationId === 'string'
-      ? { type: 'identity', conversationId: f.conversationId }
+      ? {
+          type: 'identity',
+          conversationId: f.conversationId,
+          ...(Number.isSafeInteger(f.promptIndex) && Number(f.promptIndex) >= 0
+            ? { promptIndex: Number(f.promptIndex) }
+            : {})
+        }
       : null,
   resume: (f) => {
     const history = parseHistory(f.history)
     return typeof f.conversationId === 'string' && typeof f.prompt === 'string' && history
-      ? { type: 'resume', conversationId: f.conversationId, prompt: f.prompt, history }
+      ? {
+          type: 'resume',
+          conversationId: f.conversationId,
+          prompt: f.prompt,
+          history,
+          ...(Number.isSafeInteger(f.promptIndex) && Number(f.promptIndex) >= history.length
+            ? { promptIndex: Number(f.promptIndex) }
+            : {})
+        }
       : null
   },
   delta: (f) =>
@@ -327,24 +338,6 @@ function parseStep(frame: Record<string, unknown>): ChatEvent | null {
   }
 }
 
-function doneEvent(raw: unknown): ChatEvent {
-  const metrics =
-    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-      ? cleanMetrics(raw as Record<string, unknown>)
-      : undefined
-  return metrics ? { type: 'done', metrics } : { type: 'done' }
-}
-
-/** Keep only the metric fields with the right types; the panel renders them as text. */
-function cleanMetrics(raw: Record<string, unknown>): GenerationMetrics | undefined {
-  const num = (v: unknown) =>
-    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined
-  const out: Record<string, unknown> = {
-    model: typeof raw.model === 'string' && raw.model.length <= 200 ? raw.model : undefined,
-    promptTokens: num(raw.promptTokens),
-    completionTokens: num(raw.completionTokens),
-    tokensPerSecond: num(raw.tokensPerSecond)
-  }
-  const kept = Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined))
-  return Object.keys(kept).length ? (kept as GenerationMetrics) : undefined
+function branchField(frame: Record<string, unknown>): { branchFrom?: number } {
+  return frame.branchFrom === undefined ? {} : { branchFrom: Number(frame.branchFrom) }
 }

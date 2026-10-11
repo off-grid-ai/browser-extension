@@ -37,6 +37,23 @@ async function pairedLink(): Promise<{
 }
 
 describe('stub link: unpaired', () => {
+  it('stores Desktop transcripts without granting browser access', async () => {
+    const link = createStubLink(createMemoryStore(), () => NOW)
+    const indexed = {
+      ...conv,
+      turns: [{ role: 'user' as const, content: 'hi', desktopTurnIndex: 7 }]
+    }
+    await link.chats.put(indexed)
+    expect((await link.chats.list())[0]).toEqual(indexed)
+    expect(await link.listConversations()).toEqual([])
+    await expect(link.putConversation(conv)).rejects.toMatchObject({ code: 'not_paired' })
+    await expect(
+      link.chats.put({ ...conv, turns: [{ role: 'system' as never, content: 'bad' }] })
+    ).rejects.toMatchObject({ code: 'invalid' })
+    await link.pair()
+    expect((await link.listConversations())[0]).toEqual(indexed)
+  })
+
   it('reports stub mode, unpaired, with the default device name', async () => {
     const link = createStubLink(createMemoryStore(), () => NOW)
     expect(await link.state()).toEqual({
@@ -133,7 +150,10 @@ describe('stub link: paired', () => {
     const { link } = await pairedLink()
     expect((await link.listConversations()).map((c) => c.id)).toEqual([DEMO_CONVERSATION_ID])
     await link.putConversation(conv)
-    expect((await link.listConversations())[0]).toEqual(conv)
+    expect((await link.listConversations())[0]).toEqual({
+      ...conv,
+      turns: conv.turns.map((t, desktopTurnIndex) => ({ ...t, desktopTurnIndex }))
+    })
     await link.deleteConversation('c1')
     expect((await link.listConversations()).map((c) => c.id)).toEqual([DEMO_CONVERSATION_ID])
   })

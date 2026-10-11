@@ -10,14 +10,17 @@ import type { ChatState, Message } from './chat-types'
 /** Keep Desktop's branch reference with the answer, including when it becomes a version. */
 export function withDesktopConversation(
   state: ChatState,
-  desktopConversationId: string
+  desktopConversationId: string,
+  promptIndex?: number
 ): ChatState {
   return {
     ...state,
-    messages: state.messages.map((message) =>
-      message.role === 'assistant' && (message.streaming || !message.desktopConversationId)
-        ? { ...message, desktopConversationId }
-        : message
+    messages: state.messages.map((message, index) =>
+      message.role === 'user' && index === state.messages.length - 2 && promptIndex !== undefined
+        ? { ...message, desktopTurnIndex: promptIndex }
+        : message.role === 'assistant' && (message.streaming || !message.desktopConversationId)
+          ? { ...message, desktopConversationId }
+          : message
     )
   }
 }
@@ -65,4 +68,22 @@ export function showVersion(
   const next = messages.slice(0, target.index + 1)
   next[target.index] = { ...version, variants: m.variants, variantIndex: target.version }
   return next
+}
+
+/** Terminal Desktop events arrive after it stores the assistant row. */
+export function savedIndexes(
+  messages: readonly Message[],
+  previous: readonly Message[]
+): readonly Message[] {
+  return messages.map((m, i) => {
+    const user = messages[i - 1]
+    return m.role === 'assistant' &&
+      previous[i]?.streaming &&
+      m.desktopConversationId !== undefined &&
+      !m.streaming &&
+      m.desktopTurnIndex === undefined &&
+      user?.desktopTurnIndex !== undefined
+      ? { ...m, desktopTurnIndex: user.desktopTurnIndex + 1 }
+      : m
+  })
 }

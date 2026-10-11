@@ -105,6 +105,11 @@ describe('parseStoredChats', () => {
     const b = conv('b', 2)
     expect(
       parseStoredChats({ version: 1, conversations: [a, { ...a, title: 'dup' }, { id: 7 }, b] })
-    ).toEqual([b, a])
+    ).toEqual(
+      [b, a].map((c) => ({
+        ...c,
+        turns: c.turns.map((t, desktopTurnIndex) => ({ ...t, desktopTurnIndex }))
+      }))
+    )
   })
 })

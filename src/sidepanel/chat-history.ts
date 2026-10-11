@@ -1,7 +1,7 @@
 // The settled transcript, two ways: what the model is told (historyFor) and what is saved
 // (transcriptFor). Pure; chat-state.ts re-exports both.
 
-import type { HistoryTurn } from '@shared/messaging/port'
+import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
 import type { ChatState, Message } from './chat-types'
 
@@ -54,6 +54,7 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
 /** What is stored for display only: thinking, steps, timing, chips. The model never sees it. */
 function details(m: Message): Partial<PersistedTurn> {
   return {
+    ...(m.desktopTurnIndex === undefined ? {} : { desktopTurnIndex: m.desktopTurnIndex }),
     ...(m.reasoning ? { reasoning: m.reasoning } : {}),
     ...(m.steps?.length ? { steps: m.steps } : {}),
     ...(m.createdAt !== undefined ? { createdAt: m.createdAt } : {}),
@@ -74,4 +75,14 @@ export function historyFor(state: ChatState): HistoryTurn[] {
 /** The settled transcript to store, generated images included. */
 export function transcriptFor(state: ChatState): PersistedTurn[] {
   return settledTurns(state, true)
+}
+
+/** Read history is a bounded window ending just before the current prompt. */
+export function resumedTurns(event: Extract<ChatEvent, { type: 'resume' }>): PersistedTurn[] {
+  return event.history.map((t, i) => ({
+    ...t,
+    ...(event.promptIndex === undefined
+      ? {}
+      : { desktopTurnIndex: event.promptIndex - event.history.length + i })
+  }))
 }
