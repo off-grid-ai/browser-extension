@@ -136,6 +136,7 @@ describe('Desktop run observer', () => {
     expect(deps.send).not.toHaveBeenCalled()
     result.resolve(false)
     await running
+    expect(deps.release).not.toHaveBeenCalled()
     expect(deps.send).toHaveBeenCalledExactlyOnceWith(
       { type: 'error', kind: 'desktop', message: STOP_FAILURE },
       'first-run'
@@ -176,6 +177,203 @@ describe('Desktop run observer', () => {
     )
     expect(deps.bind).toHaveBeenCalledWith('task-id')
     expect(deps.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases a shown task once after abort and delayed stop confirmation', async () => {
+    const pending = deferred<ChatRead>()
+    const reading = deferred<void>()
+    const confirmed = deferred<boolean>()
+    const controller = new AbortController()
+    const deps = harness({
+      now: () => TASK_TAB_SHOW_MS,
+      stop: () => confirmed.promise,
+      read: () => {
+        reading.resolve()
+        return pending.promise
+      }
+    })
+    const run = observeRun(
+      { ...snapshot(), events: [{ type: 'task', task: { status: 'running' } }] },
+      controller.signal,
+      deps
+    )
+    await reading.promise
+    expect(deps.show).toHaveBeenCalledOnce()
+    controller.abort()
+    await Promise.resolve()
+    expect(deps.release).not.toHaveBeenCalled()
+    const sent = vi.mocked(deps.send).mock.calls.length
+    pending.resolve({
+      ...snapshot(),
+      done: true,
+      events: [{ type: 'task', task: { status: 'stopped' } }, delta('late')]
+    })
+    confirmed.resolve(true)
+    await run
+    expect(deps.release).toHaveBeenCalledOnce()
+    expect(deps.send).toHaveBeenCalledTimes(sent + 1)
+    expect(deps.send).toHaveBeenLastCalledWith(
+      { type: 'error', kind: 'aborted', message: 'Stopped.' },
+      'first-run'
+    )
+    expect(deps.complete).not.toHaveBeenCalled()
+  })
+
+  it('awaits a terminal release without releasing twice when abort follows', async () => {
+    const releasing = deferred<void>()
+    const released = deferred<void>()
+    const controller = new AbortController()
+    const deps = harness({
+      release: vi.fn(() => {
+        released.resolve()
+        return releasing.promise
+      })
+    })
+    const run = observeRun(
+      { ...snapshot(), events: [{ type: 'task', task: { status: 'stopped' } }] },
+      controller.signal,
+      deps
+    )
+    await released.promise
+    controller.abort()
+    releasing.resolve()
+    await run
+    expect(deps.release).toHaveBeenCalledOnce()
+    expect(deps.send).toHaveBeenCalledExactlyOnceWith(
+      { type: 'error', kind: 'aborted', message: 'Stopped.' },
+      'first-run'
+    )
+  })
+
+  it.each(['done', 'failed', 'stopped'])(
+    'releases repeated %s task events once',
+    async (status) => {
+      const terminal = { type: 'task', task: { status } }
+      const deps = harness()
+      await observeRun(
+        {
+          ...snapshot(),
+          done: true,
+          events: [
+            { type: 'taskLink', taskId: 'task-id' },
+            terminal,
+            { type: 'taskLink', taskId: 'task-id' },
+            terminal
+          ]
+        },
+        new AbortController().signal,
+        deps
+      )
+      expect(deps.release).toHaveBeenCalledOnce()
+      expect(deps.complete).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('shows and releases each of two tasks in one run', async () => {
+    let bound: string | undefined
+    const shown: string[] = []
+    const released: string[] = []
+    const read = vi
+      .fn<RunObserverDeps['read']>()
+      .mockResolvedValueOnce({
+        ...snapshot(),
+        events: [
+          { type: 'task', task: { status: 'done' } },
+          { type: 'taskLink', taskId: 'B' },
+          { type: 'task', task: { status: 'running' } }
+        ]
+      })
+      .mockResolvedValueOnce({
+        ...snapshot(),
+        done: true,
+        events: [{ type: 'task', task: { status: 'done' } }]
+      })
+    const deps = harness({
+      read,
+      now: () => TASK_TAB_SHOW_MS,
+      bind: (id) => {
+        bound = id
+      },
+      show: vi.fn(async () => {
+        shown.push(bound!)
+      }),
+      release: vi.fn(async () => {
+        released.push(bound!)
+      })
+    })
+    await observeRun(
+      {
+        ...snapshot(),
+        events: [
+          { type: 'taskLink', taskId: 'A' },
+          { type: 'task', task: { status: 'running' } }
+        ]
+      },
+      new AbortController().signal,
+      deps
+    )
+    expect(shown).toEqual(['A', 'B'])
+    expect(deps.show).toHaveBeenCalledTimes(2)
+    expect(released).toEqual(['A', 'B'])
+    expect(deps.release).toHaveBeenCalledTimes(2)
+    expect(deps.complete).toHaveBeenCalledOnce()
+  })
+
+  it('releases only the current task after abort and confirmed stop', async () => {
+    const controller = new AbortController()
+    const confirmed = deferred<boolean>()
+    const reading = deferred<void>()
+    let bound: string | undefined
+    const released: string[] = []
+    const deps = harness({
+      now: () => TASK_TAB_SHOW_MS,
+      bind: (id) => {
+        bound = id
+      },
+      stop: () => confirmed.promise,
+      release: vi.fn(async () => {
+        released.push(bound!)
+      }),
+      read: () => {
+        reading.resolve()
+        return new Promise(() => undefined)
+      }
+    })
+    const run = observeRun(
+      {
+        ...snapshot(),
+        events: [
+          { type: 'taskLink', taskId: 'A' },
+          { type: 'task', task: { status: 'done' } },
+          { type: 'taskLink', taskId: 'B' },
+          { type: 'task', task: { status: 'running' } }
+        ]
+      },
+      controller.signal,
+      deps
+    )
+    await reading.promise
+    expect(bound).toBe('B')
+    expect(deps.show).toHaveBeenCalledOnce()
+    controller.abort()
+    await Promise.resolve()
+    expect(released).toEqual(['A'])
+    confirmed.resolve(true)
+    await run
+    expect(released).toEqual(['A', 'B'])
+    expect(deps.release).toHaveBeenCalledTimes(2)
+    expect(deps.complete).not.toHaveBeenCalled()
+  })
+
+  it('releases a completed read even without a terminal task event', async () => {
+    const deps = harness()
+    await observeRun(
+      { ...snapshot(), done: true, events: [{ type: 'task', task: { status: 'running' } }] },
+      new AbortController().signal,
+      deps
+    )
+    expect(deps.release).toHaveBeenCalledOnce()
+    expect(deps.complete).toHaveBeenCalledOnce()
   })
 
   it('drops events for a stale run in the reducer', () => {

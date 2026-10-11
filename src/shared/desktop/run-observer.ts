@@ -24,7 +24,7 @@ export async function observeRun(
   signal: AbortSignal,
   deps: RunObserverDeps
 ): Promise<void> {
-  let stopResult: Promise<void> | undefined
+  let stopResult: Promise<boolean> | undefined
   let wake!: () => void
   const aborted = new Promise<undefined>((resolve) => {
     wake = () => resolve(undefined)
@@ -36,6 +36,16 @@ export async function observeRun(
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) stop()
   const shown = { status: 'done' as TaskStatus, at: 0, released: false }
+  let taskId: string | undefined
+  let releasing: Promise<void> | undefined
+  const release = (): Promise<void> => {
+    if (!releasing) {
+      shown.released = true
+      // Latch before calling the shell: release itself can trigger an abort.
+      releasing = Promise.resolve().then(() => deps.release())
+    }
+    return releasing
+  }
   try {
     let current: ChatRead | undefined = snapshot
     while (current && !signal.aborted) {
@@ -52,6 +62,8 @@ export async function observeRun(
       }
       if (signal.aborted) break
       if (current.done) {
+        await release()
+        if (signal.aborted) break
         await deps.complete()
         break
       }
@@ -61,7 +73,7 @@ export async function observeRun(
     }
   } finally {
     signal.removeEventListener('abort', stop)
-    await stopResult
+    if (await stopResult) await release()
   }
 
   async function relay(
@@ -73,15 +85,20 @@ export async function observeRun(
       if (context.signal.aborted) return
       const frame = raw as { type?: string; taskId?: string } | null
       if (frame?.type === 'taskLink' && typeof frame.taskId === 'string') {
+        if (frame.taskId !== taskId) {
+          taskId = frame.taskId
+          context.shown.status = 'done'
+          context.shown.at = 0
+          context.shown.released = false
+          releasing = undefined
+        }
         effects.bind(frame.taskId)
-        context.shown.released = false
       }
       const event = parseDesktopEvent(raw)
       if (event?.type === 'task') {
         context.shown.status = event.task.status
         if (taskTabReleaseDue(event.task.status)) {
-          context.shown.released = true
-          await effects.release()
+          await release()
           if (context.signal.aborted) return
         }
       }
@@ -90,7 +107,7 @@ export async function observeRun(
   }
 }
 
-async function confirmStop(runId: string, deps: RunObserverDeps): Promise<void> {
+async function confirmStop(runId: string, deps: RunObserverDeps): Promise<boolean> {
   const confirmed = await deps.stop(runId).catch(() => false)
   deps.send(
     confirmed
@@ -98,4 +115,5 @@ async function confirmStop(runId: string, deps: RunObserverDeps): Promise<void> 
       : { type: 'error', kind: 'desktop', message: STOP_FAILURE },
     runId
   )
+  return confirmed
 }

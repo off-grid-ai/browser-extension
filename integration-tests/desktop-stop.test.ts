@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDesktopChat } from '../e2e/fixtures/desktop-chat'
+import { createScriptedWebTask } from '../e2e/fixtures/desktop-web-task'
+import type { DesktopSide } from '../e2e/fixtures/desktop-bridge'
+import type { ChatRead } from '../src/shared/bridge/chat'
+import { createStubLink } from '../src/shared/desktop/stub-link'
+import { createMemoryStore } from '../src/shared/desktop/kv'
+
+function harness() {
+  const request = vi.fn<DesktopSide['request']>(async (op) => {
+    if (op === 'tab.adopt') return { tabId: 42 }
+    return { text: 'textbox "Search products" [ref=e1]' }
+  })
+  const webTask = createScriptedWebTask(async () => ({ request, events: [] }))
+  const chat = createDesktopChat({
+    demo: createStubLink(createMemoryStore(), () => Date.now()),
+    url: 'http://127.0.0.1:7878/v1',
+    webTask
+  })
+  const start = () =>
+    chat({
+      action: 'start',
+      input: {
+        runId: 'test-run',
+        conversationId: 'test-chat',
+        prompt: 'Search this shop for boots',
+        mode: 'agent',
+        tabId: 42
+      }
+    })
+  return { request, webTask, chat, start }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe('stub Desktop stop contract', () => {
+  it.each(['stop', 'control'] as const)('detaches an adopted tab after chat.%s', async (action) => {
+    vi.useFakeTimers()
+    const h = harness()
+    await h.start()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(h.request).toHaveBeenCalledWith('tab.adopt', { tabId: 42 })
+    expect(await h.chat({ action, runId: 'test-run', intent: 'stop' })).toBe(true)
+    expect(h.webTask.latest(0)?.status).toBe('stopped')
+    await vi.advanceTimersByTimeAsync(400)
+    expect(h.request.mock.calls.filter(([op]) => op === 'cdp.detach')).toEqual([
+      ['cdp.detach', { tabId: 42 }]
+    ])
+    const read = (await h.chat({ action: 'read', runId: 'test-run', cursor: 0 })) as ChatRead
+    expect(read.done).toBe(true)
+    if (action === 'stop') {
+      expect(read.events).toContainEqual({ type: 'error', kind: 'aborted', message: 'Stopped.' })
+      expect(read.events).not.toContainEqual(
+        expect.objectContaining({
+          type: 'task',
+          task: expect.objectContaining({ status: 'stopped' })
+        })
+      )
+    } else {
+      expect(read.events).toContainEqual(
+        expect.objectContaining({
+          type: 'task',
+          task: expect.objectContaining({ status: 'stopped' })
+        })
+      )
+    }
+  })
+
+  it('does not detach a tab stopped before adoption', async () => {
+    vi.useFakeTimers()
+    const h = harness()
+    await h.start()
+    await h.chat({ action: 'stop', runId: 'test-run' })
+    await vi.advanceTimersByTimeAsync(800)
+    expect(h.request).not.toHaveBeenCalled()
+  })
+})

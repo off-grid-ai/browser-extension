@@ -34,30 +34,38 @@ export function createScriptedWebTask(side: () => Promise<DesktopSide>): Scripte
       if (task?.status !== 'running') throw new Error('Task stopped.')
       return desk.request('page.call', { tabId, tool, args }) as Promise<{ text: string }>
     }
-    await sleep(pace.stepMs)
-    if (task?.status !== 'running') return
-    set({ plan: ['Search the shop for boots', 'Report the first result'], phase: 0 })
-    tabId = ((await desk.request('tab.adopt', { tabId: offeredTabId })) as { tabId: number }).tabId
-    step('working in your tab in Chrome')
-    set({ action: 'Finding the search box' })
-    const ref = /textbox "Search products" \[ref=(e\d+)\]/.exec(
-      (await call('browser_snapshot')).text
-    )
-    await sleep(pace.stepMs)
-    set({ action: 'Typing boots' })
-    await call('browser_type', { target: ref?.[1], text: 'boots', submit: true })
-    step('typed "boots" into Search products and submitted')
-    set({ phase: 1, action: 'Reading the results' })
-    await sleep(pace.stepMs)
-    const results = (await call('browser_snapshot')).text
-    step('read the results')
-    set({
-      status: 'done',
-      action: '',
-      summary: results.includes('Trail boots')
-        ? 'Searched the shop for boots. The first result is Trail boots.'
-        : 'Searched the shop, but found no boots.'
-    })
+    let adopted = false
+    try {
+      await sleep(pace.stepMs)
+      if (task?.status !== 'running') return
+      set({ plan: ['Search the shop for boots', 'Report the first result'], phase: 0 })
+      tabId = ((await desk.request('tab.adopt', { tabId: offeredTabId })) as { tabId: number })
+        .tabId
+      adopted = true
+      step('working in your tab in Chrome')
+      set({ action: 'Finding the search box' })
+      const ref = /textbox "Search products" \[ref=(e\d+)\]/.exec(
+        (await call('browser_snapshot')).text
+      )
+      await sleep(pace.stepMs)
+      set({ action: 'Typing boots' })
+      await call('browser_type', { target: ref?.[1], text: 'boots', submit: true })
+      step('typed "boots" into Search products and submitted')
+      set({ phase: 1, action: 'Reading the results' })
+      await sleep(pace.stepMs)
+      const results = (await call('browser_snapshot')).text
+      step('read the results')
+      set({
+        status: 'done',
+        action: '',
+        summary: results.includes('Trail boots')
+          ? 'Searched the shop for boots. The first result is Trail boots.'
+          : 'Searched the shop, but found no boots.'
+      })
+    } finally {
+      // Desktop releases adopted pages in runInBrowser's finally, also after Stop.
+      if (adopted) await desk.request('cdp.detach', { tabId }).catch(() => undefined)
+    }
   }
 
   return {
