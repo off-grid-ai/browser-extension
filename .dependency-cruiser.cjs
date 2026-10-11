@@ -7,6 +7,15 @@
 module.exports = {
   forbidden: [
     {
+      name: 'no-production-test-fixtures',
+      severity: 'error',
+      comment:
+        'The browser delegates vault operations to Desktop. Synthetic Desktop implementations ' +
+        'belong only to tests and must not enter a production dependency graph.',
+      from: { path: '^src/', pathNot: ['\\.test\\.tsx?$', '^src/shared/desktop/stub-'] },
+      to: { path: '^integration-tests/fixtures/|^src/shared/desktop/stub-' }
+    },
+    {
       name: 'no-gateway-outside-background',
       severity: 'error',
       comment:

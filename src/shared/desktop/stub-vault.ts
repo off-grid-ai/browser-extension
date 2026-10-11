@@ -14,8 +14,8 @@ import {
   type VaultRequest,
   type VaultResponse
 } from '../vault/protocol'
-import type { RandomSource } from '../vault/random'
-import { previewTotp } from '../vault/totp'
+import type { RandomSource } from '../../../integration-tests/fixtures/vault/random'
+import { previewTotp } from '../../../integration-tests/fixtures/vault/totp'
 import { createSerialQueue } from './kv'
 import type { KeyValueStore } from './link'
 import { auditLogins } from './stub-vault-audit'

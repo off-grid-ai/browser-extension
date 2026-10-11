@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // Unbiased random selection over crypto.getRandomValues.
 //
 // `x % n` over a 32-bit draw favours small results whenever n does not divide 2^32. The

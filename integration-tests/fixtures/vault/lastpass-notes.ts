@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // LastPass structured secure notes ("NoteType:Credit Card", "NoteType:Address").
 //
 // LastPass exports cards and addresses as secure notes (url http://sn) whose `extra` is a
@@ -5,8 +6,8 @@
 // the text and may span lines. We map the two types we have item kinds for; anything else,
 // or anything that fails validation, stays a plain note so no data is dropped.
 
-import { CARD_NUMBER, CARD_CVV, MAX_EXP_YEAR, MIN_EXP_YEAR } from './items'
-import type { CardItem, IdentityItem } from './types'
+import { CARD_NUMBER, CARD_CVV, MAX_EXP_YEAR, MIN_EXP_YEAR } from '../../../src/shared/vault/items'
+import type { CardItem, IdentityItem } from '../../../src/shared/vault/types'
 
 export const NOTE_TYPE_CARD = 'Credit Card'
 export const NOTE_TYPE_ADDRESS = 'Address'
@@ -52,7 +53,7 @@ export function parseNoteFields(extra: string): Map<string, string> | null {
 /** "January,2027", "01/2027", "1/27", "2027-01". Null when unreadable. */
 export function parseExpiry(raw: string): { month: number; year: number } | null {
   const s = raw.trim().toLowerCase()
-  const named = /^([a-z]+)\s*,?\s*(\d{2}|\d{4})$/.exec(s)
+  const named = /^([a-z]+)\s*(?:,\s*)?(\d{2}|\d{4})$/.exec(s)
   const numeric = /^(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})$/.exec(s)
   const iso = /^(\d{4})-(\d{1,2})$/.exec(s)
   let month = NaN

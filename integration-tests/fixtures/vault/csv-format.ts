@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // RFC 4180 CSV tokenizer and serializer. Format only; LastPass semantics live in csv.ts.
 //
 // Handles quoted fields containing commas, quotes ("" escape) and newlines, CRLF/LF/CR

@@ -1,5 +1,5 @@
 // Wire validation only. Password generation runs in Desktop.
-import type { GeneratorSpec } from './generator'
+import type { GeneratorSpec } from './generator-options'
 type Fields = Record<string, unknown>
 const flags = (s: Fields, keys: string[]) => keys.every((k) => typeof s[k] === 'boolean')
 const integer = (v: unknown, min: number, max: number) =>

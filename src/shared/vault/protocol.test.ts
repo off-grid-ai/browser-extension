@@ -1,4 +1,4 @@
-import { DEFAULT_SPEC } from './generator'
+import { DEFAULT_SPEC } from './generator-options'
 import { describe, expect, it } from 'vitest'
 import {
   EXPECTED_RESPONSE,

@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // LastPass CSV import/export.
 //
 // Header: url,username,password,totp,extra,name,grouping,fav (older exports lack totp;
@@ -9,7 +10,7 @@
 // validator the protocol uses, so an import cannot create something the wire would reject.
 
 import { parseCsv, serializeCsv } from './csv-format'
-import { parseItem } from './items'
+import { parseItem } from '../../../src/shared/vault/items'
 import {
   NOTE_TYPE_ADDRESS,
   NOTE_TYPE_CARD,
@@ -19,7 +20,7 @@ import {
   noteToIdentity,
   parseNoteFields
 } from './lastpass-notes'
-import type { VaultItem, VaultRequest } from './types'
+import type { VaultItem, VaultRequest } from '../../../src/shared/vault/types'
 
 export const LASTPASS_HEADER = [
   'url',
@@ -34,7 +35,7 @@ export const LASTPASS_HEADER = [
 type Column = (typeof LASTPASS_HEADER)[number]
 
 /** The url LastPass gives every secure note. */
-export const SECURE_NOTE_URL = 'http://sn'
+export const SECURE_NOTE_URL = 'http://sn' // NOSONAR: LastPass CSV type marker; never a network address.
 /** Columns an export must have for us to read it at all. */
 const REQUIRED: readonly Column[] = ['url', 'username', 'password', 'name']
 
