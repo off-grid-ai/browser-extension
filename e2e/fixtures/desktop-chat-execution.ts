@@ -10,6 +10,8 @@ import type { ChatStart } from '../../src/shared/bridge/chat'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
 import type { StubChats } from '../../integration-tests/fixtures/desktop/stub-chats'
 import type { ChatEvent } from '../../src/shared/messaging/port'
+import { doneEvent } from '../../src/shared/messaging/port-metrics'
+import type { GenerationMetrics } from '../../src/shared/gateway/sse'
 import type { ScriptedWebTask } from './desktop-web-task'
 
 export interface Run {
@@ -44,6 +46,7 @@ export function createChatExecutor(options: DesktopChatOptions) {
   const client = new GatewayClient(fetchTransport, options.url)
   async function model(run: Run, emit: Emit): Promise<Result> {
     const result: Result = { content: '', terminal: { type: 'done' } }
+    let metrics: GenerationMetrics | undefined
     const settings = await new SettingsClient(fetchTransport, options.url).get()
     const value = settings.ok ? settings.value : {}
     const stream = client.chat(
@@ -65,11 +68,14 @@ export function createChatExecutor(options: DesktopChatOptions) {
         if (next.value) {
           result.terminal = { type: 'error', kind: 'desktop', message: next.value.message }
         } else {
-          result.terminal = { type: 'done' }
+          result.terminal = doneEvent(metrics)
         }
         break
       }
       result.content += next.value.content
+      if (next.value.metrics) {
+        metrics = { model: 'stub-model', ...metrics, ...next.value.metrics }
+      }
       emit({ type: 'delta', content: next.value.content, reasoning: next.value.reasoning })
     }
     return result

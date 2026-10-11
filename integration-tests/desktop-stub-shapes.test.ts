@@ -9,6 +9,7 @@ import { storedHistory } from '../e2e/fixtures/desktop-chat-history'
 import { MAX_HISTORY_TURNS, type ChatRead, type ChatStart } from '../src/shared/bridge/chat'
 import type { PairedBrowser } from './fixtures/bridge/service'
 import type { DesktopConversation } from '../src/shared/desktop/link'
+import { parseDesktopEvent } from '../src/shared/messaging/port'
 
 const browser: PairedBrowser = { id: 'browser1', name: 'Demo browser', publicKey: '', pairedAt: 1 }
 const input: ChatStart = {
@@ -124,6 +125,94 @@ describe('e2e Desktop contract shapes', () => {
     await expect(
       chat({ action: 'guide', runId: input.runId, text: 'demo' }, browser)
     ).resolves.toEqual({ accepted: false, reason: 'This chat has no running task.' })
+  })
+  it('ends a successful chat with Pro generation metrics', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            url.endsWith('/settings')
+              ? '{}'
+              : [
+                  'data: {"choices":[{"delta":{"content":"Hello from the stub"}}]}',
+                  'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":5}}',
+                  'data: {"choices":[],"timings":{"predicted_per_second":42.5}}',
+                  'data: [DONE]'
+                ].join('\n\n') + '\n\n'
+          )
+      )
+    )
+    const { chat } = setup()
+    await chat({ action: 'start', input: { ...input, mode: 'chat' } }, browser)
+    const terminal = (await finish(chat)).events.at(-1)
+    const expected = {
+      type: 'done',
+      metrics: { model: 'stub-model', promptTokens: 12, completionTokens: 5, tokensPerSecond: 42.5 }
+    }
+    expect(terminal).toEqual(expected)
+    expect(parseDesktopEvent(terminal)).toEqual(expected)
+  })
+  it('omits the metrics key when a successful stream has no metrics', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (url: string) => new Response(url.endsWith('/settings') ? '{}' : 'data: [DONE]\n\n')
+      )
+    )
+    const { chat } = setup()
+    await chat({ action: 'start', input: { ...input, mode: 'chat' } }, browser)
+    expect((await finish(chat)).events.at(-1)).toEqual({ type: 'done' })
+  })
+  it.each(['failed', 'stopped'] as const)('omits collected metrics on a %s chat', async (kind) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url.endsWith('/settings')) {
+          return new Response('{}')
+        }
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"choices":[{"delta":{"content":"Partial"}}],"timings":{"prompt_n":12,"predicted_n":5,"predicted_per_second":42.5}}\n\n'
+                )
+              )
+              if (kind === 'failed') {
+                setTimeout(() => controller.error(new Error('Synthetic stream failure')), 10)
+              } else {
+                init.signal?.addEventListener(
+                  'abort',
+                  () => controller.error(new DOMException('Stopped.', 'AbortError')),
+                  { once: true }
+                )
+              }
+            }
+          })
+        )
+      })
+    )
+    const { chat } = setup()
+    await chat({ action: 'start', input: { ...input, mode: 'chat' } }, browser)
+    if (kind === 'stopped') {
+      await vi.waitFor(async () => {
+        const read = (await chat(
+          { action: 'read', runId: input.runId, cursor: 0 },
+          browser
+        )) as ChatRead
+        expect(read.events).toContainEqual({ type: 'delta', content: 'Partial', reasoning: '' })
+      })
+      await chat({ action: 'stop', runId: input.runId }, browser)
+    }
+    const events = (await finish(chat)).events
+    expect(events).toContainEqual({ type: 'delta', content: 'Partial', reasoning: '' })
+    expect(events.at(-1)).toEqual({
+      type: 'error',
+      kind: kind === 'stopped' ? 'aborted' : 'desktop',
+      message: expect.any(String)
+    })
+    expect(events.some((event) => Object.hasOwn(event as object, 'metrics'))).toBe(false)
   })
   it('isolates runs by browser, including duplicate starts and disconnect', async () => {
     vi.stubGlobal(
