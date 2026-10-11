@@ -1,6 +1,6 @@
 import { createServer } from 'node:net'
 import { test, expect, type BrowserContext } from '@playwright/test'
-import type { StubGateway } from './fixtures/gateway'
+import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import {
   launch,
   openPairedPanel as openPanel,
@@ -433,14 +433,24 @@ test.describe('side panel chat', () => {
   })
 
   test('Stop leaves what is queued waiting', async () => {
-    ;({ context, gateway } = await launch('ok'))
-    const page = await openPanel(context)
+    gateway = await startStubGateway('slow', 17882)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
+    const page = await openSetup(context)
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByLabel('Desktop address').fill(gateway.url)
+    await page.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await page.getByRole('tab', { name: 'Desktop' }).click()
+    await page.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
-    gateway!.pace.chatDelayMs = 2500
     await send(page, 'first')
     const box = page.getByRole('textbox', { name: 'Message' })
     await box.fill('later')
     await box.press('Enter')
+    await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('later')
     await page.getByRole('button', { name: 'Stop' }).click()
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     await page.waitForTimeout(500)
