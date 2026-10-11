@@ -6,12 +6,40 @@ import browser from 'webextension-polyfill'
 import { parseEvent, portFrame, type ChatCommand, type ChatEvent } from '@shared/messaging/port'
 import type { ChatRead } from '@shared/bridge/chat'
 import { desktop } from './desktop'
-import { frameLog, holdLinkFor, tabOffer } from './browser-tasks'
+import { holdLinkFor, tabOffer } from './browser-tasks'
+import { frameLog, showTaskTab } from './task-tab'
 import type { OfferHandle } from '@shared/bridge/start-tab'
+import { taskTabShowDue, type TaskControlIntent, type TaskStatus } from '@shared/agent/task-view'
 
 type Start = Extract<ChatCommand, { type: 'start' }>
 type Send = (event: ChatEvent) => void
 const addresses = runAddresses(browser.storage.session, exclusive(navigator.locks))
+/** The Desktop run each panel connection is watching, so its task controls reach that run. */
+const watching = new WeakMap<AbortController, string>()
+
+/** Guidance for the task of the run this connection watches; Desktop's answer goes back. */
+export async function guideRun(
+  controller: AbortController | undefined,
+  text: string,
+  send: Send
+): Promise<void> {
+  const runId = controller ? watching.get(controller) : undefined
+  const result = runId
+    ? await desktop
+        .guideChat(runId, text)
+        .catch(() => ({ accepted: false, reason: 'Desktop did not answer.' }))
+    : { accepted: false, reason: 'No task is running in this chat.' }
+  send({ type: 'taskGuidance', result })
+}
+
+/** Pause, Continue, Resume or Take Over the task of the run this connection watches. */
+export async function controlRun(
+  controller: AbortController | undefined,
+  intent: TaskControlIntent
+): Promise<boolean> {
+  const runId = controller ? watching.get(controller) : undefined
+  return runId ? desktop.controlChat(runId, intent).catch(() => false) : false
+}
 
 async function observe(
   snapshot: ChatRead,
@@ -20,12 +48,15 @@ async function observe(
 ): Promise<void> {
   const { send, offer } = view
   const runId = snapshot.runId
+  watching.set(controller, runId)
   const stop = () => {
     void desktop.stopChat(runId).catch(() => false)
   }
   controller.signal.addEventListener('abort', stop, { once: true })
   if (controller.signal.aborted) stop()
   const tabId = snapshot.tabId
+  // Keeps the tab's banner up while the task is in hand (task-view.ts taskTabShowDue).
+  const shown = { status: 'done' as TaskStatus, at: 0 }
   try {
     let current = snapshot
     while (true) {
@@ -33,7 +64,12 @@ async function observe(
         const frame = raw as { type?: string; taskId?: string }
         if (frame.type === 'taskLink' && frame.taskId) offer?.bind(frame.taskId)
         const event = parseEvent(portFrame(raw))
+        if (event?.type === 'task') shown.status = event.task.status
         if (event) send(event)
+      }
+      if (tabId !== undefined && taskTabShowDue(shown.status, shown.at, Date.now())) {
+        shown.at = Date.now()
+        void showTaskTab(tabId)
       }
       if (tabId !== undefined)
         for (const frame of frameLog.take(tabId)) send({ type: 'taskFrame', frame })

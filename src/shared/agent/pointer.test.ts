@@ -8,7 +8,9 @@ import {
   pointerPresses,
   pointerTarget,
   POINTER_VISUAL,
-  type PointedRequest
+  type PointedRequest,
+  isPageIcon,
+  TAB_ICON_ID
 } from './pointer'
 
 beforeEach(() => {
@@ -104,5 +106,22 @@ describe('pointerImage', () => {
     expect(svg).toContain(`fill="${POINTER_VISUAL.fill}"`)
     expect(svg).toContain(`stroke="${POINTER_VISUAL.stroke}"`)
     expect(svg.match(/<path /g)).toHaveLength(POINTER_VISUAL.paths.length)
+  })
+})
+
+describe('the tab icon while Off Grid AI drives the tab', () => {
+  it("knows the page's own icons from the one put up for the task", () => {
+    const link = (rel: string, id = ''): Element => {
+      const el = document.createElement('link')
+      el.setAttribute('rel', rel)
+      if (id) el.id = id
+      return el
+    }
+    expect(isPageIcon(link('icon'))).toBe(true)
+    expect(isPageIcon(link('shortcut icon'))).toBe(true)
+    expect(isPageIcon(link('apple-touch-icon'))).toBe(false)
+    expect(isPageIcon(link('stylesheet'))).toBe(false)
+    expect(isPageIcon(link('icon', TAB_ICON_ID))).toBe(false)
+    expect(isPageIcon(document.createElement('div'))).toBe(false)
   })
 })
