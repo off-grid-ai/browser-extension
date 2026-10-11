@@ -1,6 +1,7 @@
 import { runAddresses } from '@shared/desktop/run-addresses'
 import { exclusive } from '@shared/storage/lock'
 import { DesktopRequestError } from '@shared/desktop/link'
+import { desktopTabId } from '@shared/messaging/desktop-tab'
 // The browser offers its tab and displays Desktop events. Desktop owns the model and tools.
 import browser from 'webextension-polyfill'
 import { parseEvent, portFrame, type ChatCommand, type ChatEvent } from '@shared/messaging/port'
@@ -90,7 +91,7 @@ export async function runDesktopChat(
 ): Promise<void> {
   const runId = command.runId ?? crypto.randomUUID()
   const conversationId = command.conversationId ?? crypto.randomUUID()
-  const tabId = command.tabId
+  const tabId = desktopTabId(command.mode, command.tabId)
   let previous: string | undefined
   let accepted = false
   let offer: OfferHandle | null = null
@@ -111,7 +112,7 @@ export async function runDesktopChat(
         history: command.history ? [...command.history] : undefined,
         pageText: command.pageText,
         imageDataUrl: command.imageDataUrl,
-        tabId
+        ...(tabId === undefined ? {} : { tabId })
       })
       accepted = true
       if (read.conversationId !== conversationId)
