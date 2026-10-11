@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { PRO } from './fixtures/desktop-bridge'
-import { launch, openPanel } from './fixtures/extension'
+import { launch, openPanel, pairPanel } from './fixtures/extension'
 
 // Web tasks from Off Grid AI Desktop in this browser (Tasks > Web Use > Default browser),
 // end to end in real Chromium: the sealed live socket, the tab fence, and the extension
@@ -14,10 +14,8 @@ import { launch, openPanel } from './fixtures/extension'
 const SHOP = 'http://127.0.0.1:7878/pages/shop.html'
 
 async function pairWithTasks(panel: Page): Promise<void> {
+  await pairPanel(panel)
   await panel.getByRole('button', { name: 'Settings' }).click()
-  await panel.getByRole('tab', { name: 'Desktop' }).click()
-  await panel.getByRole('button', { name: 'Pair with desktop' }).click()
-  await expect(panel.getByText('Paired', { exact: true })).toBeVisible()
   await panel.getByRole('tab', { name: 'Tasks' }).click()
   // Tasks > Web Use > Browser: Default browser, set from here, in the desktop's own setting.
   await panel.getByLabel('Web Use browser').selectOption('default_browser')
@@ -36,11 +34,7 @@ test.describe('web tasks in this browser', () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     gateway!.desktop.features = PRO
     const panel = await openPanel(context)
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Tasks' }).click()
-    await expect(
-      panel.getByText(/Pair with Off Grid AI Desktop in Settings > Desktop/)
-    ).toBeVisible()
+    await expect(panel.getByRole('tab', { name: 'Tasks' })).toHaveCount(0)
     await pairWithTasks(panel)
     await expect(
       panel.getByRole('switch', { name: 'Let Off Grid AI tasks use this browser' })

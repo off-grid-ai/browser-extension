@@ -1,6 +1,12 @@
+import { createServer } from 'node:net'
 import { test, expect, type BrowserContext } from '@playwright/test'
-import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel, send } from './fixtures/extension'
+import { startStubGateway, type StubGateway } from './fixtures/gateway'
+import {
+  launch,
+  openPairedPanel as openPanel,
+  openPanel as openSetup,
+  send
+} from './fixtures/extension'
 
 // Drives the side panel page from the BUILT extension against the stub gateway. This is the
 // one check the unit suite cannot give: the real worker, the real port, the real manifest.
@@ -68,6 +74,26 @@ test.describe('side panel chat', () => {
     await expect(page.getByText('Hello from the stub')).toBeVisible()
     expect(gateway?.chatBodies()).toHaveLength(2)
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-answer-versions.png' })
+  })
+
+  test('a follow-up uses the selected older answer after a panel reload', async () => {
+    ;({ context, gateway } = await launch('versions'))
+    const page = await openPanel(context)
+    await send(page, 'Keep two answers')
+    await expect(page.getByText('Answer version 1.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Message actions' }).last().click()
+    await page.getByRole('menuitem', { name: 'Regenerate' }).click()
+    await expect(page.getByText('Answer version 2.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Previous answer' }).click()
+    await expect(page.getByText('1/2', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Answer version 1.', { exact: true })).toBeVisible()
+    await send(page, 'Continue from the selected answer')
+    await expect(page.getByText('Answer version 3.', { exact: true })).toBeVisible()
+    await expect.poll(() => gateway?.chatBodies().length).toBe(3)
+    const messages = (JSON.parse(gateway!.chatBodies()[2]!) as { messages: unknown[] }).messages
+    expect(messages).toContainEqual({ role: 'assistant', content: 'Answer version 1.' })
+    expect(messages).not.toContainEqual({ role: 'assistant', content: 'Answer version 2.' })
   })
 
   test('Regenerate works on an earlier answer and drops what came after it', async () => {
@@ -273,14 +299,24 @@ test.describe('side panel chat', () => {
   })
 
   test('reports the desktop app as offline when nothing is listening', async () => {
-    ;({ context, gateway } = await launch(null))
-    const page = await openPanel(context)
+    ;({ context, gateway } = await launch(null, { grantAllSites: true }))
+    const reservation = createServer()
+    await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve))
+    const address = reservation.address()
+    if (!address || typeof address === 'string') throw new Error('No loopback port allocated')
+    await new Promise<void>((resolve) => reservation.close(() => resolve()))
+    const page = await openSetup(context)
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByLabel('Desktop address').fill(`http://127.0.0.1:${address.port}/v1`)
+    await page.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await page.getByRole('tab', { name: 'Desktop' }).click()
 
-    await expect(page.getByText(/Cannot reach Off Grid AI Desktop/)).toBeVisible()
-    // With no model there is nothing to send to, so the control must be disabled rather
-    // than accepting a message that can only fail.
-    await page.getByRole('textbox', { name: 'Message' }).fill('hello')
-    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await expect(page.getByText(/Check the desktop address in General settings/)).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })
   })
 
@@ -317,6 +353,7 @@ test.describe('side panel chat', () => {
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
+    await page.getByRole('button', { name: 'Remove Agent' }).click()
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-screenshot-offered.png' })
@@ -329,6 +366,7 @@ test.describe('side panel chat', () => {
     await expect(page.getByRole('button', { name: /^Model: stub-vision/ })).toBeVisible()
 
     await expect(page.getByRole('button', { name: /^Model: / })).toContainText('vision')
+    await page.getByRole('button', { name: 'Remove Agent' }).click()
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(page.getByRole('menuitem', { name: 'Attach screenshot' })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-vision-model.png' })
@@ -395,14 +433,26 @@ test.describe('side panel chat', () => {
   })
 
   test('Stop leaves what is queued waiting', async () => {
-    ;({ context, gateway } = await launch('ok'))
-    const page = await openPanel(context)
+    gateway = await startStubGateway('slow', 17882)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
+    const page = await openSetup(context)
+    await page.getByRole('tab', { name: 'General' }).click()
+    await page.getByLabel('Desktop address').fill(gateway.url)
+    await page.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await page.getByRole('tab', { name: 'Desktop' }).click()
+    await page.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
-    gateway!.pace.chatDelayMs = 2500
     await send(page, 'first')
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+    await expect.poll(() => gateway!.chatBodies().length).toBe(1)
     const box = page.getByRole('textbox', { name: 'Message' })
     await box.fill('later')
     await box.press('Enter')
+    await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('later')
     await page.getByRole('button', { name: 'Stop' }).click()
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     await page.waitForTimeout(500)
@@ -543,6 +593,7 @@ test.describe('side panel chat', () => {
 
     const stop = page.getByRole('button', { name: 'Stop' })
     await expect(stop).toBeVisible()
+    await expect(page.getByLabel('Off Grid', { exact: true }).last()).toContainText('Working')
     await stop.click()
     // Cancelling must settle the turn, not leave the panel stuck on Stop forever.
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()

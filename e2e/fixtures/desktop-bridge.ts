@@ -25,6 +25,14 @@ import {
   type PairedBrowser
 } from '../../src/shared/bridge/service'
 import { createStubLink } from '../../src/shared/desktop/stub-link'
+import { createDesktopChat } from './desktop-chat'
+import type { ChatStart } from '../../src/shared/bridge/chat'
+import { generate } from '../../integration-tests/fixtures/vault/generator'
+import { parseLastPassCsv, serializeLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
+import type { VaultItem } from '../../src/shared/vault/protocol'
+import { strength } from '../../integration-tests/fixtures/vault/strength'
+import { previewTotp } from '../../integration-tests/fixtures/vault/totp'
+import type { VaultRequest } from '../../src/shared/vault/protocol'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
 import { createStubSettings } from '../../src/shared/desktop/stub-settings'
 import { createScriptedWebTask, type ScriptedWebTask } from './desktop-web-task'
@@ -58,6 +66,7 @@ export interface StubDesktopBridge {
   readonly codes: string[]
   /** Every raw request body the bridge received: what an observer on loopback could see. */
   readonly wire: string[]
+  readonly chatRequests: ChatStart[]
   features: BridgeFeatures
   approve: boolean
   /** The desktop's web_use, scripted: what it does with a task the panel hands it. */
@@ -69,7 +78,10 @@ export interface StubDesktopBridge {
   handle(req: IncomingMessage, res: ServerResponse): boolean
 }
 
-export async function createStubDesktopBridge(features = PRO): Promise<StubDesktopBridge> {
+export async function createStubDesktopBridge(
+  features = PRO,
+  url = 'http://127.0.0.1:7878/v1'
+): Promise<StubDesktopBridge> {
   const memory = new Map<string, unknown>()
   const settings = createStubSettings()
   const demo = createStubLink(
@@ -87,6 +99,7 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
   const bridge: StubDesktopBridge = {
     codes: [],
     wire: [],
+    chatRequests: [],
     features,
     approve: true,
     conversations: () => demo.listConversations(),
@@ -99,7 +112,8 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
     webTask: createScriptedWebTask(() => linked)
   }
   let onLinked: (side: DesktopSide) => void = () => undefined
-  const linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
+  let linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
+  let activeSocket: WebSocket | null = null
   const service = createBridgeService({
     keys: await generateKeyPair(),
     store: {
@@ -115,6 +129,12 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       return bridge.approve
     },
     data: {
+      chat: createDesktopChat({
+        demo,
+        url,
+        webTask: bridge.webTask,
+        requests: bridge.chatRequests
+      }),
       // As the desktop does: web tasks are on when Tasks > Web Use > Browser is Default browser.
       features: () =>
         settings.read('tasks').web.browserTarget === 'default_browser'
@@ -141,7 +161,62 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
       setTaskRole: async () => ({ success: true }),
       readSettings: async (section) => settings.read(section),
       writeSettings: async (section, patch) => settings.write(section, patch),
-      vault: (request) => demo.vault(request as never)
+      vault: async (raw) => {
+        const request = raw as VaultRequest
+        if (request.type === 'generatePassword')
+          return { id: request.id, type: 'password', password: generate(request.spec) }
+        if (request.type === 'strength')
+          return { id: request.id, type: 'strength', value: strength(request.password) }
+        if (request.type === 'previewTotp') {
+          const code = await previewTotp(request.secret, Date.now())
+          return code
+            ? { id: request.id, type: 'totp', ...code }
+            : { id: request.id, type: 'error', message: 'Invalid authenticator secret.' }
+        }
+        if (request.type === 'importCsv') {
+          const parsed = parseLastPassCsv(request.text)
+          if (parsed.error)
+            return { id: request.id, type: 'error', message: 'The CSV could not be read.' }
+          let saved = 0
+          let skipped = parsed.skipped.length
+          let failed = 0
+          for (const item of parsed.items) {
+            if (
+              item.folder ||
+              item.favorite ||
+              (item.kind === 'login' && (item.totpSecret || item.urls.length > 1)) ||
+              !['login', 'note'].includes(item.kind)
+            ) {
+              skipped++
+              continue
+            }
+            const result = await demo.vault({ id: crypto.randomUUID(), type: 'create', item })
+            if (result.type === 'saved') saved++
+            else failed++
+          }
+          return { id: request.id, type: 'imported', saved, skipped, failed }
+        }
+        if (request.type === 'exportCsv') {
+          const list = await demo.vault({ id: crypto.randomUUID(), type: 'list' })
+          if (list.type !== 'items') return { ...list, id: request.id }
+          const items: VaultItem[] = []
+          for (const entry of list.entries) {
+            const result = await demo.vault({
+              id: crypto.randomUUID(),
+              type: 'get',
+              uuid: entry.uuid
+            })
+            if (result.type === 'item') items.push(result.item)
+          }
+          return {
+            id: request.id,
+            type: 'exported',
+            text: serializeLastPassCsv(items),
+            count: items.length
+          }
+        }
+        return demo.vault(request)
+      }
     },
     now: Date.now,
     newId: () => crypto.randomUUID().replaceAll('-', '')
@@ -205,6 +280,12 @@ export async function createStubDesktopBridge(features = PRO): Promise<StubDeskt
           waiting.get(m.id)?.(m)
         }
       })
+    })
+    activeSocket = ws
+    ws.once('close', () => {
+      if (activeSocket !== ws) return
+      activeSocket = null
+      linked = new Promise<DesktopSide>((resolve) => (onLinked = resolve))
     })
     onLinked({
       events,

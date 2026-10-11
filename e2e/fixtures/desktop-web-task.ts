@@ -30,9 +30,12 @@ export function createScriptedWebTask(side: () => Promise<DesktopSide>): Scripte
     const desk = await side()
     // As the desktop does: drive the tab the browser hands back (its own copy of the chat's tab).
     let tabId = offeredTabId
-    const call = (tool: string, args: Record<string, unknown> = {}) =>
-      desk.request('page.call', { tabId, tool, args }) as Promise<{ text: string }>
+    const call = (tool: string, args: Record<string, unknown> = {}) => {
+      if (task?.status !== 'running') throw new Error('Task stopped.')
+      return desk.request('page.call', { tabId, tool, args }) as Promise<{ text: string }>
+    }
     await sleep(pace.stepMs)
+    if (task?.status !== 'running') return
     set({ plan: ['Search the shop for boots', 'Report the first result'], phase: 0 })
     tabId = ((await desk.request('tab.adopt', { tabId: offeredTabId })) as { tabId: number }).tabId
     step('working in your tab in Chrome')
