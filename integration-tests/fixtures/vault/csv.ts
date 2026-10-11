@@ -20,7 +20,7 @@ import {
   noteToIdentity,
   parseNoteFields
 } from './lastpass-notes'
-import type { VaultItem, VaultRequest } from '../../../src/shared/vault/types'
+import type { ImportSkipReason, VaultItem, VaultRequest } from '../../../src/shared/vault/types'
 
 export const LASTPASS_HEADER = [
   'url',
@@ -39,10 +39,14 @@ export const SECURE_NOTE_URL = 'http://sn' // NOSONAR: LastPass CSV type marker;
 /** Columns an export must have for us to read it at all. */
 const REQUIRED: readonly Column[] = ['url', 'username', 'password', 'name']
 
-export type SkipReason = 'empty_row' | 'invalid_item'
+export type SkipReason = ImportSkipReason
 
 export interface ImportResult {
   readonly items: VaultItem[]
+  /** CSV row for each successfully parsed item. */
+  readonly itemRows: number[]
+  /** Original notes and unknown columns, retained for Desktop import. */
+  readonly sources?: { row: number; rawNotes: string; extraNotes: string }[]
   /** 1-based CSV row numbers (header is row 1) that produced no item, and why. */
   readonly skipped: { readonly row: number; readonly reason: SkipReason }[]
   /** Set when the file could not be read at all. */
@@ -93,7 +97,7 @@ function loginFromRow(row: Row): VaultItem {
   return {
     kind: 'login',
     title: row.name || hostOf(row.url) || row.url || 'Untitled login',
-    urls: row.url === '' ? [] : [row.url],
+    urls: row.url === '' ? [] : row.url.split(/(?:\r\n|[\r\n]|[;,]\s*(?=https?:\/\/))/),
     username: row.username,
     password: row.password,
     ...(row.totp === '' ? {} : { totpSecret: row.totp }),
@@ -130,16 +134,32 @@ function headerIndex(header: readonly string[]): Map<Column, number> | null {
 
 const isBlank = (cells: readonly string[]): boolean => cells.every((c) => c.trim() === '')
 
+function sourceNotes(row: Row, extraNotes: string): string {
+  const noteFields =
+    row.url.trim().toLowerCase() === SECURE_NOTE_URL
+      ? [
+          row.username && `Username: ${row.username}`,
+          row.password && `Password: ${row.password}`,
+          row.totp && `TOTP secret: ${row.totp}`
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : ''
+  return [extraNotes, noteFields].filter(Boolean).join('\n')
+}
+
 export function parseLastPassCsv(text: string): ImportResult {
   const rows = parseCsv(text)
   if (rows === null) {
-    return { items: [], skipped: [], error: 'unterminated_quote' }
+    return { items: [], itemRows: [], skipped: [], error: 'unterminated_quote' }
   }
   const index = headerIndex(rows[0] ?? [])
   if (index === null) {
-    return { items: [], skipped: [], error: 'missing_header' }
+    return { items: [], itemRows: [], skipped: [], error: 'missing_header' }
   }
   const items: VaultItem[] = []
+  const itemRows: number[] = []
+  const sources: NonNullable<ImportResult['sources']> = []
   const skipped: { row: number; reason: SkipReason }[] = []
   rows.slice(1).forEach((cells, i) => {
     const rowNumber = i + 2
@@ -147,14 +167,31 @@ export function parseLastPassCsv(text: string): ImportResult {
       skipped.push({ row: rowNumber, reason: 'empty_row' })
       return
     }
-    const item = itemFromRow(rowObject(cells, index))
+    if (cells.length !== rows[0]?.length) {
+      skipped.push({ row: rowNumber, reason: 'malformed_row' })
+      return
+    }
+    const row = rowObject(cells, index)
+    const item = itemFromRow(row)
     if (item === null) {
       skipped.push({ row: rowNumber, reason: 'invalid_item' })
     } else {
       items.push(item)
+      itemRows.push(rowNumber)
+      const known = new Set(index.values())
+      const extraNotes = cells
+        .flatMap((value, column) =>
+          !known.has(column) && value !== '' ? [`${rows[0]![column]}: ${value}`] : []
+        )
+        .join('\n')
+      sources.push({
+        row: rowNumber,
+        rawNotes: row.extra,
+        extraNotes: sourceNotes(row, extraNotes)
+      })
     }
   })
-  return { items, skipped }
+  return { items, itemRows, skipped, sources }
 }
 
 function rowFor(item: VaultItem): Record<Column, string> {

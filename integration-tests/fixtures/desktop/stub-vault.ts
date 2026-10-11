@@ -18,6 +18,7 @@ import type { RandomSource } from '../vault/random'
 import { previewTotp } from '../vault/totp'
 import { createSerialQueue } from './kv'
 import type { KeyValueStore } from '../../../src/shared/desktop/link'
+import { importCsv } from './stub-vault-import'
 import { auditLogins } from './stub-vault-audit'
 import {
   filterEntries,
@@ -212,6 +213,13 @@ function lookup(req: Req<'match' | 'list' | 'get' | 'audit'>, ctx: Ctx): VaultRe
 /** Requests that need an unlocked vault. Lock state is handled before this is reached. */
 function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
   switch (req.type) {
+    case 'importCsv':
+      return importCsv(req, {
+        entries: ctx.data.entries,
+        newId: ctx.deps.newId,
+        now: ctx.deps.now,
+        write: (entries) => write(ctx, entries)
+      })
     case 'exportCsv':
       return Promise.resolve(denied(req.id, 'export_in_desktop'))
     case 'reveal':

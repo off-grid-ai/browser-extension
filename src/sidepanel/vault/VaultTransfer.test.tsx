@@ -53,15 +53,29 @@ describe('VaultTransfer', () => {
     const input = host.querySelector<HTMLInputElement>('input[aria-label="LastPass CSV"]')!
     expect(input.type).toBe('file')
     expect(input.accept).toBe('.csv,text/csv')
-    vi.mocked(rpc).mockResolvedValue({ id: 'a', type: 'imported', saved: 2, skipped: 1, failed: 0 })
+    vi.mocked(rpc).mockResolvedValue({
+      id: 'a',
+      type: 'imported',
+      saved: 2,
+      skipped: 1,
+      failed: 0,
+      skippedRows: [{ row: 42, reason: 'duplicate' }],
+      skipReasons: { duplicate: 1 }
+    })
     await chooseCsv(500_000)
     expect(rpc).toHaveBeenCalledExactlyOnceWith({
       type: 'vault',
       request: { id: expect.any(String), type: 'importCsv', text: 'synthetic csv' }
     })
     expect(host.querySelector('[role="status"]')?.textContent).toBe(
-      'Imported 2 items. Skipped 1. Failed 0.'
+      'Imported 2 items. Skipped 1: 1 already in your vault.'
     )
+  })
+
+  it('shows a singular imported count when no rows were skipped', async () => {
+    vi.mocked(rpc).mockResolvedValue({ id: 'a', type: 'imported', saved: 1, skipped: 0, failed: 0 })
+    await chooseCsv(20)
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Imported 1 item.')
   })
 
   it('keeps the import size limit without sending oversized data', async () => {

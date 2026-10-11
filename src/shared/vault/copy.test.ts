@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fillRefusalText, refusalText } from './copy'
+import { fillRefusalText, importSummaryText, refusalText } from './copy'
 import { DENIED_REASONS } from './types'
 
 describe('refusalText', () => {
@@ -67,5 +67,51 @@ describe('fillRefusalText', () => {
     )
     expect(fillRefusalText(undefined)).toBe('Not filled.')
     expect(fillRefusalText('something_new')).toBe('Not filled.')
+  })
+})
+
+describe('importSummaryText', () => {
+  const result = { id: 'i', type: 'imported', saved: 120, skipped: 1, failed: 0 } as const
+
+  it.each([
+    ['duplicate', '1 already in your vault'],
+    ['missing_credentials', '1 had no username or password'],
+    ['empty_row', '1 empty'],
+    ['invalid_item', '1 not supported'],
+    ['malformed_row', '1 could not be read']
+  ] as const)('words %s without row details', (reason, text) => {
+    const summary = importSummaryText({
+      ...result,
+      skippedRows: [{ row: 42, reason }],
+      skipReasons: { [reason]: 1 }
+    })
+    expect(summary).toBe(`Imported 120 items. Skipped 1: ${text}.`)
+    expect(summary).not.toMatch(/[—!‘’“”]/)
+  })
+
+  it.each([0, 1, 2])('shows only the imported count with no skips: %s', (saved) => {
+    expect(importSummaryText({ ...result, saved, skipped: 0 })).toBe(
+      `Imported ${saved} ${saved === 1 ? 'item' : 'items'}.`
+    )
+  })
+
+  it('uses complete reason counts, omits zero reasons, and orders them consistently', () => {
+    expect(
+      importSummaryText({
+        ...result,
+        skipped: 3,
+        skipReasons: {
+          missing_credentials: 1,
+          duplicate: 2,
+          empty_row: 0
+        }
+      })
+    ).toBe('Imported 120 items. Skipped 3: 2 already in your vault, 1 had no username or password.')
+  })
+
+  it('keeps counts from older Desktop responses and reports failures', () => {
+    expect(importSummaryText({ ...result, saved: 1, failed: 2 })).toBe(
+      'Imported 1 item. Skipped 1. Failed 2.'
+    )
   })
 })

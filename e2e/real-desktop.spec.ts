@@ -392,15 +392,16 @@ test('Desktop generates a password, imports CSV and shows the Desktop export ins
     name: 'synthetic-bridge-vault.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(
-      'url,username,password,totp,extra,name,grouping,fav\nhttps://imported.example.test,browser-import,SyntheticImported42!,,,Browser import,,0\nhttps://skipped.example.test,skip,SyntheticSkip42!,,,Unsupported folder,folder,0'
+      'url,username,password,totp,extra,name,grouping,fav\nhttps://imported.example.test,browser-import,SyntheticImported42,,,Browser import,,0\nhttps://folder.example.test,synthetic-folder,SyntheticFolder42,,,Folder import,Work,0'
     )
   })
-  await expect(vault.getByRole('status')).toHaveText('Imported 1 items. Skipped 1. Failed 0.')
+  await expect(vault.getByRole('status')).toHaveText('Imported 2 items.')
   await expect(
     vault.getByText('Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.')
   ).toBeVisible()
   await expect(vault.getByRole('button', { name: /Export/ })).toHaveCount(0)
   await vault.getByRole('button', { name: 'Back' }).click()
   await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('Browser import')
+  await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('Folder import')
   await vault.close()
 })

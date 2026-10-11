@@ -243,12 +243,18 @@ export type StrengthResponse = {
   readonly type: 'strength'
   readonly value: Strength
 }
+export type ImportSkipReason =
+  'empty_row' | 'invalid_item' | 'malformed_row' | 'missing_credentials' | 'duplicate'
+
 export type ImportResponse = {
   readonly id: string
   readonly type: 'imported'
   readonly saved: number
   readonly skipped: number
   readonly failed: number
+  readonly skippedRows?: readonly { readonly row: number; readonly reason: ImportSkipReason }[]
+  /** Complete counts, including when row details exceed the wire array limit. */
+  readonly skipReasons?: Readonly<Partial<Record<ImportSkipReason, number>>>
 }
 export type ExportResponse = {
   readonly id: string

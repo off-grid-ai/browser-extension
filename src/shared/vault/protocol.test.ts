@@ -358,3 +358,65 @@ describe('request/response pairing', () => {
     ).toBe(false)
   })
 })
+
+describe('import response details', () => {
+  const response = { id: 'i', type: 'imported', saved: 2, skipped: 1, failed: 0 }
+
+  it('preserves all reasons and optional fields', () => {
+    const reasons = [
+      'empty_row',
+      'invalid_item',
+      'malformed_row',
+      'missing_credentials',
+      'duplicate'
+    ]
+    const frame = {
+      ...response,
+      skippedRows: reasons.map((reason, index) => ({ row: index + 2, reason })),
+      skipReasons: Object.fromEntries(reasons.map((reason) => [reason, 1]))
+    }
+    expect(parseResponse(frame)).toEqual(frame)
+    expect(parseResponse(response)).toEqual(response)
+    expect(parseResponse({ ...response, skippedRows: [] })).toEqual({
+      ...response,
+      skippedRows: []
+    })
+    expect(parseResponse({ ...response, skipReasons: {} })).toEqual({
+      ...response,
+      skipReasons: {}
+    })
+  })
+
+  it('accepts counts and row numbers through MAX_SAFE_INTEGER', () => {
+    const frame = {
+      ...response,
+      saved: Number.MAX_SAFE_INTEGER,
+      skipped: 10001,
+      failed: Number.MAX_SAFE_INTEGER,
+      skippedRows: [{ row: Number.MAX_SAFE_INTEGER, reason: 'duplicate' }],
+      skipReasons: { duplicate: Number.MAX_SAFE_INTEGER }
+    }
+    expect(parseResponse(frame)).toEqual(frame)
+  })
+
+  it.each([
+    { skippedRows: null },
+    { skippedRows: {} },
+    { skippedRows: [null] },
+    { skippedRows: [{ row: 2, reason: 'unknown' }] },
+    ...[0, 1, -1, 2.5, '2', Number.MAX_SAFE_INTEGER + 1].map((row) => ({
+      skippedRows: [{ row, reason: 'duplicate' }]
+    })),
+    { skipReasons: null },
+    { skipReasons: [] },
+    { skipReasons: { unknown: 1 } },
+    ...[-1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1, Infinity, NaN].flatMap((count) => [
+      { skipReasons: { duplicate: count } },
+      { saved: count },
+      { skipped: count },
+      { failed: count }
+    ])
+  ])('rejects invalid import fields %j', (fields) => {
+    expect(parseResponse({ ...response, ...fields })).toBeNull()
+  })
+})

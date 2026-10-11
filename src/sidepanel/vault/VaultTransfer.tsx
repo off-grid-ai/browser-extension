@@ -1,7 +1,7 @@
 // Import LastPass CSV through Desktop. Parsing, mapping, and storage stay there.
 
 import { useState, type ChangeEvent } from 'react'
-import { EXPORT_IN_DESKTOP_COPY } from '@shared/vault/copy'
+import { EXPORT_IN_DESKTOP_COPY, importSummaryText } from '@shared/vault/copy'
 import { Screen, SectionLabel } from '../ui'
 import { vaultCall } from './useVault'
 
@@ -21,7 +21,7 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
     const result = await vaultCall({ type: 'importCsv', text: await file.text() })
     setStatus(
       result?.type === 'imported'
-        ? `Imported ${result.saved} items. Skipped ${result.skipped}. Failed ${result.failed}.`
+        ? importSummaryText(result)
         : result?.type === 'error'
           ? result.message
           : 'The import did not complete. Check the vault in Desktop before you try again.'

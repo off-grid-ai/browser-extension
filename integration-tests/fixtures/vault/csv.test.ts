@@ -224,9 +224,31 @@ describe('parseLastPassCsv', () => {
     expect(r.skipped).toEqual([{ row: 3, reason: 'empty_row' }])
   })
 
+  it('keeps credential-free items for the Desktop plan and skips malformed rows', () => {
+    const result = parseLastPassCsv(
+      `${HEADER}\nhttps://a.com,u,p,,,A,,0\nshort,row\nhttps://b.com,,,,,B,,0`
+    )
+    expect(result.itemRows).toEqual([2, 4])
+    expect(result.skipped).toEqual([{ row: 3, reason: 'malformed_row' }])
+  })
+
+  it('classifies blank rows before width checks and preserves whitespace credentials', () => {
+    const result = parseLastPassCsv(
+      `${HEADER}\n , \nshort,row\nhttps://a.test, ,,,,A,,0\nhttp://sn,,,,,Empty note,,0`
+    )
+    expect(result.skipped).toEqual([
+      { row: 2, reason: 'empty_row' },
+      { row: 3, reason: 'malformed_row' }
+    ])
+    expect(result.itemRows).toEqual([4, 5])
+    expect(result.items[0]).toMatchObject({ kind: 'login', username: ' ', password: '' })
+    expect(result.items[1]).toEqual({ kind: 'note', title: 'Empty note', body: '' })
+  })
+
   it('reports a file with no recognisable header', () => {
     expect(parseLastPassCsv('a,b,c\n1,2,3')).toEqual({
       items: [],
+      itemRows: [],
       skipped: [],
       error: 'missing_header'
     })

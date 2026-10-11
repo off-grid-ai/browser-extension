@@ -399,7 +399,7 @@ describe('stub vault: bad input and failures', () => {
     expect(await v.call({ type: 'audit' })).toMatchObject({ score: 100, weak: [], reused: [] })
   })
 
-  it('refuses Desktop-only utility operations in the test fixture', async () => {
+  it('refuses unsupported utility operations and malformed CSV in the test fixture', async () => {
     const v = setup()
     for (const req of [
       {
@@ -432,5 +432,109 @@ describe('stub vault: bad input and failures', () => {
 
   it('covered every request type in the protocol', () => {
     expect([...exercised].sort()).toEqual(Object.keys(EXPECTED_RESPONSE).sort())
+  })
+})
+
+describe('stub vault: CSV import', () => {
+  const header = 'url,username,password,totp,extra,name,grouping,fav'
+  const row = 'https://import.test,u,p,,,Import,,0'
+
+  it('imports and omits skip details entirely when nothing is skipped', async () => {
+    const v = setup()
+    const response = await v.call({ type: 'importCsv', text: `${header}\n${row}` })
+    expect(response).toEqual({ id: response.id, type: 'imported', saved: 1, skipped: 0, failed: 0 })
+    expect(await v.call({ type: 'list', query: 'Import' })).toMatchObject({
+      entries: [{ title: 'Import' }]
+    })
+  })
+
+  it('returns row details and reason counts for each skip', async () => {
+    const v = setup()
+    await v.call({ type: 'importCsv', text: `${header}\n${row}` })
+    const response = await v.call({
+      type: 'importCsv',
+      text: [
+        header,
+        row,
+        ',,,,,,,',
+        'short,row',
+        'https://empty.test,,,,,Empty,,0',
+        'https://folder.test,u,p,,,Folder,Work,0'
+      ].join('\n')
+    })
+    expect(response).toEqual({
+      id: response.id,
+      type: 'imported',
+      saved: 1,
+      skipped: 4,
+      failed: 0,
+      skippedRows: [
+        { row: 2, reason: 'duplicate' },
+        { row: 3, reason: 'empty_row' },
+        { row: 4, reason: 'malformed_row' },
+        { row: 5, reason: 'missing_credentials' }
+      ],
+      skipReasons: {
+        duplicate: 1,
+        empty_row: 1,
+        malformed_row: 1,
+        missing_credentials: 1
+      }
+    })
+  })
+
+  it('recognizes an existing item regardless of stored field order', async () => {
+    const v = setup()
+    await v.call({
+      type: 'create',
+      item: {
+        password: 'p',
+        username: 'u',
+        urls: ['https://import.test'],
+        title: 'Import',
+        kind: 'login'
+      }
+    })
+    expect(await v.call({ type: 'importCsv', text: `${header}\n${row}` })).toMatchObject({
+      saved: 0,
+      skipped: 1,
+      skipReasons: { duplicate: 1 }
+    })
+  })
+
+  it('counts repeated rows within one file as duplicates', async () => {
+    const v = setup()
+    expect(await v.call({ type: 'importCsv', text: `${header}\n${row}\n${row}` })).toMatchObject({
+      saved: 1,
+      skipped: 1,
+      skippedRows: [{ row: 3, reason: 'duplicate' }],
+      skipReasons: { duplicate: 1 }
+    })
+  })
+
+  it('omits row details above the limit while keeping the full skip count', async () => {
+    const v = setup()
+    const response = await v.call({
+      type: 'importCsv',
+      text: `${header}\n${',,,,,,,\n'.repeat(10001)}`
+    })
+    if (response.type !== 'imported') {
+      throw new Error('expected import response')
+    }
+    expect(response.skipped).toBe(10001)
+    expect(response).not.toHaveProperty('skippedRows')
+    expect(response.skipReasons).toEqual({ empty_row: 10001 })
+  })
+
+  it('reports file errors and respects the lock state', async () => {
+    const v = setup()
+    expect(await v.call({ type: 'importCsv', text: `${header}\n"open` })).toMatchObject({
+      type: 'error'
+    })
+    await v.call({ type: 'lock' })
+    expect(await v.call({ type: 'importCsv', text: `${header}\n${row}` })).toMatchObject({
+      type: 'denied',
+      reason: 'locked'
+    })
   })
 })

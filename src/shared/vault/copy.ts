@@ -1,6 +1,6 @@
 // What the user reads when the desktop's vault says no. One wording for every surface.
 
-import type { KnownDeniedReason, VaultResponse } from './types'
+import type { ImportResponse, ImportSkipReason, KnownDeniedReason, VaultResponse } from './types'
 
 export const EXPORT_IN_DESKTOP_COPY =
   'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
@@ -56,4 +56,27 @@ const FILL_REFUSAL: Record<string, string> = {
 /** What to tell the person when the page refused a fill, for any reason the gate gives. */
 export function fillRefusalText(reason: string | undefined): string {
   return (reason && FILL_REFUSAL[reason]) || 'Not filled.'
+}
+
+const IMPORT_SKIP_COPY: Record<ImportSkipReason, string> = {
+  duplicate: 'already in your vault',
+  missing_credentials: 'had no username or password',
+  empty_row: 'empty',
+  invalid_item: 'not supported',
+  malformed_row: 'could not be read'
+}
+
+/** A compact import summary. Counts cover all skips, even when row details are limited. */
+export function importSummaryText(result: ImportResponse): string {
+  const imported = `Imported ${result.saved} ${result.saved === 1 ? 'item' : 'items'}.`
+  const details = (Object.keys(IMPORT_SKIP_COPY) as ImportSkipReason[]).flatMap((reason) => {
+    const count = result.skipReasons?.[reason] ?? 0
+    return count > 0 ? [`${count} ${IMPORT_SKIP_COPY[reason]}`] : []
+  })
+  const skipped =
+    result.skipped > 0
+      ? ` Skipped ${result.skipped}${details.length > 0 ? `: ${details.join(', ')}` : ''}.`
+      : ''
+  const failed = result.failed > 0 ? ` Failed ${result.failed}.` : ''
+  return `${imported}${skipped}${failed}`
 }

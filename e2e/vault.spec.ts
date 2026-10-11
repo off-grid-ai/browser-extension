@@ -470,10 +470,12 @@ test.describe('vault and desktop link', () => {
       name: 'synthetic-logins.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(
-        'url,username,password,totp,extra,name,grouping,fav\nhttps://demo.test,synthetic-user,synthetic-secret,,,Imported demo,,0'
+        'url,username,password,totp,extra,name,grouping,fav\nhttps://demo.test,synthetic-user,synthetic-secret,,,Imported demo,Work,0\nhttps://favorite.test,synthetic-user,synthetic-secret,SECRET,,Favorite demo,,1\nhttps://empty.test,,,,,Empty,,0'
       )
     })
-    await expect(panel.getByRole('status')).toHaveText('Imported 1 items. Skipped 0. Failed 0.')
+    await expect(panel.getByRole('status')).toHaveText(
+      'Imported 2 items. Skipped 1: 1 had no username or password.'
+    )
     await expect(
       panel.getByText(
         'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
@@ -482,5 +484,6 @@ test.describe('vault and desktop link', () => {
     await expect(panel.getByRole('button', { name: /Export/ })).toHaveCount(0)
     await panel.getByRole('button', { name: 'Back' }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText('Imported demo')
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText('Favorite demo')
   })
 })

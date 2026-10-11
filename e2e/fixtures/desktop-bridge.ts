@@ -29,7 +29,6 @@ import { createDesktopChat } from './desktop-chat'
 import { createDesktopConversations, putDesktopConversation } from './desktop-conversations'
 import type { ChatStart } from '../../src/shared/bridge/chat'
 import { generate } from '../../integration-tests/fixtures/vault/generator'
-import { parseLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
 import { strength } from '../../integration-tests/fixtures/vault/strength'
 import { previewTotp } from '../../integration-tests/fixtures/vault/totp'
 import type { VaultRequest } from '../../src/shared/vault/protocol'
@@ -188,33 +187,6 @@ export async function createStubDesktopBridge(
           return code
             ? { id: request.id, type: 'totp', ...code }
             : { id: request.id, type: 'error', message: 'Invalid authenticator secret.' }
-        }
-        if (request.type === 'importCsv') {
-          const parsed = parseLastPassCsv(request.text)
-          if (parsed.error) {
-            return { id: request.id, type: 'error', message: 'The CSV could not be read.' }
-          }
-          let saved = 0
-          let skipped = parsed.skipped.length
-          let failed = 0
-          for (const item of parsed.items) {
-            if (
-              item.folder ||
-              item.favorite ||
-              (item.kind === 'login' && (item.totpSecret || item.urls.length > 1)) ||
-              !['login', 'note'].includes(item.kind)
-            ) {
-              skipped++
-              continue
-            }
-            const result = await demo.vault({ id: crypto.randomUUID(), type: 'create', item })
-            if (result.type === 'saved') {
-              saved++
-            } else {
-              failed++
-            }
-          }
-          return { id: request.id, type: 'imported', saved, skipped, failed }
         }
         return demo.vault(request)
       }
