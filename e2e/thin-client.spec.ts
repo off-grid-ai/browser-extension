@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
-import type { StubGateway } from './fixtures/gateway'
+import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import {
   launch,
   openPanel,
@@ -12,6 +12,26 @@ import {
 test.describe('Desktop-owned run lifetime', () => {
   let context: BrowserContext
   let gateway: StubGateway | null
+  async function openShop() {
+    gateway = await startStubGateway('agent', 17881)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
+    const result = await pageWithPanel(
+      context,
+      `${gateway.url.replace(/\/v1$/, '')}/pages/shop.html`
+    )
+    const { panel } = result
+    await panel.getByRole('tab', { name: 'General' }).click()
+    await panel.getByLabel('Desktop address').fill(gateway.url)
+    await panel.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await pairPanel(panel)
+    return result
+  }
+
   test.afterEach(async () => {
     await context?.close()
     await gateway?.close()
@@ -58,33 +78,31 @@ test.describe('Desktop-owned run lifetime', () => {
   })
 
   test('Stop cancels a Desktop web task and releases the browser pointer', async () => {
-    ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
-    const { panel } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
-    await pairPanel(panel)
+    const { panel, page: taskTab } = await openShop()
     gateway!.desktop.webTask.pace.stepMs = 1200
-    const opened = context.waitForEvent('page')
+    const tabCount = context.pages().length
     await send(panel, 'Search this store for boots')
-    const taskTab = await opened
     await expect(taskTab.locator('offgrid-agent-pointer')).toHaveCount(1)
     await panel.getByTestId('task-control-stop').click()
     await expect.poll(() => gateway!.desktop.webTask.latest(0)?.status).toBe('stopped')
     await expect(taskTab.locator('offgrid-agent-pointer')).toHaveCount(0)
+    expect(context.pages()).toHaveLength(tabCount)
     await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
   })
   test('Resend retains Agent mode and starts another Desktop web task', async () => {
-    ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
-    const { panel, page } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
-    await pairPanel(panel)
+    const { panel, page } = await openShop()
     await send(panel, 'Search this store for boots')
     const answer = panel.getByText('Searched the shop for boots. The first result is Trail boots.')
     await expect(answer).toBeVisible()
+    await page.goto('http://127.0.0.1:17881/pages/shop.html')
     await page.bringToFront()
     await panel.getByRole('button', { name: 'Message actions' }).first().click()
-    const opened = context.waitForEvent('page')
+    const tabCount = context.pages().length
     await panel.getByRole('menuitem', { name: 'Resend' }).click()
-    const taskTab = await opened
-    await expect(taskTab.getByText('Results for boots')).toBeVisible()
+    await expect(page.getByText('Results for boots')).toBeVisible()
     await expect(answer).toBeVisible()
+    expect(context.pages()).toHaveLength(tabCount)
+    expect(gateway!.desktop.chatRequests).toHaveLength(2)
     await expect(panel.getByLabel('You', { exact: true })).toHaveCount(1)
     expect(gateway!.chatBodies()).toHaveLength(0)
   })
@@ -103,22 +121,21 @@ test.describe('Desktop-owned run lifetime', () => {
     expect(gateway!.chatBodies()).toHaveLength(1)
   })
   test('switching tabs keeps a Desktop task and its answer in the starting chat', async () => {
-    ;({ context, gateway } = await launch('agent', { grantAllSites: true }))
-    const { panel, page } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/shop.html')
-    await pairPanel(panel)
+    const { panel, page } = await openShop()
     gateway!.desktop.webTask.pace.stepMs = 900
-    const opened = context.waitForEvent('page')
+    const tabCount = context.pages().length
     await send(panel, 'Search this store for boots')
-    const taskTab = await opened
+    await expect(page.locator('offgrid-agent-pointer')).toHaveCount(1)
     const other = await context.newPage()
-    await other.goto('http://127.0.0.1:7878/pages/login.html')
+    await other.goto('http://127.0.0.1:17881/pages/login.html')
     await other.bringToFront()
     await expect(panel.getByText('Search this store for boots')).toHaveCount(0)
-    await expect(taskTab.getByText('Results for boots')).toBeVisible()
+    await expect(page.getByText('Results for boots')).toBeVisible()
     await page.bringToFront()
     await expect(
       panel.getByText('Searched the shop for boots. The first result is Trail boots.')
     ).toBeVisible()
+    expect(context.pages()).toHaveLength(tabCount + 1)
     await expect(other).toHaveURL(/login\.html$/)
     await expect(other.getByText('Results for boots')).toHaveCount(0)
   })
