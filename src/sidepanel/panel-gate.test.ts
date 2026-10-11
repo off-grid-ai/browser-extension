@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkState } from '../shared/desktop/link'
-import { panelGate, showsSetup, type PanelGate } from './panel-gate'
+import { panelGate, panelView, type PanelGate, type PanelView } from './panel-gate'
 
 const pro: LinkState = {
   mode: 'sync',
@@ -13,12 +13,27 @@ const pro: LinkState = {
 const offline: LinkState = { ...pro, reachable: false, paired: false }
 
 describe('panel gate', () => {
-  it.each<[PanelGate, boolean]>([
-    ['pending', false],
-    ['chat', false],
-    ['setup', true]
-  ])('shows setup for %s = %s', (gate, expected) => {
-    expect(showsSetup(gate)).toBe(expected)
+  it.each<[PanelGate, PanelView]>([
+    ['pending', 'shell'],
+    ['setup', 'setup'],
+    ['chat', 'chat']
+  ])('renders %s as %s', (gate, expected) => {
+    expect(panelView(gate)).toBe(expected)
+  })
+
+  it('keeps the pending shell after an unreachable poll', () => {
+    const gate: PanelGate = 'pending'
+    expect(panelView(gate)).toBe('shell')
+    expect(panelView(panelGate(gate, offline))).toBe('shell')
+  })
+
+  it('keeps chat mounted after failed polls', () => {
+    let gate = panelGate('pending', pro)
+    expect(panelView(gate)).toBe('chat')
+    for (const result of [null, offline]) {
+      gate = panelGate(gate, result)
+      expect(panelView(gate)).toBe('chat')
+    }
   })
 
   it.each(['unpaired', 'free'])(
@@ -31,9 +46,19 @@ describe('panel gate', () => {
       let gate: PanelGate = 'pending'
       const views = [null, offline, pro, null, offline, pro, setup, null, pro].map((result) => {
         gate = panelGate(gate, result)
-        return showsSetup(gate)
+        return panelView(gate)
       })
-      expect(views).toEqual([false, false, false, false, false, false, true, true, false])
+      expect(views).toEqual([
+        'shell',
+        'shell',
+        'chat',
+        'chat',
+        'chat',
+        'chat',
+        'setup',
+        'setup',
+        'chat'
+      ])
     }
   )
 

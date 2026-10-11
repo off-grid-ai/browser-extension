@@ -1,10 +1,11 @@
 import type { LinkState } from '../shared/desktop/link'
 
 export type PanelGate = 'chat' | 'setup' | 'pending'
+export type PanelView = 'shell' | 'setup' | 'chat'
 
-/** Pending polls keep the chat shell visible. Only setup replaces it. */
-export function showsSetup(gate: PanelGate): boolean {
-  return gate === 'setup'
+/** Show a neutral shell until the first definitive Desktop answer. */
+export function panelView(gate: PanelGate): PanelView {
+  return gate === 'pending' ? 'shell' : gate
 }
 
 /** Only a definitive pairing or Desktop answer can replace the last confirmed view. */

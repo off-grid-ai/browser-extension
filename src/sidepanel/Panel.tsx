@@ -1,9 +1,4 @@
-// The chat panel.
-//
-// Renders immediately and resolves the gateway underneath (CLAUDE.md "Design"). Everything
-// it decides is delegated: transcript folding to chat-state.ts, the library to
-// shared/chat/library.ts, request shaping to shared/chat/prompt.ts, model capability to
-// shared/gateway/client.ts. This file only composes the surfaces.
+// Composes the panel surfaces; pure helpers own the decisions.
 
 import { ArrowDown } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,13 +6,14 @@ import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
 import { usePairing } from './DesktopPairing'
-import { showsSetup } from './panel-gate'
+import { panelView } from './panel-gate'
 import { SettingsScreen } from './SettingsScreen'
 import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
-import { PanelNavContext } from './PanelNav'
+import { PanelNav, PanelNavContext } from './PanelNav'
+import { Mark } from '@/ui/Mark'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
 import { useChat, type Message } from './useChat'
@@ -44,18 +40,30 @@ export function Panel() {
     const timer = setInterval(() => void refresh(), 2000)
     return () => clearInterval(timer)
   }, [refresh])
-  if (showsSetup(gate)) {
-    return (
-      <SettingsScreen
-        setupOnly
-        onBack={closePanel}
-        prefs={prefs}
-        onPrefs={setPrefs}
-        chatCount={0}
-      />
-    )
+  switch (panelView(gate)) {
+    case 'shell':
+      return (
+        <main className="relative flex h-full flex-col bg-background font-mono text-text">
+          <header className="flex items-center gap-1 border-b border-border px-2 py-2">
+            <Mark size={18} />
+            <span className="flex-1 px-1.5 text-h3 font-light text-text">Off Grid AI</span>
+            <PanelNav />
+          </header>
+        </main>
+      )
+    case 'setup':
+      return (
+        <SettingsScreen
+          setupOnly
+          onBack={closePanel}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          chatCount={0}
+        />
+      )
+    case 'chat':
+      return <ChatPanel />
   }
-  return <ChatPanel />
 }
 
 function ChatPanel() {
