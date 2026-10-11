@@ -237,6 +237,16 @@ describe('parseRequest — requests with fields', () => {
     expect(
       parseRequest(envelope({ type: 'vault.fillPassword', password: '', isTrusted: true }))
     ).toBeNull()
+    // The hand-off's one-click vault fill carries only the click's isTrusted: no password
+    // crosses from the panel, so none can be injected or read on the way.
+    expect(parseRequest(envelope({ type: 'vault.fillNewLogin', isTrusted: true }))).toEqual({
+      type: 'vault.fillNewLogin',
+      isTrusted: true
+    })
+    expect(parseRequest(envelope({ type: 'vault.fillNewLogin' }))).toBeNull()
+    expect(
+      parseRequest(envelope({ type: 'vault.fillNewLogin', isTrusted: 'yes', password: 'pw' }))
+    ).toBeNull()
     expect(
       parseRequest(
         envelope({ type: 'autofill.newPassword', password: 'x'.repeat(2000), isTrusted: true })

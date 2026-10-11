@@ -9,7 +9,7 @@ import { ModelsClient } from '@shared/gateway/models'
 import { SettingsClient } from '@shared/gateway/settings'
 import { fetchTransport } from './transport'
 import { probeToolSupport } from './tool-support'
-import { fillFromVault, fillPassword, siteInfo, vaultRequest } from './vault'
+import { fillFromVault, fillNewLogin, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
 import { settled } from '@shared/desktop/link'
 import { syncBrowserTasks } from './browser-tasks'
@@ -74,6 +74,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),
   'vault.fillPassword': (r) => fillPassword(r.password, r.isTrusted),
+  'vault.fillNewLogin': (r) => fillNewLogin(r.isTrusted),
   'vault.site': () => siteInfo(),
   speak: (r) => media.speak(speakableText(r.text), r.voice)
 }

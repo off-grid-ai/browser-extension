@@ -100,6 +100,11 @@ export type Request =
   | { readonly type: 'vault.fill'; readonly uuid: string; readonly isTrusted: boolean }
   /** Fill a generated password into the active tab's sign-up form. */
   | { readonly type: 'vault.fillPassword'; readonly password: string; readonly isTrusted: boolean }
+  /**
+   * Generate a password in the vault, fill the active tab's sign-up form with it, and save the
+   * login: one click, so a task waiting on a new password needs only the user's approval.
+   */
+  | { readonly type: 'vault.fillNewLogin'; readonly isTrusted: boolean }
   /** The active tab's origin and its fillable forms, for "on this site". */
   | { readonly type: 'vault.site' }
   // Autofill hands, worker -> content script only.
@@ -246,6 +251,10 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'vault.fillPassword': (p) =>
     isSecret(p.password) && typeof p.isTrusted === 'boolean'
       ? { type: 'vault.fillPassword', password: p.password, isTrusted: p.isTrusted }
+      : null,
+  'vault.fillNewLogin': (p) =>
+    typeof p.isTrusted === 'boolean'
+      ? { type: 'vault.fillNewLogin', isTrusted: p.isTrusted }
       : null,
   'autofill.fill': (p) => {
     const item = parseItem(p.item)

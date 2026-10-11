@@ -14,6 +14,7 @@ import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
+import { newLoginUsername } from '@shared/autofill/fields'
 import { inlineTarget, startInlineVault } from './inline'
 import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
@@ -76,8 +77,14 @@ const HANDLERS = {
       ...(within ? { within } : {})
     })
   },
-  'autofill.newPassword': (req: Of<'autofill.newPassword'>) =>
-    fillNewPassword(document, req.password, { trigger: 'user-action', isTrusted: req.isTrusted }),
+  'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
+    const outcome = fillNewPassword(document, req.password, {
+      trigger: 'user-action',
+      isTrusted: req.isTrusted
+    })
+    // Who the new login is for, so the worker can save it; only after a fill the gate allowed.
+    return outcome.ok ? { ...outcome, username: newLoginUsername(document) } : outcome
+  },
   'autofill.scan': () => scanForms(document),
   pageText: () => {
     const page = extractPage(document)

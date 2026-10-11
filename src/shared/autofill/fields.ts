@@ -250,6 +250,21 @@ export function captureSubmission(form: HTMLFormElement): CapturedLogin | null {
   }
 }
 
+/** A form that makes a new password: where the vault can generate, fill and save one. */
+export const isNewLoginForm = (kind: string): boolean =>
+  kind === 'signup' || kind === 'change-password'
+
+/**
+ * Who a new login on this page is for: the sign-up or change-password form's username or email.
+ * Read once, so the vault can save the password it just generated under it; never kept or
+ * logged. Empty when the page has no such form or the field is blank.
+ */
+export function newLoginUsername(root: ParentNode): string {
+  const form = detectForms(root).find((f) => isNewLoginForm(f.kind))
+  const user = form && (fieldFor(form, 'username') ?? fieldFor(form, 'email'))
+  return user?.el.value.trim() ?? ''
+}
+
 // ---- Snapshot for safety.ts ---------------------------------------------------------------
 
 function effectiveOpacity(el: Element, win: Window): number {
