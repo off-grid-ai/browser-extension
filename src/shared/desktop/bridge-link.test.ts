@@ -3,6 +3,7 @@ import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
 import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
+import { ERROR_COPY } from './desktop-errors'
 import { createStubSettings } from './stub-settings'
 import { isConflict, settled } from './link'
 
@@ -534,4 +535,26 @@ describe('BridgeLink against the real bridge service', () => {
       await linkCredentials({ load: async () => null, save: async () => undefined })
     ).toBeNull()
   })
+})
+
+it('maps a chat 401 with an empty response to pairing or update copy', async () => {
+  const link = createBridgeLink({
+    transport: {
+      request: async () => ({ ok: false, status: 401, text: async () => '', async *stream() {} })
+    },
+    keys: {
+      load: async () => ({
+        keyPair: await generateKeyPair(),
+        deviceId: 'device000001',
+        desktopKey: await import('../bridge/protocol').then(async (protocol) =>
+          protocol.exportPublicKey((await generateKeyPair()).publicKey)
+        )
+      }),
+      save: async () => undefined
+    },
+    deviceName: 'Test browser',
+    now: Date.now,
+    newId: () => 'request000001'
+  })
+  await expect(link.readChat('run00001', 0)).rejects.toThrow(ERROR_COPY.unauthorized)
 })

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_PORT, parseCommand, parseEvent, parseRunEvent, portFrame as wrap } from './port'
+import { GENERIC_DESKTOP_ERROR } from '../desktop/desktop-errors'
+import {
+  CHAT_PORT,
+  parseCommand,
+  parseEvent,
+  parseDesktopEvent,
+  parseRunEvent,
+  portFrame as wrap
+} from './port'
 const portFrame = <T>(frame: T) => wrap(frame, 'test-run')
 
 const start = (over: Record<string, unknown> = {}) =>
@@ -358,3 +366,17 @@ describe('event run envelope', () => {
     expect(parseEvent(wrap([], 'run'))).toBeNull()
   })
 })
+
+it.each(['desktop', 'aborted', 'network'])(
+  'keeps an empty %s error event with generic copy',
+  (kind) => {
+    expect(parseEvent(portFrame({ type: 'error', kind, message: '' }))).toEqual({
+      type: 'error',
+      kind,
+      message: GENERIC_DESKTOP_ERROR
+    })
+    expect(parseDesktopEvent({ type: 'error', kind, message: '' })).toMatchObject({
+      message: GENERIC_DESKTOP_ERROR
+    })
+  }
+)

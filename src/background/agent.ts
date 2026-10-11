@@ -1,6 +1,6 @@
 import { runAddresses } from '@shared/desktop/run-addresses'
 import { exclusive } from '@shared/storage/lock'
-import { DesktopRequestError } from '@shared/desktop/link'
+import { runFailure } from '@shared/desktop/run-failure'
 import { desktopTabId } from '@shared/messaging/desktop-tab'
 // The browser offers its tab and displays Desktop events. Desktop owns the model and tools.
 import browser from 'webextension-polyfill'
@@ -111,15 +111,14 @@ export async function runDesktopChat(
       await observe(read, controller, { send, offer })
     })
   } catch (error) {
-    if (!accepted && error instanceof DesktopRequestError)
-      await addresses.replace(conversationId, runId, previous)
+    const failure = runFailure(error, { phase: 'start', accepted })
+    if (failure.clear) await addresses.replace(conversationId, runId, previous)
     if (!controller.signal.aborted)
       send(
         {
           type: 'error',
           kind: 'desktop',
-          message:
-            error instanceof Error ? error.message : 'Desktop could not complete the request.'
+          message: failure.message
         },
         runId
       )
@@ -160,15 +159,14 @@ export async function resumeDesktopChat(
       )
     await holdLinkFor(() => observe(read, controller, { send, offer }))
   } catch (error) {
-    if (!controller.signal.aborted)
+    const failure = runFailure(error, { phase: 'resume' })
+    if (failure.clear) await addresses.replace(conversationId, runId)
+    if (!failure.silent && !controller.signal.aborted)
       send(
         {
           type: 'error',
           kind: 'desktop',
-          message:
-            error instanceof Error
-              ? error.message
-              : 'Desktop is not available. Open the chat again to reconnect.'
+          message: failure.message
         },
         runId
       )

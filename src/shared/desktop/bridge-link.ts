@@ -1,5 +1,6 @@
 import { DesktopRequestError } from './link'
 import { chatLink } from './chat-link'
+import { desktopErrorCopy, Unauthorized } from './desktop-errors'
 // The real desktop link: a private, paired, end-to-end sealed channel to Off Grid AI Desktop's
 // extension bridge (desktop src/main/extension-bridge/, protocol in shared/bridge/protocol.ts).
 //
@@ -59,23 +60,9 @@ export interface BridgeLinkOptions {
   newId(): string
 }
 
-class Unauthorized extends Error {}
 class PairingRejected extends Unauthorized {}
 
 const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change task models.'
-
-/** The desktop answers with short codes; these are what a person (or the model) reads. */
-const ERROR_COPY: Record<string, string> = {
-  pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
-  tools_unavailable:
-    'Off Grid AI Desktop has no tools for the browser yet. Update it to the latest version.',
-  connectors_unavailable: 'No connectors are set up in Off Grid AI Desktop.',
-  chats_unavailable: 'Chat sync is off in Off Grid AI Desktop.'
-}
-const readable = (error: unknown) => {
-  const message = error instanceof Error ? error.message : 'failed'
-  return ERROR_COPY[message] ?? message
-}
 
 const DESKTOP_NAME = 'Off Grid AI Desktop'
 
@@ -302,7 +289,7 @@ export function createBridgeLink(
           ? { ok: true, output, ...(taskId ? { taskId } : {}) }
           : { ok: false, output }
       } catch (error) {
-        return { ok: false, output: readable(error) }
+        return { ok: false, output: desktopErrorCopy(error) }
       }
     },
     async latestTask(since, taskId): Promise<DesktopTaskState | null> {
@@ -340,7 +327,7 @@ export function createBridgeLink(
       try {
         return (await rpc('settings.set', { section, patch })) as SettingsBySection[S]
       } catch (error) {
-        throw new Error(readable(error))
+        throw new Error(desktopErrorCopy(error))
       }
     }
   }

@@ -174,4 +174,10 @@ export class DesktopLinkError extends Error {
 }
 
 /** A verified rejection from Desktop, distinct from an uncertain transport failure. */
-export class DesktopRequestError extends Error {}
+export class DesktopRequestError extends Error {
+  readonly code: string
+  constructor(code: string, message = code) {
+    super(message)
+    this.code = code
+  }
+}

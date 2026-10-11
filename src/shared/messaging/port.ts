@@ -10,6 +10,7 @@
 // switches on an unvalidated `type` is a liability.
 
 import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent } from './port-task'
+import { eventErrorCopy } from '../desktop/desktop-errors'
 import { cleanSuggestion } from '../agent/next-action'
 import type { GenerationMetrics } from '../gateway/sse'
 import { MESSAGE_SOURCE } from './contracts'
@@ -153,8 +154,7 @@ export function parseCommand(raw: unknown): ChatCommand | null {
  * optionalFieldsValid narrows the optional fields; the casts in the return restate that.
  */
 function parseStart(frame: Record<string, unknown>): ChatCommand | null {
-  // A start with an empty prompt is not a degenerate request to handle gracefully; it is a
-  // malformed frame. Rejecting it here keeps the worker from spending a generation on it.
+  // Reject an empty prompt before the worker starts a generation.
   if (!isNonEmptyString(frame.prompt) || !isNonEmptyString(frame.model)) {
     return null
   }
@@ -270,8 +270,8 @@ const EVENT_PARSERS: Record<string, EventParser> = {
       ? { type: 'image', dataUrl: f.dataUrl }
       : null,
   error: (f) =>
-    isNonEmptyString(f.kind) && isNonEmptyString(f.message)
-      ? { type: 'error', kind: f.kind, message: f.message }
+    isNonEmptyString(f.kind) && typeof f.message === 'string'
+      ? { type: 'error', kind: f.kind, message: eventErrorCopy(f.message, f.kind) }
       : null,
   accepted: (f) => ({
     type: 'accepted',

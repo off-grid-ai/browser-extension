@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatRead, ChatStart } from '@shared/bridge/chat'
 import { runDesktopChat, resumeDesktopChat } from './agent'
+import { DesktopRequestError } from '@shared/desktop/link'
+import { ERROR_COPY, Unauthorized } from '@shared/desktop/desktop-errors'
 import { tabOffer } from './browser-tasks'
 import { frameLog, releaseTaskTabs, showTaskTab } from './task-tab'
 
@@ -192,5 +194,30 @@ describe('terminal task page release', () => {
     await resumeDesktopChat(command.conversationId, new AbortController(), vi.fn())
     expect(releaseTaskTabs).toHaveBeenCalledWith(command.tabId)
     expect(showTaskTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('Desktop run rejection cleanup', () => {
+  const address = `offgrid.chat-run:${command.conversationId}`
+  it('clears a missing resumed run without an error event', async () => {
+    api.stored.set(address, command.runId)
+    api.rpc.mockRejectedValue(new DesktopRequestError('run_not_found'))
+    const send = vi.fn()
+    await resumeDesktopChat(command.conversationId, new AbortController(), send)
+    expect(api.stored.has(address)).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    await resumeDesktopChat(command.conversationId, new AbortController(), send)
+    expect(api.rpc).toHaveBeenCalledTimes(1)
+  })
+  it.each([undefined, 'previous-run'])('rolls back a 401 start to %s', async (previous) => {
+    if (previous) api.stored.set(address, previous)
+    api.rpc.mockRejectedValue(new Unauthorized())
+    const send = vi.fn()
+    await runDesktopChat(command, new AbortController(), send)
+    expect(api.stored.get(address)).toBe(previous)
+    expect(send).toHaveBeenCalledWith(
+      { type: 'error', kind: 'desktop', message: ERROR_COPY.unauthorized },
+      command.runId
+    )
   })
 })
