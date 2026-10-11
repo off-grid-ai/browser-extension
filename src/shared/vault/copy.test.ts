@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { fillRefusalText, refusalText } from './copy'
+import { DENIED_REASONS } from './types'
 
 describe('refusalText', () => {
+  it.each(DENIED_REASONS)('has useful copy for %s', (reason) => {
+    const text = refusalText({ id: 'a', type: 'denied', reason }, 'Fallback')
+    expect(text.trim()).not.toBe('')
+    expect(text).not.toContain('Fallback')
+    expect(text).not.toMatch(/[—!‘’“”]/)
+  })
+
+  it('points export to Desktop and explains the supported item fields', () => {
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'export_in_desktop' }, 'x')).toBe(
+      'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
+    )
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toBe(
+      'Desktop saves logins with at most one website and secure notes. Remove folders, favorites, extra websites and TOTP secrets, then try again.'
+    )
+  })
+
   it('words a known refusal', () => {
     expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toMatch(
-      /Cards and addresses are not supported/
+      /Desktop saves logins with at most one website and secure notes/
     )
     expect(refusalText({ id: 'a', type: 'denied', reason: 'origin_mismatch' }, 'x')).toBe(
       'That entry is not for this site, so it was not filled.'
@@ -12,8 +29,8 @@ describe('refusalText', () => {
   })
 
   it('names an unknown reason after the fallback, and falls back for errors and silence', () => {
-    expect(refusalText({ id: 'a', type: 'denied', reason: 'rate_limited' }, 'Not saved.')).toBe(
-      'Not saved. (rate_limited)'
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'future_reason' }, 'Not saved.')).toBe(
+      'Not saved. (future_reason)'
     )
     expect(refusalText({ id: 'a', type: 'error', message: 'boom' }, 'Not saved.')).toBe(
       'Not saved.'

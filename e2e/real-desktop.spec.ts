@@ -371,7 +371,7 @@ test('the key icon in the sign-in field fills from the real vault', async () => 
   )
 })
 
-test('Desktop generates a password and imports and exports the real synthetic vault', async () => {
+test('Desktop generates a password, imports CSV and shows the Desktop export instruction', async () => {
   test.skip(!VAULT_SITE, 'needs a vault with the demo login in the desktop')
   const { panel: vault } = await pageWithPanel(context, VAULT_SITE ?? '')
   await vault.getByRole('button', { name: 'Vault', exact: true }).click()
@@ -396,16 +396,10 @@ test('Desktop generates a password and imports and exports the real synthetic va
     )
   })
   await expect(vault.getByRole('status')).toHaveText('Imported 1 items. Skipped 1. Failed 0.')
-  const download = vault.waitForEvent('download')
-  vault.once('dialog', (dialog) => void dialog.accept())
-  await vault.getByRole('button', { name: 'Export CSV' }).click()
-  const stream = await (await download).createReadStream()
-  let exported = ''
-  for await (const chunk of stream!) exported += String(chunk)
-  expect(exported).toContain('Browser import')
-  expect(exported).toContain('SyntheticImported42!')
-  expect(exported).toContain('Demo login')
-  expect(exported).not.toContain('Unsupported folder')
+  await expect(
+    vault.getByText('Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.')
+  ).toBeVisible()
+  await expect(vault.getByRole('button', { name: /Export/ })).toHaveCount(0)
   await vault.getByRole('button', { name: 'Back' }).click()
   await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('Browser import')
   await vault.close()

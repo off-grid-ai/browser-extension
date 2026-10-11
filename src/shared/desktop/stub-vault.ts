@@ -212,6 +212,8 @@ function lookup(req: Req<'match' | 'list' | 'get' | 'audit'>, ctx: Ctx): VaultRe
 /** Requests that need an unlocked vault. Lock state is handled before this is reached. */
 function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
   switch (req.type) {
+    case 'exportCsv':
+      return Promise.resolve(denied(req.id, 'export_in_desktop'))
     case 'reveal':
       return reveal(req, ctx)
     case 'generateTotp':

@@ -28,8 +28,7 @@ import { createStubLink } from '../../src/shared/desktop/stub-link'
 import { createDesktopChat } from './desktop-chat'
 import type { ChatStart } from '../../src/shared/bridge/chat'
 import { generate } from '../../integration-tests/fixtures/vault/generator'
-import { parseLastPassCsv, serializeLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
-import type { VaultItem } from '../../src/shared/vault/protocol'
+import { parseLastPassCsv } from '../../integration-tests/fixtures/vault/csv'
 import { strength } from '../../integration-tests/fixtures/vault/strength'
 import { previewTotp } from '../../integration-tests/fixtures/vault/totp'
 import type { VaultRequest } from '../../src/shared/vault/protocol'
@@ -195,25 +194,6 @@ export async function createStubDesktopBridge(
             else failed++
           }
           return { id: request.id, type: 'imported', saved, skipped, failed }
-        }
-        if (request.type === 'exportCsv') {
-          const list = await demo.vault({ id: crypto.randomUUID(), type: 'list' })
-          if (list.type !== 'items') return { ...list, id: request.id }
-          const items: VaultItem[] = []
-          for (const entry of list.entries) {
-            const result = await demo.vault({
-              id: crypto.randomUUID(),
-              type: 'get',
-              uuid: entry.uuid
-            })
-            if (result.type === 'item') items.push(result.item)
-          }
-          return {
-            id: request.id,
-            type: 'exported',
-            text: serializeLastPassCsv(items),
-            count: items.length
-          }
         }
         return demo.vault(request)
       }

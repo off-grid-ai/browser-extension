@@ -107,7 +107,12 @@ export const DENIED_REASONS = [
   'origin_mismatch',
   'not_found',
   'unsupported_version',
-  'rate_limited'
+  'rate_limited',
+  'unsupported_kind',
+  'pro_required',
+  'desktop_unavailable',
+  'vault_unavailable',
+  'export_in_desktop'
 ] as const
 export type KnownDeniedReason = (typeof DENIED_REASONS)[number]
 

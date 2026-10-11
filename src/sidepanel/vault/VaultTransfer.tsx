@@ -1,6 +1,7 @@
-// Import and export LastPass CSV through Desktop. Parsing, mapping, and storage stay there.
+// Import LastPass CSV through Desktop. Parsing, mapping, and storage stay there.
 
 import { useState, type ChangeEvent } from 'react'
+import { EXPORT_IN_DESKTOP_COPY } from '@shared/vault/copy'
 import { Screen, SectionLabel } from '../ui'
 import { vaultCall } from './useVault'
 
@@ -27,24 +28,6 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
     )
   }
 
-  const exportFile = async () => {
-    if (!window.confirm('The export is a plain-text file with every password in it. Continue?')) {
-      return
-    }
-    const result = await vaultCall({ type: 'exportCsv' })
-    if (result?.type !== 'exported') {
-      setStatus('The vault could not export.')
-      return
-    }
-    const url = URL.createObjectURL(new Blob([result.text], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'off-grid-vault.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-    setStatus(`Exported ${result.count} items.`)
-  }
-
   const button =
     'rounded-md border border-border-light px-3 py-1.5 text-label uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary'
   return (
@@ -66,9 +49,7 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
           />
         </label>
         <SectionLabel>Export</SectionLabel>
-        <button type="button" onClick={() => void exportFile()} className={`${button} w-fit`}>
-          Export CSV
-        </button>
+        <p className="text-meta text-text-muted">{EXPORT_IN_DESKTOP_COPY}</p>
         {status && (
           <p role="status" className="pt-2 text-meta text-text-secondary">
             {status}

@@ -416,11 +416,18 @@ describe('stub vault: bad input and failures', () => {
       },
       { type: 'strength', password: 'synthetic' },
       { type: 'previewTotp', secret: 'SYNTHETIC' },
-      { type: 'importCsv', text: 'url,name' },
-      { type: 'exportCsv' }
+      { type: 'importCsv', text: 'url,name' }
     ] as const) {
       expect(await v.call(req)).toMatchObject({ type: 'error' })
     }
+  })
+
+  it('denies legacy CSV export without returning vault data', async () => {
+    const v = setup()
+    const response = await v.call({ type: 'exportCsv' })
+    expect(response).toEqual({ id: response.id, type: 'denied', reason: 'export_in_desktop' })
+    await v.call({ type: 'lock' })
+    expect(await v.call({ type: 'exportCsv' })).toMatchObject({ type: 'denied', reason: 'locked' })
   })
 
   it('covered every request type in the protocol', () => {

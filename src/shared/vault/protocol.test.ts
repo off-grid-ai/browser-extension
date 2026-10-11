@@ -345,6 +345,13 @@ describe('request/response pairing', () => {
     expect(isResponseFor('reveal', { id: 'a', type: 'error', message: 'x' })).toBe(true)
   })
 
+  it('keeps the mirrored legacy export contract and accepts Desktop refusal', () => {
+    expect(parseRequest(VALID_REQUESTS.exportCsv)).toEqual(VALID_REQUESTS.exportCsv)
+    const denied = { id: 'exp', type: 'denied', reason: 'export_in_desktop' } as const
+    expect(parseResponse(denied)).toEqual(denied)
+    expect(isResponseFor('exportCsv', denied)).toBe(true)
+  })
+
   it('rejects a credential answering a match (secrets must only follow reveal)', () => {
     expect(
       isResponseFor('match', { id: 'a', type: 'credential', username: '', password: 'p' })

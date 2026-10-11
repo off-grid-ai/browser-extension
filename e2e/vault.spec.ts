@@ -458,7 +458,7 @@ test.describe('vault and desktop link', () => {
     await expect(drawer.getByText('Plan a weekend in Lisbon')).toBeVisible()
     await panel.screenshot({ path: 'e2e/screenshots/history-desktop-chat.png' })
   })
-  test('imports a CSV through Desktop and downloads Desktop export data', async () => {
+  test('imports a CSV through Desktop and points export to Desktop', async () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
     await pairPanel(panel)
@@ -474,16 +474,12 @@ test.describe('vault and desktop link', () => {
       )
     })
     await expect(panel.getByRole('status')).toHaveText('Imported 1 items. Skipped 0. Failed 0.')
-    const download = panel.waitForEvent('download')
-    panel.once('dialog', (dialog) => void dialog.accept())
-    await panel.getByRole('button', { name: 'Export CSV' }).click()
-    const file = await download
-    const stream = await file.createReadStream()
-    let text = ''
-    for await (const chunk of stream!) text += String(chunk)
-    expect(text).toContain('Imported demo')
-    expect(text).toContain('synthetic-user')
-    expect(text).toContain('synthetic-secret')
+    await expect(
+      panel.getByText(
+        'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
+      )
+    ).toBeVisible()
+    await expect(panel.getByRole('button', { name: /Export/ })).toHaveCount(0)
     await panel.getByRole('button', { name: 'Back' }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText('Imported demo')
   })
