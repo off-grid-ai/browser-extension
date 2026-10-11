@@ -4,7 +4,9 @@ import {
   createDebuggerTabs,
   DEBUGGER_PROTOCOL,
   type DebuggerApi,
-  type DebuggerTarget
+  type DebuggerTarget,
+  FOREIGN_FRAME_REFUSAL,
+  ATTACH_TRIES
 } from './debugger-tabs'
 
 // chrome.debugger is the boundary replaced: a fake that records calls and can fire events.
@@ -51,6 +53,148 @@ describe('debugger tabs', () => {
     ])
   })
 
+  it('names the other extensions whose frames made Chrome drop the debugger', async () => {
+    // Found on a real sign-up page: Chrome detached the debugger (target_closed) a moment after
+    // it attached, and the frame that caused it was hidden from the page.
+    const chrome = fakeDebugger()
+    const events: SocketEvent[] = []
+    const tabs = createDebuggerTabs(chrome.api, (event) => events.push(event), {
+      find: async (tabId) => (tabId === 7 ? ['hdokiejnpimakedhajhdlcegeplioahd'] : []),
+      clear: async () => 0
+    })
+    await tabs.attach(7)
+    chrome.detachedByChrome(7, 'target_closed')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual([
+      {
+        event: 'cdp.detached',
+        tabId: 7,
+        data: { reason: 'target_closed', extensions: ['hdokiejnpimakedhajhdlcegeplioahd'] }
+      }
+    ])
+  })
+
+  it('names the extension when Chrome refuses to attach because of its frame', async () => {
+    // Found live: LastPass keeps webclient-infield.html in a closed shadow root on sign-in pages.
+    const chrome = fakeDebugger()
+    const refusing = {
+      ...chrome.api,
+      attach: async () => {
+        throw new Error(FOREIGN_FRAME_REFUSAL)
+      }
+    }
+    const tabs = createDebuggerTabs(refusing, () => {}, {
+      find: async () => ['hdokiejnpimakedhajhdlcegeplioahd'],
+      clear: async () => 0
+    })
+    await expect(tabs.attach(7)).rejects.toThrow(`${FOREIGN_FRAME_REFUSAL} (LastPass)`)
+    const unnamed = createDebuggerTabs(refusing, () => {})
+    await expect(unnamed.attach(7)).rejects.toThrow(
+      new RegExp(`${FOREIGN_FRAME_REFUSAL.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`)
+    )
+    const other = createDebuggerTabs(
+      {
+        ...chrome.api,
+        attach: async () => {
+          throw new Error('Another debugger is already attached')
+        }
+      },
+      () => {},
+      { find: async () => ['hdokiejnpimakedhajhdlcegeplioahd'], clear: async () => 1 }
+    )
+    await expect(other.attach(7)).rejects.toThrow(/^Another debugger is already attached$/)
+  })
+
+  it("clears another extension's frames and attaches again, as playwriter does", async () => {
+    // Found live: LastPass's in-field frame made Chrome refuse every attach on a sign-up page.
+    const chrome = fakeDebugger()
+    let blocked = true
+    const cleared: number[] = []
+    const api = {
+      ...chrome.api,
+      attach: async (target: { tabId?: number }, version: string) => {
+        if (blocked) throw new Error(FOREIGN_FRAME_REFUSAL)
+        return chrome.api.attach(target, version)
+      }
+    }
+    const tabs = createDebuggerTabs(api, () => {}, {
+      find: async () => ['hdokiejnpimakedhajhdlcegeplioahd'],
+      clear: async (tabId) => {
+        cleared.push(tabId)
+        blocked = false
+        return 1
+      }
+    })
+    await tabs.attach(7)
+    expect(cleared).toEqual([7])
+    await expect(tabs.send(7, { method: 'Runtime.evaluate', params: {} })).resolves.toBeDefined()
+  })
+
+  it('gives up after a few tries when the frame keeps coming back, naming the extension', async () => {
+    const chrome = fakeDebugger()
+    let clears = 0
+    const api = {
+      ...chrome.api,
+      attach: async () => {
+        throw new Error(FOREIGN_FRAME_REFUSAL)
+      }
+    }
+    const tabs = createDebuggerTabs(api, () => {}, {
+      find: async () => ['hdokiejnpimakedhajhdlcegeplioahd'],
+      clear: async () => {
+        clears += 1
+        return 1
+      }
+    })
+    await expect(tabs.attach(7)).rejects.toThrow(`${FOREIGN_FRAME_REFUSAL} (LastPass)`)
+    expect(clears).toBe(ATTACH_TRIES - 1)
+  })
+
+  it("lets another extension's child frame go instead of passing it on", async () => {
+    const chrome = fakeDebugger()
+    const events: SocketEvent[] = []
+    const tabs = createDebuggerTabs(chrome.api, (event) => events.push(event), {
+      find: async () => [],
+      clear: async () => 0,
+      ownId: 'a'.repeat(32)
+    })
+    await tabs.attach(7)
+    chrome.fire({ tabId: 7 }, 'Target.attachedToTarget', {
+      sessionId: 'child-1',
+      targetInfo: {
+        url: 'chrome-extension://hdokiejnpimakedhajhdlcegeplioahd/webclient-infield.html'
+      }
+    })
+    chrome.fire({ tabId: 7 }, 'Target.attachedToTarget', {
+      sessionId: 'child-2',
+      targetInfo: { url: 'https://newassets.hcaptcha.com/x' }
+    })
+    expect(chrome.calls).toContainEqual([
+      'send',
+      { tabId: 7 },
+      'Target.detachFromTarget',
+      { sessionId: 'child-1' }
+    ])
+    expect(
+      events.map((e) => (e.data as { params?: { sessionId?: string } }).params?.sessionId)
+    ).toEqual(['child-2'])
+  })
+
+  it('still reports the detach when the frame scan fails', async () => {
+    const chrome = fakeDebugger()
+    const events: SocketEvent[] = []
+    const tabs = createDebuggerTabs(chrome.api, (event) => events.push(event), {
+      find: async () => {
+        throw new Error('Cannot access contents of the page.')
+      },
+      clear: async () => 0
+    })
+    await tabs.attach(7)
+    chrome.detachedByChrome(7, 'target_closed')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual([{ event: 'cdp.detached', tabId: 7, data: { reason: 'target_closed' } }])
+  })
+
   it('refuses a command to a tab it has not attached', async () => {
     const tabs = createDebuggerTabs(fakeDebugger().api, () => {})
     await expect(tabs.send(9, { method: 'Runtime.evaluate', params: {} })).rejects.toThrow(
@@ -69,6 +213,8 @@ describe('debugger tabs', () => {
     // The user pressed Cancel on Chrome's bar: the desktop hears it, and the tab is let go.
     chrome.detachedByChrome(7, 'canceled_by_user')
     chrome.detachedByChrome(8, 'target_closed')
+    await Promise.resolve()
+    await Promise.resolve()
     expect(events).toEqual([
       {
         event: 'cdp.event',
