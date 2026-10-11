@@ -60,14 +60,17 @@ export const bridgeKeys: BridgeKeyStore = {
   }
 }
 
+const bridge = createBridgeLink({
+  transport: fetchTransport,
+  keys: bridgeKeys,
+  deviceName,
+  now: Date.now,
+  newId: () => crypto.randomUUID().replaceAll('-', '')
+})
+
 export const desktop: DesktopLink = createSelectingLink({
-  bridge: createBridgeLink({
-    transport: fetchTransport,
-    keys: bridgeKeys,
-    deviceName,
-    now: Date.now,
-    newId: () => crypto.randomUUID().replaceAll('-', '')
-  }),
+  bridge,
+  hasPairing: () => bridge.hasPairing(),
   bridgeUp: cached(probeBridge(fetchTransport), Date.now, { key: gatewayAddress }),
   deviceName
 })

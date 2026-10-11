@@ -21,7 +21,7 @@ const bridge = (): DesktopLink => ({
   pair: async () => ({ code: 'test-code' }),
   state: async () => ({
     mode: 'sync',
-    reachable: true,
+    definitive: true,
     paired: true,
     deviceName: 'b',
     desktopName: 'D'
@@ -66,7 +66,7 @@ describe('createSelectingLink', () => {
   it('reports unavailable state with the supplied device name', async () => {
     expect(await unavailableLink('Test browser').state()).toEqual({
       mode: 'unavailable',
-      reachable: false,
+      definitive: false,
       paired: false,
       deviceName: 'Test browser',
       desktopName: 'Off Grid AI Desktop'
@@ -76,6 +76,7 @@ describe('createSelectingLink', () => {
   const opts = (up: boolean) => ({
     bridge: bridge(),
     bridgeUp: async () => up,
+    hasPairing: async () => true,
     deviceName: 'Chrome'
   })
 
@@ -83,12 +84,12 @@ describe('createSelectingLink', () => {
     expect((await createSelectingLink(opts(true)).state()).mode).toBe('sync')
   })
 
-  it('preserves bridge state while refusing operations when Desktop is unavailable', async () => {
+  it('reports unavailable state and refuses operations when Desktop is unavailable', async () => {
     const link = createSelectingLink(opts(false))
     expect(await link.state()).toMatchObject({
-      mode: 'sync',
-      reachable: true,
-      paired: true
+      mode: 'unavailable',
+      definitive: false,
+      paired: false
     })
     expect(await link.vault({ id: 'v1', type: 'status' })).toEqual({
       id: 'v1',
@@ -113,7 +114,7 @@ describe('createSelectingLink', () => {
   })
 
   it.each([false, true])(
-    'reports local pairing state with stored keys = %s while offline',
+    'reports unavailable state with stored keys = %s while offline',
     async (hasKeys) => {
       const keyPair = await generateKeyPair(false)
       const identity = hasKeys
@@ -125,25 +126,52 @@ describe('createSelectingLink', () => {
         : null
       const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
       const bridgeUp = vi.fn().mockResolvedValue(false)
+      const desktopBridge = createBridgeLink({
+        transport: { request },
+        keys: { load: async () => identity, save: async () => undefined },
+        deviceName: 'Chrome',
+        now: Date.now,
+        newId: () => 'req00000001'
+      })
       const link = createSelectingLink({
-        bridge: createBridgeLink({
-          transport: { request },
-          keys: { load: async () => identity, save: async () => undefined },
-          deviceName: 'Chrome',
-          now: Date.now,
-          newId: () => 'req00000001'
-        }),
+        bridge: desktopBridge,
+        hasPairing: () => desktopBridge.hasPairing(),
         bridgeUp,
         deviceName: 'Chrome'
       })
       const state = await link.state()
-      expect(state).toMatchObject({ reachable: !hasKeys, paired: false })
+      expect(state).toEqual({
+        mode: 'unavailable',
+        definitive: !hasKeys,
+        paired: false,
+        deviceName: 'Chrome',
+        desktopName: 'Off Grid AI Desktop'
+      })
       expect(panelGate('pending', state)).toBe(hasKeys ? 'pending' : 'setup')
       expect(panelGate('chat', state)).toBe(hasKeys ? 'chat' : 'setup')
-      expect(bridgeUp).not.toHaveBeenCalled()
-      expect(request).toHaveBeenCalledTimes(hasKeys ? 1 : 0)
+      expect(bridgeUp).toHaveBeenCalledOnce()
+      expect(request).not.toHaveBeenCalled()
     }
   )
+
+  it('reports a definitive unpaired answer when the probe is up without keys', async () => {
+    const desktopBridge = createBridgeLink({
+      transport: reply(200, '{"v":1}'),
+      keys: { load: async () => null, save: async () => undefined },
+      deviceName: 'Chrome',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    const hasPairing = vi.fn(() => desktopBridge.hasPairing())
+    const link = createSelectingLink({
+      bridge: desktopBridge,
+      bridgeUp: async () => true,
+      hasPairing,
+      deviceName: 'Chrome'
+    })
+    expect(await link.state()).toMatchObject({ mode: 'sync', paired: false, definitive: true })
+    expect(hasPairing).not.toHaveBeenCalled()
+  })
 
   it('switches to the bridge as soon as the desktop starts', async () => {
     let up = false

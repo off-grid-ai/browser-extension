@@ -117,7 +117,7 @@ export function createStubLink(
     guideChat: async () => ({ accepted: false, reason: 'Desktop is not connected.' }),
     state: async (): Promise<LinkState> => ({
       mode: 'stub',
-      reachable: true,
+      definitive: true,
       paired: await isPaired(),
       deviceName,
       desktopName: STUB_DESKTOP_NAME

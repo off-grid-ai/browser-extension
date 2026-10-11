@@ -77,7 +77,7 @@ function fakeDesktop(remote: DesktopConversation[] = [], paired = true) {
     link: {
       state: async () => ({
         mode: 'sync' as const,
-        reachable: true,
+        definitive: true,
         paired,
         deviceName: 'b',
         desktopName: 'D'

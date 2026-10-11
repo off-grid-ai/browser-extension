@@ -202,7 +202,8 @@ describe('BridgeLink against the real bridge service', () => {
         now: Date.now,
         newId: () => 'req00000001'
       })
-      expect(await link.state()).toMatchObject({ reachable: true, paired: false })
+      expect(await link.hasPairing()).toBe(false)
+      expect(await link.state()).toMatchObject({ definitive: true, paired: false })
       expect(request).not.toHaveBeenCalled()
     }
   )
@@ -214,7 +215,7 @@ describe('BridgeLink against the real bridge service', () => {
     vi.spyOn(w.data, 'desktopName').mockReturnValue(42 as unknown as string)
     const state = await w.link.state()
     expect(state).toMatchObject({
-      reachable: true,
+      definitive: true,
       paired: true,
       desktopName: 'Off Grid AI Desktop'
     })
@@ -230,7 +231,8 @@ describe('BridgeLink against the real bridge service', () => {
       now: Date.now,
       newId: () => 'req00000001'
     })
-    expect(await link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(await link.hasPairing()).toBe(false)
+    expect(await link.state()).toMatchObject({ definitive: true, paired: false })
     expect(request).not.toHaveBeenCalled()
   })
 
@@ -239,7 +241,7 @@ describe('BridgeLink against the real bridge service', () => {
     const { code } = await w.link.pair()
     expect(code.split('-')).toHaveLength(6)
     expect(await w.link.state()).toMatchObject({
-      reachable: true,
+      definitive: true,
       paired: false,
       pairing: 'waiting'
     })
@@ -247,35 +249,49 @@ describe('BridgeLink against the real bridge service', () => {
     await expect.poll(async () => (await w.link.state()).paired).toBe(true)
     expect(await w.link.state()).toMatchObject({
       mode: 'sync',
-      reachable: true,
+      definitive: true,
       paired: true,
       features: PRO,
       desktopName: 'Off Grid AI Desktop'
     })
   })
 
+  it('checks stored pairing keys without a network request', async () => {
+    const w = await paired()
+    const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+    const link = createBridgeLink({
+      transport: { request },
+      keys: { load: async () => w.identity(), save: async () => undefined },
+      deviceName: 'Chrome',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    expect(await link.hasPairing()).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('marks transport failures as uncertain and recovers on the next state poll', async () => {
     const w = await paired()
     for (const failure of ['offline', 'malformed'] as const) {
       w.fail(failure)
-      expect(await w.link.state()).toMatchObject({ reachable: false, paired: false })
+      expect(await w.link.state()).toMatchObject({ definitive: false, paired: false })
     }
     w.fail(null)
-    expect(await w.link.state()).toMatchObject({ reachable: true, paired: true, features: PRO })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: true, features: PRO })
   })
 
   it('distinguishes a desktop pairing rejection from a transport failure', async () => {
     const w = await paired()
     w.fail('unauthorized')
-    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
   })
 
   it('reports a definitive unpaired answer without keys even when Desktop is offline', async () => {
     const w = await world()
     w.fail('offline')
-    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
     w.fail(null)
-    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
   })
 
   it('reports a declined pairing', async () => {
@@ -450,7 +466,7 @@ describe('BridgeLink against the real bridge service', () => {
 
   it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
     const w = await world()
-    expect(await w.link.state()).toMatchObject({ reachable: true, paired: false })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
     expect(await w.link.listConversations()).toEqual([])
     expect(await w.link.tools()).toEqual([])
     expect(await w.link.settings('tasks')).toBeNull()

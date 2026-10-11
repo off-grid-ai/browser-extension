@@ -16,6 +16,7 @@ export const UNAVAILABLE_MESSAGE =
 export interface SelectOptions {
   readonly bridge: DesktopLink
   readonly bridgeUp: () => Promise<boolean>
+  readonly hasPairing: () => Promise<boolean>
   readonly deviceName: string
 }
 
@@ -60,7 +61,7 @@ export function unavailableLink(deviceName: string): DesktopLink {
   return {
     state: async (): Promise<LinkState> => ({
       mode: 'unavailable',
-      reachable: false,
+      definitive: false,
       paired: false,
       deviceName,
       desktopName: 'Off Grid AI Desktop'
@@ -101,8 +102,12 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     stopChat: async (id) => (await pick()).stopChat(id),
     controlChat: async (id, intent) => (await pick()).controlChat(id, intent),
     guideChat: async (id, text) => (await pick()).guideChat(id, text),
-    // The bridge owns the local pairing check, even when Desktop is offline.
-    state: () => opts.bridge.state(),
+    async state() {
+      if (await opts.bridgeUp()) {
+        return opts.bridge.state()
+      }
+      return { ...(await none.state()), definitive: !(await opts.hasPairing()) }
+    },
     pair: async () => (await pick()).pair(),
     vault: async (request) => (await pick()).vault(request),
     listConversations: async () => (await pick()).listConversations(),

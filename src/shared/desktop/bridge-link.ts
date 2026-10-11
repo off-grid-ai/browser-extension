@@ -96,7 +96,9 @@ export async function linkCredentials(
     : null
 }
 
-export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
+export function createBridgeLink(
+  opts: BridgeLinkOptions
+): DesktopLink & { hasPairing(): Promise<boolean> } {
   const base = opts.baseUrl ?? DEFAULT_GATEWAY
   let pairing: LinkState['pairing']
   let sessionKey: { deviceId: string; key: Promise<CryptoKey> } | null = null
@@ -184,7 +186,7 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
 
   const base_state = (paired: boolean, extra: Partial<LinkState> = {}): LinkState => ({
     mode: 'sync',
-    reachable: true,
+    definitive: true,
     paired,
     deviceName: opts.deviceName,
     desktopName: DESKTOP_NAME,
@@ -217,6 +219,10 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
 
   return {
     ...chatLink(rpc),
+    async hasPairing() {
+      const id = await opts.keys.load()
+      return Boolean(id?.deviceId && id.desktopKey)
+    },
     async state() {
       try {
         const id = await opts.keys.load()
@@ -230,11 +236,10 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           ...(typeof s.desktopName === 'string' ? { desktopName: s.desktopName } : {})
         })
       } catch (error) {
-        return base_state(false, { reachable: error instanceof PairingRejected })
+        return base_state(false, { definitive: error instanceof PairingRejected })
       }
     },
     pair,
-
     async vault(request: VaultRequest): Promise<VaultResponse> {
       if (request.type === 'pairingCode') {
         return { id: request.id, type: 'pairing', code: (await pair()).code }
@@ -256,7 +261,6 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           : { id: request.id, type: 'error', message }
       }
     },
-
     listConversations: () =>
       guard([] as DesktopConversation[], async () => {
         const list = await rpc('conversations.list')
@@ -264,7 +268,6 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           .map(parseConversation)
           .filter((c): c is DesktopConversation => c !== null)
       }),
-
     async putConversation(conversation) {
       try {
         await rpc('conversations.put', { conversation })
@@ -276,11 +279,9 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         throw error
       }
     },
-
     async deleteConversation(id) {
       await rpc('conversations.delete', { id })
     },
-
     tools: (task) =>
       guard([] as DesktopTool[], async () => {
         const list = await rpc('tools.list', task === undefined ? {} : { task })
@@ -288,7 +289,6 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
           .map(parseTool)
           .filter((t): t is DesktopTool => t !== null)
       }),
-
     async runTool(name, args, tabId): Promise<ToolRun> {
       try {
         const r = (await rpc('tools.run', {
@@ -305,7 +305,6 @@ export function createBridgeLink(opts: BridgeLinkOptions): DesktopLink {
         return { ok: false, output: readable(error) }
       }
     },
-
     async latestTask(since, taskId): Promise<DesktopTaskState | null> {
       try {
         return parseTaskState(

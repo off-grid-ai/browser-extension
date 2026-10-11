@@ -4,13 +4,13 @@ import { panelGate, panelView, type PanelGate, type PanelView } from './panel-ga
 
 const pro: LinkState = {
   mode: 'sync',
-  reachable: true,
+  definitive: true,
   paired: true,
   deviceName: 'Test browser',
   desktopName: 'Test desktop',
   features: { pro: true, chats: true, tools: true, connectors: true, vault: true }
 }
-const offline: LinkState = { ...pro, reachable: false, paired: false }
+const offline: LinkState = { ...pro, definitive: false, paired: false }
 
 describe('panel gate', () => {
   it.each<[PanelGate, PanelView]>([

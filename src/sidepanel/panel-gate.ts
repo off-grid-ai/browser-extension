@@ -10,7 +10,7 @@ export function panelView(gate: PanelGate): PanelView {
 
 /** Only a definitive pairing or Desktop answer can replace the last confirmed view. */
 export function panelGate(previous: PanelGate, result: LinkState | null): PanelGate {
-  if (!result?.reachable) {
+  if (!result?.definitive) {
     return previous
   }
   if (!result.paired) {
