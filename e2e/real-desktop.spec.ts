@@ -1,11 +1,11 @@
 import { execSync } from 'node:child_process'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 
-// Against a REAL Off Grid AI Desktop on 127.0.0.1:7878, not the stub: the real gateway, the
-// real bridge and settings store, a real model. Opt-in and never in CI:
+// Against Off Grid AI Desktop with a fresh synthetic profile: the real gateway, encrypted
+// bridge, settings and vault stores. The model may be a local synthetic HTTP server or a
+// configured inference engine. This validates Desktop integration, not model quality. Opt-in:
 //
 //   OFFGRID_REAL_DESKTOP=1                 run these at all
 //   OFFGRID_APPROVE_PAIR='<command>'        clicks Pair in the desktop's own dialog (e.g. an
@@ -17,11 +17,14 @@ import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
 //   OFFGRID_REAL_GROUNDER=<id>              Decision model and Grounding specialist, both set
 //                                          from the panel's Tasks pickers
 //   OFFGRID_REAL_TASK_MODELS=remote         or use the desktop's remote models for both
-//   OFFGRID_REAL_PROFILE=<dir>              the kept test profile (default ~/.offgrid-e2e/real-
-//                                          desktop-chrome): pair once, later runs reuse it
+//   OFFGRID_REAL_DESKTOP_URL=<url>          gateway of the fresh synthetic Desktop profile
+//   OFFGRID_REAL_PROFILE=<dir>              optional synthetic browser profile; default is new
+//   OFFGRID_REAL_CHAT_PROMPT=<text>         prompt supported by a synthetic external model
+//   OFFGRID_REAL_CHAT_EXPECT=<text>         response from that external model
+//   OFFGRID_REAL_MODEL_AUDIT_FILE=<path>    synthetic model HTTP request JSONL (optional)
 //
-// Uses only the desktop's own state (its model, its settings); nothing synthetic is sent
-// beyond the prompts below, and nothing here is captured into e2e/screenshots.
+// The Desktop must use a fresh synthetic profile. Never point these tests at a user profile.
+// Browser profiles are temporary by default. Only synthetic prompts and pages are used.
 
 test.describe.configure({ mode: 'serial' })
 // A hang names the step instead of waiting out a whole test's timeout.
@@ -29,17 +32,28 @@ test.use({ actionTimeout: 30_000 })
 test.skip(!process.env.OFFGRID_REAL_DESKTOP, 'needs a real Off Grid AI Desktop')
 
 const PAGES = process.env.OFFGRID_REAL_PAGES ?? ''
-const PROFILE =
-  process.env.OFFGRID_REAL_PROFILE ?? join(homedir(), '.offgrid-e2e', 'real-desktop-chrome')
+const PROFILE = process.env.OFFGRID_REAL_PROFILE ?? ''
+if (process.env.OFFGRID_REAL_DESKTOP && !process.env.OFFGRID_REAL_DESKTOP_URL) {
+  throw new Error('Set OFFGRID_REAL_DESKTOP_URL to a fresh synthetic Desktop gateway.')
+}
+const DESKTOP = (process.env.OFFGRID_REAL_DESKTOP_URL ?? '').replace(/\/v1\/?$/, '')
 
 let context: BrowserContext
 let panel: Page
 
 test.beforeAll(async () => {
-  // A profile kept between runs, so the desktop's pairing is approved once, not every run. A test
-  // profile of its own, never the user's Chrome: none of their browsing comes into the run.
+  // A fresh browser profile unless an explicit synthetic profile is supplied.
   ;({ context } = await launch(null, { grantAllSites: true, profileDir: PROFILE }))
   panel = await openPanel(context)
+  if (process.env.OFFGRID_REAL_DESKTOP_URL) {
+    await panel.getByRole('tab', { name: 'General' }).click()
+    await panel.getByLabel('Desktop address').fill(`${DESKTOP}/v1`)
+    await panel.getByRole('button', { name: 'Save address' }).click()
+    await expect(
+      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
+    ).toBeVisible()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+  }
 })
 
 test.afterAll(async () => {
@@ -48,28 +62,22 @@ test.afterAll(async () => {
 
 test('pairs with the real desktop through its own confirm dialog', async () => {
   test.setTimeout(150_000)
-  await panel.getByRole('button', { name: 'Settings' }).click()
-  await panel.getByRole('tab', { name: 'Desktop' }).click()
-  // Paired on an earlier run with this profile: nothing to approve.
-  const paired = panel.getByText('Paired', { exact: true })
+  const chat = panel.getByRole('textbox', { name: 'Message' })
   const pair = panel.getByRole('button', { name: 'Pair with desktop' })
-  await expect(paired.or(pair)).toBeVisible({ timeout: 30_000 })
-  if (await paired.isVisible()) {
-    await panel.getByRole('button', { name: 'Back' }).click()
-    return
-  }
+  await expect(chat.or(pair)).toBeVisible({ timeout: 30_000 })
+  if (await chat.isVisible()) return
   await pair.click()
   await expect(panel.getByText('Waiting for the desktop')).toBeVisible()
+  await panel.screenshot({ path: test.info().outputPath('pairing-challenge.png') })
   const approve = process.env.OFFGRID_APPROVE_PAIR
   if (approve) {
     execSync(approve, { stdio: 'inherit', timeout: 60_000 })
   }
-  await expect(panel.getByText('Paired', { exact: true })).toBeVisible({ timeout: 120_000 })
-  await panel.getByRole('button', { name: 'Back' }).click()
+  await expect(chat).toBeVisible({ timeout: 120_000 })
 })
 
 const desktopJson = async (path: string): Promise<Record<string, unknown>> =>
-  (await (await fetch(`http://127.0.0.1:7878${path}`)).json()) as Record<string, unknown>
+  (await (await fetch(`${DESKTOP}${path}`)).json()) as Record<string, unknown>
 
 test('every Settings tab reads the real desktop, with nothing failing to load', async () => {
   test.setTimeout(120_000)
@@ -132,7 +140,7 @@ test('Models shows what the desktop has installed, with its active model', async
 async function withThinkingBudget(budget: number, body: () => Promise<void>): Promise<void> {
   const original = (await desktopJson('/v1/settings')).reasoningBudget
   const set = (reasoningBudget: unknown) =>
-    fetch('http://127.0.0.1:7878/v1/settings', {
+    fetch(`${DESKTOP}/v1/settings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ reasoningBudget })
@@ -145,10 +153,10 @@ async function withThinkingBudget(budget: number, body: () => Promise<void>): Pr
   }
 }
 
-test('chats with the real model, inside the thinking budget set in the panel', async () => {
-  // The whole path: the budget is chosen in the panel, saved on the desktop, read back by the
-  // worker and sent with the chat; the engine stops thinking at it and answers. Without a
-  // budget a small model on a slow machine can think until the context fills.
+test('chats through Desktop with the thinking budget set in the panel', async () => {
+  // The panel saves a budget on Desktop, then starts a real Desktop-owned chat run.
+  // The configured model boundary returns the expected synthetic answer. This check verifies
+  // setting persistence and the chat roundtrip, not the inference engine's token accounting.
   test.setTimeout(240_000)
   const original = (await desktopJson('/v1/settings')).reasoningBudget
   try {
@@ -159,21 +167,68 @@ test('chats with the real model, inside the thinking budget set in the panel', a
     await expect.poll(async () => (await desktopJson('/v1/settings')).reasoningBudget).toBe(512)
     await panel.getByRole('button', { name: 'Back' }).click()
 
-    await send(panel, 'Reply with exactly these three words: hello from OGAD')
+    await send(
+      panel,
+      process.env.OFFGRID_REAL_CHAT_PROMPT ??
+        'Reply with exactly these three words: hello from OGAD'
+    )
     await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
-      /hello from OGAD/i,
+      process.env.OFFGRID_REAL_CHAT_EXPECT ?? 'hello from OGAD',
       {
         timeout: 200_000
       }
     )
   } finally {
     // Leave the desktop as it was.
-    await fetch('http://127.0.0.1:7878/v1/settings', {
+    await fetch(`${DESKTOP}/v1/settings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ reasoningBudget: original })
     })
   }
+})
+
+test('a real Desktop answer remains after reloading the browser panel', async () => {
+  await panel.reload()
+  await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
+    process.env.OFFGRID_REAL_CHAT_EXPECT ?? 'hello from OGAD',
+    { timeout: 30_000 }
+  )
+})
+
+test('Regenerate keeps the earlier real Desktop answer available', async () => {
+  await panel.getByRole('button', { name: 'Message actions' }).last().click()
+  await panel.getByRole('menuitem', { name: 'Regenerate' }).click()
+  await expect(panel.getByText('2/2', { exact: true })).toBeVisible({ timeout: 30_000 })
+  if (process.env.OFFGRID_REAL_MODEL_AUDIT_FILE) {
+    await expect(panel.getByText('Original answer version 2.', { exact: true })).toBeVisible()
+  }
+  await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Previous answer' }).click()
+  await expect(panel.getByText('1/2', { exact: true })).toBeVisible()
+  await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
+    process.env.OFFGRID_REAL_CHAT_EXPECT ?? 'hello from OGAD'
+  )
+})
+
+test('the selected older answer reaches the Desktop model after reloading the panel', async () => {
+  const auditFile = process.env.OFFGRID_REAL_MODEL_AUDIT_FILE
+  test.skip(!auditFile, 'needs the synthetic model HTTP request audit')
+  await panel.reload()
+  await expect(panel.getByText('Original answer version 1.', { exact: true })).toBeVisible()
+  await send(panel, 'Add a later turn.')
+  await expect(panel.getByLabel('Off Grid', { exact: true }).last()).toContainText(
+    'The later answer will be removed by the edit.'
+  )
+  const requests = readFileSync(auditFile!, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { event: string; prompt?: string; messages?: unknown[] })
+  const messages = requests
+    .filter((entry) => entry.event === 'request' && entry.prompt === 'Add a later turn.')
+    .at(-1)?.messages
+  expect(messages).toContainEqual({ role: 'assistant', content: 'Original answer version 1.' })
+  expect(messages).not.toContainEqual({ role: 'assistant', content: 'Original answer version 2.' })
 })
 
 test('a desktop web task runs in a tab of this browser, driven through the extension', async () => {
@@ -277,7 +332,7 @@ async function chooseDecisionPlusReasoning(screen: Locator): Promise<void> {
 }
 
 // The vault: made in the desktop with one synthetic login for the synthetic sign-in page (added
-// through the desktop's own vault IPC).
+// through the desktop's own UI).
 const VAULT_SITE = process.env.OFFGRID_REAL_VAULT && PAGES ? `${PAGES}/login.html` : undefined
 
 test('the vault made in the desktop lists here and fills a sign-in page from the panel', async () => {
@@ -291,7 +346,9 @@ test('the vault made in the desktop lists here and fills a sign-in page from the
     .first()
     .click()
   await expect(page.getByLabel('Username')).toHaveValue('demo@example.test')
-  await expect(page.getByLabel('Password')).toHaveValue('demo-pass-1')
+  await expect(page.getByLabel('Password')).toHaveValue(
+    process.env.OFFGRID_REAL_VAULT_PASSWORD ?? 'demo-pass-1'
+  )
   await vault.close()
 })
 
@@ -315,5 +372,47 @@ test('the key icon in the sign-in field fills from the real vault', async () => 
       { timeout: 30_000 }
     )
     .toBe('demo@example.test')
-  await expect(page.getByLabel('Password')).toHaveValue('demo-pass-1')
+  await expect(page.getByLabel('Password')).toHaveValue(
+    process.env.OFFGRID_REAL_VAULT_PASSWORD ?? 'demo-pass-1'
+  )
+})
+
+test('Desktop generates a password and imports and exports the real synthetic vault', async () => {
+  test.skip(!VAULT_SITE, 'needs a vault with the demo login in the desktop')
+  const { panel: vault } = await pageWithPanel(context, VAULT_SITE ?? '')
+  await vault.getByRole('button', { name: 'Vault', exact: true }).click()
+  await expect(vault.getByRole('list', { name: 'Vault items' })).toBeVisible()
+  await vault.getByRole('button', { name: 'Vault tools' }).click()
+  await vault.getByRole('menuitem', { name: 'Password generator' }).click()
+  const password = vault.getByLabel('Generated password')
+  await expect(password).toHaveText(/.{20}/)
+  const first = await password.textContent()
+  await vault.getByRole('button', { name: 'Regenerate', exact: true }).click()
+  await expect(password).not.toHaveText(first ?? '')
+  await expect(password).toHaveText(/.{20}/)
+  await expect(vault.getByLabel(/^Strength:/)).toBeVisible()
+  await vault.getByRole('button', { name: 'Back' }).click()
+  await vault.getByRole('button', { name: 'Vault tools' }).click()
+  await vault.getByRole('menuitem', { name: 'Import and export' }).click()
+  await vault.getByLabel('LastPass CSV').setInputFiles({
+    name: 'synthetic-bridge-vault.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'url,username,password,totp,extra,name,grouping,fav\nhttps://imported.example.test,browser-import,SyntheticImported42!,,,Browser import,,0\nhttps://skipped.example.test,skip,SyntheticSkip42!,,,Unsupported folder,folder,0'
+    )
+  })
+  await expect(vault.getByRole('status')).toHaveText('Imported 1 items. Skipped 1. Failed 0.')
+  const download = vault.waitForEvent('download')
+  vault.once('dialog', (dialog) => void dialog.accept())
+  await vault.getByRole('button', { name: 'Export CSV' }).click()
+  const stream = await (await download).createReadStream()
+  let exported = ''
+  for await (const chunk of stream!) exported += String(chunk)
+  expect(exported).toContain('Browser import')
+  expect(exported).toContain('SyntheticImported42!')
+  expect(exported).toContain('Demo login')
+  expect(exported).not.toContain('Unsupported folder')
+  await vault.getByRole('button', { name: 'Back' }).click()
+  await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('Browser import')
+  await vault.close()
 })

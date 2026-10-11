@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // RFC 6238 TOTP (and the RFC 4226 HOTP it is built on) over WebCrypto.
 //
 // For PREVIEWING a secret the user is adding: scan or paste an otpauth:// URI, show the

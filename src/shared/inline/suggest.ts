@@ -1,13 +1,5 @@
-// The strong password the in-field menu suggests on a new-password field, 1Password-style,
-// and the few choices "Customize" offers. Pure: the randomness is the vault generator's
-// (crypto.getRandomValues with rejection sampling, so no modulo bias), injectable for tests.
-//
-// The suggestion lives only in the content script's memory and the field it is filled into.
-// It is never logged, and leaves the page only through the sealed vault path when the person
-// chooses Save.
-
-import { generateRandom, type RandomOptions } from '../vault/generator'
-import { cryptoRandom, type RandomSource } from '../vault/random'
+// Browser UI preferences for the password requested from Desktop.
+import type { RandomOptions } from '../vault/generator-options'
 
 /** Where the remembered choices live, in storage.local: never the password itself. */
 export const SUGGEST_PREFS_KEY = 'offgrid.inline-suggest.v1'
@@ -60,10 +52,6 @@ export function suggestOptions(p: SuggestPrefs): RandomOptions {
     symbols: p.symbols,
     avoidAmbiguous: false
   }
-}
-
-export function suggestPassword(p: SuggestPrefs, rng: RandomSource = cryptoRandom): string {
-  return generateRandom(suggestOptions(p), rng)
 }
 
 /** One press of the length buttons: a step up or down, held inside the range. */

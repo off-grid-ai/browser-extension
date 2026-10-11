@@ -4,7 +4,7 @@
 // password is weak (strength score 0-1), shared with another login, or unchanged for more
 // than a year. The score is the share of logins with no flag, 0-100.
 
-import { strength } from '../vault/strength'
+import { strength } from '../../../integration-tests/fixtures/vault/strength'
 import type { LoginEntry } from './stub-vault-data'
 
 export const OLD_AFTER_MS = 365 * 86_400_000

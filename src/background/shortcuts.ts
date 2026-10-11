@@ -8,7 +8,7 @@
 import browser from 'webextension-polyfill'
 import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor } from '@shared/shortcuts'
 import { newRequestId } from '@shared/vault/correlator'
-import { DEFAULT_RANDOM } from '@shared/vault/generator'
+import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
 import { desktop } from './desktop'
 import { openPanel } from './panel'
 import { fillFromVault, fillPassword, siteInfo } from './vault'

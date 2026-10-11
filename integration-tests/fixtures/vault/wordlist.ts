@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // Passphrase wordlist: 1646 short, common, unambiguous English words (3-8 letters).
 //
 // Embedded rather than fetched (MV3 forbids remote code, and a passphrase generator must

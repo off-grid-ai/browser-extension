@@ -1,5 +1,4 @@
-// Import from LastPass (its CSV export) and export the same format. Parsing and mapping are
-// shared/vault/csv.ts; imported items go to the desktop vault, never to browser storage.
+// Import and export LastPass CSV through Desktop. Parsing, mapping, and storage stay there.
 
 import { useState, type ChangeEvent } from 'react'
 import { Screen, SectionLabel } from '../ui'

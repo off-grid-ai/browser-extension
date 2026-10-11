@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 import { describe, expect, it } from 'vitest'
 import { generateRandom } from './generator'
 import {

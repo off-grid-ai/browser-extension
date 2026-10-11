@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 import { describe, expect, it } from 'vitest'
 import {
   LASTPASS_HEADER,
@@ -17,8 +18,8 @@ import {
   parseNoteFields,
   parsePhone
 } from './lastpass-notes'
-import { parseRequest } from './protocol'
-import type { CardItem, IdentityItem, VaultItem } from './types'
+import { parseRequest } from '../../../src/shared/vault/protocol'
+import type { CardItem, IdentityItem, VaultItem } from '../../../src/shared/vault/types'
 
 const HEADER = LASTPASS_HEADER.join(',')
 

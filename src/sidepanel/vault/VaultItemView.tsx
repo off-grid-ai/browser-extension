@@ -11,8 +11,8 @@ import {
   readyToSave,
   type FieldSpec
 } from '@shared/vault/edit'
-import { DEFAULT_SPEC } from '@shared/vault/generator'
-import type { Strength } from '@shared/vault/strength'
+import { DEFAULT_SPEC } from '@shared/vault/generator-options'
+import type { Strength } from '@shared/vault/types'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { Screen, Spinner } from '../ui'

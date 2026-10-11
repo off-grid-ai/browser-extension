@@ -10,7 +10,7 @@ import {
   MAX_LENGTH,
   MIN_LENGTH,
   type GeneratorSpec
-} from '@shared/vault/generator'
+} from '@shared/vault/generator-options'
 import { IconButton } from '../IconButton'
 import { rpc } from '../rpc'
 import { PillTabs, Row, Screen, Slider, TabPanel, Toggle } from '../ui'

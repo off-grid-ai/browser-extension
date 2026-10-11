@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // Password generator: LastPass-equivalent modes.
 //
 //   random         - chosen character classes, at least one of each, optional no-ambiguous
@@ -9,11 +10,24 @@
 
 import { cryptoRandom, pick, randomInt, shuffle, type RandomSource } from './random'
 import { WORDLIST } from './wordlist'
-
-export const MIN_LENGTH = 4
-export const MAX_LENGTH = 128
-export const MIN_WORDS = 3
-export const MAX_WORDS = 20
+import {
+  DEFAULT_RANDOM,
+  DEFAULT_PASSPHRASE,
+  MIN_LENGTH,
+  MAX_LENGTH,
+  MIN_WORDS,
+  MAX_WORDS,
+  type RandomOptions,
+  type PronounceableOptions,
+  type PassphraseOptions,
+  type GeneratorSpec
+} from '../../../src/shared/vault/generator-options'
+export {
+  DEFAULT_RANDOM,
+  DEFAULT_SPEC,
+  MIN_LENGTH,
+  MAX_LENGTH
+} from '../../../src/shared/vault/generator-options'
 
 export const CHARSETS = {
   upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
@@ -27,52 +41,6 @@ export const AMBIGUOUS = 'Il1|O0o{}[]()/;:,.<>~'
 
 export type CharClass = keyof typeof CHARSETS
 const CLASSES: readonly CharClass[] = ['upper', 'lower', 'digits', 'symbols']
-
-export interface RandomOptions {
-  readonly length: number
-  readonly upper: boolean
-  readonly lower: boolean
-  readonly digits: boolean
-  readonly symbols: boolean
-  readonly avoidAmbiguous: boolean
-}
-
-export interface PronounceableOptions {
-  readonly length: number
-  readonly upper: boolean
-  readonly lower: boolean
-}
-
-export interface PassphraseOptions {
-  readonly words: number
-  readonly separator: string
-  readonly capitalize: boolean
-  readonly includeNumber: boolean
-}
-
-export type GeneratorSpec =
-  | ({ readonly mode: 'random' } & RandomOptions)
-  | ({ readonly mode: 'pronounceable' } & PronounceableOptions)
-  | ({ readonly mode: 'passphrase' } & PassphraseOptions)
-
-export const DEFAULT_RANDOM: RandomOptions = {
-  length: 20,
-  upper: true,
-  lower: true,
-  digits: true,
-  symbols: true,
-  avoidAmbiguous: false
-}
-
-/** What the generator starts on: a random 20-character password. */
-export const DEFAULT_SPEC: GeneratorSpec = { mode: 'random', ...DEFAULT_RANDOM }
-
-export const DEFAULT_PASSPHRASE: PassphraseOptions = {
-  words: 5,
-  separator: '-',
-  capitalize: false,
-  includeNumber: false
-}
 
 function checkLength(length: number): void {
   if (!Number.isInteger(length) || length < MIN_LENGTH || length > MAX_LENGTH) {
@@ -167,7 +135,7 @@ export function generatePassphrase(
   return words.join(o.separator)
 }
 
-/** One entry point for the UI: generate from a tagged spec. */
+/** Synthetic Desktop fixture: generate from a tagged request. */
 export function generate(spec: GeneratorSpec, rng: RandomSource = cryptoRandom): string {
   switch (spec.mode) {
     case 'pronounceable':

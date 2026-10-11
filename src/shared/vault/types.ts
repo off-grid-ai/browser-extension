@@ -1,5 +1,12 @@
-import type { GeneratorSpec } from './generator'
-import type { Strength } from './strength'
+import type { GeneratorSpec } from './generator-options'
+export type StrengthScore = 0 | 1 | 2 | 3 | 4
+
+export interface Strength {
+  readonly score: StrengthScore
+  readonly label: string
+  readonly entropyBits: number
+}
+
 // Vault protocol types: the frames exchanged with the desktop app over native messaging.
 //
 // This file IS the protocol spec for the desktop side (docs/VAULT_AUTOFILL.md §4). The

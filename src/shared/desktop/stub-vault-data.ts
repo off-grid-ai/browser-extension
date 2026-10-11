@@ -6,8 +6,8 @@
 
 import { parseItem } from '../vault/items'
 import type { EntryKind, ItemSummary, LoginItem, MatchEntry, VaultItem } from '../vault/protocol'
-import { DEFAULT_RANDOM, generateRandom } from '../vault/generator'
-import type { RandomSource } from '../vault/random'
+import { DEFAULT_RANDOM, generateRandom } from '../../../integration-tests/fixtures/vault/generator'
+import type { RandomSource } from '../../../integration-tests/fixtures/vault/random'
 import { asObject, isInt, isNonEmptyString } from '../vault/validate'
 import type { KeyValueStore } from './link'
 

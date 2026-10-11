@@ -1,3 +1,4 @@
+// Synthetic Desktop fixture only. This does not validate the Desktop vault implementation.
 // Password strength estimate: score 0-4, a label, and estimated entropy in bits.
 //
 // A deliberately small estimator (no 800 KB dictionary). Entropy is length times log2 of
@@ -5,13 +6,7 @@
 // repeat of the previous character, or the next step of a run like "abc"/"321", counts as
 // nothing. A known-common password scores 0 whatever its length.
 
-export type StrengthScore = 0 | 1 | 2 | 3 | 4
-
-export interface Strength {
-  readonly score: StrengthScore
-  readonly label: string
-  readonly entropyBits: number
-}
+import type { Strength, StrengthScore } from '../../../src/shared/vault/types'
 
 export const STRENGTH_LABELS: readonly string[] = [
   'Very weak',
