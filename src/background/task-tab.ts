@@ -30,7 +30,9 @@ export async function releaseTaskTabs(tabId: number): Promise<void> {
   const owner = chatTabFor(saved, tabId)
   const tabs = new Set([tabId])
   for (const id of Object.keys(saved ?? {})) {
-    if (chatTabFor(saved, Number(id)) === owner) tabs.add(Number(id))
+    if (chatTabFor(saved, Number(id)) === owner) {
+      tabs.add(Number(id))
+    }
   }
   await Promise.all([...tabs].map(hideTaskTab))
 }
@@ -114,7 +116,9 @@ export async function captureTaskFrame(tabId: number, label: string): Promise<vo
       browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: FRAME_QUALITY }),
     watch: (changed) => {
       const activated = (info: browser.Tabs.OnActivatedActiveInfoType): void => {
-        if (info.windowId === windowId) changed()
+        if (info.windowId === windowId) {
+          changed()
+        }
       }
       browser.tabs.onActivated.addListener(activated)
       return () => browser.tabs.onActivated.removeListener(activated)

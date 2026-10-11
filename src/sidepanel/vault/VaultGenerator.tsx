@@ -58,7 +58,9 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
     let current = true
     setPassword('')
     void vaultCall({ type: 'generatePassword', spec: specFor(mode, length, flags) }).then((r) => {
-      if (!current) return
+      if (!current) {
+        return
+      }
       setPassword(r?.type === 'password' ? r.password : '')
       setNotice(
         r?.type === 'password' ? null : 'Unlock the vault in Desktop to generate a password.'

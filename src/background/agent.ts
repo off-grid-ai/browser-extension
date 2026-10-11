@@ -31,7 +31,9 @@ export async function guideRun(
         .guideChat(runId, text)
         .catch(() => ({ accepted: false, reason: 'Desktop did not answer.' }))
     : { accepted: false, reason: 'No task is running in this chat.' }
-  if (runId && !controller?.signal.aborted) send({ type: 'taskGuidance', result }, runId)
+  if (runId && !controller?.signal.aborted) {
+    send({ type: 'taskGuidance', result }, runId)
+  }
 }
 
 /** Pause, Continue, Resume or Take Over the task of the run this connection watches. */
@@ -58,10 +60,14 @@ async function observe(
     bind: (id) => view.offer?.bind(id),
     release: async () => {
       view.offer?.release()
-      if (tabId !== undefined) await releaseTaskTabs(tabId)
+      if (tabId !== undefined) {
+        await releaseTaskTabs(tabId)
+      }
     },
     show: async () => {
-      if (tabId !== undefined) await showTaskTab(tabId)
+      if (tabId !== undefined) {
+        await showTaskTab(tabId)
+      }
     },
     frames: () =>
       tabId === undefined
@@ -103,17 +109,21 @@ export async function runDesktopChat(
         ...(tabId === undefined ? {} : { tabId })
       })
       accepted = true
-      if (read.conversationId !== conversationId)
+      if (read.conversationId !== conversationId) {
         await addresses.replace(conversationId, runId, previous)
+      }
       await addresses.set(read.conversationId, runId)
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
         send({ type: 'identity', conversationId: read.conversationId }, runId)
+      }
       await observe(read, controller, { send, offer })
     })
   } catch (error) {
     const failure = runFailure(error, { phase: 'start', accepted })
-    if (failure.clear) await addresses.replace(conversationId, runId, previous)
-    if (!controller.signal.aborted)
+    if (failure.clear) {
+      await addresses.replace(conversationId, runId, previous)
+    }
+    if (!controller.signal.aborted) {
       send(
         {
           type: 'error',
@@ -122,9 +132,12 @@ export async function runDesktopChat(
         },
         runId
       )
+    }
   } finally {
     offer?.release()
-    if (tabId !== undefined) frameLog.unwatch(tabId)
+    if (tabId !== undefined) {
+      frameLog.unwatch(tabId)
+    }
   }
 }
 
@@ -134,7 +147,9 @@ export async function resumeDesktopChat(
   send: Send
 ): Promise<void> {
   const runId = await addresses.read(conversationId)
-  if (typeof runId !== 'string') return
+  if (typeof runId !== 'string') {
+    return
+  }
   let offer: OfferHandle | null = null
   let tabId: number | undefined
   try {
@@ -147,7 +162,7 @@ export async function resumeDesktopChat(
         frameLog.watch(tabId)
       }
     }
-    if (!controller.signal.aborted)
+    if (!controller.signal.aborted) {
       send(
         {
           type: 'resume',
@@ -157,11 +172,14 @@ export async function resumeDesktopChat(
         },
         runId
       )
+    }
     await holdLinkFor(() => observe(read, controller, { send, offer }))
   } catch (error) {
     const failure = runFailure(error, { phase: 'resume' })
-    if (failure.clear) await addresses.replace(conversationId, runId)
-    if (!failure.silent && !controller.signal.aborted)
+    if (failure.clear) {
+      await addresses.replace(conversationId, runId)
+    }
+    if (!failure.silent && !controller.signal.aborted) {
       send(
         {
           type: 'error',
@@ -170,8 +188,11 @@ export async function resumeDesktopChat(
         },
         runId
       )
+    }
   } finally {
     offer?.release()
-    if (tabId !== undefined) frameLog.unwatch(tabId)
+    if (tabId !== undefined) {
+      frameLog.unwatch(tabId)
+    }
   }
 }

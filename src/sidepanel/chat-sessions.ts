@@ -138,12 +138,16 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
               s.state = { ...s.state, runId }
               s.resumePending = false
             }
-            if (runId !== s.state.runId) return
+            if (runId !== s.state.runId) {
+              return
+            }
             if (event.type === 'identity' || event.type === 'resume') {
               s.chatId = event.conversationId
               deps.bind(tabFor(s), s.chatId)
             }
-            if (event.type === 'resume') s.dirty = true
+            if (event.type === 'resume') {
+              s.dirty = true
+            }
             apply(s, { type: 'event', event, runId, at: deps.now() })
           }
         },
@@ -164,7 +168,9 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
 
   /** Ends the tab's run (closing the port aborts it in the worker) and keeps what it had. */
   const stop = (s: Live) => {
-    if (s.state.busy) s.link?.post(portFrame({ type: 'cancel' }))
+    if (s.state.busy) {
+      s.link?.post(portFrame({ type: 'cancel' }))
+    }
     s.link?.close()
     s.link = null
     if (s.state.busy) {
@@ -184,11 +190,12 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       stop(s)
       s.chatId = chat?.id ?? null
       s.state = chat ? reduce(initialState, { type: 'restore', turns: chat.turns }) : initialState
-      if (chat)
+      if (chat) {
         s.state = reduce(s.state, {
           type: 'event',
           event: { type: 'identity', conversationId: chat.id }
         })
+      }
       s.dirty = false
       deps.bind(tab, s.chatId)
       if (s.chatId) {

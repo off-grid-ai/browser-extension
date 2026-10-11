@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { chatHandlers } from './chat-handlers'
-import { RPC_METHODS } from './protocol'
-import type { ChatRequest } from './chat'
-import { TASK_CONTROL_INTENTS } from '../agent/task-view'
-import { chatLink } from '../desktop/chat-link'
+import { RPC_METHODS } from '../../../src/shared/bridge/protocol'
+import type { ChatRequest } from '../../../src/shared/bridge/chat'
+import { TASK_CONTROL_INTENTS } from '../../../src/shared/agent/task-view'
+import { chatLink } from '../../../src/shared/desktop/chat-link'
 
 // The panel's task row controls the task its Desktop run started: Pause, Continue, Resume, Take
 // Over, Stop. The intents mirror @offgrid/automation's, which Desktop checks against too.

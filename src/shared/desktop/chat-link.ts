@@ -10,21 +10,28 @@ export function chatLink(
     try {
       return await rpc(method, params)
     } catch (error) {
-      if (error instanceof Unauthorized) throw error
-      if (error instanceof DesktopRequestError)
+      if (error instanceof Unauthorized) {
+        throw error
+      }
+      if (error instanceof DesktopRequestError) {
         throw new DesktopRequestError(error.code, desktopErrorCopy(error))
+      }
       throw new Error(desktopErrorCopy(error))
     }
   }
   return {
     async startChat(input) {
       const result = parseChatRead(await request('chat.start', { ...input }))
-      if (!result) throw new Error('Invalid chat response from Desktop.')
+      if (!result) {
+        throw new Error('Invalid chat response from Desktop.')
+      }
       return result
     },
     async readChat(runId, cursor) {
       const result = parseChatRead(await request('chat.read', { runId, cursor }))
-      if (!result) throw new Error('Invalid chat response from Desktop.')
+      if (!result) {
+        throw new Error('Invalid chat response from Desktop.')
+      }
       return result
     },
     stopChat: async (runId) => (await request('chat.stop', { runId })) === true,

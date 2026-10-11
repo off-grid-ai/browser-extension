@@ -9,11 +9,11 @@ import {
   type VaultRequest,
   type VaultRequestType,
   type VaultResponse
-} from '../vault/protocol'
-import { cryptoRandom } from '../../../integration-tests/fixtures/vault/random'
-import { previewTotp } from '../../../integration-tests/fixtures/vault/totp'
+} from '../../../src/shared/vault/protocol'
+import { cryptoRandom } from '../vault/random'
+import { previewTotp } from '../vault/totp'
 import { createMemoryStore } from './kv'
-import type { KeyValueStore } from './link'
+import type { KeyValueStore } from '../../../src/shared/desktop/link'
 import {
   BAD_TOTP_SECRET,
   MALFORMED_REQUEST,

@@ -5,12 +5,10 @@ import { fetchTransport } from './fetch-transport'
 import {
   audioFile,
   base64ToBytes,
-  imageBody,
   isAudioDataUrl,
   MAX_SPEECH_CHARS,
   MediaClient,
   multipartBody,
-  parseImage,
   parseSpeech,
   parseTranscription,
   speakableText,
@@ -87,23 +85,9 @@ describe('response parsing (gateway contract guards)', () => {
     }
   )
 
-  it('reads data[0].b64_json from an image generation', () => {
-    expect(parseImage('{"data":[{"b64_json":"iVBORw0K"}]}')).toBe('data:image/png;base64,iVBORw0K')
-  })
-
-  it.each([
-    {},
-    { data: [] },
-    { data: [{ url: 'file:///x.png' }] },
-    { data: [{ b64_json: '<svg>' }] }
-  ])('rejects image %j', (body) => {
-    expect(() => parseImage(JSON.stringify(body))).toThrow()
-  })
-
   it('asks for JSON speech and b64 images, never file:// urls', () => {
     expect(JSON.parse(speechBody('hi'))).toEqual({ input: 'hi', response_format: 'json' })
     expect(JSON.parse(speechBody('hi', 'af_heart')).voice).toBe('af_heart')
-    expect(JSON.parse(imageBody('a fox'))).toEqual({ prompt: 'a fox', response_format: 'b64_json' })
   })
 })
 
@@ -184,21 +168,6 @@ describe('MediaClient over real HTTP', () => {
       return { status: 200, body: JSON.stringify({ audio: WAV }) }
     })
     expect(await client.speak('hi')).toEqual({ ok: true, value: WAV })
-  })
-
-  it('generates an image', async () => {
-    const client = await serve(() => ({ status: 200, body: '{"data":[{"b64_json":"QUJD"}]}' }))
-    expect(await client.generateImage('a fox')).toEqual({
-      ok: true,
-      value: 'data:image/png;base64,QUJD'
-    })
-  })
-
-  it('explains a 501 as no image model installed', async () => {
-    const client = await serve(() => ({ status: 501, body: '{"error":"unavailable"}' }))
-    const result = await client.generateImage('a fox')
-    expect(result.ok).toBe(false)
-    expect(!result.ok && result.error.message).toMatch(/No image model is installed/)
   })
 
   it('classifies other failures through the shared classifier', async () => {

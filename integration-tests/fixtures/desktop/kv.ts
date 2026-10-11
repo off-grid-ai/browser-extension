@@ -1,6 +1,6 @@
 // Small helpers shared by the stub's stores: an in-memory KeyValueStore and a serial queue.
 
-import type { KeyValueStore } from './link'
+import type { KeyValueStore } from '../../../src/shared/desktop/link'
 
 /**
  * An in-memory KeyValueStore. Values are deep-copied in and out (structured clone, like

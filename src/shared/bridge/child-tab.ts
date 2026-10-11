@@ -28,8 +28,12 @@ export async function followChildTab(
   }
 ): Promise<void> {
   const { socket, register } = context
-  if (!socket || !isTaskChild(tab, socket.taskTabs, socket.taskTabs.size > 0)) return
-  if (tab.id === undefined || tab.openerTabId === undefined) return
+  if (!socket || !isTaskChild(tab, socket.taskTabs, socket.taskTabs.size > 0)) {
+    return
+  }
+  if (tab.id === undefined || tab.openerTabId === undefined) {
+    return
+  }
   await register(tab.id, tab.openerTabId, 'child')
   socket.emit({
     event: 'tab.opened',

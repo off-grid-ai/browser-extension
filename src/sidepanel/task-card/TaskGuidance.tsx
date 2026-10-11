@@ -14,7 +14,9 @@ export function TaskGuidance(props: {
   const [sent, setSent] = useState(false)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!text.trim()) return
+    if (!text.trim()) {
+      return
+    }
     props.onGuide(text.trim())
     setText('')
     setSent(true)

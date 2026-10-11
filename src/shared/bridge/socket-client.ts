@@ -299,8 +299,12 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
     emit(event) {
       if (event.event === 'tab.opened') {
         const openerTabId = event.data.openerTabId
-        if (typeof openerTabId !== 'number' || !isTaskChild({ openerTabId }, owned, owned.size > 0))
+        if (
+          typeof openerTabId !== 'number' ||
+          !isTaskChild({ openerTabId }, owned, owned.size > 0)
+        ) {
           return
+        }
         owned.add(event.tabId)
       }
       if (owned.has(event.tabId)) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseItem } from '../vault/items'
-import type { VaultItem } from '../vault/protocol'
-import { cryptoRandom } from '../../../integration-tests/fixtures/vault/random'
-import { strength } from '../../../integration-tests/fixtures/vault/strength'
+import { parseItem } from '../../../src/shared/vault/items'
+import type { VaultItem } from '../../../src/shared/vault/protocol'
+import { cryptoRandom } from '../vault/random'
+import { strength } from '../vault/strength'
 import { createMemoryStore } from './kv'
 import {
   EMPTY_VAULT_DATA,

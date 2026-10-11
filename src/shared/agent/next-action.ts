@@ -1,31 +1,8 @@
 // God's suggested next step, shown as the composer's placeholder after a run; Tab takes it.
-// Pure: the prompt that asks for it, and the cleanup that decides whether a reply is usable.
-
-import type { AgentMessage } from './loop'
+// Pure: the cleanup that decides whether a reply is usable.
 
 /** A suggestion longer than this is not one instruction. */
 export const MAX_SUGGESTION_CHARS = 90
-
-const SYSTEM =
-  'You suggest the next thing the user might ask a browser assistant to do on the page they are on. ' +
-  'Reply with one short instruction in the imperative, under 12 words, with no quotes, no ' +
-  'preamble and no punctuation at the end. If nothing useful follows, reply with NONE.'
-
-/** The request: what was asked, how it ended, and where the user is now. Text only, no tools. */
-export function suggestionMessages(s: {
-  readonly asked: string
-  readonly answer: string
-  readonly pageTitle?: string
-}): AgentMessage[] {
-  const page = s.pageTitle ? `\nThe user is on: ${s.pageTitle.slice(0, 120)}` : ''
-  return [
-    { role: 'system', content: SYSTEM },
-    {
-      role: 'user',
-      content: `The user asked: ${s.asked.slice(0, 400)}\nThe assistant answered: ${s.answer.slice(0, 600)}${page}\nWhat should they ask next?`
-    }
-  ]
-}
 
 /** The model's reply as one usable instruction, or null when it is not one. */
 export function cleanSuggestion(raw: string): string | null {

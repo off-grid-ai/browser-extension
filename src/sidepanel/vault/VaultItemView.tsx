@@ -200,7 +200,9 @@ function EditField(props: {
               label="Generate password"
               onClick={() => {
                 void vaultCall({ type: 'generatePassword', spec: DEFAULT_SPEC }).then((r) => {
-                  if (r?.type === 'password') set(r.password)
+                  if (r?.type === 'password') {
+                    set(r.password)
+                  }
                 })
                 setShown(true)
               }}
@@ -222,7 +224,9 @@ export function StrengthBar({ password }: { password: string }) {
     setStrength(null)
     const timer = setTimeout(() => {
       void vaultCall({ type: 'strength', password }).then((r) => {
-        if (current) setStrength(r?.type === 'strength' ? r.value : null)
+        if (current) {
+          setStrength(r?.type === 'strength' ? r.value : null)
+        }
       })
     }, 200)
     return () => {
@@ -230,7 +234,9 @@ export function StrengthBar({ password }: { password: string }) {
       clearTimeout(timer)
     }
   }, [password])
-  if (!s) return null
+  if (!s) {
+    return null
+  }
   return (
     <span className="flex items-center gap-2" aria-label={`Strength: ${s.label}`}>
       <span className="flex h-1 flex-1 gap-0.5">

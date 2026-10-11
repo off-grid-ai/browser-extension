@@ -3,7 +3,7 @@
 // with its Playwright tools (page.call), and reports progress for tasks.latest. Synthetic
 // shop page only.
 
-import type { BrowserTaskProgress } from '../../src/shared/bridge/service'
+import type { BrowserTaskProgress } from '../../integration-tests/fixtures/bridge/service'
 import type { DesktopSide } from './desktop-bridge'
 
 export interface ScriptedWebTask {

@@ -131,7 +131,7 @@ function run(context: RunContext): Promise<void> {
 async function runMode(context: RunContext): Promise<void> {
   const access = await desktop.state().catch(() => null)
   if (!access?.paired || !access.features?.pro) {
-    if (!context.controller.signal.aborted)
+    if (!context.controller.signal.aborted) {
       context.send(
         {
           type: 'error',
@@ -142,6 +142,7 @@ async function runMode(context: RunContext): Promise<void> {
         },
         context.command.runId!
       )
+    }
     return
   }
   return runDesktopChat(context.command, context.controller, context.send)

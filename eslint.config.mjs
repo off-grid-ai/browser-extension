@@ -103,6 +103,7 @@ export default [
       'no-undef': 'off'
     }
   },
+  eslintConfigPrettier,
   goldStandard,
   contextBoundaries,
   // Build scripts are plain node ESM — no TS, so no-undef stays ON here (it is the only
@@ -124,6 +125,5 @@ export default [
       'max-lines-per-function': 'off',
       'no-console': 'off'
     }
-  },
-  eslintConfigPrettier
+  }
 ]

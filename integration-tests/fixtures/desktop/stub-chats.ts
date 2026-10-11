@@ -6,8 +6,12 @@
 // can show desktop chats merging in before real sync exists.
 
 import { createSerialQueue } from './kv'
-import { DesktopLinkError, type DesktopConversation, type KeyValueStore } from './link'
-import { capChats, parseConversation } from './merge'
+import {
+  DesktopLinkError,
+  type DesktopConversation,
+  type KeyValueStore
+} from '../../../src/shared/desktop/link'
+import { capChats, parseConversation } from '../../../src/shared/desktop/merge'
 
 export const STUB_CHATS_KEY = 'offgrid.desktop-stub.chats.v1'
 

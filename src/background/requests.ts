@@ -82,7 +82,9 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
 export async function handleRequest(req: Request): Promise<unknown> {
   if (req.type !== 'desktop.state' && req.type !== 'desktop.pair') {
     const state = await desktop.state()
-    if (!state.paired || !state.features?.pro) return null
+    if (!state.paired || !state.features?.pro) {
+      return null
+    }
   }
   return (HANDLERS[req.type] as Handler<typeof req.type>)(req as never)
 }

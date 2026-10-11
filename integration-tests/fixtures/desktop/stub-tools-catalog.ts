@@ -6,7 +6,7 @@
 // over sync. Re-copy when the desktop table changes. One connector tool stands in for the
 // user's connectors; it is labelled "(demo)" because no Notion account is involved.
 
-import type { DesktopTool } from './link'
+import type { DesktopTool } from '../../../src/shared/desktop/link'
 
 const str = (description: string): Record<string, unknown> => ({ type: 'string', description })
 

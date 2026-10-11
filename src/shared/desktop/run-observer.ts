@@ -34,7 +34,9 @@ export async function observeRun(
     stopResult = confirmStop(snapshot.runId, deps)
   }
   signal.addEventListener('abort', stop, { once: true })
-  if (signal.aborted) stop()
+  if (signal.aborted) {
+    stop()
+  }
   const shown = { status: 'done' as TaskStatus, at: 0, released: false }
   let taskId: string | undefined
   let releasing: Promise<void> | undefined
@@ -50,30 +52,44 @@ export async function observeRun(
     let current: ChatRead | undefined = snapshot
     while (current && !signal.aborted) {
       await Promise.race([relay(current.events, { signal, shown }, deps), aborted])
-      if (signal.aborted) break
+      if (signal.aborted) {
+        break
+      }
       if (!shown.released && taskTabShowDue(shown.status, shown.at, deps.now())) {
         shown.at = deps.now()
         await Promise.race([deps.show(), aborted])
-        if (signal.aborted) break
+        if (signal.aborted) {
+          break
+        }
       }
       for (const event of deps.frames()) {
-        if (signal.aborted) break
+        if (signal.aborted) {
+          break
+        }
         deps.send(event, snapshot.runId)
       }
-      if (signal.aborted) break
+      if (signal.aborted) {
+        break
+      }
       if (current.done) {
         await release()
-        if (signal.aborted) break
+        if (signal.aborted) {
+          break
+        }
         await deps.complete()
         break
       }
       await Promise.race([deps.wait(), aborted])
-      if (signal.aborted) break
+      if (signal.aborted) {
+        break
+      }
       current = await Promise.race([deps.read(snapshot.runId, current.cursor), aborted])
     }
   } finally {
     signal.removeEventListener('abort', stop)
-    if (await stopResult) await release()
+    if (await stopResult) {
+      await release()
+    }
   }
 
   async function relay(
@@ -82,7 +98,9 @@ export async function observeRun(
     effects: RunObserverDeps
   ): Promise<void> {
     for (const raw of events) {
-      if (context.signal.aborted) return
+      if (context.signal.aborted) {
+        return
+      }
       const frame = raw as { type?: string; taskId?: string } | null
       if (frame?.type === 'taskLink' && typeof frame.taskId === 'string') {
         if (frame.taskId !== taskId) {
@@ -99,10 +117,14 @@ export async function observeRun(
         context.shown.status = event.task.status
         if (taskTabReleaseDue(event.task.status)) {
           await release()
-          if (context.signal.aborted) return
+          if (context.signal.aborted) {
+            return
+          }
         }
       }
-      if (event && !context.signal.aborted) effects.send(event, snapshot.runId)
+      if (event && !context.signal.aborted) {
+        effects.send(event, snapshot.runId)
+      }
     }
   }
 }

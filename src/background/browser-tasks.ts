@@ -115,7 +115,9 @@ const DRIVER: TabDriver = {
     // In front: a tab in the background draws no frames, and the debugger's click then waits
     // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
-    if (tab.id !== undefined) await registerTaskTab(tab.id, tab.id, 'created')
+    if (tab.id !== undefined) {
+      await registerTaskTab(tab.id, tab.id, 'created')
+    }
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
   // The fence checked the offer. Work in that same tab, preserving its live page state.
@@ -190,7 +192,9 @@ async function openLink(): Promise<void> {
   let endpoint: string | undefined
   try {
     const creds = await linkCredentials(bridgeKeys)
-    if (!creds) return
+    if (!creds) {
+      return
+    }
     endpoint = await gatewayAddress()
     const linked = await connectBrowserSocket({
       baseUrl: endpoint,
@@ -207,12 +211,16 @@ async function openLink(): Promise<void> {
     }
     socket = linked
     void linked?.closed.then(() => {
-      if (socket === linked) socket = null
+      if (socket === linked) {
+        socket = null
+      }
     })
   } finally {
     connecting = false
     const current = await gatewayAddress()
-    if (endpoint && current !== endpoint) void syncBrowserTasks()
+    if (endpoint && current !== endpoint) {
+      void syncBrowserTasks()
+    }
   }
 }
 
@@ -261,8 +269,9 @@ export function registerBrowserTasks(): void {
     if (
       !prefs ||
       parsePrefs(prefs.oldValue).desktopAddress === parsePrefs(prefs.newValue).desktopAddress
-    )
+    ) {
       return
+    }
     socket?.close()
     socket = null
     resync()

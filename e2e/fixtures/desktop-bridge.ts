@@ -23,8 +23,8 @@ import {
   createBridgeService,
   type BridgeFeatures,
   type PairedBrowser
-} from '../../src/shared/bridge/service'
-import { createStubLink } from '../../src/shared/desktop/stub-link'
+} from '../../integration-tests/fixtures/bridge/service'
+import { createStubLink } from '../../integration-tests/fixtures/desktop/stub-link'
 import { createDesktopChat } from './desktop-chat'
 import type { ChatStart } from '../../src/shared/bridge/chat'
 import { generate } from '../../integration-tests/fixtures/vault/generator'
@@ -33,7 +33,7 @@ import { strength } from '../../integration-tests/fixtures/vault/strength'
 import { previewTotp } from '../../integration-tests/fixtures/vault/totp'
 import type { VaultRequest } from '../../src/shared/vault/protocol'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
-import { createStubSettings } from '../../src/shared/desktop/stub-settings'
+import { createStubSettings } from '../../integration-tests/fixtures/desktop/stub-settings'
 import { createScriptedWebTask, type ScriptedWebTask } from './desktop-web-task'
 
 export const PRO: BridgeFeatures = {

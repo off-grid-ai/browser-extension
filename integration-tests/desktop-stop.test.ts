@@ -3,8 +3,8 @@ import { createDesktopChat } from '../e2e/fixtures/desktop-chat'
 import { createScriptedWebTask } from '../e2e/fixtures/desktop-web-task'
 import type { DesktopSide } from '../e2e/fixtures/desktop-bridge'
 import type { ChatRead } from '../src/shared/bridge/chat'
-import { createStubLink } from '../src/shared/desktop/stub-link'
-import { createMemoryStore } from '../src/shared/desktop/kv'
+import { createStubLink } from './fixtures/desktop/stub-link'
+import { createMemoryStore } from './fixtures/desktop/kv'
 
 function harness() {
   const request = vi.fn<DesktopSide['request']>(async (op) => {

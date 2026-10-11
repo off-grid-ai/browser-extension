@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSuggestion, MAX_SUGGESTION_CHARS, suggestionMessages } from './next-action'
-
-describe('suggestionMessages', () => {
-  it('asks for one next instruction from what happened and where the user is', () => {
-    const [system, user] = suggestionMessages({
-      asked: 'Search this store for boots',
-      answer: 'The first result is Trail boots.',
-      pageTitle: 'Results for boots'
-    })
-    expect(system?.content).toMatch(/one short instruction/)
-    expect(user?.content).toContain('Search this store for boots')
-    expect(user?.content).toContain('Results for boots')
-  })
-
-  it('leaves the page out when there is none', () => {
-    expect(suggestionMessages({ asked: 'a', answer: 'b' })[1]?.content).not.toContain('on:')
-  })
-})
+import { cleanSuggestion, MAX_SUGGESTION_CHARS } from './next-action'
 
 describe('cleanSuggestion', () => {
   it('keeps one plain instruction', () => {

@@ -14,7 +14,7 @@ import {
   upsertChat,
   type ChatLibrary
 } from './library'
-import { chatsToPush, mergeLibrary } from '../desktop/merge'
+import { mergeLibrary } from '../desktop/merge'
 import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from './persisted'
 
 const u = (content: string): PersistedTurn => ({ role: 'user', content })
@@ -113,7 +113,6 @@ describe('deleteChat / renameChat', () => {
     const renamed = renameChat(lib, { id: 'a', title: 'Synthetic title' }, 50)
     expect(renamed.chats[0]).toMatchObject({ id: 'a', title: 'Synthetic title', updatedAt: 50 })
     const remote = lib.chats.map((c) => ({ ...c, origin: 'browser' as const }))
-    expect(chatsToPush(renamed, remote).map((c) => c.id)).toEqual(['a'])
     expect(mergeLibrary(renamed, remote).library.chats.find((c) => c.id === 'a')?.title).toBe(
       lib.chats.find((c) => c.id === 'a')?.title
     )

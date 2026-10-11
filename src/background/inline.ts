@@ -148,7 +148,9 @@ export async function handleInline(
     return req.type === 'inline.matches' ? { state: 'ready', site: '', accounts: [] } : null
   }
   if (req.type === 'inline.generate') {
-    if (!frame.sameSiteAsTop) return null
+    if (!frame.sameSiteAsTop) {
+      return null
+    }
     const r = await desktop.vault({
       id: newRequestId(),
       type: 'generatePassword',

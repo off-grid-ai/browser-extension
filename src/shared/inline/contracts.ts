@@ -72,8 +72,9 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
   if (env.source !== MESSAGE_SOURCE || typeof p !== 'object' || p === null) {
     return null
   }
-  if (p.type === 'inline.generate')
+  if (p.type === 'inline.generate') {
     return { type: 'inline.generate', prefs: parseSuggestPrefs(p.prefs) }
+  }
   if (BARE.has(p.type as string)) {
     return { type: p.type } as InlineRequest
   }

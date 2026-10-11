@@ -9,7 +9,7 @@ import {
   requestAad,
   responseAad,
   seal
-} from './protocol'
+} from '../../../src/shared/bridge/protocol'
 import {
   createBridgeService,
   MAX_BROWSERS,

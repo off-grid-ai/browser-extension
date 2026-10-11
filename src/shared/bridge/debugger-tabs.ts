@@ -71,7 +71,9 @@ export function createDebuggerTabs(
 
   api.onEvent.addListener((source, method, params) => {
     const tabId = source.tabId
-    if (tabId === undefined || !attached.has(tabId)) return
+    if (tabId === undefined || !attached.has(tabId)) {
+      return
+    }
     // Another extension's frame as a child target: let it go instead of passing it on, where
     // commands to it would end the whole session (playwriter does the same).
     const child = (params ?? {}) as { sessionId?: unknown; targetInfo?: { url?: unknown } }
@@ -99,7 +101,9 @@ export function createDebuggerTabs(
   // The user pressed Cancel on Chrome's bar, closed the tab or opened DevTools on it.
   api.onDetach.addListener((source, reason) => {
     const tabId = source.tabId
-    if (tabId === undefined || !attached.delete(tabId)) return
+    if (tabId === undefined || !attached.delete(tabId)) {
+      return
+    }
     void explain(tabId)
       .catch(() => [])
       .then((extensions) =>
@@ -113,14 +117,18 @@ export function createDebuggerTabs(
 
   /** Chrome's refusal, naming the extensions whose frames caused it: "... (LastPass)". */
   const withBlockers = async (error: unknown, tabId: number): Promise<unknown> => {
-    if (!(error instanceof Error) || !error.message.includes(FOREIGN_FRAME_REFUSAL)) return error
+    if (!(error instanceof Error) || !error.message.includes(FOREIGN_FRAME_REFUSAL)) {
+      return error
+    }
     const names = extensionNames(await explain(tabId).catch(() => []))
     return names.length ? new Error(`${error.message} (${names.join(', ')})`) : error
   }
 
   return {
     async attach(tabId) {
-      if (attached.has(tabId)) return
+      if (attached.has(tabId)) {
+        return
+      }
       // Chrome refuses while another extension's frame is in the tab. Remove those frames and
       // try again, a few times, as extensions put them back (playwriter, shuvgeist).
       for (let attempt = 1; ; attempt += 1) {
@@ -131,14 +139,18 @@ export function createDebuggerTabs(
           const refused = error instanceof Error && error.message.includes(FOREIGN_FRAME_REFUSAL)
           const removed =
             refused && attempt < ATTACH_TRIES ? await frames.clear(tabId).catch(() => 0) : 0
-          if (removed === 0) throw await withBlockers(error, tabId)
+          if (removed === 0) {
+            throw await withBlockers(error, tabId)
+          }
           await new Promise((resolve) => setTimeout(resolve, CLEAR_SETTLE_MS))
         }
       }
       attached.add(tabId)
     },
     async detach(tabId) {
-      if (!attached.delete(tabId)) return
+      if (!attached.delete(tabId)) {
+        return
+      }
       await api.detach({ tabId }).catch(() => undefined)
     },
     async send(tabId, { method, params, sessionId }) {

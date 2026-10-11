@@ -1,6 +1,6 @@
 // Sending a turn: gather the page's text when there is one, then hand the request to the chat
 // hook.
-// A shell (excluded from coverage); request shaping is shared/chat/prompt.ts.
+// A shell (excluded from coverage); Desktop owns request shaping.
 
 import { useCallback } from 'react'
 import type { PageTextResult } from '@shared/messaging/contracts'

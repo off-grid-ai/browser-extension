@@ -3,7 +3,7 @@
 import { parseTaskView } from '../../src/shared/agent/task-view'
 import { GatewayClient } from '../../src/shared/gateway/client'
 import { fetchTransport } from '../../src/shared/gateway/fetch-transport'
-import { MediaClient } from '../../src/shared/gateway/media'
+import { generateImage } from './image-client'
 import { SettingsClient } from '../../src/shared/gateway/settings'
 import { requestOptions } from '../../src/shared/gateway/text-settings'
 import type { ChatRequest, ChatRead, ChatStart } from '../../src/shared/bridge/chat'
@@ -47,9 +47,7 @@ export function createDesktopChat(options: {
         usedImage: Boolean(run.input.imageDataUrl)
       })
       if (run.input.mode === 'image') {
-        const result = await new MediaClient(fetchTransport, options.url).generateImage(
-          run.input.prompt
-        )
+        const result = await generateImage(fetchTransport, options.url, run.input.prompt)
         if (!result.ok) throw new Error(result.error.message)
         imageDataUrl = result.value
         emit({ type: 'image', dataUrl: imageDataUrl })

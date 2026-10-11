@@ -1,6 +1,8 @@
 import { DesktopRequestError } from './link'
+import { Unauthorized } from './desktop-errors'
+import { parseFeatures } from './wire'
 import { chatLink } from './chat-link'
-import { desktopErrorCopy, Unauthorized } from './desktop-errors'
+import { bridgeRequests } from './bridge-requests'
 // The real desktop link: a private, paired, end-to-end sealed channel to Off Grid AI Desktop's
 // extension bridge (desktop src/main/extension-bridge/, protocol in shared/bridge/protocol.ts).
 //
@@ -9,8 +11,6 @@ import { desktopErrorCopy, Unauthorized } from './desktop-errors'
 // all extension features need Pro. Pairing and status remain available.
 
 import type { Transport } from '../gateway/client'
-import { parseTaskState } from './task-state'
-import { parseFeatures, parseTool } from './wire'
 import { DEFAULT_GATEWAY } from '../gateway/client'
 import {
   BRIDGE_VERSION,
@@ -26,18 +26,7 @@ import {
   seal,
   type RpcMethod
 } from '../bridge/protocol'
-import { parseResponse, type VaultRequest, type VaultResponse } from '../vault/protocol'
-import type { SettingsBySection, SettingsSection } from '../bridge/settings'
-import { parseConversation } from './merge'
-import {
-  DesktopLinkError,
-  type DesktopConversation,
-  type DesktopLink,
-  type DesktopTool,
-  type DesktopTaskState,
-  type LinkState,
-  type ToolRun
-} from './link'
+import { type DesktopLink, type LinkState } from './link'
 
 /** What this browser keeps: its own key pair (private key non-extractable) and its pairing. */
 export interface BridgeIdentity {
@@ -61,8 +50,6 @@ export interface BridgeLinkOptions {
 }
 
 class PairingRejected extends Unauthorized {}
-
-const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change task models.'
 
 const DESKTOP_NAME = 'Off Grid AI Desktop'
 
@@ -181,14 +168,6 @@ export function createBridgeLink(
     ...extra
   })
 
-  const guard = async <T>(fallback: T, fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn()
-    } catch {
-      return fallback
-    }
-  }
-
   async function pair(): Promise<{ code: string }> {
     const id = await identity()
     const res = await opts.transport.request(`${base}/extension/info`, { method: 'GET' })
@@ -227,108 +206,6 @@ export function createBridgeLink(
       }
     },
     pair,
-    async vault(request: VaultRequest): Promise<VaultResponse> {
-      if (request.type === 'pairingCode') {
-        return { id: request.id, type: 'pairing', code: (await pair()).code }
-      }
-      try {
-        const parsed = parseResponse(await rpc('vault', { request }))
-        return (
-          parsed ?? { id: request.id, type: 'error', message: 'Unexpected answer from the vault.' }
-        )
-      } catch (error) {
-        if (error instanceof Unauthorized) {
-          return request.type === 'status'
-            ? { id: request.id, type: 'status', state: 'not_paired' }
-            : { id: request.id, type: 'denied', reason: 'not_paired' }
-        }
-        const message = error instanceof Error ? error.message : 'failed'
-        return message === 'pro_required' || message === 'vault_unavailable'
-          ? { id: request.id, type: 'denied', reason: message }
-          : { id: request.id, type: 'error', message }
-      }
-    },
-    listConversations: () =>
-      guard([] as DesktopConversation[], async () => {
-        const list = await rpc('conversations.list')
-        return (Array.isArray(list) ? list : [])
-          .map(parseConversation)
-          .filter((c): c is DesktopConversation => c !== null)
-      }),
-    async putConversation(conversation) {
-      try {
-        await rpc('conversations.put', { conversation })
-      } catch (error) {
-        // The desktop names a refused edit as a conflict; anything else is a failed send.
-        if (error instanceof Error && /conflict/i.test(error.message)) {
-          throw new DesktopLinkError('conflict', error.message)
-        }
-        throw error
-      }
-    },
-    async deleteConversation(id) {
-      await rpc('conversations.delete', { id })
-    },
-    tools: (task) =>
-      guard([] as DesktopTool[], async () => {
-        const list = await rpc('tools.list', task === undefined ? {} : { task })
-        return (Array.isArray(list) ? list : [])
-          .map(parseTool)
-          .filter((t): t is DesktopTool => t !== null)
-      }),
-    async runTool(name, args, tabId): Promise<ToolRun> {
-      try {
-        const r = (await rpc('tools.run', {
-          name,
-          args,
-          ...(tabId === undefined ? {} : { tabId })
-        })) as { ok?: unknown; output?: unknown; taskId?: unknown }
-        const output = typeof r.output === 'string' ? r.output : ''
-        const taskId = typeof r.taskId === 'string' && r.taskId ? r.taskId : undefined
-        return r.ok === true
-          ? { ok: true, output, ...(taskId ? { taskId } : {}) }
-          : { ok: false, output }
-      } catch (error) {
-        return { ok: false, output: desktopErrorCopy(error) }
-      }
-    },
-    async latestTask(since, taskId): Promise<DesktopTaskState | null> {
-      try {
-        return parseTaskState(
-          await rpc('tasks.latest', { since, ...(taskId === undefined ? {} : { taskId }) })
-        )
-      } catch {
-        return null
-      }
-    },
-
-    async setTaskRole(task, role, modelId) {
-      try {
-        await rpc('models.setTaskRole', { task, role, modelId })
-      } catch (error) {
-        throw error instanceof Unauthorized
-          ? new DesktopLinkError('not_paired', NOT_PAIRED_ROLE)
-          : error
-      }
-    },
-
-    async stopTask(taskId): Promise<boolean> {
-      try {
-        return (await rpc('tasks.stop', { taskId })) === true
-      } catch {
-        return false
-      }
-    },
-
-    settings: <S extends SettingsSection>(section: S) =>
-      guard(null, async () => (await rpc('settings.get', { section })) as SettingsBySection[S]),
-
-    async setSettings<S extends SettingsSection>(section: S, patch: Record<string, unknown>) {
-      try {
-        return (await rpc('settings.set', { section, patch })) as SettingsBySection[S]
-      } catch (error) {
-        throw new Error(desktopErrorCopy(error))
-      }
-    }
+    ...bridgeRequests(rpc, pair)
   }
 }

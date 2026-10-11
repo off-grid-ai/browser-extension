@@ -48,7 +48,9 @@ export function useGateway(address?: string): GatewayInfo {
 
   const loadChoices = useCallback(async (isCancelled: () => boolean = () => false) => {
     const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
-    if (isCancelled()) return
+    if (isCancelled()) {
+      return
+    }
     setChoices(inventory?.ok ? textModelChoices(inventory.value) : null)
   }, [])
 

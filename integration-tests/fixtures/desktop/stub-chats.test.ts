@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_CHATS } from '../chat/library'
+import { MAX_CHATS } from '../../../src/shared/chat/library'
 import { createMemoryStore } from './kv'
-import { DesktopLinkError, type DesktopConversation } from './link'
+import { DesktopLinkError, type DesktopConversation } from '../../../src/shared/desktop/link'
 import {
   DEMO_CONVERSATION_ID,
   STUB_CHATS_KEY,

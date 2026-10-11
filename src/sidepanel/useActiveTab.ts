@@ -41,8 +41,11 @@ export function useActiveTab(onClosed: (tab: string) => void): ActiveTab | null 
       .then((t) => {
         windowId = t?.windowId
         front = t?.id
-        if (t?.id === undefined) setTab(PANEL)
-        else void chatTab(t.id).then(setTab)
+        if (t?.id === undefined) {
+          setTab(PANEL)
+        } else {
+          void chatTab(t.id).then(setTab)
+        }
       })
       .catch(() => setTab(PANEL))
     const activated = (info: browser.Tabs.OnActivatedActiveInfoType) => {

@@ -26,8 +26,12 @@ export const DESKTOP_SENTENCES = [
 
 export function desktopErrorCopy(error: unknown): string {
   const message = error instanceof Error ? error.message : error
-  if (typeof message !== 'string') return GENERIC_DESKTOP_ERROR
-  if (Object.hasOwn(ERROR_COPY, message)) return ERROR_COPY[message as keyof typeof ERROR_COPY]
+  if (typeof message !== 'string') {
+    return GENERIC_DESKTOP_ERROR
+  }
+  if (Object.hasOwn(ERROR_COPY, message)) {
+    return ERROR_COPY[message as keyof typeof ERROR_COPY]
+  }
   const known = [...Object.values(ERROR_COPY), ...DESKTOP_SENTENCES]
   return known.some((copy) => copy === message) ? message : GENERIC_DESKTOP_ERROR
 }

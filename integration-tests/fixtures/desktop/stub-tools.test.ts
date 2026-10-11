@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DesktopTool } from './link'
+import type { DesktopTool } from '../../../src/shared/desktop/link'
 import { CONNECTOR_TOOLS, DEMO_CONNECTOR, NATIVE_TOOLS } from './stub-tools-catalog'
 import { DEMO_PREFIX, STUB_TOOLS, runStubTool, validateToolArgs } from './stub-tools'
 

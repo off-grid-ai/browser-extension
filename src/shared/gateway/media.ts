@@ -1,4 +1,4 @@
-// The non-chat modalities: speech-to-text, text-to-speech, text-to-image.
+// Audio modalities: speech-to-text and text-to-speech.
 //
 // A second client on the same Transport seam as GatewayClient rather than more methods on
 // it: one class per responsibility, and client.ts stays about chat. Pure — request shaping
@@ -7,7 +7,6 @@
 // Wire shapes are the desktop gateway's (desktop src/main/model-server.ts):
 //   POST /v1/audio/transcriptions  multipart "file"              -> { text }
 //   POST /v1/audio/speech          { input, voice?, response_format: 'json' } -> { audio: dataUrl }
-//   POST /v1/images/generations    { prompt, response_format: 'b64_json' } -> { data: [{ b64_json }] }
 
 import { classify, type ClassifiedError } from './errors'
 import { DEFAULT_GATEWAY, type Transport } from './client'
@@ -15,8 +14,6 @@ import { call, type CallInit, type GatewayResult } from './call'
 import { AUDIO_DATA_URL, MAX_SPEECH_CHARS } from '../capabilities'
 
 export { isAudioDataUrl, MAX_SPEECH_CHARS } from '../capabilities'
-
-export const MAX_IMAGE_PROMPT_CHARS = 1000
 
 /** Decode base64 into bytes. atob exists in workers, pages and Node 16+. */
 export function base64ToBytes(b64: string): Uint8Array {
@@ -107,19 +104,6 @@ export function parseSpeech(body: string): string {
   return parsed.audio
 }
 
-export function imageBody(prompt: string): string {
-  return JSON.stringify({ prompt, response_format: 'b64_json' })
-}
-
-export function parseImage(body: string): string {
-  const parsed = JSON.parse(body) as { data?: Array<{ b64_json?: unknown }> }
-  const b64 = parsed.data?.[0]?.b64_json
-  if (typeof b64 !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(b64)) {
-    throw new Error('Image response had no image.')
-  }
-  return `data:image/png;base64,${b64}`
-}
-
 /** The image-generation failure the gateway sends as a 501 when no diffusion model exists. */
 const NO_IMAGE_MODEL: ClassifiedError = {
   kind: 'no-model-active',
@@ -172,18 +156,6 @@ export class MediaClient {
       '/audio/speech',
       { body: speechBody(text, voice), headers: { 'content-type': 'application/json' } },
       parseSpeech
-    )
-  }
-
-  generateImage(prompt: string, signal?: AbortSignal): Promise<GatewayResult<string>> {
-    return this.post(
-      '/images/generations',
-      {
-        body: imageBody(prompt),
-        headers: { 'content-type': 'application/json' },
-        ...(signal ? { signal } : {})
-      },
-      parseImage
     )
   }
 }

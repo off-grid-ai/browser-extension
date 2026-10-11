@@ -1,5 +1,5 @@
 import { chatHandlers } from './chat-handlers'
-import { type ChatRequest } from './chat'
+import { type ChatRequest } from '../../../src/shared/bridge/chat'
 // The extension bridge, as pure logic: pairing and the sealed RPC loop. Everything it touches
 // (key storage, the native confirm dialog, the chat database, tools, the vault) is injected,
 // so this file is unit-tested without Electron. bridge-electron.ts supplies the real ones.
@@ -22,8 +22,12 @@ import {
   seal,
   BRIDGE_VERSION,
   type RpcMethod
-} from './protocol'
-import { isSettingsSection, parseSettingsPatch, type SettingsSection } from './settings'
+} from '../../../src/shared/bridge/protocol'
+import {
+  isSettingsSection,
+  parseSettingsPatch,
+  type SettingsSection
+} from '../../../src/shared/bridge/settings'
 
 export interface PairedBrowser {
   readonly id: string
@@ -151,7 +155,9 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
 
   const requireFeature = (feature: keyof BridgeFeatures): void => {
     const features = deps.data.features()
-    if (features[feature]) return
+    if (features[feature]) {
+      return
+    }
     const proOnly = feature === 'vault' || feature === 'tools'
     throw new Error(proOnly && !features.pro ? 'pro_required' : `${feature}_unavailable`)
   }
@@ -225,7 +231,9 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     },
     'models.setTaskRole': async (p) => {
       const result = await deps.data.setTaskRole({ task: p.task, role: p.role, modelId: p.modelId })
-      if (!result.success) throw new Error(result.error ?? 'invalid')
+      if (!result.success) {
+        throw new Error(result.error ?? 'invalid')
+      }
       return result
     },
     vault: async (p, browser) => {

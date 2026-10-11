@@ -24,7 +24,9 @@ const TASK_GROUP = { title: 'Off Grid AI', color: 'green' } as const
  */
 async function showAsTaskTab(tabId: number): Promise<void> {
   const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome
-  if (!chromeApi?.tabGroups?.query) return
+  if (!chromeApi?.tabGroups?.query) {
+    return
+  }
   try {
     const tab = await chromeApi.tabs.get(tabId)
     const [existing] = await chromeApi.tabGroups.query({
@@ -53,7 +55,9 @@ export async function registerTaskTab(
       [TASK_TABS_KEY]: withTaskTab(saved, tabId, chatTabFor(saved, ownerTabId))
     })
   })
-  if (shouldGroupTaskTab(kind)) await showAsTaskTab(tabId)
+  if (shouldGroupTaskTab(kind)) {
+    await showAsTaskTab(tabId)
+  }
   await showTaskTab(tabId)
 }
 

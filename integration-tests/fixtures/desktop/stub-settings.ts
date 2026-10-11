@@ -2,7 +2,7 @@
 // Sample values only. Applies a validated patch the way Off Grid AI Desktop does: a section is
 // merged, a tool switch flips one tool, a connector change adds, toggles or removes one.
 
-import type { SettingsBySection, SettingsSection } from '../bridge/settings'
+import type { SettingsBySection, SettingsSection } from '../../../src/shared/bridge/settings'
 
 type Patch = Record<string, unknown>
 

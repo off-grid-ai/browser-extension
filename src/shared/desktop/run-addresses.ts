@@ -21,9 +21,14 @@ export function runAddresses(store: Store, lock: Exclusive) {
       }),
     replace: (id: string, expected: string, previous?: string) =>
       lock(key(id), async () => {
-        if ((await read(id)) !== expected) return
-        if (previous) await store.set({ [key(id)]: previous })
-        else await store.remove(key(id))
+        if ((await read(id)) !== expected) {
+          return
+        }
+        if (previous) {
+          await store.set({ [key(id)]: previous })
+        } else {
+          await store.remove(key(id))
+        }
       })
   }
 }

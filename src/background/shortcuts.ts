@@ -31,7 +31,9 @@ async function generateAndFill(): Promise<void> {
     type: 'generatePassword',
     spec: { mode: 'random', ...DEFAULT_RANDOM }
   })
-  if (result.type === 'password') await fillPassword(result.password, true)
+  if (result.type === 'password') {
+    await fillPassword(result.password, true)
+  }
 }
 
 export function registerShortcuts(): void {

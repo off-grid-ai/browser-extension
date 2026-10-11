@@ -13,7 +13,6 @@ describe('parsePrefs', () => {
         autoRead: true,
         speechRate: 1.25,
         enterToSend: false,
-        desktopDemo: true,
         theme: 'light',
         showGenerationDetails: true
       })
@@ -22,7 +21,6 @@ describe('parsePrefs', () => {
       autoRead: true,
       speechRate: 1.25,
       enterToSend: false,
-      desktopDemo: true,
       theme: 'light',
       showGenerationDetails: true
     })
@@ -40,7 +38,6 @@ describe('parsePrefs', () => {
         autoRead: 'yes',
         speechRate: 9,
         enterToSend: 1,
-        desktopDemo: 'on',
         theme: 'sepia'
       })
     ).toEqual(DEFAULT_PREFS)

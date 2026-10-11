@@ -27,10 +27,14 @@ export function VaultFillOffer() {
   useEffect(() => {
     mounted.current = true
     void rpc<SiteInfo>({ type: 'vault.site' }).then((site) => {
-      if (mounted.current) setOffered(Boolean(site?.forms.some(isNewLoginForm)))
+      if (mounted.current) {
+        setOffered(Boolean(site?.forms.some(isNewLoginForm)))
+      }
     })
     void gateNow().then((g) => {
-      if (mounted.current) setGate(g)
+      if (mounted.current) {
+        setGate(g)
+      }
     })
     return () => {
       mounted.current = false
@@ -52,7 +56,9 @@ export function VaultFillOffer() {
       stopped: () => !mounted.current,
       now: Date.now
     })
-    if (!mounted.current) return
+    if (!mounted.current) {
+      return
+    }
     setBusy(false)
     setGate(await gateNow())
     setNotice(opened ? null : 'The vault is still locked.')
@@ -61,14 +67,18 @@ export function VaultFillOffer() {
   const fill = async (e: MouseEvent) => {
     setBusy(true)
     const r = await rpc<FillResult>({ type: 'vault.fillNewLogin', isTrusted: e.isTrusted })
-    if (!mounted.current) return
+    if (!mounted.current) {
+      return
+    }
     setBusy(false)
     setNotice(
       r?.ok
         ? 'Filled a new password from your vault and saved the login. Do any other step the page needs, then press Continue.'
         : (r?.reason ?? 'Not filled.')
     )
-    if (!r?.ok) setGate(await gateNow())
+    if (!r?.ok) {
+      setGate(await gateNow())
+    }
   }
 
   return (

@@ -4,12 +4,18 @@
 // back is rebuilt through the protocol's own item validators. A malformed record yields an
 // empty vault; a malformed entry is dropped on its own. Nothing here throws on bad data.
 
-import { parseItem } from '../vault/items'
-import type { EntryKind, ItemSummary, LoginItem, MatchEntry, VaultItem } from '../vault/protocol'
-import { DEFAULT_RANDOM, generateRandom } from '../../../integration-tests/fixtures/vault/generator'
-import type { RandomSource } from '../../../integration-tests/fixtures/vault/random'
-import { asObject, isInt, isNonEmptyString } from '../vault/validate'
-import type { KeyValueStore } from './link'
+import { parseItem } from '../../../src/shared/vault/items'
+import type {
+  EntryKind,
+  ItemSummary,
+  LoginItem,
+  MatchEntry,
+  VaultItem
+} from '../../../src/shared/vault/protocol'
+import { DEFAULT_RANDOM, generateRandom } from '../vault/generator'
+import type { RandomSource } from '../vault/random'
+import { asObject, isInt, isNonEmptyString } from '../../../src/shared/vault/validate'
+import type { KeyValueStore } from '../../../src/shared/desktop/link'
 
 export const STUB_VAULT_KEY = 'offgrid.desktop-stub.vault.v1'
 

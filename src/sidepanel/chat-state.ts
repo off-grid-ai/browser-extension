@@ -58,8 +58,6 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return eventState(state, action)
 
     case 'disconnected':
-      // The worker died or the port closed mid-stream. Close out the open turn so the UI
-      // does not sit on a spinner forever.
       return {
         ...state,
         busy: false,
@@ -93,7 +91,9 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
 }
 
 function eventState(state: ChatState, action: Extract<ChatAction, { type: 'event' }>): ChatState {
-  if (action.runId !== state.runId) return state
+  if (action.runId !== state.runId) {
+    return state
+  }
   if (action.event.type === 'identity') {
     return withDesktopConversation(state, action.event.conversationId)
   }

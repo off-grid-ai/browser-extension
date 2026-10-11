@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
-import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
+import {
+  createBridgeService,
+  type BridgeData,
+  type BridgeFeatures
+} from '../../../integration-tests/fixtures/bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
 import { ERROR_COPY } from './desktop-errors'
-import { createStubSettings } from './stub-settings'
+import { createStubSettings } from '../../../integration-tests/fixtures/desktop/stub-settings'
 import { isConflict, settled } from './link'
 
 const settings = createStubSettings()

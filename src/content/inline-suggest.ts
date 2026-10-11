@@ -67,7 +67,9 @@ export function createSuggester(deps: {
     copied = false
     note = 'Generating in Desktop...'
     void deps.ask<{ password: string }>({ type: 'inline.generate', prefs }).then((r) => {
-      if (id !== generation) return
+      if (id !== generation) {
+        return
+      }
       generating = false
       password = r?.password ?? ''
       note = password ? undefined : 'Unlock the vault in Desktop to generate a password.'
@@ -82,7 +84,9 @@ export function createSuggester(deps: {
 
   const fill = (e: MouseEvent, field: HTMLInputElement) => {
     // Close the menu first: drawn over the confirm box, it would make that box count as covered.
-    if (!password || generating) return
+    if (!password || generating) {
+      return
+    }
     deps.close()
     const r = fillNewPassword(document, password, {
       trigger: 'user-action',

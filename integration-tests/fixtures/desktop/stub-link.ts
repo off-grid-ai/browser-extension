@@ -8,9 +8,9 @@
 // approve it, the stub approves at once. Unpaired, the link behaves like an unpaired
 // device: vault answers not_paired, the lists are empty, writes and tool runs are refused.
 
-import { generatePassphrase } from '../../../integration-tests/fixtures/vault/generator'
-import { PAIRING_CODE } from '../vault/protocol'
-import { cryptoRandom, type RandomSource } from '../../../integration-tests/fixtures/vault/random'
+import { generatePassphrase } from '../vault/generator'
+import { PAIRING_CODE } from '../../../src/shared/vault/protocol'
+import { cryptoRandom, type RandomSource } from '../vault/random'
 import { createSerialQueue } from './kv'
 import {
   DesktopLinkError,
@@ -20,12 +20,12 @@ import {
   type KeyValueStore,
   type LinkState,
   type ToolRun
-} from './link'
+} from '../../../src/shared/desktop/link'
 import { createStubChats } from './stub-chats'
 import { DEMO_PREFIX, runStubTool, STUB_TOOLS } from './stub-tools'
 import { createStubVault } from './stub-vault'
 import { createStubSettings } from './stub-settings'
-import { parseSettingsPatch } from '../bridge/settings'
+import { parseSettingsPatch } from '../../../src/shared/bridge/settings'
 
 export const STUB_LINK_KEY = 'offgrid.desktop-stub.link.v1'
 export const STUB_DESKTOP_NAME = 'Off Grid AI Desktop (stub)'

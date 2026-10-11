@@ -6,18 +6,18 @@
 // vault answers `denied`. The one thing it does not do is ask a human: where OGAD would show
 // an approval prompt, the stub approves. Every answer passes parseResponse.
 
-import { bestRank, rankMatches } from '../autofill/origin'
+import { bestRank, rankMatches } from '../../../src/shared/autofill/origin'
 import {
   parseRequest,
   type KnownDeniedReason,
   type VaultItem,
   type VaultRequest,
   type VaultResponse
-} from '../vault/protocol'
-import type { RandomSource } from '../../../integration-tests/fixtures/vault/random'
-import { previewTotp } from '../../../integration-tests/fixtures/vault/totp'
+} from '../../../src/shared/vault/protocol'
+import type { RandomSource } from '../vault/random'
+import { previewTotp } from '../vault/totp'
 import { createSerialQueue } from './kv'
-import type { KeyValueStore } from './link'
+import type { KeyValueStore } from '../../../src/shared/desktop/link'
 import { auditLogins } from './stub-vault-audit'
 import {
   filterEntries,

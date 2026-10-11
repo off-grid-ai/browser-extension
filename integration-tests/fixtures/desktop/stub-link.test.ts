@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PAIRING_CODE, parseResponse } from '../vault/protocol'
+import { PAIRING_CODE, parseResponse } from '../../../src/shared/vault/protocol'
 import { createMemoryStore } from './kv'
-import type { DesktopConversation, DesktopLink } from './link'
+import type { DesktopConversation, DesktopLink } from '../../../src/shared/desktop/link'
 import { DEMO_CONVERSATION_ID } from './stub-chats'
 import {
   DEFAULT_DEVICE_NAME,

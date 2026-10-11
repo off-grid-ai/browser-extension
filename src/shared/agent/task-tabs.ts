@@ -18,7 +18,9 @@ export function withTaskTab(tabs: unknown, taskTabId: number, chatTabId: number)
 }
 
 export function withoutTab(tabs: unknown, tabId: number): TaskTabs {
-  if (!isTaskTabs(tabs)) return {}
+  if (!isTaskTabs(tabs)) {
+    return {}
+  }
   return Object.fromEntries(
     Object.entries(tabs).filter(([task, chat]) => task !== String(tabId) && chat !== tabId)
   )

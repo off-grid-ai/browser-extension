@@ -10,7 +10,6 @@ import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from '../chat/
 import type { DesktopConversation } from './link'
 import {
   capChats,
-  chatsToPush,
   deletedOnDesktop,
   isConversationOrigin,
   mergeLibrary,
@@ -117,26 +116,6 @@ describe('mergeLibrary', () => {
   })
 })
 
-describe('chatsToPush', () => {
-  it('sends chats the desktop lacks or holds an older copy of', () => {
-    const local = lib(
-      chat('only-here', 5),
-      chat('newer-here', 9),
-      chat('same', 4),
-      chat('older', 2)
-    )
-    const theirs = [remote('newer-here', 3), remote('same', 4), remote('older', 8)]
-    expect(chatsToPush(local, theirs).map((c) => c.id)).toEqual(['only-here', 'newer-here'])
-  })
-
-  it('sends everything to an empty desktop and ignores malformed remote entries', () => {
-    const local = lib(chat('a', 1), chat('b', 2))
-    const junk = [{ id: 'a' } as unknown as DesktopConversation]
-    expect(chatsToPush(local, junk).map((c) => c.id)).toEqual(['a', 'b'])
-    expect(chatsToPush(lib(), [remote('x', 1)])).toEqual([])
-  })
-})
-
 describe('planSync', () => {
   it('keeps a chat deleted while the desktop list was on its way out of everything', () => {
     // The panel read the library, then the chat was deleted before the desktop answered.
@@ -225,8 +204,6 @@ describe('deleted chats (audit row 11)', () => {
 
     const d = stored(rememberDeleted(none, ['gone'], true))
     expect(sync(lib(chat('kept', 5)), desktop, d)).toEqual(['kept'])
-    // Nor is it pushed back up: the local library no longer holds it.
-    expect(chatsToPush(lib(chat('kept', 5)), withoutDeleted(desktop, d))).toEqual([])
   })
 
   it('a delete made while unpaired waits for the next connection, then clears', () => {

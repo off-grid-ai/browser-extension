@@ -132,10 +132,14 @@ export function useChat(): UseChat {
             setLibrary(pulled.library)
             setOrigins(pulled.origins)
           }
-          if (!cancelled) setLoaded(true)
+          if (!cancelled) {
+            setLoaded(true)
+          }
         })
         .catch(() => {
-          if (!cancelled) setLoaded(true)
+          if (!cancelled) {
+            setLoaded(true)
+          }
         })
     })
     return () => {

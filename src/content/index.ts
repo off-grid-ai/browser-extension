@@ -11,7 +11,6 @@
 import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
-import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { newLoginUsername } from '@shared/autofill/fields'
@@ -46,15 +45,6 @@ async function pointFirst(req: ContentPointerRequest): Promise<void> {
 // worker after a click in extension UI; the trigger is a user action and the click's
 // isTrusted rides along to the safety gate.
 const HANDLERS = {
-  'agent.snapshot': () => {
-    showPointer()
-    const snapshot = snapshotPage(document)
-    return { text: formatSnapshot(snapshot), title: snapshot.title }
-  },
-  'agent.act': async (req: Of<'agent.act'>) => {
-    await pointFirst(req)
-    return performAction(document, req.action)
-  },
   'page.call': async (req: Of<'page.call'>) => {
     await pointFirst(req)
     return runPageTool(document, req)

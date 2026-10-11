@@ -30,7 +30,9 @@ export function usePairing(onPaired?: () => void) {
   useEffect(() => {
     void refresh()
     const changed = (changes: Record<string, browser.Storage.StorageChange>) => {
-      if (changes[PREFS_KEY]) void refresh()
+      if (changes[PREFS_KEY]) {
+        void refresh()
+      }
     }
     browser.storage.local.onChanged.addListener(changed)
     return () => browser.storage.local.onChanged.removeListener(changed)

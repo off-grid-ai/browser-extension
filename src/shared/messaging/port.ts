@@ -1,9 +1,6 @@
 // The streaming chat protocol, carried over a long-lived runtime port.
 //
-// `runtime.sendMessage` is request/response — it cannot deliver tokens as they arrive, so
-// chat uses `runtime.connect` instead. The port also gives cancellation for free: the
-// worker learns the panel closed via onDisconnect and aborts the in-flight generation,
-// rather than streaming into a surface nobody is watching.
+// The runtime port carries tokens and cancels generation when the panel disconnects.
 //
 // Pure: frame shapes and their validators, no extension APIs. Every inbound frame is
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
@@ -130,8 +127,9 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   if (!frame) {
     return null
   }
-  if (frame.type === 'resume' && typeof frame.conversationId === 'string')
+  if (frame.type === 'resume' && typeof frame.conversationId === 'string') {
     return { type: 'resume', conversationId: frame.conversationId }
+  }
   if (frame.type === 'cancel') {
     return { type: 'cancel' }
   }
@@ -288,7 +286,9 @@ export function parseEvent(raw: unknown): ChatEvent | null {
 export function parseRunEvent(raw: unknown): { runId: string; event: ChatEvent } | null {
   const frame = unwrap(raw)
   const runId = (raw as { runId?: unknown } | null)?.runId
-  if (!frame || !isNonEmptyString(runId) || !runId.trim()) return null
+  if (!frame || !isNonEmptyString(runId) || !runId.trim()) {
+    return null
+  }
   const event = parseDesktopEvent(frame)
   return event ? { runId, event } : null
 }

@@ -4,7 +4,7 @@
 // for a real action. Read tools return fake data (demo contacts, demo events); tools that
 // would change something or reach someone answer "Would ..." and never claim it happened.
 
-import type { DesktopTool, ToolRun } from './link'
+import type { DesktopTool, ToolRun } from '../../../src/shared/desktop/link'
 import { STUB_TOOLS } from './stub-tools-catalog'
 
 export const DEMO_PREFIX = '[Demo desktop]'

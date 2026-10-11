@@ -190,6 +190,8 @@ function unmarkTab(): void {
   iconWatch?.disconnect()
   document.getElementById(TAB_ICON_ID)?.remove()
   const head = document.head ?? document.documentElement
-  for (const el of pageIcons) head.append(el)
+  for (const el of pageIcons) {
+    head.append(el)
+  }
   pageIcons = []
 }
