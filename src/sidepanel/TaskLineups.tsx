@@ -4,23 +4,13 @@
 // role setter. Nothing here decides a role.
 
 import type { TaskLineup, TaskRoleSlot, TaskRolesView } from '@shared/gateway/task-roles'
-import type { ModelCard } from '@shared/gateway/model-cards'
+import type { TasksSettings } from '@shared/bridge/settings'
+import { roleOptions } from '@shared/desktop/settings-options'
 import { Select } from './ui'
-
-/** The installed or remote models that can take a slot, and the one in it now. */
-function choices(slot: TaskRoleSlot, cards: readonly ModelCard[]) {
-  const decision = slot.role === 'decision'
-  // By role, local and remote alike: the desktop tags a decision model 'Decision' either way.
-  const fit = cards.filter((c) => c.tags.includes('Decision') === decision)
-  const list = fit.map((c) => ({ value: c.id, label: c.name }))
-  return list.some((o) => o.value === slot.modelId)
-    ? list
-    : [...list, { value: slot.modelId, label: slot.modelName }]
-}
 
 export function TaskLineups(props: {
   readonly view: TaskRolesView
-  readonly cards: readonly ModelCard[]
+  readonly settings: TasksSettings | null | undefined
   readonly busy: boolean
   readonly onChoose: (lineup: TaskLineup, slot: TaskRoleSlot, modelId: string) => void
 }) {
@@ -59,7 +49,18 @@ export function TaskLineups(props: {
                   <Select<string>
                     label={`${lineup.taskLabel} ${slot.label}`}
                     value={slot.modelId}
-                    options={choices(slot, props.cards)}
+                    options={roleOptions(
+                      props.settings?.strategies?.find(
+                        (strategy) =>
+                          strategy.value ===
+                          props.settings?.[lineup.task === 'web_use' ? 'web' : 'computer']
+                            .modelStrategy
+                      ),
+                      {
+                        role: slot.role === 'grounding_specialist' ? 'grounding' : slot.role,
+                        current: slot.modelId
+                      }
+                    )}
                     onChange={(modelId) => props.onChoose(lineup, slot, modelId)}
                   />
                 )}

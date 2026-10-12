@@ -2,7 +2,17 @@
 // Sample values only. Applies a validated patch the way Off Grid AI Desktop does: a section is
 // merged, a tool switch flips one tool, a connector change adds, toggles or removes one.
 
-import type { SettingsBySection, SettingsSection } from '../../../src/shared/bridge/settings'
+import {
+  TASK_STRATEGIES,
+  TASK_CONTEXTS,
+  SCREENSHOT_SIZES,
+  VISUAL_HISTORY,
+  CHECKPOINTS,
+  RAILS,
+  BROWSER_TARGETS,
+  type SettingsBySection,
+  type SettingsSection
+} from '../../../src/shared/bridge/settings'
 
 type Patch = Record<string, unknown>
 
@@ -15,14 +25,62 @@ function initial(): SettingsBySection {
     checkpointInterval: 8
   }
   return {
+    text: {
+      temperature: 0.7,
+      ctxSize: 16384,
+      maxTokens: 0,
+      maxToolCalls: 25,
+      reasoningBudget: 0,
+      speculativeDecoding: 'off',
+      systemPrompt: '',
+      activeModelId: 'demo-chat',
+      availability: { vision: true, agent: true },
+      options: {
+        thinkingBudgets: [0, 512, 1024, 2048, 4096, 8192],
+        speculativeModes: [
+          { value: 'off', label: 'Off', disabled: false },
+          { value: 'ngram', label: 'N-gram', disabled: false },
+          { value: 'mtp', label: 'MTP', disabled: true }
+        ],
+        draftModels: [],
+        dflashModels: []
+      },
+      modelsByTab: { text: [{ id: 'demo-chat', label: 'Demo chat', active: true }] }
+    },
     remote: {
       active: false,
       activeServerId: null,
       servers: [
-        { id: 'demo-lab', name: 'Lab server (demo)', host: 'lab.example.test', model: 'Qwen 32B' }
+        {
+          id: 'demo-lab',
+          name: 'Lab server (demo)',
+          host: 'lab.example.test',
+          model: 'Qwen 32B',
+          available: true
+        }
       ]
     },
     tasks: {
+      options: {
+        contexts: TASK_CONTEXTS,
+        screenshotSizes: SCREENSHOT_SIZES,
+        visualHistory: VISUAL_HISTORY,
+        checkpoints: CHECKPOINTS,
+        rails: RAILS,
+        browserTargets: BROWSER_TARGETS
+      },
+      strategies: TASK_STRATEGIES.map((value) => ({
+        value,
+        available: true,
+        decision: value.startsWith('decision_')
+          ? [{ id: 'demo-decider', label: 'Decider 2B (demo)' }]
+          : [],
+        grounding:
+          value === 'same_as_chat' || value === 'decision_plus_reasoning'
+            ? []
+            : [{ id: 'demo-grounder', label: 'UI-TARS 7B (demo)' }],
+        reasoner: value === 'separate_specialist' ? [] : [{ id: 'demo-chat', label: 'Demo chat' }]
+      })),
       grounding: 'demo-grounder',
       groundingChoices: [{ id: 'demo-grounder', label: 'UI-TARS 7B (demo)' }],
       decisionChoices: [{ id: 'demo-decider', label: 'Decider 2B (demo)' }],
@@ -160,7 +218,7 @@ export function createStubSettings(): StubSettings {
       } else if (section === 'connectors') {
         s.connectors = applyConnectors(s.connectors, patch, newId)
       } else {
-        ;(s as unknown as Record<string, unknown>)[section] = merge(s[section], patch)
+        ;(s as unknown as Record<string, unknown>)[section] = merge(s[section] ?? {}, patch)
       }
     }
   }

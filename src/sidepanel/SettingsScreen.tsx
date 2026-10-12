@@ -1,6 +1,6 @@
 // Settings use the desktop's tabs within the narrow browser panel.
 //
-//   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
+//   Text     the desktop's runtime settings, read and written over the paired bridge. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
 //   Voice    read-aloud voice and speed (voice list from /v1/audio/voices).
 //   Image, Transcription, Tasks, Tools, Connectors, and the desktop half of Voice: the
@@ -69,9 +69,6 @@ export interface SettingsScreenProps {
 export function SettingsScreen(props: SettingsScreenProps) {
   const [tab, setTab] = useState<Tab>(props.setupOnly ? 'desktop' : 'text')
   const tabsId = useId()
-  const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(
-    new URL(configuredGateway(props.prefs.desktopAddress)).hostname
-  )
   return (
     <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
       <div className="og-settings-tabs px-3 pt-3">
@@ -86,7 +83,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         />
       </div>
       <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
-        {tab === 'text' && <TextSettings remote={remote} />}
+        {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
         {tab === 'image' && <ImageSettings />}
         {tab === 'transcription' && <TranscriptionSettings />}

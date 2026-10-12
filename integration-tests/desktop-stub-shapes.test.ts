@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createStubSettings } from './fixtures/desktop/stub-settings'
 import { FREE, PRO, desktopFeatures } from '../e2e/fixtures/desktop-bridge'
 import { createDesktopChat } from '../e2e/fixtures/desktop-chat'
 import {
@@ -335,5 +336,54 @@ describe('e2e Desktop contract shapes', () => {
     ).rejects.toThrow('invalid')
     await putDesktopConversation(chats, prior)
     expect((await chats.list())[0]?.turns[1]?.image).toBe(image)
+  })
+})
+
+describe('stub Desktop settings authority fields', () => {
+  it('returns Text choices, active identity, availability and tab active flags', () => {
+    const text = createStubSettings().read('text')!
+    expect(text.options).toMatchObject({
+      thinkingBudgets: [0, 512, 1024, 2048, 4096, 8192],
+      draftModels: [],
+      dflashModels: []
+    })
+    expect(
+      text.options?.speculativeModes.every(
+        (mode) => typeof mode.disabled === 'boolean' && typeof mode.label === 'string'
+      )
+    ).toBe(true)
+    expect(text).toMatchObject({
+      activeModelId: 'demo-chat',
+      availability: { vision: true, agent: true },
+      modelsByTab: { text: [{ id: 'demo-chat', label: 'Demo chat', active: true }] }
+    })
+  })
+  it('returns strategies with roles and availability, task choices and remote availability', () => {
+    const settings = createStubSettings()
+    expect(
+      settings
+        .read('tasks')
+        .strategies?.every(
+          (strategy) =>
+            typeof strategy.available === 'boolean' &&
+            Array.isArray(strategy.decision) &&
+            Array.isArray(strategy.grounding) &&
+            Array.isArray(strategy.reasoner)
+        )
+    ).toBe(true)
+    expect(Object.keys(settings.read('tasks').options!)).toEqual([
+      'contexts',
+      'screenshotSizes',
+      'visualHistory',
+      'checkpoints',
+      'rails',
+      'browserTargets'
+    ])
+    expect(settings.read('remote').servers[0]).toMatchObject({ available: true })
+    settings.write('text', { reasoningBudget: 512 })
+    expect(settings.read('text')).toMatchObject({
+      reasoningBudget: 512,
+      availability: { agent: true }
+    })
   })
 })

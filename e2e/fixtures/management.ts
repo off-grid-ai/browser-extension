@@ -67,7 +67,7 @@ export function createManagementState(): ManagementState {
   }
 }
 
-const CATALOG = {
+export const CATALOG = {
   kinds: ['text', 'vision', 'image', 'computer_use', 'voice', 'transcription'],
   models: [
     {

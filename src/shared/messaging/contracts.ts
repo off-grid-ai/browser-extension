@@ -12,7 +12,6 @@ import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
 import type { ModelInventory } from '../gateway/models'
-import { sanitizePatch, type LlmSettings, type SettingsPatch } from '../gateway/settings'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseToolCall, type AgentAction } from '../agent/tools'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
@@ -35,15 +34,7 @@ export const MESSAGE_SOURCE = 'offgrid' as const
 // the honest fix rather than an exemption. The popup's dependency really is "the message
 // contract", not "the gateway client" — it just happens to need the shapes the worker
 // sends back.
-export type {
-  Model,
-  ClassifiedError,
-  GatewayResult,
-  CatalogKind,
-  ModelInventory,
-  LlmSettings,
-  SettingsPatch
-}
+export type { Model, ClassifiedError, GatewayResult, CatalogKind, ModelInventory }
 
 /** What the worker returns for a `probe` request. */
 export type ProbeResult =
@@ -71,8 +62,6 @@ export type Request =
       readonly id: string
     }
   // Settings.
-  | { readonly type: 'settings.get' }
-  | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
   | { readonly type: 'voices' }
   // Agent hands, worker -> content script only.
   | { readonly type: 'agent.snapshot' }
@@ -169,7 +158,6 @@ const BARE_TYPES = new Set([
   'pageText',
   'capture',
   'models.inventory',
-  'settings.get',
   'voices',
   'agent.snapshot',
   'agent.end',
@@ -186,19 +174,6 @@ type Fields = Record<string, unknown>
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
 
 /** Settings fields a patch may carry, and the primitive type each must be. */
-/**
- * A Text tab patch, through the one validator the gateway client also uses (sanitizePatch):
- * a field it knows, of the right type, in range. A second list here went stale and dropped the
- * newer controls. Own keys only, so nothing inherited is read.
- */
-function parsePatch(raw: unknown): SettingsPatch | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return null
-  }
-  return sanitizePatch(Object.fromEntries(Object.entries(raw)) as SettingsPatch)
-}
-
-/** Validators for the requests that carry fields. Each rebuilds the value it accepts. */
 const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'models.activate': (p) =>
     isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
@@ -218,11 +193,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       ? { type: 'desktop.settings.set', section: p.section, patch }
       : null
   },
-  'settings.update': (p) => {
-    const patch = parsePatch(p.patch)
-    return patch ? { type: 'settings.update', patch } : null
-  },
-  // Re-validated with the same parser the worker applied to the model's call, so the content
+
   // script never acts on an action the worker would have refused.
   'page.call': (p) =>
     (IN_PAGE_TOOLS as readonly unknown[]).includes(p.tool) &&
@@ -332,7 +303,6 @@ export function parseRequest(raw: unknown): Request | null {
 export type SpeakResult = GatewayResult<string>
 export type TranscribeResult = GatewayResult<string>
 export type InventoryResult = GatewayResult<ModelInventory>
-export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>
 /** A task role change on the paired desktop: done, or the desktop's reason it was not. */

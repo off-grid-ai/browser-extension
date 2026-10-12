@@ -128,7 +128,8 @@ function Group(
             type="button"
             role="menuitemradio"
             aria-checked={active}
-            disabled={props.switching !== null}
+            disabled={props.switching !== null || card.disabled}
+            title={card.reason}
             onClick={() => {
               props.close()
               if (!active) {
@@ -146,6 +147,9 @@ function Group(
                 </span>
                 {card.vision && <Eye size={11} className="shrink-0 text-text-muted" />}
               </span>
+              {card.reason && (
+                <span className="block text-label text-text-muted">{card.reason}</span>
+              )}
               {meta && <span className="block truncate text-label text-text-muted">{meta}</span>}
             </span>
             {props.switching === card.id ? (

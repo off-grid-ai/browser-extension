@@ -107,7 +107,7 @@ export function composerMode(
     return can.imageGeneration ? 'image' : 'chat'
   }
   if (chosen === 'agent' || chosen === null) {
-    const agent = chosen === null ? can.tools === 'yes' : can.tools !== 'no'
+    const agent = can.tools === 'yes'
     return agent ? 'agent' : 'chat'
   }
   return 'chat'

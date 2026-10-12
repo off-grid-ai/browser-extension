@@ -30,15 +30,7 @@ export interface Transport {
   ): Promise<TransportResponse>
 }
 
-/**
- * What a model can do.
- *
- * The gateway returns this as a NON-STANDARD `kind` field on /v1/models (see
- * desktop `model-server.ts` handleModelsList, which tags entries from
- * `llm.hasVision()`). It is the only capability signal available, and dropping it was a
- * real defect: the UI offered screenshot attachment for text-only models, and the request
- * failed at the runtime instead of being prevented.
- */
+/** Gateway kind metadata for display and media routes. Text availability comes from Desktop. */
 export type ModelKind = 'chat' | 'vision' | 'image' | 'speech' | 'transcription' | 'unknown'
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set([
@@ -82,39 +74,19 @@ export function modelLabel(id: string): string {
   return leaf.replace(/\.gguf$/i, '')
 }
 
-/**
- * Does the gateway ADVERTISE vision for this model?
- *
- * A positive signal only. When true, vision definitely works. When false it means "the
- * gateway did not say", NOT "this model cannot see" — see mayAcceptImages.
- */
+/** Gateway kind label for display only. Desktop availability controls image input. */
 export function advertisesVision(model: Model | undefined): boolean {
   return model?.kind === 'vision'
 }
 
-/**
- * Should the UI offer image attachment?
- *
- * Deliberately permissive, because the gateway's capability reporting is unreliable in the
- * common case: `tagLlmEntry` in the desktop derives `kind` from a `capabilities` array that
- * llama-server does not actually send, so a genuinely multimodal model with its mmproj on
- * disk (gemma-4-E4B, for example) is reported as plain `chat`. Gating strictly on
- * kind === 'vision' therefore HID the feature from users who had it working.
- *
- * So: offer it for anything that can take a chat turn, and rely on the gateway's precise
- * 'no vision projector' error to explain the failure when the model really cannot see. That
- * error is classified as `no-vision-support`, which reads as a clear instruction rather than
- * the raw runtime failure that made this feel broken.
- *
- * Revisit if the gateway ever reports capability correctly — a real signal beats a probe.
- */
-export function mayAcceptImages(model: Model | undefined): boolean {
-  return model !== undefined && isChatCapable(model)
+/** Desktop's active model availability is the only image-attachment signal. */
+export function mayAcceptImages(availability: { readonly vision: boolean } | undefined): boolean {
+  return availability?.vision === true
 }
 
-/** Models usable for a chat turn. Image/speech/transcription engines are not. */
-export function isChatCapable(model: Model): boolean {
-  return model.kind === 'chat' || model.kind === 'vision' || model.kind === 'unknown'
+/** A model is chat-capable only when Desktop names it as the active text model. */
+export function isChatCapable(model: Model, activeModelId?: string | null): boolean {
+  return model.id === activeModelId
 }
 
 /** Normalize `GET /v1/models`. The gateway returns OpenAI's envelope plus `kind`. */

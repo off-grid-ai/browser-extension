@@ -11,11 +11,9 @@ import {
   parseCatalog,
   parseInstalled,
   parseSuccess,
-  type ActiveModels,
-  type CatalogEntry,
-  type CatalogKind
+  type ActiveModels
 } from './models'
-import { isActiveModel, modelCards, showsOnTab, textModelChoices } from './model-cards'
+import { modelCards, textModelChoices } from './model-cards'
 
 // Shapes copied from desktop models-manager.ts / catalog-logic.ts. These are the gateway
 // contract guards: if the desktop renames a field, these go red before users notice.
@@ -138,129 +136,6 @@ describe('parseSuccess', () => {
   })
 })
 
-describe('modelCards', () => {
-  const catalog = parseCatalog(JSON.stringify(CATALOG))
-
-  it('offers only installed models, active first, catalog order otherwise', () => {
-    const cards = modelCards(
-      {
-        catalog,
-        installed: ['qwen-coder', 'gemma-4-e4b'],
-        active: { ...NONE, text: 'qwen-coder' }
-      },
-      'text'
-    )
-    expect(cards.map((c) => [c.id, c.state])).toEqual([
-      ['qwen-coder', 'active'],
-      ['gemma-4-e4b', 'installed']
-    ])
-  })
-
-  it('shows only the tab kind', () => {
-    const input = { catalog, installed: ['sdxl', 'kokoro'], active: NONE }
-    expect(modelCards(input, 'image').map((c) => c.id)).toEqual(['sdxl'])
-  })
-
-  it('follows mobile: text, vision and chat models on Text, installed ones only', () => {
-    const real = parseCatalog(
-      JSON.stringify({
-        models: [
-          { id: 'qwen35', name: 'Qwen 3.5 9B', kind: 'vision' },
-          { id: 'smol', name: 'SmolLM2', kind: 'text' },
-          { id: 'chat', name: 'Chat', kind: 'chat' },
-          { id: 'cu', name: 'Decider', kind: 'computer_use' },
-          { id: 'remote', name: 'Gemini', kind: 'vision', remoteServerId: 'openrouter' },
-          { id: 'not-here', name: 'Not downloaded', kind: 'vision', remoteServerId: 'x' }
-        ]
-      })
-    )
-    const tab = (k: CatalogKind) =>
-      modelCards(
-        { catalog: real, installed: ['qwen35', 'smol', 'chat', 'cu', 'remote'], active: NONE },
-        k
-      ).map((c) => c.id)
-    expect(tab('text')).toEqual(['qwen35', 'smol', 'chat', 'remote'])
-    expect(tab('image')).toEqual([])
-    // Computer use models get their own tab, as in the desktop's Models screen.
-    expect(tab('computer_use')).toEqual(['cu'])
-    expect(real[0]).toMatchObject({ kind: 'vision', vision: true })
-    expect(real[3]).toMatchObject({ kind: 'computer_use' })
-    expect(showsOnTab({ kind: 'other' }, 'text')).toBe(false)
-  })
-
-  it('filters by name, org and tag', () => {
-    const input = { catalog, installed: ['gemma-4-e4b', 'qwen-coder'], active: NONE }
-    expect(modelCards(input, 'text', 'google').map((c) => c.id)).toEqual(['gemma-4-e4b'])
-    expect(modelCards(input, 'text', 'coding').map((c) => c.id)).toEqual(['qwen-coder'])
-    expect(modelCards(input, 'text', 'zzz')).toEqual([])
-  })
-
-  it('marks the active voice model through the speech mapping', () => {
-    const active = parseActive('{"speech":"kokoro"}')
-    expect(modelCards({ catalog, installed: ['kokoro'], active }, 'voice')[0]?.state).toBe('active')
-  })
-
-  it('marks an image model active when the desktop reports its file name', () => {
-    // The desktop stores the image slot by file name (setActiveModalChoice).
-    const active = parseActive('{"image":"x"}')
-    expect(modelCards({ catalog, installed: ['sdxl'], active }, 'image')[0]?.state).toBe('active')
-    expect(isActiveModel({ id: 'a', files: ['a.gguf'] }, 'a.gguf')).toBe(true)
-    expect(isActiveModel({ id: 'a', files: ['a.gguf'] }, null)).toBe(false)
-    expect(isActiveModel({ id: 'a', files: [] }, 'b')).toBe(false)
-  })
-
-  it('hides what is not installed: downloading stays in the desktop', () => {
-    const only: CatalogEntry[] = catalog.filter((c) => c.id === 'sdxl' || c.id === 'soon')
-    expect(modelCards({ catalog: only, installed: [], active: NONE }, 'image')).toEqual([])
-    expect(modelCards({ catalog: only, installed: [], active: NONE }, 'text')).toEqual([])
-  })
-})
-
-describe('textModelChoices', () => {
-  const inventory = {
-    catalog: parseCatalog(
-      JSON.stringify({
-        models: [
-          { id: 'qwen', name: 'Qwen 3.5 9B', kind: 'text', tags: ['Vision'] },
-          { id: 'smol', name: 'SmolLM2', kind: 'text' },
-          { id: 'big', name: 'Not installed', kind: 'text' },
-          { id: 'gemini', name: 'Gemini Flash', kind: 'text', remoteServerId: 'openrouter' },
-          { id: 'bonsai', name: 'Bonsai 2 27B', kind: 'vision' },
-          { id: 'cuda', name: 'Linux CUDA', kind: 'text', remoteServerId: 'linux-box' },
-          {
-            id: 'soon',
-            name: 'Soon',
-            kind: 'text',
-            remoteServerId: 'x',
-            availability: 'coming_soon'
-          },
-          { id: 'sdxl', name: 'Image', kind: 'image' }
-        ]
-      })
-    ),
-    // The desktop lists connected remote models as installed; 'soon' is not.
-    installed: ['qwen', 'smol', 'bonsai', 'gemini', 'cuda'],
-    active: { ...NONE, text: 'smol' }
-  }
-
-  it('lists installed text models (remote included), active first, and nothing else', () => {
-    const choices = textModelChoices(inventory)
-    expect(choices.current?.id).toBe('smol')
-    expect(choices.onDevice.map((c) => c.id)).toEqual(['smol', 'qwen', 'bonsai'])
-    expect(choices.remote.map((c) => c.id)).toEqual(['gemini', 'cuda'])
-  })
-
-  it('reads remote and vision from the catalog', () => {
-    const [qwen, , , gemini] = inventory.catalog
-    expect(qwen).toMatchObject({ remote: false, vision: true })
-    expect(gemini).toMatchObject({ remote: true, vision: false })
-  })
-
-  it('has no current model when none is active', () => {
-    expect(textModelChoices({ ...inventory, active: NONE }).current).toBeNull()
-  })
-})
-
 describe('formatBytes', () => {
   it.each([
     [0, '-'],
@@ -321,9 +196,6 @@ describe('ModelsClient over real HTTP', () => {
     })
     const result = await client.inventory()
     expect(result.ok && result.value.activeIds).toEqual(['specialist', 'decider'])
-    expect(
-      isActiveModel({ id: 'decider', files: [] }, 'specialist', ['specialist', 'decider'])
-    ).toBe(true)
   })
 
   it('keeps working with a desktop that has no active list yet', async () => {
@@ -381,5 +253,59 @@ describe('ModelsClient over real HTTP', () => {
     )
     const result = await client.activate('x', 'text')
     expect(!result.ok && result.error.message).toBe('The gateway refused the request.')
+  })
+})
+
+describe('Desktop model cards', () => {
+  const catalog = parseCatalog(JSON.stringify(CATALOG))
+  const input = {
+    catalog,
+    installed: [],
+    active: NONE,
+    modelsByTab: {
+      text: [
+        { id: 'sdxl', label: 'Desktop text choice', active: true },
+        { id: 'new', label: 'New model', active: false }
+      ],
+      voice: [{ id: 'kokoro', label: 'Voice', active: true }]
+    }
+  }
+  it('renders Desktop membership and active flags without local kind, installed or alias rules', () => {
+    expect(modelCards(input, 'text').map((card) => [card.id, card.name, card.state])).toEqual([
+      ['sdxl', 'Desktop text choice', 'active'],
+      ['new', 'New model', 'installed']
+    ])
+    expect(modelCards(input, 'voice')[0]?.state).toBe('active')
+    expect(modelCards(input, 'image')).toEqual([])
+    expect(textModelChoices(input).current?.id).toBe('sdxl')
+  })
+  it('filters only display text', () => {
+    expect(modelCards(input, 'text', ' new ').map((card) => card.id)).toEqual(['new'])
+    expect(modelCards(input, 'text', 'missing')).toEqual([])
+  })
+  it('shows only the exact saved id for an older Desktop, disabled', () => {
+    expect(
+      modelCards({ catalog, installed: [], active: { ...NONE, image: 'weights.gguf' } }, 'image')
+    ).toMatchObject([
+      {
+        id: 'weights.gguf',
+        state: 'active',
+        disabled: true,
+        reason: 'Update Off Grid AI Desktop to change this'
+      }
+    ])
+    expect(modelCards({ catalog, installed: [], active: NONE }, 'text')).toEqual([])
+  })
+  it('splits remote choices using display metadata', () => {
+    const remote = parseCatalog(
+      '{"models":[{"id":"r","name":"Remote","kind":"text","remoteServerId":"server"}]}'
+    )
+    expect(
+      textModelChoices({
+        ...input,
+        catalog: remote,
+        modelsByTab: { text: [{ id: 'r', label: 'Remote', active: false }] }
+      })
+    ).toMatchObject({ current: null, onDevice: [], remote: [{ id: 'r' }] })
   })
 })

@@ -3,6 +3,8 @@
 // suite pairs with real keys and real sealed calls; only the desktop's data and the user's
 // click on its confirm dialog are stand-ins.
 
+import { CATALOG, type ManagementState } from './management'
+import type { TextSettings } from '../../src/shared/bridge/settings'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -89,7 +91,8 @@ export interface StubDesktopBridge {
 
 export async function createStubDesktopBridge(
   features = PRO,
-  gatewayUrl = 'http://127.0.0.1:7878/v1'
+  gatewayUrl = 'http://127.0.0.1:7878/v1',
+  management?: ManagementState
 ): Promise<StubDesktopBridge> {
   const memory = new Map<string, unknown>()
   const settings = createStubSettings()
@@ -172,8 +175,41 @@ export async function createStubDesktopBridge(
       },
       stopTask: async (_browser, taskId) => bridge.webTask.stop(taskId),
       setTaskRole: async () => ({ success: true }),
-      readSettings: async (section) => settings.read(section),
-      writeSettings: async (section, patch) => settings.write(section, patch),
+      readSettings: async (section) => {
+        if (section !== 'text' || !management) return settings.read(section)
+        const active = management.active.text ?? null
+        return {
+          ...management.settings,
+          options: settings.read('text')?.options,
+          activeModelId: active,
+          availability: { vision: Boolean(active), agent: Boolean(active) },
+          modelsByTab: Object.fromEntries(
+            ['text', 'computer_use', 'image', 'voice', 'transcription'].map((tab) => [
+              tab,
+              CATALOG.models
+                .filter(
+                  (model) =>
+                    management.installed.has(model.id) &&
+                    (tab === 'text'
+                      ? ['text', 'vision', 'chat'].includes(model.kind)
+                      : model.kind === tab)
+                )
+                .map((model) => ({
+                  id: model.id,
+                  label: model.name,
+                  active:
+                    management.active[tab === 'voice' ? 'speech' : tab] === model.id ||
+                    model.files?.some((file) => file.name === management.active[tab]) === true
+                }))
+            ])
+          )
+        } as TextSettings
+      },
+      writeSettings: async (section, patch) => {
+        if (section === 'text' && management) {
+          management.settings = { ...management.settings, ...patch }
+        } else settings.write(section, patch)
+      },
       vault: async (raw) => {
         const request = raw as VaultRequest
         if (request.type === 'generatePassword') {

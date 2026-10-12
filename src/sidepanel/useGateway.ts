@@ -1,18 +1,12 @@
 // Gateway reachability, the chat model list, and what will work right now.
-// A shell (excluded from coverage): capability rules are shared/gateway/features.ts and the
-// tool probe is shared/agent/probe.ts.
+// Desktop supplies active-model identity, choices and availability.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type {
-  ActionResult,
-  InventoryResult,
-  Model,
-  ProbeResult,
-  ToolProbeResult
-} from '@shared/messaging/contracts'
+import type { ActionResult, InventoryResult, Model, ProbeResult } from '@shared/messaging/contracts'
 import { textModelChoices, type TextModelChoices } from '@shared/gateway/model-cards'
+import type { TextSettings } from '@shared/bridge/settings'
 import { isChatCapable } from '@shared/gateway/client'
-import { featuresFrom, withToolProbe, type Features } from '@shared/features'
+import { featuresFrom, type Features } from '@shared/features'
 /** Whether the desktop's gateway answered. */
 export type GatewayState = 'checking' | 'up' | 'down'
 import { rpc } from './rpc'
@@ -42,16 +36,27 @@ export function useGateway(address?: string): GatewayInfo {
   const [all, setAll] = useState<Model[]>([])
   const [modelId, setModelId] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const [toolSupport, setToolSupport] = useState<Record<string, ToolProbeResult>>({})
+  const [text, setText] = useState<TextSettings | undefined>(undefined)
   const [choices, setChoices] = useState<TextModelChoices | null>(null)
   const [switching, setSwitching] = useState<string | null>(null)
 
   const loadChoices = useCallback(async (isCancelled: () => boolean = () => false) => {
-    const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
+    const [inventory, settings] = await Promise.all([
+      rpc<InventoryResult>({ type: 'models.inventory' }),
+      rpc<TextSettings | null>({ type: 'desktop.settings.get', section: 'text' })
+    ])
     if (isCancelled()) {
       return
     }
     setChoices(inventory?.ok ? textModelChoices(inventory.value) : null)
+    const activeModelId =
+      settings?.activeModelId === undefined
+        ? inventory?.ok
+          ? inventory.value.active.text
+          : null
+        : settings.activeModelId
+    setText({ ...settings, activeModelId })
+    setModelId(activeModelId ?? '')
   }, [])
 
   const probe = useCallback((isCancelled: () => boolean = () => false) => {
@@ -67,10 +72,6 @@ export function useGateway(address?: string): GatewayInfo {
       setState('up')
       setProblem(null)
       setAll(result.models)
-      const usable = result.models.filter(isChatCapable)
-      setModelId((current) =>
-        usable.some((m) => m.id === current) ? current : (usable[0]?.id ?? '')
-      )
     })
   }, [])
 
@@ -79,13 +80,18 @@ export function useGateway(address?: string): GatewayInfo {
     setState('checking')
     setAll([])
     setModelId('')
-    setToolSupport({})
+    setText(undefined)
     setChoices(null)
     setSwitching(null)
     setProblem(null)
     probe(() => cancelled)
     void loadChoices(() => cancelled)
+    const reread = () => void loadChoices(() => cancelled)
+    window.addEventListener('focus', reread)
+    const timer = setInterval(reread, 5000)
     return () => {
+      window.removeEventListener('focus', reread)
+      clearInterval(timer)
       cancelled = true
     }
   }, [probe, loadChoices, address])
@@ -102,38 +108,30 @@ export function useGateway(address?: string): GatewayInfo {
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, i === 0 ? 300 : 1000))
         const inventory = await rpc<InventoryResult>({ type: 'models.inventory' })
-        if (inventory?.ok && inventory.value.active.text === id) {
+        if (
+          inventory?.ok &&
+          inventory.value.modelsByTab?.text?.some((choice) => choice.id === id && choice.active)
+        ) {
           setChoices(textModelChoices(inventory.value))
           break
         }
       }
       probe()
+      await loadChoices()
       setSwitching(null)
       return null
     },
-    [probe]
+    [probe, loadChoices]
   )
 
-  // Ask the chosen model once whether it calls tools (cached by the worker per model).
-  // Only when the model list does not say; a listed capability is the desktop's own answer.
-  const listedTools = featuresFrom(all, modelId).tools
-  useEffect(() => {
-    if (!modelId || toolSupport[modelId] || listedTools !== 'maybe') {
-      return
-    }
-    void rpc<ToolProbeResult>({ type: 'tools.probe', model: modelId }).then((answer) => {
-      setToolSupport((s) => ({ ...s, [modelId]: answer ?? 'unknown' }))
-    })
-  }, [modelId, toolSupport, listedTools])
-
-  const features = useMemo(
-    (): Features => withToolProbe(featuresFrom(all, modelId), toolSupport[modelId]),
-    [all, modelId, toolSupport]
-  )
+  const features = useMemo((): Features => featuresFrom(all, text), [all, text])
 
   return {
     state,
-    models: useMemo(() => all.filter(isChatCapable), [all]),
+    models: useMemo(
+      () => all.filter((model) => isChatCapable(model, text?.activeModelId)),
+      [all, text]
+    ),
     modelId,
     setModelId,
     features,

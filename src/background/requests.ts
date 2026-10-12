@@ -29,12 +29,18 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   listModels: () => gateway.probe(),
   pageText: () => extractActiveTabText(),
   capture: () => capturePage(),
-  'models.inventory': () => models.inventory(),
+  'models.inventory': async () => {
+    const [inventory, text] = await Promise.all([
+      models.inventory(),
+      desktop.settings('text').catch(() => null)
+    ])
+    return inventory.ok
+      ? { ...inventory, value: { ...inventory.value, modelsByTab: text?.modelsByTab } }
+      : inventory
+  },
   'models.activate': (r) => models.activate(r.id, r.kind),
   // Over the paired link: the gateway's role setter answers only on the desktop itself.
   'models.taskRole': (r) => settled(desktop.setTaskRole(r.task, r.role, r.id)),
-  'settings.get': () => settings.get(),
-  'settings.update': (r) => settings.update(r.patch),
   voices: () => settings.voices(),
   'tools.probe': (r) => probeToolSupport(r.model),
   transcribe: (r) => media.transcribe(r.audio),

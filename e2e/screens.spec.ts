@@ -112,7 +112,7 @@ test.describe('models and settings', () => {
     await expect(page.getByRole('listitem').first()).toContainText('Stub Coder 7B')
   })
 
-  test('Settings reads the desktop settings and writes a clamped change back', async () => {
+  test('Settings reads the desktop settings and writes a change through the paired bridge', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
@@ -133,11 +133,14 @@ test.describe('models and settings', () => {
 
     await screen.getByLabel('Temperature').fill('1.2')
     await expect.poll(() => gateway?.management.settings.temperature).toBe(1.2)
-    await expect(screen.getByRole('status')).toHaveText('Saved to Off Grid AI Desktop')
+    await expect(screen.getByLabel('Temperature')).toHaveValue('1.2')
 
     // A launch-time setting says it restarts the model.
     await screen.getByRole('button', { name: 'q8_0' }).click()
-    await expect(screen.getByRole('status')).toHaveText(/Restarting the model|Saved/)
+    await expect(screen.getByRole('button', { name: 'q8_0' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
     await expect.poll(() => gateway?.management.settings.kvCacheType).toBe('q8_0')
   })
 

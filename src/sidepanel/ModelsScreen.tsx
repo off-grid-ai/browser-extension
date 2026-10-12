@@ -17,9 +17,10 @@ import type {
 } from '@shared/messaging/contracts'
 import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
 import { formatBytes } from '@shared/gateway/models'
-import { isActiveModel, modelCards, type ModelCard } from '@shared/gateway/model-cards'
+import { modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
 import { PillTabs, Screen, Spinner, TabPanel } from './ui'
+import { useDesktopSettings } from './useDesktopSettings'
 import { TaskLineups } from './TaskLineups'
 import type { TaskLineup, TaskRoleSlot } from '@shared/gateway/task-roles'
 
@@ -30,6 +31,7 @@ export function ModelsScreen(props: {
   readonly onChanged: () => void
   readonly initialTab?: CatalogKind
 }) {
+  const taskSettings = useDesktopSettings('tasks')
   const [tab, setTab] = useState<CatalogKind>(props.initialTab ?? 'text')
   const [query, setQuery] = useState('')
   const tabsId = useId()
@@ -63,7 +65,10 @@ export function ModelsScreen(props: {
         setError(result?.error.message ?? 'The request failed.')
         return
       }
-      if (after && !isActiveModel(card, after.active[tab], after.activeIds)) {
+      if (
+        after &&
+        !after.modelsByTab?.[tab]?.some((choice) => choice.id === card.id && choice.active)
+      ) {
         setError('Off Grid AI Desktop did not confirm the switch.')
         return
       }
@@ -126,7 +131,7 @@ export function ModelsScreen(props: {
         {tab === 'computer_use' && inventory?.taskRoles && (
           <TaskLineups
             view={inventory.taskRoles}
-            cards={cards}
+            settings={taskSettings.value}
             busy={busy !== null}
             onChoose={(lineup, slot, id) => void chooseRole(lineup, slot, id)}
           />
@@ -196,6 +201,7 @@ function Card(props: {
           ))}
         </div>
       )}
+      {card.reason && <p className="text-meta text-text-muted">{card.reason}</p>}
       <div className="mt-2.5 text-meta">
         {active ? (
           <span className="flex items-center gap-1 uppercase tracking-wider text-primary">
@@ -204,7 +210,7 @@ function Card(props: {
         ) : (
           <button
             type="button"
-            disabled={props.busy}
+            disabled={props.busy || card.disabled}
             onClick={props.onUse}
             className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
           >

@@ -110,29 +110,9 @@ describe('advertisesVision', () => {
 })
 
 describe('mayAcceptImages', () => {
-  const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
-
-  // Deliberately permissive. The gateway under-reports vision: tagLlmEntry derives `kind`
-  // from a `capabilities` array llama-server does not send, so gemma-4-E4B with its mmproj
-  // present on disk is reported as plain 'chat'. A strict kind === 'vision' gate therefore
-  // HID screenshots from a user whose setup supported them, which is the reported bug.
-  it('allows a chat model, because the gateway may simply not have said', () => {
-    expect(mayAcceptImages(model('chat'))).toBe(true)
-  })
-
-  it('allows an advertised vision model', () => {
-    expect(mayAcceptImages(model('vision'))).toBe(true)
-  })
-
-  it('allows an unknown kind', () => {
-    expect(mayAcceptImages(model('unknown'))).toBe(true)
-  })
-
-  it.each(['image', 'speech', 'transcription'])('still refuses %s, which cannot chat', (kind) => {
-    expect(mayAcceptImages(model(kind))).toBe(false)
-  })
-
-  it('is false for no model at all', () => {
+  it('requires Desktop availability', () => {
+    expect(mayAcceptImages({ vision: true })).toBe(true)
+    expect(mayAcceptImages({ vision: false })).toBe(false)
     expect(mayAcceptImages(undefined)).toBe(false)
   })
 })
@@ -169,19 +149,11 @@ describe('modelLabel', () => {
 })
 
 describe('isChatCapable', () => {
-  const model = (kind: string) => ({ id: 'm', ownedBy: 'local', kind }) as never
-
-  it.each(['chat', 'vision'])('accepts %s', (kind) => {
-    expect(isChatCapable(model(kind))).toBe(true)
-  })
-
-  it.each(['image', 'speech', 'transcription'])('rejects %s', (kind) => {
-    expect(isChatCapable(model(kind))).toBe(false)
-  })
-
-  it('allows an unknown kind through rather than hiding a usable model', () => {
-    // Erring the other way here would make the picker empty against a newer gateway.
-    expect(isChatCapable(model('unknown'))).toBe(true)
+  it('uses Desktop active identity without kind guesses', () => {
+    const model = { id: 'm', ownedBy: 'local', kind: 'unknown' as const }
+    expect(isChatCapable(model, 'm')).toBe(true)
+    expect(isChatCapable(model, 'other')).toBe(false)
+    expect(isChatCapable(model)).toBe(false)
   })
 })
 

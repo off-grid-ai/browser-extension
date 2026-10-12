@@ -2,48 +2,43 @@
 // plus this browser's switch for running its web tasks here. The values are the desktop's,
 // read and written over the paired link; the choices are shared/desktop/settings-options.ts.
 
-import type { ModelChoice, TaskOptions, TasksSettings as Tasks } from '@shared/bridge/settings'
+import type { TaskOptions, TasksSettings as Tasks } from '@shared/bridge/settings'
 import {
-  BROWSER_OPTIONS,
-  CHECKPOINT_OPTIONS,
-  CONTEXT_OPTIONS,
-  HISTORY_OPTIONS,
-  SCREENSHOT_OPTIONS,
-  STRATEGY_OPTIONS
+  desktopOptions,
+  modelOptions,
+  roleOptions,
+  strategyOptions,
+  UPDATE_DESKTOP
 } from '@shared/desktop/settings-options'
 import { BrowserTasksRow } from './BrowserTasksRow'
 import { DesktopSection } from './DesktopSection'
 import { useDesktopSettings } from './useDesktopSettings'
 import { Row, SectionLabel, Select, Toggle } from './ui'
 
-const DECISION_STRATEGIES = new Set(['decision_plus_specialist', 'decision_plus_reasoning'])
-
 function TaskRows(props: {
   readonly name: string
   readonly value: TaskOptions & { readonly decisionModelId: string }
-  readonly decisionChoices: readonly ModelChoice[]
+  readonly tasks: Tasks
   readonly onChange: (patch: Record<string, unknown>) => void
 }) {
-  const { name, value, onChange } = props
+  const { name, value, onChange, tasks } = props
+  const strategy = tasks.strategies?.find((option) => option.value === value.modelStrategy)
   return (
     <>
       <Row label="Model strategy">
         <Select
           label={`${name} model strategy`}
           value={value.modelStrategy}
-          options={STRATEGY_OPTIONS}
+          options={strategyOptions(tasks.strategies, value.modelStrategy)}
           onChange={(modelStrategy) => onChange({ modelStrategy })}
         />
       </Row>
-      {DECISION_STRATEGIES.has(value.modelStrategy) && (
+      {Boolean(strategy?.decision.length) && (
         <Row label="Decision model">
           <Select
             label={`${name} decision model`}
             value={value.decisionModelId}
-            options={[
-              { value: '', label: 'Default Decider model' },
-              ...props.decisionChoices.map((c) => ({ value: c.id, label: c.label }))
-            ]}
+            options={roleOptions(strategy, { role: 'decision', current: value.decisionModelId })}
             onChange={(decisionModelId) => onChange({ decisionModelId })}
           />
         </Row>
@@ -52,7 +47,7 @@ function TaskRows(props: {
         <Select
           label={`${name} task context`}
           value={value.context}
-          options={CONTEXT_OPTIONS}
+          options={desktopOptions(tasks.options?.contexts, value.context)}
           onChange={(context) => onChange({ context })}
         />
       </Row>
@@ -60,7 +55,7 @@ function TaskRows(props: {
         <Select
           label={`${name} screenshot size`}
           value={value.screenshotSize}
-          options={SCREENSHOT_OPTIONS}
+          options={desktopOptions(tasks.options?.screenshotSizes, value.screenshotSize)}
           onChange={(screenshotSize) => onChange({ screenshotSize })}
         />
       </Row>
@@ -68,7 +63,7 @@ function TaskRows(props: {
         <Select
           label={`${name} visual history`}
           value={value.visualHistoryFrames}
-          options={HISTORY_OPTIONS}
+          options={desktopOptions(tasks.options?.visualHistory, value.visualHistoryFrames)}
           onChange={(visualHistoryFrames) => onChange({ visualHistoryFrames })}
         />
       </Row>
@@ -76,7 +71,7 @@ function TaskRows(props: {
         <Select
           label={`${name} recovery checkpoint`}
           value={value.checkpointInterval}
-          options={CHECKPOINT_OPTIONS}
+          options={desktopOptions(tasks.options?.checkpoints, value.checkpointInterval)}
           onChange={(checkpointInterval) => onChange({ checkpointInterval })}
         />
       </Row>
@@ -86,30 +81,29 @@ function TaskRows(props: {
 
 function RailToggles(props: {
   readonly rails: readonly string[]
+  readonly options: readonly string[] | undefined
   readonly onChange: (rails: string[]) => void
 }) {
   const flip = (rail: string, on: boolean) => {
     const next = on ? [...props.rails, rail] : props.rails.filter((r) => r !== rail)
-    if (next.length) {
-      props.onChange([...new Set(next)])
-    }
+    props.onChange([...new Set(next)])
   }
   return (
     <>
-      <Row label="Accessibility" hint="Reads the app's controls directly">
-        <Toggle
-          label="Accessibility rail"
-          checked={props.rails.includes('ax')}
-          onChange={(on) => flip('ax', on)}
-        />
-      </Row>
-      <Row label="Vision" hint="Looks at the screen. One of the two stays on">
-        <Toggle
-          label="Vision rail"
-          checked={props.rails.includes('vision')}
-          onChange={(on) => flip('vision', on)}
-        />
-      </Row>
+      {(props.options ?? props.rails).map((rail) => (
+        <Row
+          key={rail}
+          label={rail}
+          {...(props.options === undefined ? { hint: UPDATE_DESKTOP } : {})}
+        >
+          <Toggle
+            label={`${rail} rail`}
+            checked={props.rails.includes(rail)}
+            disabled={props.options === undefined}
+            onChange={(on) => flip(rail, on)}
+          />
+        </Row>
+      ))}
     </>
   )
 }
@@ -131,30 +125,32 @@ export function TasksSettings() {
                 : 'Install a Computer Use model in Models first'
             }
           >
-            {tasks.groundingChoices.length > 0 && (
-              <Select
-                label="Grounding specialist model"
-                value={tasks.grounding}
-                options={[
-                  ...(tasks.grounding ? [] : [{ value: '', label: 'Choose model' }]),
-                  ...tasks.groundingChoices.map((c) => ({ value: c.id, label: c.label }))
-                ]}
-                onChange={(grounding) => grounding && settings.change({ grounding })}
-              />
-            )}
+            <Select
+              label="Grounding specialist model"
+              value={tasks.grounding}
+              options={modelOptions(
+                tasks.strategies
+                  ?.flatMap((strategy) => strategy.grounding)
+                  .filter(
+                    (choice, index, all) => all.findIndex((c) => c.id === choice.id) === index
+                  ),
+                tasks.grounding
+              )}
+              onChange={(grounding) => settings.change({ grounding })}
+            />
           </Row>
           <SectionLabel>Web Use</SectionLabel>
           <Row label="Browser" hint="Default browser runs web tasks in a tab of this browser">
             <Select
               label="Web Use browser"
               value={tasks.web.browserTarget}
-              options={BROWSER_OPTIONS}
+              options={desktopOptions(tasks.options?.browserTargets, tasks.web.browserTarget)}
               onChange={(browserTarget) => settings.change({ web: { browserTarget } })}
             />
           </Row>
           <TaskRows
             name="Web Use"
-            decisionChoices={tasks.decisionChoices}
+            tasks={tasks}
             value={tasks.web}
             onChange={(web) => settings.change({ web })}
           />
@@ -170,11 +166,12 @@ export function TasksSettings() {
           </Row>
           <RailToggles
             rails={tasks.computer.enabledRails}
+            options={tasks.options?.rails}
             onChange={(enabledRails) => settings.change({ computer: { enabledRails } })}
           />
           <TaskRows
             name="Computer Use"
-            decisionChoices={tasks.decisionChoices}
+            tasks={tasks}
             value={tasks.computer}
             onChange={(computer) => settings.change({ computer })}
           />

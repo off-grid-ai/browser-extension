@@ -8,6 +8,7 @@
 //
 // Pure: parsers and the card derivation are tested; the client rides the Transport seam.
 
+import type { TextSettings } from '../bridge/settings'
 import { call, jsonPost, type GatewayResult } from './call'
 import { parseTaskRoles, type TaskRolesView } from './task-roles'
 import { DEFAULT_GATEWAY, type Transport } from './client'
@@ -43,7 +44,7 @@ export interface CatalogEntry {
   readonly remote: boolean
   /** A vision kind, or the catalog's Vision tag. */
   readonly vision: boolean
-  /** File names, which the desktop may report as the active id (see isActiveModel). */
+  /** File names for display metadata. Desktop supplies active flags. */
   readonly files: readonly string[]
   readonly note?: string
 }
@@ -169,6 +170,7 @@ function modelFailure(_status: number, body: string): ClassifiedError {
 }
 
 export interface ModelInventory {
+  readonly modelsByTab?: TextSettings['modelsByTab']
   readonly catalog: CatalogEntry[]
   readonly installed: string[]
   readonly active: ActiveModels

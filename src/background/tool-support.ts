@@ -3,6 +3,6 @@ import { desktop } from './desktop'
 import type { ToolSupport } from '@shared/agent/probe'
 
 export async function probeToolSupport(_model: string): Promise<ToolSupport> {
-  const state = await desktop.state()
-  return state.paired && state.features?.pro && state.features.tools ? 'yes' : 'no'
+  const text = await desktop.settings('text')
+  return text?.availability?.agent === true ? 'yes' : 'no'
 }

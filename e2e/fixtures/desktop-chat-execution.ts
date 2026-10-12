@@ -4,8 +4,8 @@ import { parseTaskView } from '../../src/shared/agent/task-view'
 import { ChatClient } from '../../integration-tests/fixtures/gateway/chat-client'
 import { fetchTransport } from '../../src/shared/gateway/fetch-transport'
 import { generateImage } from './image-client'
-import { SettingsClient } from '../../src/shared/gateway/settings'
-import { requestOptions } from '../../src/shared/gateway/text-settings'
+import type { TextSettings } from '../../src/shared/bridge/settings'
+import { requestOptions } from './request-options'
 import type { ChatStart } from '../../src/shared/bridge/chat'
 import type { DesktopConversation } from '../../src/shared/desktop/link'
 import type { StubChats } from '../../integration-tests/fixtures/desktop/stub-chats'
@@ -47,8 +47,8 @@ export function createChatExecutor(options: DesktopChatOptions) {
   async function model(run: Run, emit: Emit): Promise<Result> {
     const result: Result = { content: '', terminal: { type: 'done' } }
     let metrics: GenerationMetrics | undefined
-    const settings = await new SettingsClient(fetchTransport, options.url).get()
-    const value = settings.ok ? settings.value : {}
+    const response = await fetch(`${options.url}/settings`)
+    const value: TextSettings = response.ok ? await response.json() : {}
     const stream = client.chat(
       {
         model: 'stub-model',
