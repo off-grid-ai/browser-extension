@@ -95,8 +95,8 @@ function parseCard(o: Obj, base: Base): CardItem | null {
   if (s === null || brand === null) {
     return null
   }
-  // Desktop can store a card without its number.
-  if ((s.number !== '' && !CARD_NUMBER.test(s.number)) || !CARD_CVV.test(s.cvv)) {
+  // Desktop can store a partial card number or no number.
+  if (!/^\d{0,19}$/.test(s.number) || !CARD_CVV.test(s.cvv)) {
     return null
   }
   if (!isInt(o.expMonth, 1, 12) || !isInt(o.expYear, MIN_EXP_YEAR, MAX_EXP_YEAR)) {

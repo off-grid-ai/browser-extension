@@ -221,8 +221,10 @@ describe('item validation (via create)', () => {
     ['login bad totp', { ...login, totpSecret: 1 }],
     ['login bad notes', { ...login, notes: false }],
     ['card number with spaces', { ...card, number: '4111 1111 1111 1111' }],
-    ['card number too short', { ...card, number: '4111' }],
+    ['card number too long', { ...card, number: '4'.repeat(20) }],
+    ['card number letters', { ...card, number: 'abcd' }],
     ['card cvv letters', { ...card, cvv: 'abc' }],
+    ['card cvv too long', { ...card, cvv: '12345' }],
     ['card month 13', { ...card, expMonth: 13 }],
     ['card month 0', { ...card, expMonth: 0 }],
     ['card month fractional', { ...card, expMonth: 1.5 }],
@@ -239,6 +241,20 @@ describe('item validation (via create)', () => {
 
   it('accepts a card Desktop stored without its number', () => {
     expect(create({ ...card, number: '' })).not.toBeNull()
+  })
+
+  it.each(['', '4', '4111', '4'.repeat(19)])(
+    'accepts a stored card number %j in requests and Desktop replies',
+    (number) => {
+      const item = { ...card, number }
+      expect(create(item)).toEqual({ id: 'x', type: 'create', item })
+      const reply = { id: 'x', type: 'item', uuid: 'u3', item }
+      expect(parseResponse(reply)).toEqual(reply)
+    }
+  )
+
+  it.each(['', '1', '12', '123', '1234'])('accepts a stored CVV %j', (cvv) => {
+    expect(create({ ...card, cvv })).not.toBeNull()
   })
 
   it('accepts a card with an empty cvv and no brand', () => {

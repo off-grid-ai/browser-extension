@@ -63,6 +63,20 @@ describe('login values', () => {
 })
 
 describe('card values', () => {
+  it.each(['4111', '1234567', '4'.repeat(20), '4111 1111', 'abcdefgh'])(
+    'leaves cc-number alone for an incomplete or invalid number %j',
+    (number) => {
+      expect(valueForRole({ ...card, number }, 'cc-number')).toBeNull()
+    }
+  )
+
+  it.each(['12345678', '4111111111111111', '4'.repeat(19)])(
+    'fills cc-number for a complete number %j',
+    (number) => {
+      expect(valueForRole({ ...card, number }, 'cc-number')).toBe(number)
+    }
+  )
+
   it('maps every card role', () => {
     expect(valueForRole(card, 'cc-name')).toBe('Demo User')
     expect(valueForRole(card, 'name')).toBe('Demo User')
