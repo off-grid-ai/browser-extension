@@ -19,13 +19,28 @@ describe('Desktop error copy', () => {
     expect(desktopErrorCopy(copy)).toBe(copy)
     expect(desktopErrorCopy(` Error: ${code} `)).toBe(copy)
   })
-  it.each(['unknown_code', 'chats_unavailable', 'constructor', 'x'.repeat(1000)])(
+  it.each(['unknown_code', 'constructor', 'x'.repeat(1000)])(
     'uses generic copy for unknown code: %s',
     (code) => {
       expect(desktopErrorCopy(code)).toBe(GENERIC_DESKTOP_ERROR)
       expect(desktopErrorCopy(new Error(code))).toBe(GENERIC_DESKTOP_ERROR)
     }
   )
+  it.each([
+    'pro_required',
+    'models_unavailable',
+    'audio_unavailable',
+    'invalid',
+    'invalid audio base64',
+    'invalid audio mimeType',
+    'invalid voice',
+    'tool_unavailable',
+    'chats_unavailable'
+  ] as const)('gives specific plain-language copy for %s', (code) => {
+    expect(desktopErrorCopy(code)).toBe(ERROR_COPY[code])
+    expect(desktopErrorCopy(code)).not.toBe(code)
+    expect(desktopErrorCopy(code)).not.toBe(GENERIC_DESKTOP_ERROR)
+  })
   it.each([vision, tooLong, 'Unknown internal sentence.', '<b>Desktop failed.</b>'])(
     'keeps Desktop sentences as text: %s',
     (copy) => {

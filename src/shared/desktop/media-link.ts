@@ -12,6 +12,7 @@ import {
   validateSpeech
 } from '../bridge/media-validation'
 import type { GatewayResult } from '../gateway/call'
+import { desktopErrorCopy } from './desktop-errors'
 
 export type MediaLink = Pick<
   DesktopLink,
@@ -48,7 +49,7 @@ export async function mediaResult<T>(request: Promise<T>): Promise<GatewayResult
       error: {
         kind: 'generation-failed',
         retryable: false,
-        message: error instanceof Error ? error.message : 'The Desktop request failed.'
+        message: desktopErrorCopy(error)
       }
     }
   }

@@ -109,6 +109,14 @@ describe('parseSettingsPatch', () => {
 })
 
 describe('Text bridge patches', () => {
+  it('refuses system prompt changes and keeps other valid Text changes', () => {
+    expect(parseSettingsPatch('text', { systemPrompt: 'Answer briefly.' })).toBeNull()
+    expect(parseSettingsPatch('text', { systemPrompt: '' })).toBeNull()
+    expect(
+      parseSettingsPatch('text', { systemPrompt: 'Answer briefly.', temperature: 0.3 })
+    ).toEqual({ temperature: 0.3 })
+  })
+
   it('accepts bounded budgets without deciding offered choices and strips Desktop derived data', () => {
     expect(
       parseSettingsPatch('text', {

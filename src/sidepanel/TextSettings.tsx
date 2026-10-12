@@ -110,19 +110,12 @@ export function TextSettings() {
           />
         </Row>
         <SectionLabel>System prompt</SectionLabel>
-        <textarea
-          aria-label="System prompt"
-          key={settings.systemPrompt}
-          defaultValue={settings.systemPrompt ?? ''}
-          onBlur={(e) => {
-            if (e.target.value !== (settings.systemPrompt ?? '')) {
-              change({ systemPrompt: e.target.value })
-            }
-          }}
-          rows={4}
-          placeholder="Instructions every chat starts with"
-          className="w-full resize-y rounded-md border border-border-light bg-background p-2 text-h3 text-text-secondary placeholder:text-text-disabled focus:border-primary focus:outline-none"
-        />
+        <p className="whitespace-pre-wrap break-words text-h3 text-text-secondary">
+          {settings.systemPrompt ?? ''}
+        </p>
+        <p className="pt-1 text-meta text-text-muted">
+          Edit the system prompt in Off Grid AI Desktop.
+        </p>
         <SectionLabel>Advanced (reloads the model)</SectionLabel>
         <Row label="KV cache">
           <div className="flex gap-1">

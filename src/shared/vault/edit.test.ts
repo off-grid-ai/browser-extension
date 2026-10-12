@@ -118,6 +118,12 @@ describe('readyToSave', () => {
     expect(!result.ok && result.reason).toMatch(/card number/)
   })
 
+  it('saves a card with only its last four digits, or with no number', () => {
+    const titled = applyField(emptyItem('card'), 'title', 'Card')
+    expect(readyToSave(applyField(titled, 'number', '4242')).ok).toBe(true)
+    expect(readyToSave(applyField(titled, 'number', '')).ok).toBe(true)
+  })
+
   it('gives a general reason for other invalid items', () => {
     const item = { ...applyField(emptyItem('login'), 'title', 'x'), urls: [3] } as never
     expect(readyToSave(item)).toEqual({ ok: false, reason: 'Some fields are not valid.' })

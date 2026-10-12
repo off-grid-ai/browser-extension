@@ -48,7 +48,7 @@ export interface NoteItem extends ItemBase {
 export interface CardItem extends ItemBase {
   readonly kind: 'card'
   readonly cardholder: string
-  /** Digits only, 8-19 long, or empty when not stored. Spaces and dashes are stripped before sending. */
+  /** Digits only, 0-19 long; may contain only the last four digits or be empty when not stored. */
   readonly number: string
   /** 1-12. */
   readonly expMonth: number

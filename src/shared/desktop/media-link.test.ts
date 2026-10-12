@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createDesktopMedia } from '../../../e2e/fixtures/desktop-media'
 import { mediaLink, mediaResult } from './media-link'
+import { ERROR_COPY, GENERIC_DESKTOP_ERROR } from './desktop-errors'
 import { createSelectingLink, unavailableLink } from './select'
 import {
   MAX_MODEL_ID_CHARS,
@@ -120,7 +121,31 @@ describe('sealed media link', () => {
     })
     expect(await mediaResult(Promise.reject('oops'))).toMatchObject({
       ok: false,
-      error: { message: 'The Desktop request failed.' }
+      error: { message: GENERIC_DESKTOP_ERROR }
+    })
+  })
+  it.each([
+    'pro_required',
+    'models_unavailable',
+    'audio_unavailable',
+    'invalid',
+    'invalid audio base64',
+    'invalid audio mimeType',
+    'invalid voice',
+    'tool_unavailable',
+    'chats_unavailable'
+  ] as const)('maps Desktop refusal %s to plain-language copy', async (code) => {
+    for (const error of [code, new Error(code)]) {
+      expect(await mediaResult(Promise.reject(error))).toEqual({
+        ok: false,
+        error: { kind: 'generation-failed', retryable: false, message: ERROR_COPY[code] }
+      })
+    }
+  })
+  it.each([null, undefined, {}, new Error('')])('handles an empty failure %j', async (error) => {
+    expect(await mediaResult(Promise.reject(error))).toMatchObject({
+      ok: false,
+      error: { message: GENERIC_DESKTOP_ERROR }
     })
   })
   it('delegates all five methods through selection and refuses when Desktop is absent', async () => {
