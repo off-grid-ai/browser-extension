@@ -4,6 +4,7 @@
 
 import { useCallback } from 'react'
 import type { ChatStart } from '@shared/bridge/chat'
+import { chatPage } from '@shared/extract/page-text'
 import type { PageTextResult } from '@shared/messaging/contracts'
 import type { ChatMode } from '@shared/messaging/port'
 import { promptTooLong, LONG_PROMPT_COPY } from './chat-request'
@@ -51,19 +52,15 @@ export function useSubmit(
         return false
       }
       onNotice(null)
-      let page: ChatStart['page']
-      if (request.withPage) {
-        const result = await rpc<PageTextResult>({ type: 'pageText' })
-        if (result?.ok) {
-          page = { title: result.title, url: result.url, text: result.text }
-        } else if (request.withPage === true) {
-          // Say so rather than silently sending a context-free question — the user asked
-          // about the page and would otherwise read the answer as being about it. With
-          // 'auto', no readable page (a browser page, no access yet) is an ordinary turn.
-          onNotice(pageFailure(result, () => void submit(request)))
-          return false
-        }
+      const read = await readPage(request.withPage)
+      if ('failure' in read) {
+        // Say so rather than silently sending a context-free question — the user asked
+        // about the page and would otherwise read the answer as being about it. With
+        // 'auto', no readable page (a browser page, no access yet) is an ordinary turn.
+        onNotice(pageFailure(read.failure, () => void submit(request)))
+        return false
       }
+      const { page } = read
       const options = {
         model: modelId,
         ...(page === undefined ? {} : { page }),
@@ -82,6 +79,21 @@ export function useSubmit(
     [chat, modelId, onNotice]
   )
   return submit
+}
+
+/** The page a send carries, fitted to what Desktop accepts so a long address cannot drop the turn. */
+async function readPage(
+  withPage: SubmitRequest['withPage']
+): Promise<{ readonly page?: ChatStart['page'] } | { readonly failure: PageTextResult | null }> {
+  if (!withPage) {
+    return {}
+  }
+  const result = await rpc<PageTextResult>({ type: 'pageText' })
+  const page = result?.ok ? chatPage(result) : null
+  if (page) {
+    return { page }
+  }
+  return withPage === true ? { failure: result?.ok ? null : result } : {}
 }
 
 /** A page-read failure as a notice: a one-click grant when access is the fix. */

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { MAX_PAGE_TEXT_CHARS } from '../bridge/chat'
-import { extractPage, normalizeWhitespace, pickContentRoot } from './page-text'
+import {
+  MAX_PAGE_TEXT_CHARS,
+  MAX_PAGE_TITLE_CHARS,
+  MAX_PAGE_URL_CHARS,
+  parseChatPage
+} from '../bridge/chat'
+import { chatPage, extractPage, normalizeWhitespace, pickContentRoot } from './page-text'
 
 // jsdom rather than a hand-rolled fake Document: extraction is entirely about real DOM
 // behaviour (cloneNode, querySelectorAll, textContent), and a fake would let a wrong
@@ -112,4 +117,32 @@ describe('extractPage', () => {
 it('keeps page text above the former context cap', () => {
   const text = 'x'.repeat(30_000)
   expect(extractPage(docFrom(`<p>${text}</p>`))).toMatchObject({ text, truncated: false })
+})
+
+describe('chatPage', () => {
+  const page = { title: 'Report', url: 'https://example.test/report', text: 'Body' }
+
+  it('sends a page within the bounds as it is', () => {
+    expect(chatPage(page)).toEqual(page)
+  })
+
+  it('fits a long title and a long address that Desktop would refuse', () => {
+    const long = `https://sso.example.test/login?token=${'a'.repeat(MAX_PAGE_URL_CHARS)}`
+    const fitted = chatPage({ ...page, title: 't'.repeat(MAX_PAGE_TITLE_CHARS + 50), url: long })
+    expect(fitted).toEqual({
+      title: 't'.repeat(MAX_PAGE_TITLE_CHARS),
+      url: 'https://sso.example.test/login',
+      text: 'Body'
+    })
+    expect(parseChatPage(fitted)).toEqual(fitted)
+  })
+
+  it('keeps only the origin when even the path is too long', () => {
+    const url = `https://example.test/${'p'.repeat(MAX_PAGE_URL_CHARS)}`
+    expect(chatPage({ ...page, url })?.url).toBe('https://example.test')
+  })
+
+  it('has no page for an address Desktop does not take', () => {
+    expect(chatPage({ ...page, url: 'file:///Users/sam/notes.html' })).toBeNull()
+  })
 })
