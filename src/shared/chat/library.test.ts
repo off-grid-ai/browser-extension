@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   deleteChat,
-  deriveTitle,
   EMPTY_LIBRARY,
   groupByRecency,
   MAX_CHATS,
@@ -24,32 +23,16 @@ const DAY = 86_400_000
 // A fixed local noon, so day boundaries do not depend on when the suite runs.
 const NOW = new Date(2026, 5, 15, 12).getTime()
 
-describe('deriveTitle', () => {
-  it('uses the first question', () => {
-    expect(deriveTitle([u('What is MV3?'), a('A manifest.')])).toBe('What is MV3?')
-  })
-
-  it('collapses whitespace onto one line', () => {
-    expect(deriveTitle([u('  line one\n\n line two ')])).toBe('line one line two')
-  })
-
-  it('truncates a long question with an ellipsis', () => {
-    const title = deriveTitle([u('x'.repeat(200))])
-    expect(title.length).toBe(48)
-    expect(title.endsWith('...')).toBe(true)
-  })
-
-  it('falls back when there is no user turn', () => {
-    expect(deriveTitle([a('hi')])).toBe('New chat')
-    expect(deriveTitle([u('   ')])).toBe('New chat')
-  })
-})
-
 describe('upsertChat', () => {
-  it('adds a new chat at the top with a derived title', () => {
+  it('adds a new chat at the top with a temporary label', () => {
     const lib = upsertChat(EMPTY_LIBRARY, { id: 'a', turns: [u('hello')] }, NOW)
     expect(lib.chats).toHaveLength(1)
-    expect(lib.chats[0]).toMatchObject({ id: 'a', title: 'hello', createdAt: NOW, updatedAt: NOW })
+    expect(lib.chats[0]).toMatchObject({
+      id: 'a',
+      title: 'New chat',
+      createdAt: NOW,
+      updatedAt: NOW
+    })
   })
 
   it('moves an updated chat to the top and keeps its title and createdAt', () => {
@@ -57,7 +40,7 @@ describe('upsertChat', () => {
     lib = upsertChat(lib, { id: 'b', turns: [u('second')] }, 2)
     lib = upsertChat(lib, { id: 'a', turns: [u('changed'), a('x')] }, 3)
     expect(lib.chats.map((c) => c.id)).toEqual(['a', 'b'])
-    expect(lib.chats[0]).toMatchObject({ title: 'first', createdAt: 1, updatedAt: 3 })
+    expect(lib.chats[0]).toMatchObject({ title: 'New chat', createdAt: 1, updatedAt: 3 })
     expect(lib.chats[0]?.turns).toHaveLength(2)
   })
 
@@ -178,7 +161,7 @@ describe('migrateV1', () => {
       { version: 1, updatedAt: 7, turns: [u('legacy'), a('r')] },
       'm'
     )
-    expect(lib.chats[0]).toMatchObject({ id: 'm', title: 'legacy', updatedAt: 7 })
+    expect(lib.chats[0]).toMatchObject({ id: 'm', title: 'New chat', updatedAt: 7 })
   })
 
   it('defaults a missing timestamp to 0', () => {
@@ -237,7 +220,8 @@ describe('searchChats', () => {
     3
   )
 
-  it('finds chats by content and ranks title hits higher', () => {
+  it('finds chats by content and ranks Desktop title hits higher', () => {
+    lib = renameChat(lib, { id: 'trip', title: 'Lisbon plan' }, 4)
     const hits = searchChats(lib, 'lisbon')
     expect(hits.map((h) => h.id)).toEqual(['trip', 'trip2'])
   })

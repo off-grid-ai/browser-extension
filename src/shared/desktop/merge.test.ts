@@ -10,17 +10,11 @@ import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from '../chat/
 import type { DesktopConversation } from './link'
 import {
   capChats,
-  deletedOnDesktop,
   isConversationOrigin,
   mergeLibrary,
   parseConversation,
-  parseDeleted,
-  planSync,
-  rememberDeleted,
   toDesktopConversation,
-  trimTurns,
-  withoutDeleted,
-  type DeletedChats
+  trimTurns
 } from './merge'
 
 const turns: PersistedTurn[] = [
@@ -121,18 +115,6 @@ describe('mergeLibrary', () => {
   })
 })
 
-describe('planSync', () => {
-  it('keeps a chat deleted while the desktop list was on its way out of everything', () => {
-    // The panel read the library, then the chat was deleted before the desktop answered.
-    const local = lib(chat('gone', 9), chat('kept', 2))
-    const theirs = [remote('gone', 3), remote('kept', 1)]
-    const deleted = rememberDeleted(parseDeleted(undefined), ['gone'], true)
-    const plan = planSync(local, theirs, { deleted })
-    expect(plan.library.chats.map((c) => c.id)).toEqual(['kept'])
-    expect(plan.push).toEqual([])
-  })
-})
-
 describe('capChats', () => {
   it('stops at the character budget but always keeps the newest', () => {
     const big = (id: string): { id: string; turns: PersistedTurn[] } => ({
@@ -195,85 +177,5 @@ describe('toDesktopConversation sends the desktop text, not the display details'
       { role: 'user', content: 'q' },
       { role: 'assistant', content: 'a' }
     ])
-  })
-})
-
-describe('deleted chats (audit row 11)', () => {
-  const none = parseDeleted(undefined)
-  // What storage.local hands back: the record goes through structured clone, as JSON does here.
-  const stored = (d: DeletedChats): DeletedChats => parseDeleted(JSON.parse(JSON.stringify(d)))
-  // One sync pass as the worker runs it: drop deleted chats from the desktop's list, then merge.
-  const sync = (local: ChatLibrary, desktop: DesktopConversation[], d: DeletedChats) =>
-    mergeLibrary(local, withoutDeleted(desktop, d)).library.chats.map((c) => c.id)
-
-  it('a chat deleted here does not come back when the desktop still lists it', () => {
-    const desktop = [remote('kept', 5), remote('gone', 9)]
-    expect(sync(lib(chat('kept', 5)), desktop, none)).toEqual(['gone', 'kept'])
-
-    const d = stored(rememberDeleted(none, ['gone'], true))
-    expect(sync(lib(chat('kept', 5)), desktop, d)).toEqual(['kept'])
-  })
-
-  it('a delete made while unpaired waits for the next connection, then clears', () => {
-    let d = stored(rememberDeleted(none, ['offline-1'], true))
-    d = stored(rememberDeleted(d, ['offline-2'], true))
-    expect(d.pending).toEqual(['offline-2', 'offline-1'])
-
-    // Next connection: one delete reaches the desktop, the other fails and stays queued.
-    d = stored(deletedOnDesktop(d, ['offline-1']))
-    expect(d.pending).toEqual(['offline-2'])
-    // Still hidden after the desktop confirms, so a stale list cannot restore either one.
-    expect(d.hidden).toEqual(['offline-2', 'offline-1'])
-    expect(sync(EMPTY_LIBRARY, [remote('offline-1', 1), remote('offline-2', 2)], d)).toEqual([])
-
-    d = stored(deletedOnDesktop(d, ['offline-2']))
-    expect(d.pending).toEqual([])
-  })
-
-  it('delete all hides chats here without queuing them for the desktop', () => {
-    const d = rememberDeleted(none, ['a', 'b'], false)
-    expect(d).toEqual({ hidden: ['a', 'b'], pending: [] })
-    expect(sync(EMPTY_LIBRARY, [remote('a', 1), remote('b', 2), remote('c', 3)], d)).toEqual(['c'])
-  })
-
-  it('deleting the same chat twice records it once, newest first', () => {
-    let d = rememberDeleted(none, ['a'], true)
-    d = rememberDeleted(d, ['b'], true)
-    d = rememberDeleted(d, ['a'], true)
-    expect(d).toEqual({ hidden: ['a', 'b'], pending: ['a', 'b'] })
-  })
-
-  it('keeps the newest thousand deletes', () => {
-    let d = none
-    for (let i = 0; i < 1005; i++) {
-      d = rememberDeleted(d, [`c${i}`], true)
-    }
-    expect(d.hidden).toHaveLength(1000)
-    expect(d.hidden[0]).toBe('c1004')
-    expect(d.hidden).not.toContain('c4')
-    expect(d.pending).toHaveLength(1000)
-  })
-
-  it('reads a missing or damaged record as nothing deleted', () => {
-    expect(parseDeleted(undefined)).toEqual({ hidden: [], pending: [] })
-    expect(parseDeleted('junk')).toEqual({ hidden: [], pending: [] })
-    expect(parseDeleted({ hidden: ['a', 2, null], pending: 'b' })).toEqual({
-      hidden: ['a'],
-      pending: []
-    })
-  })
-
-  it('leaves desktop entries without a string id to the merge to judge', () => {
-    const d = rememberDeleted(none, ['1'], true)
-    const odd = [{ id: 1 }, { title: 'no id' }] as unknown as DesktopConversation[]
-    expect(withoutDeleted(odd, d)).toEqual(odd)
-  })
-
-  it('does not modify its inputs', () => {
-    const d = rememberDeleted(none, ['a'], true)
-    const snapshot = JSON.stringify(d)
-    rememberDeleted(d, ['b'], true)
-    deletedOnDesktop(d, ['a'])
-    expect(JSON.stringify(d)).toBe(snapshot)
   })
 })

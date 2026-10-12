@@ -1,12 +1,4 @@
-// The chat library — every saved conversation, the pure half.
-//
-// v1 stored exactly one conversation, so "New chat" destroyed the previous one. A chat
-// surface people return to needs the opposite: every conversation kept, listed newest first,
-// reopenable, deletable. This module owns the rules (titles, ordering, caps, validation,
-// search); src/sidepanel/library-store.ts is the browser.storage shell around it.
-//
-// Still extension-local. The gateway has no conversation endpoints (docs/GATEWAY_CHATS.md);
-// when the desktop grows them, this shape is what gets synced.
+// The bounded browser display cache. Desktop owns saved transcripts and titles.
 
 import { fromPersisted, MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from './persisted'
 
@@ -27,7 +19,7 @@ export interface ChatLibrary {
 
 export const EMPTY_LIBRARY: ChatLibrary = { version: 2, chats: [] }
 
-/** Most chats kept. The oldest fall off, like any chat app's retention window. */
+/** Display cache cap. Evicts only browser copies; Desktop retains its chats. */
 export const MAX_CHATS = 100
 
 /**
@@ -38,18 +30,6 @@ export const MAX_CHATS = 100
  * overhead is counted.
  */
 export const MAX_LIBRARY_CHARS = 3_000_000
-
-const TITLE_CHARS = 48
-
-/** A title from the first question, the way every chat app names a conversation. */
-export function deriveTitle(turns: readonly PersistedTurn[]): string {
-  const first = turns.find((t) => t.role === 'user')?.content ?? ''
-  const line = first.replace(/\s+/g, ' ').trim()
-  if (!line) {
-    return 'New chat'
-  }
-  return line.length > TITLE_CHARS ? `${line.slice(0, TITLE_CHARS - 3).trimEnd()}...` : line
-}
 
 function trimTurns(turns: readonly PersistedTurn[]): PersistedTurn[] {
   return turns
@@ -86,8 +66,7 @@ function enforceCaps(chats: readonly StoredChat[]): StoredChat[] {
 /**
  * Save a conversation into the library.
  *
- * The title is fixed on first save and not re-derived, so a chat does not rename itself
- * under the user as it grows.
+ * Desktop supplies saved titles. New drafts use a temporary label until a pull returns.
  */
 export function upsertChat(
   library: ChatLibrary,
@@ -98,7 +77,7 @@ export function upsertChat(
   const turns = trimTurns(chat.turns)
   const saved: StoredChat = {
     id: chat.id,
-    title: existing?.title ?? deriveTitle(turns),
+    title: existing?.title ?? 'New chat',
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     turns

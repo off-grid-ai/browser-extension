@@ -13,17 +13,7 @@ import {
 import { fromPersisted, type PersistedTurn } from '../chat/persisted'
 import type { Exclusive } from '../storage/lock'
 import { type ConversationOrigin, type DesktopLink } from './link'
-import {
-  DELETED_KEY,
-  deletedOnDesktop,
-  ORIGINS_KEY,
-  parseDeleted,
-  planSync,
-  rememberDeleted,
-  toDesktopConversation,
-  withoutDeleted,
-  type DeletedChats
-} from './merge'
+import { ORIGINS_KEY, mergeLibrary, toDesktopConversation } from './merge'
 
 /** The lock every library change takes, in the worker and the panel alike. */
 export const LIBRARY_LOCK = 'offgrid.chat-library'
@@ -40,38 +30,29 @@ export type LibraryChange =
     }
   | { readonly kind: 'rename'; readonly id: string; readonly title: string; readonly at: number }
   | { readonly kind: 'remove'; readonly id: string }
-  /** Clears this browser only: the desktop keeps its copies, and they do not sync back here. */
+  /** Clears this browser only: the desktop keeps its copies, and a later pull can restore them. */
   | { readonly kind: 'clear' }
 
-interface LibraryState {
-  readonly library: ChatLibrary
-  readonly deleted: DeletedChats
-}
-
-/** A change applied to the library and the deleted list as they are now. Pure. */
-export function applyLibraryChange(state: LibraryState, change: LibraryChange): LibraryState {
-  const { library, deleted } = state
+/** Apply one cache change. Desktop deletion must succeed before remove is applied. */
+export function applyLibraryChange(library: ChatLibrary, change: LibraryChange): ChatLibrary {
   switch (change.kind) {
     case 'save':
-      return { library: upsertChat(library, change, change.at), deleted }
+      return upsertChat(library, change, change.at)
     case 'rename':
-      return { library: renameChat(library, change, change.at), deleted }
+      return renameChat(library, change, change.at)
     case 'remove':
-      // Remembered so a sync never brings it back, and queued to delete on the desktop.
-      return {
-        library: deleteChat(library, change.id),
-        deleted: rememberDeleted(deleted, [change.id], true)
-      }
+      return deleteChat(library, change.id)
     case 'clear':
-      return {
-        library: EMPTY_LIBRARY,
-        deleted: rememberDeleted(
-          deleted,
-          library.chats.map((c) => c.id),
-          false
-        )
-      }
+      return EMPTY_LIBRARY
   }
+}
+
+export const DELETE_CHAT_ERROR =
+  'Could not delete the chat from Off Grid AI Desktop. Your chat is still here.'
+
+/** The old key held both hidden chats and queued deletes. Never read or replay it. */
+export async function migrateChatCache(store: Pick<ChatStore, 'remove'>): Promise<void> {
+  await store.remove(['offgrid.chat-deleted.v1'])
 }
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
@@ -108,6 +89,7 @@ export function parseLibraryChange(raw: unknown): LibraryChange | null {
 export interface ChatStore {
   get(keys: string[]): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
+  remove(keys: string[]): Promise<void>
 }
 
 interface ChatSyncDeps {
@@ -135,19 +117,19 @@ interface ChatSync {
 
 export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync {
   const read = async () => {
-    const stored = await store.get([LIBRARY_KEY, ORIGINS_KEY, DELETED_KEY])
+    await migrateChatCache(store)
+    const stored = await store.get([LIBRARY_KEY, ORIGINS_KEY])
     return {
       library: parseLibrary(stored[LIBRARY_KEY]),
-      origins: (stored[ORIGINS_KEY] as Record<string, ConversationOrigin> | undefined) ?? {},
-      deleted: parseDeleted(stored[DELETED_KEY])
+      origins: (stored[ORIGINS_KEY] as Record<string, ConversationOrigin> | undefined) ?? {}
     }
   }
 
   /** The chat as stored now, unless it was deleted here. Never an older copy. */
   const send = (id: string) =>
     lock(sendLock(id), async () => {
-      const { library, origins, deleted } = await read()
-      const chat = withoutDeleted(library.chats, deleted).find((c) => c.id === id)
+      const { library, origins } = await read()
+      const chat = library.chats.find((c) => c.id === id)
       if (!chat) {
         return false
       }
@@ -158,65 +140,49 @@ export function createChatSync({ store, desktop, lock }: ChatSyncDeps): ChatSync
       return true
     })
 
-  /**
-   * Delete on the desktop what was deleted here, including while it was out of reach. Each delete
-   * takes the chat's send lock, so it lands after any upload of that chat already on its way and
-   * stays pending until then: an earlier upload can never bring the chat back on the desktop.
-   * Uploads after it read the deleted list and send nothing.
-   */
-  const settleDeletes = async () => {
-    const { deleted } = await read()
-    const results = await Promise.allSettled(
-      deleted.pending.map((id) => lock(sendLock(id), () => desktop.deleteConversation(id)))
-    )
-    const done = deleted.pending.filter((_, i) => results[i]!.status === 'fulfilled')
-    if (done.length) {
-      await lock(LIBRARY_LOCK, async () => {
-        const latest = (await read()).deleted
-        await store.set({ [DELETED_KEY]: deletedOnDesktop(latest, done) })
-      })
-    }
-  }
-
   const paired = async () => (await desktop.state()).paired
 
   return {
     change: (change) =>
       lock(LIBRARY_LOCK, async () => {
-        const next = applyLibraryChange(await read(), change)
-        await store.set({ [LIBRARY_KEY]: next.library, [DELETED_KEY]: next.deleted })
-        return next.library
+        const { library } = await read()
+        if (change.kind === 'remove') {
+          try {
+            await lock(sendLock(change.id), () => desktop.deleteConversation(change.id))
+          } catch {
+            throw new Error(DELETE_CHAT_ERROR)
+          }
+        }
+        const next = applyLibraryChange(library, change)
+        await store.set({ [LIBRARY_KEY]: next })
+        return next
       }),
 
     async share(change) {
-      if (change.kind === 'clear' || change.kind === 'save' || !(await paired())) {
+      if (
+        change.kind === 'clear' ||
+        change.kind === 'save' ||
+        change.kind === 'remove' ||
+        !(await paired())
+      ) {
         return false
-      }
-      if (change.kind === 'remove') {
-        await settleDeletes()
-        return true
       }
       return send(change.id)
     },
 
-    async pull() {
-      if (!(await paired())) {
-        const { library, origins } = await read()
-        return { library, origins }
-      }
-      await settleDeletes()
-      const fetched = await desktop.listConversations()
-      // Planned against the library as it is once the desktop answered, under the lock, so a
-      // save or delete made meanwhile is part of what is written.
-      const synced = await lock(LIBRARY_LOCK, async () => {
+    pull: () =>
+      lock(LIBRARY_LOCK, async () => {
         const local = await read()
-        const plan = planSync(local.library, fetched, local)
-        const origins = { ...local.origins, ...plan.origins }
-        await store.set({ [LIBRARY_KEY]: plan.library, [ORIGINS_KEY]: origins })
-        return { plan, origins }
+        if (!(await paired())) {
+          return local
+        }
+        // Keep the fetch and cache write in order with a live delete. A stale list must
+        // not restore a chat after Desktop has confirmed its deletion.
+        const fetched = await desktop.listConversations()
+        const merged = mergeLibrary(local.library, fetched)
+        const origins = { ...local.origins, ...merged.origins }
+        await store.set({ [LIBRARY_KEY]: merged.library, [ORIGINS_KEY]: origins })
+        return { library: merged.library, origins }
       })
-      // Desktop already stores generated turns. Browser-only development chats stay in this cache.
-      return { library: synced.plan.library, origins: synced.origins }
-    }
   }
 }

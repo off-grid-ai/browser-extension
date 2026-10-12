@@ -21,7 +21,7 @@ import {
   loadLibrary,
   onLibrarySynced,
   pullFromDesktop,
-  removeAllChats,
+  clearChatCache,
   removeChat,
   retitleChat,
   saveChat,
@@ -60,7 +60,7 @@ export interface UseChat extends ChatState {
   openChat(id: string): void
   deleteChat(id: string): void
   renameChat(id: string, title: string): void
-  deleteAllChats(): void
+  clearCache(): void
   /** This tab's queued messages (composer-keys.ts). */
   readonly queue: readonly Queued[]
   enqueue(text: string, now?: boolean): void
@@ -85,7 +85,7 @@ function useSession(sessions: ChatSessions, tab: string) {
   return session
 }
 
-export function useChat(): UseChat {
+export function useChat(report: (message: string) => void): UseChat {
   const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
   const [loaded, setLoaded] = useState(false)
   const [origins, setOrigins] = useState<ChatOrigins>({})
@@ -279,22 +279,25 @@ export function useChat(): UseChat {
 
   const deleteChat = useCallback(
     (id: string) => {
-      if (id === current.current.chatId) {
-        newChat()
-      }
-      void removeChat(id).then(setLibrary)
+      void removeChat(id)
+        .then((next) => {
+          setLibrary(next)
+          if (id === current.current.chatId) {
+            newChat()
+          }
+        })
+        .catch((error: Error) => report(error.message))
     },
-    [newChat]
+    [newChat, report]
   )
 
   const renameChat = useCallback((id: string, title: string) => {
     void retitleChat(id, title).then(setLibrary)
   }, [])
 
-  const deleteAllChats = useCallback(() => {
-    newChat()
-    void removeAllChats().then(setLibrary)
-  }, [newChat])
+  const clearCache = useCallback(() => {
+    void clearChatCache().then(setLibrary)
+  }, [])
 
   const enqueue = useCallback(
     (text: string, now?: boolean) => sessions.enqueue(tab, text, now),
@@ -329,6 +332,6 @@ export function useChat(): UseChat {
     openChat,
     deleteChat,
     renameChat,
-    deleteAllChats
+    clearCache
   }
 }

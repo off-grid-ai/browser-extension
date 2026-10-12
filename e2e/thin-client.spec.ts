@@ -64,6 +64,20 @@ test.describe('Desktop-owned run lifetime', () => {
       .toContain('Keep this run through reload')
   })
 
+  test('history shows the raw title returned by Desktop', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const panel = await openPairedPanel(context)
+    const prompt = 'x'.repeat(70)
+    await send(panel, prompt)
+    await expect(panel.getByText('Hello from the stub')).toBeVisible()
+    await panel.getByRole('button', { name: 'Chat history' }).click()
+    const drawer = panel.getByRole('dialog', { name: 'Chat history' })
+    await expect(
+      drawer.getByRole('button', { name: prompt.slice(0, 48), exact: true })
+    ).toBeVisible()
+    await expect(drawer.getByText(prompt.slice(0, 45) + '...', { exact: true })).toHaveCount(0)
+  })
+
   test('closing the panel leaves its Desktop run active and reopening shows the result', async () => {
     ;({ context, gateway } = await launch('ok'))
     gateway!.pace.chatDelayMs = 2500

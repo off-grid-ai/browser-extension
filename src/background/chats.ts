@@ -17,11 +17,16 @@ export function pullChats(): Promise<PullResult> {
   return sync.pull()
 }
 
-/** Apply the panel's change to the latest library, then tell the desktop. Fire and forget there:
- *  offline or unpaired is fine, and a delete waits for the next sync. */
+/** Delete waits for Desktop confirmation. Other changes use the existing sharing path. */
 export async function changeChats(change: LibraryChange): Promise<ChatLibrary> {
   const library = await sync.change(change)
   void sync.share(change).catch(() => false)
+  if (change.kind === 'save') {
+    return pullChats().then(
+      (pulled) => pulled.library,
+      () => library
+    )
+  }
   return library
 }
 

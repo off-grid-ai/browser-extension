@@ -562,7 +562,12 @@ test.describe('side panel chat', () => {
       0
     )
 
-    // Deletion reaches storage: it stays gone after reopening.
+    // Deletion reaches Desktop once. A later pull cannot restore it.
+    await expect
+      .poll(async () =>
+        (await gateway!.desktop.conversations()).some((chat) => chat.title === 'lisbon itinerary')
+      )
+      .toBe(false)
     await page.close()
     const reopened = await openPanel(context)
     await reopened.getByRole('button', { name: 'Chat history' }).click()

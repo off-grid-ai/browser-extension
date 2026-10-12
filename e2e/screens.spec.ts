@@ -195,8 +195,8 @@ test.describe('models and settings', () => {
     await expect(textTab).toBeFocused()
   })
 
-  test('Settings counts saved chats and offers no bulk delete', async () => {
-    // Bulk deletion was removed on purpose (3558c3b): chats are deleted one at a time from history.
+  test('Settings clears only the browser cache', async () => {
+    // Clear affects the display cache only. Desktop still owns the saved chats.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('textbox', { name: 'Message' }).fill('kept')
@@ -205,8 +205,17 @@ test.describe('models and settings', () => {
 
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'General' }).click()
-    await expect(page.getByText('2 saved in this browser', { exact: false })).toBeVisible()
+    await expect(page.getByText('2 cached in this browser', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Delete all' })).toHaveCount(0)
+    const desktopChats = await gateway!.desktop.conversations()
+    await expect(page.getByText("Clear this browser's copy.", { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(page.getByText('0 cached in this browser', { exact: false })).toBeVisible()
+    expect(await gateway!.desktop.conversations()).toEqual(desktopChats)
+    await page.close()
+    const reopened = await openPanel(context)
+    await reopened.getByRole('button', { name: 'Chat history' }).click()
+    await expect(reopened.getByRole('button', { name: 'kept', exact: true })).toBeVisible()
   })
   test('Settings switches between light, dark and system themes', async () => {
     ;({ context, gateway } = await launch('ok'))

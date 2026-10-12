@@ -68,7 +68,7 @@ export function createDesktopChat(options: DesktopChatOptions) {
     const history = storedHistory(input, prior)
     const conversation = (prior?.id === input.conversationId ? prior : undefined) ?? {
       id: input.conversationId,
-      title: input.prompt.slice(0, 48),
+      title: input.prompt.slice(0, 48) || 'Chat',
       createdAt: Date.now(),
       updatedAt: Date.now(),
       origin: 'browser' as const,

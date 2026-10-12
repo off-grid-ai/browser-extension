@@ -10,6 +10,8 @@
 //   General  panel behaviour and local data.
 //
 
+import { Trash } from '@phosphor-icons/react'
+import { IconButton } from './IconButton'
 import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
@@ -61,6 +63,7 @@ export interface SettingsScreenProps {
   readonly prefs: Prefs
   readonly onPrefs: (change: Partial<Prefs>) => void
   readonly chatCount: number
+  readonly onClearCache?: () => void
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -199,10 +202,15 @@ function GeneralSettings(props: SettingsScreenProps) {
       </Row>
       <SectionLabel>Data</SectionLabel>
       <Row
-        label="Chats on this device"
-        hint={`${props.chatCount} saved in this browser. When paired, they also sync to your selected Off Grid AI Desktop.`}
-        children={null}
-      />
+        label="Browser chat cache"
+        hint={`${props.chatCount} cached in this browser. Clear this browser's copy. Your chats stay in Off Grid AI Desktop.`}
+      >
+        {props.onClearCache && (
+          <IconButton label="Clear" onClick={props.onClearCache} disabled={props.chatCount === 0}>
+            <Trash size={16} />
+          </IconButton>
+        )}
+      </Row>
       <SectionLabel>Connection</SectionLabel>
       <label className="flex flex-col gap-2">
         <span className="text-h3 text-text-secondary">Desktop address</span>

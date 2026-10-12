@@ -80,7 +80,15 @@ function ChatPanel() {
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
-  const chat = useChat()
+  const chat = useChat(
+    useCallback(
+      (message) => {
+        setHistoryOpen(false)
+        setNotice(message)
+      },
+      [setNotice]
+    )
+  )
   const speech = useSpeech(prefs)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
   // Follow the stream while at the bottom; opening a chat or sending a message rejoins it.

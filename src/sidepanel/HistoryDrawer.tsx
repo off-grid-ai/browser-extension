@@ -78,7 +78,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         <div className="flex-1 overflow-y-auto px-1 pb-3">
           {props.library.chats.length === 0 && (
             <p className="px-2 py-3 text-meta text-text-muted">
-              No chats yet. Every conversation is kept here, on this device.
+              No cached chats. Your saved chats stay in Off Grid AI Desktop.
             </p>
           )}
           {sections.map((section) => (
