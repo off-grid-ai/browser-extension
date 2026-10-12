@@ -153,12 +153,14 @@ export function readyToSave(
     return { ok: false, reason: 'Give it a name.' }
   }
   const parsed = parseItem(item)
-  if (!parsed) {
+  // Any stored card opens, but a card saved here needs no number, its last four, or the full number.
+  const shortNumber = parsed?.kind === 'card' && parsed.number !== '' && parsed.number.length < 4
+  if (!parsed || shortNumber) {
     return {
       ok: false,
       reason:
         item.kind === 'card'
-          ? 'Check the card number (8-19 digits), expiry month (1-12), year (4 digits) and code.'
+          ? 'Check the card number (at least 4 digits, or leave it empty), expiry month (1-12), year (4 digits) and code.'
           : 'Some fields are not valid.'
     }
   }
