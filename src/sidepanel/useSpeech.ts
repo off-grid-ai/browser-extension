@@ -1,9 +1,9 @@
 // Read-aloud: ask the desktop's Kokoro voice for audio and play it. A shell (excluded from
-// coverage); markdown stripping happens in the worker, voice and speed come from prefs.
+// coverage); markdown stripping happens in the worker, voice settings come from Desktop.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SpeakResult } from '@shared/messaging/contracts'
-import type { Prefs } from '@shared/prefs/prefs'
+import type { VoiceSettings } from '@shared/bridge/settings'
 import { rpc } from './rpc'
 
 export interface Speech {
@@ -15,7 +15,7 @@ export interface Speech {
   readonly error: string | null
 }
 
-export function useSpeech(prefs: Prefs): Speech {
+export function useSpeech(settings: VoiceSettings | null | undefined): Speech {
   const [speaking, setSpeaking] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +46,7 @@ export function useSpeech(prefs: Prefs): Speech {
       void rpc<SpeakResult>({
         type: 'speak',
         text,
-        ...(prefs.voice ? { voice: prefs.voice } : {})
+        ...(settings?.voice ? { voice: settings.voice } : {})
       }).then((result) => {
         if (ticket !== request.current) {
           return
@@ -58,13 +58,13 @@ export function useSpeech(prefs: Prefs): Speech {
           return
         }
         const player = new Audio(result.value)
-        player.playbackRate = prefs.speechRate
+        player.playbackRate = settings?.speed ?? 1
         player.onended = () => setSpeaking((current) => (current === key ? null : current))
         audio.current = player
         void player.play().catch(() => setSpeaking(null))
       })
     },
-    [speaking, stop, prefs.voice, prefs.speechRate]
+    [speaking, stop, settings?.voice, settings?.speed]
   )
 
   return { speaking, loading, toggle, stop, error }

@@ -471,10 +471,15 @@ describe('BridgeLink against the real bridge service', () => {
 
   it('reads and changes the desktop settings over the sealed link', async () => {
     const w = await paired()
-    expect(await w.link.settings('voice')).toEqual({ ttsEnabled: true, voice: 'af_heart' })
-    expect(await w.link.setSettings('voice', { voice: 'bm_george' })).toEqual({
+    expect(await w.link.settings('voice')).toEqual({
       ttsEnabled: true,
-      voice: 'bm_george'
+      voice: 'af_heart',
+      speed: 1
+    })
+    expect(await w.link.setSettings('voice', { voice: 'bm_george', speed: 1.5 })).toEqual({
+      ttsEnabled: true,
+      voice: 'bm_george',
+      speed: 1.5
     })
     await expect(w.link.setSettings('voice', { voice: 'not a voice' })).rejects.toThrow()
   })

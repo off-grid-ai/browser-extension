@@ -144,20 +144,20 @@ test.describe('models and settings', () => {
     await expect.poll(() => gateway?.management.settings.kvCacheType).toBe('q8_0')
   })
 
-  test('Settings voice tab lists desktop voices and stores the choice locally', async () => {
+  test('Settings voice tab shows and saves Desktop voice settings', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await page.getByRole('combobox', { name: 'Voice', exact: true }).selectOption('bm_george')
+    await expect(page.getByRole('slider', { name: 'Playback speed' })).toHaveValue('1')
+    await page.getByRole('combobox', { name: 'Desktop voice' }).selectOption('bm_george')
     await page.screenshot({ path: 'e2e/screenshots/settings-voice.png' })
 
+    // The choice lives in Desktop, so a reloaded panel reads it back from there.
     await page.reload()
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await expect(page.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue(
-      'bm_george'
-    )
+    await expect(page.getByRole('combobox', { name: 'Desktop voice' })).toHaveValue('bm_george')
   })
 
   test('Settings tabs work from the keyboard alone', async () => {

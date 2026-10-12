@@ -1,7 +1,7 @@
 // Composes the panel surfaces; pure helpers own the decisions.
 
 import { ArrowDown } from '@phosphor-icons/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
@@ -16,7 +16,7 @@ import { PanelNav, PanelNavContext } from './PanelNav'
 import { Mark } from '@/ui/Mark'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
-import { useChat, type Message } from './useChat'
+import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
@@ -26,6 +26,7 @@ import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
 import { useSpeech } from './useSpeech'
+import { useDesktopSettings } from './useDesktopSettings'
 import { modeRequest, useSubmit } from './useSubmit'
 import { useFollowBottom } from './useFollowBottom'
 import { queueNeedsAction } from './chat-queue'
@@ -89,7 +90,8 @@ function ChatPanel() {
       [setNotice]
     )
   )
-  const speech = useSpeech(prefs)
+  const voice = useDesktopSettings('voice')
+  const speech = useSpeech(voice.value)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
   // Follow the stream while at the bottom; opening a chat or sending a message rejoins it.
   const asked = chat.messages.filter((m) => m.role === 'user').length
@@ -101,7 +103,6 @@ function ChatPanel() {
     }
   }, [speech.error, setNotice])
 
-  useAutoRead(chat, prefs.autoRead, speech.toggle)
   useSendQueued(chat, gateway, (text) => submit({ text, ...modeRequest(composerMode) }))
   // Stop means stop: what is queued waits for the next send.
   const stopTurn = () => {
@@ -233,7 +234,8 @@ function ChatPanel() {
               onVersion={chat.showVersion}
               onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(rerunMode()) })}
               speechFor={(message, key) =>
-                gateway.features.speech
+                // Desktop's Voice tab decides whether answers can be read aloud.
+                gateway.features.speech && voice.value?.ttsEnabled !== false
                   ? {
                       speaking: speech.speaking === key,
                       toggle: () => speech.toggle(key, message.content)
@@ -304,20 +306,4 @@ function ChatPanel() {
       </main>
     </PanelNavContext.Provider>
   )
-}
-
-/** Speak each answer as it finishes, when the user turned that on. */
-function useAutoRead(
-  chat: { busy: boolean; messages: readonly Message[]; chatId: string | null },
-  enabled: boolean,
-  speak: (key: string, text: string) => void
-) {
-  const wasBusy = useRef(false)
-  useEffect(() => {
-    const last = chat.messages.at(-1)
-    if (enabled && wasBusy.current && !chat.busy && last?.role === 'assistant' && last.content) {
-      speak(`${chat.chatId ?? ''}:${chat.messages.length - 1}`, last.content)
-    }
-    wasBusy.current = chat.busy
-  }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
 }

@@ -17,9 +17,6 @@ describe('parsePrefs', () => {
         showGenerationDetails: true
       })
     ).toEqual({
-      voice: 'af_heart',
-      autoRead: true,
-      speechRate: 1.25,
       enterToSend: false,
       theme: 'light',
       showGenerationDetails: true
@@ -46,12 +43,7 @@ describe('parsePrefs', () => {
 
 describe('updatePrefs', () => {
   it('merges a change', () => {
-    expect(updatePrefs(DEFAULT_PREFS, { autoRead: true }).autoRead).toBe(true)
-  })
-
-  it('clears a voice', () => {
-    const withVoice = updatePrefs(DEFAULT_PREFS, { voice: 'af_heart' })
-    expect('voice' in updatePrefs(withVoice, { voice: '' })).toBe(false)
+    expect(updatePrefs(DEFAULT_PREFS, { enterToSend: false }).enterToSend).toBe(false)
   })
 })
 

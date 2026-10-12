@@ -2,8 +2,7 @@
 //
 //   Text     the desktop's runtime settings, read and written over the paired bridge. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
-//   Voice    read-aloud voice and speed (voice list from sealed audio.voices).
-//   Image, Transcription, Tasks, Tools, Connectors, and the desktop half of Voice: the
+//   Voice, Image, Transcription, Tasks, Tools, Connectors: the
 //            desktop's own settings over the paired link (MediaSettings, TasksSettings,
 //            ToolsSettings).
 //   Desktop  the private link to Off Grid AI Desktop.
@@ -16,7 +15,7 @@ import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
-import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import { type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -24,7 +23,7 @@ import { TasksSettings } from './TasksSettings'
 import { RemoteSettings } from './RemoteSettings'
 import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
 import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
-import { PillTabs, Row, Screen, SectionLabel, Select, Spinner, TabPanel, Toggle } from './ui'
+import { PillTabs, Row, Screen, SectionLabel, Select, TabPanel, Toggle } from './ui'
 
 // The desktop's tabs, in its order, then this panel's own.
 type Tab =
@@ -84,7 +83,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       </div>
       <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
-        {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'voice' && <VoiceSettings />}
         {tab === 'image' && <ImageSettings />}
         {tab === 'transcription' && <TranscriptionSettings />}
         {tab === 'remote' && <RemoteSettings />}
@@ -98,47 +97,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   )
 }
 
-function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) => void }) {
+function VoiceSettings() {
   const [voices, setVoices] = useState<string[] | null>(null)
   useEffect(() => {
     void rpc<VoicesResult>({ type: 'voices' }).then((r) => setVoices(r?.ok ? r.value : []))
   }, [])
-  return (
-    <>
-      <SectionLabel>Read aloud</SectionLabel>
-      <Row label="Voice" hint="Kokoro, running on your selected desktop">
-        {voices === null ? (
-          <Spinner />
-        ) : (
-          <Select
-            label="Voice"
-            value={props.prefs.voice ?? ''}
-            options={[
-              { value: '', label: 'Desktop default' },
-              ...voices.map((v) => ({ value: v, label: v }))
-            ]}
-            onChange={(v) => props.onPrefs({ voice: v })}
-          />
-        )}
-      </Row>
-      <Row label="Speed">
-        <Select
-          label="Speed"
-          value={props.prefs.speechRate}
-          options={SPEECH_RATES.map((r) => ({ value: r, label: `${r}x` }))}
-          onChange={(v) => props.onPrefs({ speechRate: v })}
-        />
-      </Row>
-      <Row label="Read answers automatically" hint="Speaks each answer when it finishes">
-        <Toggle
-          label="Read answers automatically"
-          checked={props.prefs.autoRead}
-          onChange={(v) => props.onPrefs({ autoRead: v })}
-        />
-      </Row>
-      <DesktopVoiceSettings voices={voices ?? []} />
-    </>
-  )
+  return <DesktopVoiceSettings voices={voices ?? []} />
 }
 
 function GeneralSettings(props: SettingsScreenProps) {

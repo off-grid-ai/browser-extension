@@ -11,7 +11,12 @@ export function usePrefs(): [Prefs, (change: Partial<Prefs>) => void] {
   useEffect(() => {
     void browser.storage.local
       .get(PREFS_KEY)
-      .then((stored) => setPrefs(parsePrefs(stored[PREFS_KEY])))
+      .then(async (stored) => {
+        const next = parsePrefs(stored[PREFS_KEY])
+        setPrefs(next)
+        // Remove obsolete Desktop voice preferences from the stored panel preferences.
+        await browser.storage.local.set({ [PREFS_KEY]: next })
+      })
       .catch(() => undefined)
     const onChange = (changes: Record<string, browser.Storage.StorageChange>) => {
       if (changes[PREFS_KEY]) {

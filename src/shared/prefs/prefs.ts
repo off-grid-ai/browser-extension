@@ -21,12 +21,6 @@ export function resolveTheme(mode: ThemeMode, systemDark: boolean): 'light' | 'd
 export interface Prefs {
   /** Private address of this desktop. Absent keeps the local gateway default. */
   readonly desktopAddress?: string
-  /** Kokoro voice id for read-aloud. Undefined = the desktop's default. */
-  readonly voice?: string
-  /** Speak each answer when it finishes. */
-  readonly autoRead: boolean
-  /** Playback speed for read-aloud. */
-  readonly speechRate: number
   /** Send on Enter (Shift+Enter for a newline) vs. Ctrl/Cmd+Enter. */
   readonly enterToSend: boolean
   /** Use the built-in demo desktop when Off Grid AI Desktop is not reachable. */
@@ -36,14 +30,10 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  autoRead: false,
-  speechRate: 1,
   enterToSend: true,
   theme: 'system',
   showGenerationDetails: false
 }
-
-export const SPEECH_RATES = [0.75, 1, 1.25, 1.5] as const
 
 /** Validate stored prefs field by field; anything malformed falls back to its default. */
 export function parsePrefs(raw: unknown): Prefs {
@@ -51,24 +41,18 @@ export function parsePrefs(raw: unknown): Prefs {
     return DEFAULT_PREFS
   }
   const r = raw as Record<string, unknown>
-  const voice = typeof r.voice === 'string' && r.voice ? r.voice : undefined
   const desktopAddress = desktopEndpoint(r.desktopAddress)
   return {
-    autoRead: typeof r.autoRead === 'boolean' ? r.autoRead : DEFAULT_PREFS.autoRead,
-    speechRate: (SPEECH_RATES as readonly unknown[]).includes(r.speechRate)
-      ? (r.speechRate as number)
-      : DEFAULT_PREFS.speechRate,
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
     showGenerationDetails: r.showGenerationDetails === true,
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)
       : DEFAULT_PREFS.theme,
-    ...(voice ? { voice } : {}),
     ...(desktopAddress ? { desktopAddress } : {})
   }
 }
 
-/** Apply a change, dropping `voice` when it is cleared rather than storing an empty one. */
+/** Apply a change, keeping only extension preferences. */
 export function updatePrefs(prefs: Prefs, change: Partial<Prefs>): Prefs {
   return parsePrefs({ ...prefs, ...change })
 }

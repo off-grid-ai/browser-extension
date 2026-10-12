@@ -159,7 +159,7 @@ function initial(): SettingsBySection {
         { code: 'hi', label: 'Hindi' }
       ]
     },
-    voice: { ttsEnabled: true, voice: 'af_heart' }
+    voice: { ttsEnabled: true, voice: 'af_heart', speed: 1 }
   }
 }
 
