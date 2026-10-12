@@ -1,4 +1,8 @@
-import { MESSAGE_SOURCE, type InventoryResult } from '../src/shared/messaging/contracts'
+import {
+  MESSAGE_SOURCE,
+  type Envelope,
+  type InventoryResult
+} from '../src/shared/messaging/contracts'
 import { validateInventory } from '../src/shared/bridge/media-validation'
 import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -44,8 +48,12 @@ test.beforeAll(async () => {
   // A fresh browser profile unless an explicit synthetic profile is supplied.
   ;({ context } = await launch(null, { grantAllSites: true, profileDir: PROFILE }))
   panel = await openPanel(context)
-  if (process.env.OFFGRID_REAL_DESKTOP_URL) {
-    await panel.getByRole('tab', { name: 'General' }).click()
+  // A kept synthetic profile already paired with this Desktop opens on chat, its address saved.
+  const chat = panel.getByRole('textbox', { name: 'Message' })
+  const general = panel.getByRole('tab', { name: 'General' })
+  await expect(chat.or(general).first()).toBeVisible({ timeout: 30_000 })
+  if (process.env.OFFGRID_REAL_DESKTOP_URL && !(await chat.isVisible())) {
+    await general.click()
     await panel.getByLabel('Desktop address').fill(`${DESKTOP}/v1`)
     await panel.getByRole('button', { name: 'Save address' }).click()
     await expect(
@@ -96,10 +104,12 @@ test('every Settings tab reads the real desktop, with nothing failing to load', 
   // Tasks: the desktop's own pickers, filled from its store.
   await screen.getByRole('tab', { name: 'Tasks' }).click()
   await expect(screen.getByLabel('Web Use browser')).toBeVisible()
-  // A picker when a Computer Use model is installed, otherwise the way to get one.
+  // The picker always shows Desktop's grounding choices; its hint says they are shared, or,
+  // with no Computer Use model installed, the way to get one.
+  await expect(screen.getByLabel('Grounding specialist model')).toBeVisible()
   await expect(
     screen
-      .getByLabel('Grounding specialist model')
+      .getByText('Web Use and Computer Use share this model')
       .or(screen.getByText('Install a Computer Use model in Models first'))
   ).toBeVisible()
   // Tools: the desktop's tool list.
@@ -109,12 +119,15 @@ test('every Settings tab reads the real desktop, with nothing failing to load', 
 })
 
 test('Models shows what the desktop has installed, with its active model', async () => {
+  // The worker answers in the same envelope it is asked in, as the panel's rpc unwraps it.
   const response = await panel.evaluate(
     async (source) =>
-      (await chrome.runtime.sendMessage({
-        source,
-        payload: { type: 'models.inventory' }
-      })) as InventoryResult | null,
+      (
+        (await chrome.runtime.sendMessage({
+          source,
+          payload: { type: 'models.inventory' }
+        })) as Envelope<InventoryResult> | undefined
+      )?.payload ?? null,
     MESSAGE_SOURCE
   )
   expect(response?.ok).toBe(true)
@@ -122,7 +135,11 @@ test('Models shows what the desktop has installed, with its active model', async
   const installed = validateInventory(response.value).installed
   expect(installed.length).toBeGreaterThan(0)
   await panel.getByRole('button', { name: 'Chat history' }).click()
-  await panel.getByRole('button', { name: 'Models', exact: true }).click()
+  // The drawer's entry; the panel nav also has a Models shortcut since 357775a.
+  await panel
+    .getByRole('dialog', { name: 'Chat history' })
+    .getByRole('button', { name: 'Models', exact: true })
+    .click()
   const screen = panel.getByRole('region', { name: 'Models' })
   await expect(screen.getByRole('listitem').first()).toContainText('Active')
   // Every kind's tab loads from the desktop, and no model is listed twice or invented: the
