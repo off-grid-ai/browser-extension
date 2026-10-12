@@ -19,6 +19,12 @@ import { parseItem } from '../vault/items'
 import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
 import type { ChangeOutcome } from '../desktop/link'
 import type { VaultItem } from '../vault/types'
+import {
+  parseNewPassword,
+  parsePasswordFill,
+  type NewPasswordRequest,
+  type PasswordFillRequest
+} from '../autofill/requests'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
 
@@ -99,7 +105,7 @@ export type Request =
   /** Fill a saved item into the active tab. `isTrusted` is the click's, from extension UI. */
   | { readonly type: 'vault.fill'; readonly uuid: string; readonly isTrusted: boolean }
   /** Fill a generated password into the active tab's sign-up form. */
-  | { readonly type: 'vault.fillPassword'; readonly password: string; readonly isTrusted: boolean }
+  | PasswordFillRequest
   /**
    * Generate a password in the vault, fill the active tab's sign-up form with it, and save the
    * login: one click, so a task waiting on a new password needs only the user's approval.
@@ -118,11 +124,7 @@ export type Request =
       /** Picked from the in-field list: fill only the focused field's form. */
       readonly inField?: true
     }
-  | {
-      readonly type: 'autofill.newPassword'
-      readonly password: string
-      readonly isTrusted: boolean
-    }
+  | NewPasswordRequest
   | { readonly type: 'autofill.scan' }
   /** Does this chat model call tools? Probed once per model and cached. */
   | { readonly type: 'tools.probe'; readonly model: string }
@@ -179,8 +181,6 @@ const BARE_TYPES = new Set([
 type Fields = Record<string, unknown>
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
-const isSecret = (v: unknown): v is string =>
-  typeof v === 'string' && v.length > 0 && v.length <= 1024
 
 /** Settings fields a patch may carry, and the primitive type each must be. */
 /**
@@ -248,10 +248,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     isId(p.uuid) && typeof p.isTrusted === 'boolean'
       ? { type: 'vault.fill', uuid: p.uuid, isTrusted: p.isTrusted }
       : null,
-  'vault.fillPassword': (p) =>
-    isSecret(p.password) && typeof p.isTrusted === 'boolean'
-      ? { type: 'vault.fillPassword', password: p.password, isTrusted: p.isTrusted }
-      : null,
+  'vault.fillPassword': parsePasswordFill,
   'vault.fillNewLogin': (p) =>
     typeof p.isTrusted === 'boolean'
       ? { type: 'vault.fillNewLogin', isTrusted: p.isTrusted }
@@ -271,10 +268,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       ...(p.inField === true ? { inField: true as const } : {})
     }
   },
-  'autofill.newPassword': (p) =>
-    isSecret(p.password) && typeof p.isTrusted === 'boolean'
-      ? { type: 'autofill.newPassword', password: p.password, isTrusted: p.isTrusted }
-      : null,
+  'autofill.newPassword': parseNewPassword,
   'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
     typeof p.audio === 'string' && isAudioDataUrl(p.audio)

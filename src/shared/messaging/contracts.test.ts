@@ -228,14 +228,32 @@ describe('parseRequest — requests with fields', () => {
     })
     expect(parseRequest(envelope({ type: 'vault.fill', uuid: 'u' }))).toBeNull()
     expect(
-      parseRequest(envelope({ type: 'vault.fillPassword', password: 'pw', isTrusted: false }))
+      parseRequest(
+        envelope({
+          type: 'vault.fillPassword',
+          tabId: 7,
+          origin: 'https://shop.test',
+          password: 'pw',
+          isTrusted: false
+        })
+      )
     ).toEqual({
       type: 'vault.fillPassword',
+      tabId: 7,
+      origin: 'https://shop.test',
       password: 'pw',
       isTrusted: false
     })
     expect(
-      parseRequest(envelope({ type: 'vault.fillPassword', password: '', isTrusted: true }))
+      parseRequest(
+        envelope({
+          type: 'vault.fillPassword',
+          tabId: 7,
+          origin: 'https://shop.test',
+          password: '',
+          isTrusted: true
+        })
+      )
     ).toBeNull()
     // The hand-off's one-click vault fill carries only the click's isTrusted: no password
     // crosses from the panel, so none can be injected or read on the way.
@@ -249,11 +267,23 @@ describe('parseRequest — requests with fields', () => {
     ).toBeNull()
     expect(
       parseRequest(
-        envelope({ type: 'autofill.newPassword', password: 'x'.repeat(2000), isTrusted: true })
+        envelope({
+          type: 'autofill.newPassword',
+          origin: 'https://shop.test',
+          password: 'x'.repeat(2000),
+          isTrusted: true
+        })
       )
     ).toBeNull()
     expect(
-      parseRequest(envelope({ type: 'autofill.newPassword', password: 'pw', isTrusted: true }))
+      parseRequest(
+        envelope({
+          type: 'autofill.newPassword',
+          origin: 'https://shop.test',
+          password: 'pw',
+          isTrusted: true
+        })
+      )
     ).toMatchObject({
       password: 'pw'
     })

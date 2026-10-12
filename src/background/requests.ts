@@ -73,7 +73,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'chats.change': (r) => changeChats(r.change),
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),
-  'vault.fillPassword': (r) => fillPassword(r.password, r.isTrusted),
+  'vault.fillPassword': (r) =>
+    fillPassword(r.password, r.isTrusted, { tabId: r.tabId, origin: r.origin }),
   'vault.fillNewLogin': (r) => fillNewLogin(r.isTrusted),
   'vault.site': () => siteInfo(),
   speak: (r) => media.speak(speakableText(r.text), r.voice)

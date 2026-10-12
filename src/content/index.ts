@@ -70,7 +70,8 @@ const HANDLERS = {
   'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
     const outcome = fillNewPassword(document, req.password, {
       trigger: 'user-action',
-      isTrusted: req.isTrusted
+      isTrusted: req.isTrusted,
+      revealedFor: req.origin
     })
     // Who the new login is for, so the worker can save it; only after a fill the gate allowed.
     return outcome.ok ? { ...outcome, username: newLoginUsername(document) } : outcome

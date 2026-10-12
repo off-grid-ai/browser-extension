@@ -18,9 +18,10 @@ import { SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
 import { desktop } from './desktop'
-import { fillRefusalText, refusalText } from '@shared/vault/copy'
+import { refusalText } from '@shared/vault/copy'
 import { openPanel } from './panel'
 import { itemFor } from './vault'
+import { boundFill, type FillReply } from '@shared/autofill/bound-fill'
 
 interface Frame {
   readonly tabId: number
@@ -125,18 +126,26 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   if ('ok' in values) {
     return values
   }
-  const reply = (await browser.tabs.sendMessage(
-    frame.tabId,
-    envelope({ type: 'autofill.fill', isTrusted, origin: frame.origin, inField: true, ...values }),
-    { frameId: frame.frameId }
-  )) as { payload?: { ok: boolean; filled?: number; reason?: string } } | undefined
-  const r = reply?.payload
-  if (!r) {
-    return { ok: false, reason: 'The page did not answer.' }
-  }
-  return r.ok
-    ? { ok: true, filled: r.filled ?? 0 }
-    : { ok: false, reason: fillRefusalText(r.reason) }
+  return boundFill(
+    { tabId: frame.tabId, origin: frame.origin },
+    {
+      readUrl: async (tabId) => (await browser.tabs.get(tabId)).url,
+      send: async () => {
+        const reply = (await browser.tabs.sendMessage(
+          frame.tabId,
+          envelope({
+            type: 'autofill.fill',
+            isTrusted,
+            origin: frame.origin,
+            inField: true,
+            ...values
+          }),
+          { frameId: frame.frameId }
+        )) as { payload?: FillReply } | undefined
+        return reply?.payload ?? { ok: false, reason: 'no_fields' }
+      }
+    }
+  )
 }
 
 export async function handleInline(

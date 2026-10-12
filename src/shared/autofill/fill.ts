@@ -39,7 +39,12 @@ export interface FillOptions {
 }
 
 export type FillOutcome =
-  | { readonly ok: true; readonly filled: number; readonly formKind: DetectedForm['kind'] }
+  | {
+      readonly ok: true
+      readonly filled: number
+      readonly formKind: DetectedForm['kind']
+      readonly origin: string
+    }
   | { readonly ok: false; readonly reason: RefusalReason | 'no_matching_form' }
 
 type Planned = { readonly field: DetectedField; readonly value: string }
@@ -162,7 +167,12 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
   for (const f of choice.fields) {
     setInputValue(f.field.el, f.value)
   }
-  return { ok: true, filled: choice.fields.length, formKind: choice.form.kind }
+  return {
+    ok: true,
+    filled: choice.fields.length,
+    formKind: choice.form.kind,
+    origin: doc.location.origin
+  }
 }
 
 /** Fill a saved item (login, card, identity) into the best matching form. */

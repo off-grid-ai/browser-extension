@@ -56,7 +56,12 @@ describe('fillItem', () => {
     page(
       `<form><input name="email" autocomplete="username"><input type="password" autocomplete="current-password"></form>`
     )
-    expect(fillItem(document, login, user)).toEqual({ ok: true, filled: 2, formKind: 'login' })
+    expect(fillItem(document, login, user)).toEqual({
+      ok: true,
+      filled: 2,
+      formKind: 'login',
+      origin: location.origin
+    })
     expect(value('[name=email]')).toBe('demo@offgrid.test')
     expect(value('[type=password]')).toBe('correct-horse-battery')
   })
@@ -90,7 +95,12 @@ describe('fillItem', () => {
     page(
       `<form><input autocomplete="username" name="u"><input type="password" name="p" data-test="hidden"></form>`
     )
-    expect(fillItem(document, login, user)).toEqual({ ok: true, filled: 1, formKind: 'login' })
+    expect(fillItem(document, login, user)).toEqual({
+      ok: true,
+      filled: 1,
+      formKind: 'login',
+      origin: location.origin
+    })
     expect(value('[name=u]')).toBe('demo@offgrid.test')
     expect(value('[name=p]')).toBe('')
   })

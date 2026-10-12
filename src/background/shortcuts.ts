@@ -13,26 +13,36 @@ import { desktop } from './desktop'
 import { openPanel } from './panel'
 import { fillFromVault, fillPassword, siteInfo } from './vault'
 
-async function fillBestLogin(): Promise<void> {
-  const site = await siteInfo()
+async function fillBestLogin(tabId: number | undefined): Promise<void> {
+  if (tabId === undefined) {
+    return
+  }
+  const site = await siteInfo(tabId)
   if (!site.origin) {
     return
   }
   const found = await desktop.vault({ id: newRequestId(), type: 'match', origin: site.origin })
   const best = found.type === 'matches' ? found.entries[0] : undefined
   if (best) {
-    await fillFromVault(best.uuid, true)
+    await fillFromVault(best.uuid, true, tabId)
   }
 }
 
-async function generateAndFill(): Promise<void> {
+async function generateAndFill(tabId: number | undefined): Promise<void> {
+  if (tabId === undefined) {
+    return
+  }
+  const site = await siteInfo(tabId)
+  if (!site.origin) {
+    return
+  }
   const result = await desktop.vault({
     id: newRequestId(),
     type: 'generatePassword',
     spec: { mode: 'random', ...DEFAULT_RANDOM }
   })
   if (result.type === 'password') {
-    await fillPassword(result.password, true)
+    await fillPassword(result.password, true, { tabId, origin: site.origin })
   }
 }
 
@@ -41,9 +51,9 @@ export function registerShortcuts(): void {
     if (command === 'open-panel') {
       void openPanel(tab?.windowId)
     } else if (command === 'fill-login') {
-      void fillBestLogin()
+      void fillBestLogin(tab?.id)
     } else if (command === 'generate-password') {
-      void generateAndFill()
+      void generateAndFill(tab?.id)
     }
   })
 
@@ -65,11 +75,11 @@ export function registerShortcuts(): void {
       return
     }
     if (id === 'fill-login') {
-      void fillBestLogin()
+      void fillBestLogin(tab?.id)
       return
     }
     if (id === 'generate-password') {
-      void generateAndFill()
+      void generateAndFill(tab?.id)
       return
     }
     const prompt = promptFor(id, info.selectionText, Date.now())

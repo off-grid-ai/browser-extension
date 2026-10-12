@@ -13,6 +13,8 @@ import {
 } from '@shared/vault/generator-options'
 import { IconButton } from '../IconButton'
 import { rpc } from '../rpc'
+import { besideTab } from '../useActiveTab'
+import { originForRequest } from '@shared/autofill/origin'
 import { PillTabs, Row, Screen, Slider, TabPanel, Toggle } from '../ui'
 import { vaultCall } from './useVault'
 import { StrengthBar } from './VaultItemView'
@@ -77,8 +79,16 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
   }
 
   const fillHere = async (e: MouseEvent) => {
+    const tab = await besideTab()
+    const origin = originForRequest(tab?.url ?? '')
+    if (tab?.id === undefined || !origin) {
+      setNotice('This page cannot be filled.')
+      return
+    }
     const r = await rpc<FillResult>({
       type: 'vault.fillPassword',
+      tabId: tab.id,
+      origin,
       password,
       isTrusted: e.isTrusted
     })

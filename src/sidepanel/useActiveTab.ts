@@ -74,7 +74,7 @@ export function useActiveTab(onClosed: (tab: string) => void): ActiveTab | null 
 }
 
 /** The browser tab the panel sits beside, or undefined when it is a tab itself. */
-async function besideTab(): Promise<browser.Tabs.Tab | undefined> {
+export async function besideTab(): Promise<browser.Tabs.Tab | undefined> {
   const self = await browser.tabs.getCurrent()
   if (self) {
     const own = await browser.windows.get(self.windowId ?? -1)
