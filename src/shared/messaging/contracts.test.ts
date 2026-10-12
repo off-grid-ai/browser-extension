@@ -1,3 +1,4 @@
+import { MAX_MODEL_ID_CHARS, MAX_VOICE_ID_CHARS, MAX_SPEAK_TEXT_CHARS } from '../bridge/limits'
 import { describe, expect, it } from 'vitest'
 import { envelope, MESSAGE_SOURCE, parseRequest } from './contracts'
 
@@ -114,9 +115,10 @@ describe('parseRequest — requests with fields', () => {
       type: 'transcribe',
       audio: WEBM
     })
+    // Media format validation belongs to the shared bridge client, which returns a clear error.
     expect(
       parseRequest(envelope({ type: 'transcribe', audio: 'data:image/png;base64,AA' }))
-    ).toBeNull()
+    ).toEqual({ type: 'transcribe', audio: 'data:image/png;base64,AA' })
   })
 
   it('accepts speech text with an optional voice', () => {
@@ -131,15 +133,12 @@ describe('parseRequest — requests with fields', () => {
     })
   })
 
-  it.each([
-    { text: '' },
-    { text: '   ' },
-    { text: 3 },
-    { text: 'x'.repeat(20_000) },
-    { text: 'hi', voice: 5 }
-  ])('rejects speech %j', (fields) => {
-    expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
-  })
+  it.each([{ text: '' }, { text: '   ' }, { text: 3 }, { text: 'hi', voice: 5 }])(
+    'rejects speech %j',
+    (fields) => {
+      expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
+    }
+  )
 
   it.each(['agent.act', 'agent.snapshot'])('rejects removed request %s', (type) => {
     expect(parseRequest(envelope({ type, action: { tool: 'click', id: 3 } }))).toBeNull()
@@ -327,4 +326,13 @@ describe('envelope', () => {
     // Guards the pair together: a change to either side that breaks the other fails here.
     expect(parseRequest(envelope({ type: 'capture' }))).toEqual({ type: 'capture' })
   })
+})
+
+it('passes oversized media fields to the shared boundary so callers receive a refusal', () => {
+  const payloads = [
+    { type: 'models.activate', id: 'x'.repeat(MAX_MODEL_ID_CHARS + 1), kind: 'text' },
+    { type: 'speak', text: 'x'.repeat(MAX_SPEAK_TEXT_CHARS + 1) },
+    { type: 'speak', text: 'hi', voice: 'x'.repeat(MAX_VOICE_ID_CHARS + 1) }
+  ]
+  for (const payload of payloads) expect(parseRequest(envelope(payload))).toEqual(payload)
 })

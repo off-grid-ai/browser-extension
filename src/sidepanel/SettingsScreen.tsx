@@ -2,7 +2,7 @@
 //
 //   Text     the desktop's runtime settings, read and written over the paired bridge. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
-//   Voice    read-aloud voice and speed (voice list from /v1/audio/voices).
+//   Voice    read-aloud voice and speed (voice list from sealed audio.voices).
 //   Image, Transcription, Tasks, Tools, Connectors, and the desktop half of Voice: the
 //            desktop's own settings over the paired link (MediaSettings, TasksSettings,
 //            ToolsSettings).

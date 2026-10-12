@@ -1,3 +1,5 @@
+import { MESSAGE_SOURCE, type InventoryResult } from '../src/shared/messaging/contracts'
+import { validateInventory } from '../src/shared/bridge/media-validation'
 import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
@@ -107,7 +109,17 @@ test('every Settings tab reads the real desktop, with nothing failing to load', 
 })
 
 test('Models shows what the desktop has installed, with its active model', async () => {
-  const installed = (await desktopJson('/v1/models/installed')).installed as string[]
+  const response = await panel.evaluate(
+    async (source) =>
+      (await chrome.runtime.sendMessage({
+        source,
+        payload: { type: 'models.inventory' }
+      })) as InventoryResult | null,
+    MESSAGE_SOURCE
+  )
+  expect(response?.ok).toBe(true)
+  if (!response?.ok) throw new Error('Desktop inventory is unavailable.')
+  const installed = validateInventory(response.value).installed
   expect(installed.length).toBeGreaterThan(0)
   await panel.getByRole('button', { name: 'Chat history' }).click()
   await panel.getByRole('button', { name: 'Models', exact: true }).click()

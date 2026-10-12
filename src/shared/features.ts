@@ -1,4 +1,4 @@
-// Desktop owns active-model availability. Gateway entries supply media display data.
+// Desktop owns active-model availability and supplies sealed media display data.
 
 import type { TextSettings } from './bridge/settings'
 import { UPDATE_DESKTOP } from './desktop/settings-options'

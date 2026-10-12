@@ -1,8 +1,5 @@
 // Text display ranges and voice parsing. Text settings travel through the paired bridge.
 
-import { call, type GatewayResult } from './call'
-import { DEFAULT_GATEWAY, type Transport } from './client'
-
 export interface NumericSetting {
   readonly key: NumericKey
   readonly label: string
@@ -58,24 +55,3 @@ export const NUMERIC_SETTINGS: readonly NumericSetting[] = [
 ]
 
 export const KV_CACHE_TYPES = ['f16', 'q8_0', 'q4_0'] as const
-export function parseVoices(body: string): string[] {
-  const parsed = JSON.parse(body) as { voices?: unknown }
-  return Array.isArray(parsed.voices)
-    ? parsed.voices.filter((v): v is string => typeof v === 'string' && v.length > 0)
-    : []
-}
-
-export class SettingsClient {
-  constructor(
-    private readonly transport: Transport,
-    private readonly baseUrl: string = DEFAULT_GATEWAY
-  ) {}
-
-  voices(): Promise<GatewayResult<string[]>> {
-    return call(this.transport, {
-      url: `${this.baseUrl}/audio/voices`,
-      init: { method: 'GET' },
-      parse: parseVoices
-    })
-  }
-}

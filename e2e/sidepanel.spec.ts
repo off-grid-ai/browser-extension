@@ -36,7 +36,7 @@ test.describe('side panel chat', () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
 
-    // The model picker populates from GET /v1/models, which proves the probe round-tripped.
+    // The model picker uses sealed Desktop inventory and settings.
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
     // No status label in the header: the model picker is the sign the desktop answered.
     await expect(

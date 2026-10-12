@@ -1,5 +1,5 @@
 // One request, one parsed result, failures classified. Shared by every non-streaming client
-// (media, models, settings) so the "call, check status, parse, classify" sequence exists once.
+// used by the synthetic Desktop image fixture. Model and audio calls use the sealed link.
 
 import { classify, type ClassifiedError } from './errors'
 import type { Transport } from './client'
@@ -40,13 +40,5 @@ export async function call<T>(
     // A parse failure on a 2xx lands here too: the gateway answered with something we do
     // not understand, which classify() reports as unreachable-or-wrong rather than crashing.
     return { ok: false, error: classify({ error }) }
-  }
-}
-
-export function jsonPost(body: unknown): CallInit {
-  return {
-    method: 'POST',
-    body: JSON.stringify(body),
-    headers: { 'content-type': 'application/json' }
   }
 }

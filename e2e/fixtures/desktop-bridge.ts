@@ -1,3 +1,4 @@
+import { createDesktopMedia } from './desktop-media'
 // The desktop's extension bridge, for e2e: the REAL bridge service (shared verbatim with
 // Off Grid AI Desktop) on the stub gateway, with the demo desktop's data behind it. So the
 // suite pairs with real keys and real sealed calls; only the desktop's data and the user's
@@ -142,6 +143,7 @@ export async function createStubDesktopBridge(
       return bridge.approve
     },
     data: {
+      media: createDesktopMedia(management),
       chat: createDesktopChat({
         chats,
         url: gatewayUrl,

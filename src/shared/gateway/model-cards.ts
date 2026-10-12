@@ -1,5 +1,5 @@
 // Which models a Models tab shows and in what order, and the chat picker's choices. Pure,
-// split from models.ts (parsers and client) to keep each file one job.
+// split from model display metadata to keep each file one job.
 
 import { UPDATE_DESKTOP } from '../desktop/settings-options'
 import type { CatalogKind } from '../capabilities'

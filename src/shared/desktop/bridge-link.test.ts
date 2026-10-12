@@ -1,3 +1,6 @@
+import { createDesktopMedia } from '../../../e2e/fixtures/desktop-media'
+import { createManagementState } from '../../../e2e/fixtures/management'
+import { MAX_TRANSCRIBE_AUDIO_BYTES, MAX_SPEAK_TEXT_CHARS } from '../bridge/limits'
 import { describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
@@ -27,9 +30,12 @@ const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: t
 
 async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
   const wire: string[] = []
+  const urls: string[] = []
+  const management = createManagementState()
   const pushed: unknown[] = []
   const roles: unknown[] = []
   const data: BridgeData = {
+    media: createDesktopMedia(management),
     features: () => opts.features ?? PRO,
     desktopName: () => 'Off Grid AI Desktop',
     listConversations: async () => [
@@ -131,6 +137,8 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   let failure: 'offline' | 'unauthorized' | 'malformed' | null = null
   const transport: Transport = {
     async request(url, init) {
+      urls.push(url)
+      if (!/\/extension\/(rpc|info|pair)$/.test(url)) throw new Error('Plain HTTP forbidden')
       if (failure === 'offline') {
         throw new Error('Connection refused')
       }
@@ -174,6 +182,8 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
       failure = value
     },
     wire,
+    urls,
+    management,
     pushed,
     roles,
     approve: () => confirm(opts.approve ?? true),
@@ -561,4 +571,48 @@ it('maps a chat 401 with an empty response to pairing or update copy', async () 
     newId: () => 'request000001'
   })
   await expect(link.readChat('run00001', 0)).rejects.toThrow(ERROR_COPY.unauthorized)
+})
+
+describe('sealed model and audio transport', () => {
+  it('sends all five methods only as ciphertext on extension/rpc', async () => {
+    const w = await paired()
+    w.urls.length = 0
+    w.wire.length = 0
+    await expect(w.link.modelInventory()).resolves.toMatchObject({ active: { voice: 'kokoro' } })
+    await w.link.activateModel('stub-model', 'text')
+    await expect(w.link.voices()).resolves.toContain('af_heart')
+    await expect(
+      w.link.transcribe('data:audio/webm;base64,c2VjcmV0LW1pYy1ieXRlcw==')
+    ).resolves.toBe('what is on this page')
+    await expect(w.link.speak('private answer', 'af_heart')).resolves.toMatch(
+      /^data:audio\/wav;base64,/
+    )
+    expect(w.urls).toHaveLength(5)
+    expect(w.urls.every((url) => url.endsWith('/extension/rpc'))).toBe(true)
+    for (const raw of w.wire) {
+      expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['c', 'd', 'n', 'v'])
+      expect(raw).not.toMatch(
+        /private answer|af_heart|secret-mic-bytes|models.inventory|audio.transcribe|c2VjcmV0/
+      )
+    }
+    expect(w.management.log).toEqual([
+      'models.inventory {}',
+      'models.activate {"id":"stub-model","kind":"text"}',
+      'audio.voices {}',
+      'audio.transcribe {"audio":"c2VjcmV0LW1pYy1ieXRlcw==","mimeType":"audio/webm"}',
+      'audio.speak {"text":"private answer","voice":"af_heart"}'
+    ])
+  })
+  it('refuses caps without any HTTP transport call', async () => {
+    const w = await paired()
+    w.urls.length = 0
+    await expect(w.link.speak('x'.repeat(MAX_SPEAK_TEXT_CHARS + 1))).rejects.toThrow(
+      'This answer is too long to read aloud.'
+    )
+    const audio = Buffer.alloc(MAX_TRANSCRIBE_AUDIO_BYTES + 1).toString('base64')
+    await expect(w.link.transcribe(`data:audio/webm;base64,${audio}`)).rejects.toThrow(
+      'That recording is too long to send. Keep it under about two minutes.'
+    )
+    expect(w.urls).toEqual([])
+  })
 })

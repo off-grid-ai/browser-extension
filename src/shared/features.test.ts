@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { featuresFrom } from './features'
-import { parseModels } from './gateway/client'
+import type { Model } from './gateway/client'
 import { UPDATE_DESKTOP } from './desktop/settings-options'
 
 describe('Desktop feature availability', () => {
@@ -13,9 +13,9 @@ describe('Desktop feature availability', () => {
     ).toMatchObject({ chat: true, vision: 'yes', tools: 'yes' })
   })
   it('does not infer capabilities from kinds, tags or the first model', () => {
-    const models = parseModels(
-      '{"data":[{"id":"a","kind":"vision","capabilities":["tools","vision"]}]}'
-    )
+    const models: Model[] = [
+      { id: 'a', ownedBy: 'local', kind: 'vision', capabilities: ['tools', 'vision'] }
+    ]
     expect(featuresFrom(models)).toMatchObject({
       chat: false,
       vision: 'no',
@@ -29,10 +29,12 @@ describe('Desktop feature availability', () => {
       })
     ).toMatchObject({ chat: true, vision: 'no', tools: 'no', reasonIfNot: 'Select a tool model.' })
   })
-  it('keeps gateway media availability and voices', () => {
-    const models = parseModels(
-      '{"data":[{"id":"i","kind":"image"},{"id":"s","kind":"speech","voices":["v"]},{"id":"t","kind":"transcription"}]}'
-    )
+  it('keeps Desktop media availability and voices', () => {
+    const models: Model[] = [
+      { id: 'i', ownedBy: 'local', kind: 'image' },
+      { id: 's', ownedBy: 'local', kind: 'speech', voices: ['v'] },
+      { id: 't', ownedBy: 'local', kind: 'transcription' }
+    ]
     expect(featuresFrom(models)).toMatchObject({
       imageGeneration: true,
       speech: true,

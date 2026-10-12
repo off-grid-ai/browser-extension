@@ -12,7 +12,7 @@ import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
 import type { ModelInventory } from '../gateway/models'
-import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
+import { MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
 import { parseItem } from '../vault/items'
 import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
@@ -172,7 +172,9 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 
 /** Settings fields a patch may carry, and the primitive type each must be. */
 const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'models.activate': (p) =>
-    isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
+    typeof p.id === 'string' &&
+    p.id.length > 0 &&
+    (MODEL_TABS as readonly unknown[]).includes(p.kind)
       ? { type: 'models.activate', id: p.id, kind: p.kind as CatalogKind }
       : null,
   'models.taskRole': (p) =>
@@ -241,17 +243,21 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'autofill.newPassword': parseNewPassword,
   'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
-    typeof p.audio === 'string' && isAudioDataUrl(p.audio)
+    typeof p.audio === 'string' && p.audio.length > 0
       ? { type: 'transcribe', audio: p.audio }
       : null,
   speak: (p) => {
-    if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > MAX_SPEECH_CHARS * 4) {
+    if (typeof p.text !== 'string' || !p.text.trim()) {
       return null
     }
-    if (p.voice !== undefined && !isId(p.voice)) {
+    if (p.voice !== undefined && (typeof p.voice !== 'string' || !p.voice)) {
       return null
     }
-    return { type: 'speak', text: p.text, ...(isId(p.voice) ? { voice: p.voice } : {}) }
+    return {
+      type: 'speak',
+      text: p.text,
+      ...(typeof p.voice === 'string' ? { voice: p.voice } : {})
+    }
   }
 }
 

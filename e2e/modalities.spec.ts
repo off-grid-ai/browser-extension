@@ -51,9 +51,8 @@ test.describe('modalities', () => {
     await page.getByRole('menuitem', { name: 'Read aloud' }).click()
     // The stub's clip is a fraction of a second, so "Stop" may already be gone by the time the
     // menu reopens on a fast machine. What matters is the request the desktop received.
-    const speech = () =>
-      gateway?.management.log.find((l) => l.startsWith('POST /v1/audio/speech')) ?? ''
-    await expect.poll(speech).toContain('"input":"Hello from the stub"')
+    const speech = () => gateway?.management.log.find((l) => l.startsWith('audio.speak')) ?? ''
+    await expect.poll(speech).toContain('"text":"Hello from the stub"')
     await page.screenshot({ path: 'e2e/screenshots/chat-read-aloud.png' })
   })
 
@@ -74,9 +73,7 @@ test.describe('modalities', () => {
     await stop.click()
 
     await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('what is on this page')
-    const upload = gateway?.management.log.find((l) =>
-      l.startsWith('POST /v1/audio/transcriptions')
-    )
+    const upload = gateway?.management.log.find((l) => l.startsWith('audio.transcribe'))
     expect(upload).toBeTruthy()
   })
 })

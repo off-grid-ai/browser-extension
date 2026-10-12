@@ -66,6 +66,11 @@ export function unavailableLink(deviceName: string): DesktopLink {
       deviceName,
       desktopName: 'Off Grid AI Desktop'
     }),
+    modelInventory: refuse,
+    activateModel: refuse,
+    voices: refuse,
+    transcribe: refuse,
+    speak: refuse,
     startChat: refuse,
     readChat: refuse,
     stopChat: async () => false,
@@ -98,6 +103,11 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     return none
   }
   return {
+    modelInventory: async () => (await pick()).modelInventory(),
+    activateModel: async (id, kind) => (await pick()).activateModel(id, kind),
+    voices: async () => (await pick()).voices(),
+    transcribe: async (audio) => (await pick()).transcribe(audio),
+    speak: async (text, voice) => (await pick()).speak(text, voice),
     startChat: async (input) => (await pick()).startChat(input),
     readChat: async (id, cursor) => (await pick()).readChat(id, cursor),
     stopChat: async (id) => (await pick()).stopChat(id),

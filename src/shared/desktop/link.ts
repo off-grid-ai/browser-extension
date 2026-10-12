@@ -1,3 +1,4 @@
+import type { ModelsInventoryResponse, ModelKind } from '../bridge/media-protocol'
 import type { HistoryParams } from '../chat/history'
 import type { BridgeFeatures } from '../bridge/protocol'
 import type { ChatStart, ChatRead } from '../bridge/chat'
@@ -78,6 +79,11 @@ export interface DesktopConversation {
 }
 
 export interface DesktopLink {
+  modelInventory(): Promise<ModelsInventoryResponse>
+  activateModel(id: string, kind: ModelKind): Promise<true>
+  voices(): Promise<string[]>
+  transcribe(audioDataUrl: string): Promise<string>
+  speak(text: string, voice?: string): Promise<string>
   startChat(input: ChatStart): Promise<ChatRead>
   readChat(runId: string, cursor: number): Promise<ChatRead>
   stopChat(runId: string): Promise<boolean>

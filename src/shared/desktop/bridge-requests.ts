@@ -1,3 +1,4 @@
+import { mediaLink } from './media-link'
 import { desktopErrorCopy, Unauthorized } from './desktop-errors'
 import { parseTaskState } from './task-state'
 import { parseTool } from './wire'
@@ -35,6 +36,7 @@ export function bridgeRequests(
   }
 
   return {
+    ...mediaLink(rpc),
     async vault(request: VaultRequest): Promise<VaultResponse> {
       if (request.type === 'pairingCode') {
         return { id: request.id, type: 'pairing', code: (await pair()).code }

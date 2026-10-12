@@ -1,3 +1,4 @@
+import { mediaLink } from '../../../src/shared/desktop/media-link'
 // The stub desktop: a DesktopLink that behaves like OGAD without OGAD.
 //
 // Composes the stub vault, conversation store and tool catalog behind the DesktopLink
@@ -111,6 +112,10 @@ export function createStubLink(
   const settings = createStubSettings()
 
   return {
+    ...mediaLink(async () => {
+      await requirePaired()
+      throw new Error('The demo desktop has no media models.')
+    }),
     chats,
     startChat: async () => {
       throw new Error('Connect Desktop to run a chat.')

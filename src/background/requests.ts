@@ -1,14 +1,11 @@
 import { findHistoryConversation } from '@shared/chat/history'
 // One-shot request routing for the worker: each validated Request maps to exactly one
 // client call. A shell — no decisions, excluded from coverage. The validation is
-// shared/messaging/contracts.ts and the behaviour is the shared/gateway clients, both tested.
+// shared/messaging/contracts.ts and the shared Desktop link, both tested.
 
 import type { Request } from '@shared/messaging/contracts'
-import { GatewayClient } from '@shared/gateway/client'
-import { MediaClient, speakableText } from '@shared/gateway/media'
-import { ModelsClient } from '@shared/gateway/models'
-import { SettingsClient } from '@shared/gateway/settings'
-import { fetchTransport } from './transport'
+import { probeDesktopModels } from '@shared/desktop/model-probe'
+import { mediaResult } from '@shared/desktop/media-link'
 import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillNewLogin, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
@@ -17,34 +14,28 @@ import { syncBrowserTasks } from './browser-tasks'
 import { changeChats, pullChats, syncOnPairing } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
 
-export const gateway = new GatewayClient(fetchTransport)
-export const media = new MediaClient(fetchTransport)
-const models = new ModelsClient(fetchTransport)
-export const settings = new SettingsClient(fetchTransport)
-
 type Handler<T extends Request['type']> = (req: Extract<Request, { type: T }>) => Promise<unknown>
 
 const HANDLERS: { [T in Request['type']]: Handler<T> } = {
-  probe: () => gateway.probe(),
-  listModels: () => gateway.probe(),
+  probe: () => probeDesktopModels(desktop),
+  listModels: () => probeDesktopModels(desktop),
   pageText: () => extractActiveTabText(),
   capture: () => capturePage(),
   'models.inventory': async () => {
     const [inventory, text] = await Promise.all([
-      models.inventory(),
+      mediaResult(desktop.modelInventory()),
       desktop.settings('text').catch(() => null)
     ])
     return inventory.ok
       ? { ...inventory, value: { ...inventory.value, modelsByTab: text?.modelsByTab } }
       : inventory
   },
-  'models.activate': (r) => models.activate(r.id, r.kind),
+  'models.activate': (r) => mediaResult(desktop.activateModel(r.id, r.kind)),
   // Over the paired link: the gateway's role setter answers only on the desktop itself.
   'models.taskRole': (r) => settled(desktop.setTaskRole(r.task, r.role, r.id)),
-  voices: () => settings.voices(),
+  voices: () => mediaResult(desktop.voices()),
   'tools.probe': (r) => probeToolSupport(r.model),
-  transcribe: (r) => media.transcribe(r.audio),
-  // Answers are markdown; strip it here, once, so no caller can forget.
+  transcribe: (r) => mediaResult(desktop.transcribe(r.audio)),
   // Content-script-only requests: the worker never acts on them, whoever sends them.
   'agent.end': async () => undefined,
   'agent.show': async () => undefined,
@@ -84,7 +75,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
     fillPassword(r.password, r.isTrusted, { tabId: r.tabId, origin: r.origin }),
   'vault.fillNewLogin': (r) => fillNewLogin(r.isTrusted),
   'vault.site': () => siteInfo(),
-  speak: (r) => media.speak(speakableText(r.text), r.voice)
+  speak: (r) => mediaResult(desktop.speak(r.text, r.voice))
 }
 
 export async function handleRequest(req: Request): Promise<unknown> {

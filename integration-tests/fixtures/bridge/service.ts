@@ -62,7 +62,11 @@ export interface BrowserTaskProgress {
   readonly action: string
 }
 
+export type MediaMethod =
+  'models.inventory' | 'models.activate' | 'audio.voices' | 'audio.transcribe' | 'audio.speak'
+
 export interface BridgeData {
+  media?(method: MediaMethod, params: Record<string, unknown>): Promise<unknown>
   chat?(request: ChatRequest, browser: PairedBrowser): Promise<unknown>
   features(): BridgeFeatures
   desktopName(): string
@@ -158,6 +162,11 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
 
   const handlers: Record<RpcMethod, Handler> = {
     ...chatHandlers(deps.data.chat),
+    'models.inventory': async (p) => deps.data.media?.('models.inventory', p),
+    'models.activate': async (p) => deps.data.media?.('models.activate', p),
+    'audio.voices': async (p) => deps.data.media?.('audio.voices', p),
+    'audio.transcribe': async (p) => deps.data.media?.('audio.transcribe', p),
+    'audio.speak': async (p) => deps.data.media?.('audio.speak', p),
     state: async (_p, browser) => ({
       desktopName: deps.data.desktopName(),
       deviceName: browser.name,
