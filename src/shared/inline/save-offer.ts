@@ -6,6 +6,8 @@
 // tab asks whether there is one to offer. The page only ever gets the username and site back,
 // never the password, and nothing reaches the vault until a real click on Save. Pure.
 
+import type { VaultResponse } from '../vault/protocol'
+
 export const SAVE_OFFER_TTL_MS = 2 * 60_000
 /** Generous for any real password; refuses a page stuffing megabytes through the channel. */
 export const MAX_SECRET_CHARS = 1024
@@ -37,6 +39,18 @@ export function offerFor(status: string | undefined): { readonly update: boolean
     return null
   }
   return { update: status === 'changed' }
+}
+
+/**
+ * Desktop's reply to `loginStatus`. A locked vault cannot check yet, and saving asks Desktop to
+ * unlock, so it is offered. With no Desktop answer (not reachable, not paired, no Pro, an error)
+ * vault work pauses, so nothing is offered.
+ */
+export function offerForAnswer(answer: VaultResponse | null): { readonly update: boolean } | null {
+  if (answer?.type === 'loginStatus') {
+    return offerFor(answer.status)
+  }
+  return answer?.type === 'denied' && answer.reason === 'locked' ? offerFor(undefined) : null
 }
 
 const siteOf = (origin: string): string => {

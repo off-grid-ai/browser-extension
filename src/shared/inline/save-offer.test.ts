@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_SECRET_CHARS,
   offerFor,
+  offerForAnswer,
   SAVE_OFFER_TTL_MS,
   SaveOffers,
   shouldOfferSave
@@ -36,6 +37,23 @@ describe('offerFor', () => {
 
   it('offers to save when Desktop cannot check, such as a locked vault', () => {
     expect(offerFor(undefined)).toEqual({ update: false })
+  })
+  it("offers only on Desktop's answer: its status, or a locked vault that saving unlocks", () => {
+    expect(offerForAnswer({ id: '1', type: 'loginStatus', status: 'new' })).toEqual({
+      update: false
+    })
+    expect(offerForAnswer({ id: '2', type: 'loginStatus', status: 'saved' })).toBeNull()
+    expect(offerForAnswer({ id: '3', type: 'denied', reason: 'locked' })).toEqual({
+      update: false
+    })
+  })
+
+  it('offers nothing when Desktop is not reachable, not paired, without Pro or failing', () => {
+    expect(offerForAnswer({ id: '1', type: 'denied', reason: 'desktop_unavailable' })).toBeNull()
+    expect(offerForAnswer({ id: '2', type: 'denied', reason: 'not_paired' })).toBeNull()
+    expect(offerForAnswer({ id: '3', type: 'denied', reason: 'pro_required' })).toBeNull()
+    expect(offerForAnswer({ id: '4', type: 'error', message: 'failed' })).toBeNull()
+    expect(offerForAnswer(null)).toBeNull()
   })
 })
 
