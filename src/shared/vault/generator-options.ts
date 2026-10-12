@@ -50,3 +50,24 @@ export const DEFAULT_PASSPHRASE: PassphraseOptions = {
   capitalize: false,
   includeNumber: false
 }
+
+/** The panel's slider and toggles as a request. A passphrase is length / 5 words, in Desktop's range. */
+export function specFor(
+  mode: GeneratorSpec['mode'],
+  length: number,
+  flags: Record<string, boolean>
+): GeneratorSpec {
+  if (mode === 'passphrase') {
+    return {
+      mode,
+      ...DEFAULT_PASSPHRASE,
+      words: Math.min(MAX_WORDS, Math.max(MIN_WORDS, Math.round(length / 5))),
+      capitalize: flags.upper ?? false,
+      includeNumber: flags.digits ?? false
+    }
+  }
+  if (mode === 'pronounceable') {
+    return { mode, length, upper: flags.upper ?? true, lower: true }
+  }
+  return { mode, ...DEFAULT_RANDOM, length, ...flags }
+}
