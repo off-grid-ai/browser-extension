@@ -1,7 +1,7 @@
 // What the in-field dropdown says, and where the icon sits. Pure, so the wording and the
 // geometry are tested without a page.
 
-import type { InlineMatches } from './contracts'
+import type { InlineGeneration, InlineMatches } from './contracts'
 
 export interface Rect {
   readonly left: number
@@ -69,6 +69,9 @@ export function headingFor(count: number): string {
 /** The in-field menu's words for a suggested password. One place, so the view stays dumb. */
 export const SUGGEST_COPY = {
   heading: 'Suggested strong password',
+  generating: 'Generating in Off Grid AI Desktop...',
+  unavailable: 'Unlock your Off Grid AI vault to suggest a password.',
+  crossSite: 'Password suggestions are not available in this frame.',
   fill: 'Fill',
   copy: 'Copy',
   copied: 'Copied',
@@ -95,4 +98,14 @@ export const SAVE_COPY = {
 export function saveOfferText(o: { readonly site: string; readonly username: string }): string {
   const who = o.username ? ` for ${o.username}` : ''
   return `Save this password${who} on ${o.site || 'this site'} to your Off Grid AI vault?`
+}
+
+/** Failed requests have a message and no password to fill or copy. */
+export function suggestionFor(result: InlineGeneration | null): {
+  password: string
+  note: string | undefined
+} {
+  return result && 'password' in result && result.password
+    ? { password: result.password, note: undefined }
+    : { password: '', note: result && 'note' in result ? result.note : SUGGEST_COPY.unavailable }
 }

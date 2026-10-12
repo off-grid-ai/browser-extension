@@ -1,4 +1,3 @@
-import { parseSuggestPrefs, type SuggestPrefs } from './suggest'
 // The ONLY requests a content script may send the worker: the in-field vault (the key icon
 // inside a login field and its account list, LastPass-style, and the suggested password on a
 // new-password field with its offer to save).
@@ -12,7 +11,7 @@ import { MESSAGE_SOURCE } from '../messaging/contracts'
 import type { VaultGate } from '../vault/gate'
 
 export type InlineRequest =
-  | { readonly type: 'inline.generate'; readonly prefs: SuggestPrefs }
+  | { readonly type: 'inline.generate' }
   /** Saved logins for the sending frame's site. No secrets. */
   | { readonly type: 'inline.matches' }
   /** Fill one of them into the sending frame. `isTrusted` is the click's. */
@@ -30,6 +29,8 @@ export type InlineRequest =
   /** Open the panel's vault searched for this site. `isTrusted` is the click's. */
   | { readonly type: 'inline.openVault'; readonly isTrusted: boolean }
 
+export type InlineGeneration = { readonly password: string } | { readonly note: string }
+
 export interface InlineAccount {
   readonly uuid: string
   readonly title: string
@@ -45,6 +46,7 @@ const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 const MAX_FIELD = 1024
 
 const BARE = new Set([
+  'inline.generate',
   'inline.matches',
   'inline.unlock',
   'inline.pendingSave',
@@ -71,9 +73,6 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
   const p = env.payload as Record<string, unknown> | null
   if (env.source !== MESSAGE_SOURCE || typeof p !== 'object' || p === null) {
     return null
-  }
-  if (p.type === 'inline.generate') {
-    return { type: 'inline.generate', prefs: parseSuggestPrefs(p.prefs) }
   }
   if (BARE.has(p.type as string)) {
     return { type: p.type } as InlineRequest

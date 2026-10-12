@@ -1,13 +1,10 @@
 // The suggested password on a new-password field, and the offer to save it after the form is
-// submitted, 1Password and LastPass style. A shell (excluded from coverage): the generator
-// and its choices are shared/inline/suggest.ts, the offer's rules shared/inline/save-offer.ts,
-// the words shared/inline/view-model.ts, the fill and its safety gate shared/autofill/fill.ts.
-//
-// The password is made here, from crypto.getRandomValues, and goes only into the page's own
-// fields, the clipboard when the person asks, and the worker's sealed vault path when they
-// choose Save. It is never logged.
+// submitted. Desktop generates the password over the worker's sealed vault bridge.
+// The choices are shared/inline/suggest.ts, the offer rules shared/inline/save-offer.ts,
+// the words shared/inline/view-model.ts, and the fill gate shared/autofill/fill.ts.
 
 import browser from 'webextension-polyfill'
+import type { InlineGeneration } from '@shared/inline/contracts'
 import { fillNewPassword } from '@shared/autofill/fill'
 import { captureSubmission } from '@shared/autofill/fields'
 import { shouldOfferSave, type SaveOffer } from '@shared/inline/save-offer'
@@ -19,7 +16,7 @@ import {
   toggleOption,
   type SuggestPrefs
 } from '@shared/inline/suggest'
-import { SAVE_COPY, saveOfferText, SUGGEST_COPY } from '@shared/inline/view-model'
+import { SAVE_COPY, saveOfferText, SUGGEST_COPY, suggestionFor } from '@shared/inline/view-model'
 import { fillRefusalText } from '@shared/vault/copy'
 import type { SuggestAction, SuggestContent } from './inline-suggest-view'
 import type { InlineView } from './inline-view'
@@ -51,7 +48,7 @@ export function createSuggester(deps: {
   /** The password filled into this page, until its form is submitted. */
   let filled: string | null = null
 
-  void browser.storage.local
+  const prefsReady = browser.storage.local
     .get(SUGGEST_PREFS_KEY)
     .then((stored) => {
       prefs = parseSuggestPrefs(stored[SUGGEST_PREFS_KEY])
@@ -65,21 +62,37 @@ export function createSuggester(deps: {
     generating = true
     password = ''
     copied = false
-    note = 'Generating in Desktop...'
-    void deps.ask<{ password: string }>({ type: 'inline.generate', prefs }).then((r) => {
-      if (id !== generation) {
-        return
-      }
-      generating = false
-      password = r?.password ?? ''
-      note = password ? undefined : 'Unlock the vault in Desktop to generate a password.'
-      deps.rerender()
-    })
+    note = SUGGEST_COPY.generating
+    void prefsReady
+      .then(() => deps.ask<InlineGeneration>({ type: 'inline.generate' }))
+      .catch(() => null)
+      .then((r) => {
+        if (id !== generation) {
+          return
+        }
+        generating = false
+        const suggestion = suggestionFor(r)
+        password = suggestion.password
+        note = suggestion.note
+        deps.rerender()
+      })
   }
   const change = (next: SuggestPrefs) => {
     prefs = next
-    void browser.storage.local.set({ [SUGGEST_PREFS_KEY]: prefs }).catch(() => undefined)
-    fresh()
+    ++generation
+    generating = true
+    password = ''
+    copied = false
+    note = SUGGEST_COPY.generating
+    void browser.storage.local
+      .set({ [SUGGEST_PREFS_KEY]: prefs })
+      .then(fresh)
+      .catch(() => {
+        generating = false
+        password = ''
+        note = SUGGEST_COPY.unavailable
+        deps.rerender()
+      })
   }
 
   const fill = (e: MouseEvent, field: HTMLInputElement) => {
