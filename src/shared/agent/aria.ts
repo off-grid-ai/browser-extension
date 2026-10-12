@@ -10,7 +10,9 @@
 // read and the agent never types into a password field, as everywhere else.
 
 import type { PageToolResult } from '../bridge/socket'
+import { fitSnapshot } from './snapshot-budget'
 import { setInputValue } from '../dom/input'
+import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
   isRendered,
   performAction,
@@ -64,8 +66,10 @@ function elementLine(e: SnapshotElement): string {
   if (e.checked !== undefined) {
     bits.push(e.checked ? '[checked]' : '[unchecked]')
   }
-  if (e.disabled) {
-    bits.push('[disabled]')
+  for (const state of ['disabled', 'required', 'invalid', 'filled'] as const) {
+    if (e[state]) {
+      bits.push(`[${state}]`)
+    }
   }
   bits.push(`[ref=e${e.id}]`)
   const tail = e.value ? `: ${quote(e.value)}` : e.href ? `: ${e.href}` : ''
@@ -160,8 +164,8 @@ function pressEnter(el: HTMLElement): string | null {
     return newLine(el as HTMLTextAreaElement)
   }
   if (el.matches(ACTIVATES_ON_ENTER)) {
-    el.click()
-    return `Pressed Enter on "${nameOf(el)}".`
+    const { skippedScript } = activate(el)
+    return `Pressed Enter on "${nameOf(el)}".${skippedScript ? SKIPPED_SCRIPT_NOTE : ''}`
   }
   const form = isTextField(el) ? el.closest('form') : null
   if (form) {
@@ -275,7 +279,11 @@ export function runPageTool(
   visible: VisibilityCheck = isRendered
 ): PageToolResult {
   if (tool === 'browser_snapshot') {
-    return ok(formatAriaSnapshot(snapshotPage(doc, visible)))
+    const snapshot = fitSnapshot(
+      snapshotPage(doc, visible),
+      (value) => new TextEncoder().encode(JSON.stringify(ok(formatAriaSnapshot(value)))).length
+    )
+    return ok(formatAriaSnapshot(snapshot))
   }
   if (tool === 'browser_press_key') {
     return typeof args.key === 'string' && args.key ? pressKey(doc, args.key) : fail('key required')

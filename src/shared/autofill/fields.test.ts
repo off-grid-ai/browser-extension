@@ -6,6 +6,8 @@ import {
   detectForm,
   detectForms,
   fieldFor,
+  isNewLoginForm,
+  newLoginUsername,
   snapshotField,
   type DetectedForm,
   type FillableElement
@@ -401,5 +403,33 @@ describe('Bitwarden discovery cases', () => {
     document.body.innerHTML = `
       <form><h2>Sign in to manage your subscription</h2><input type="email" name="email"></form>`
     expect(detectForms(document.body).map((f) => f.kind)).toEqual(['unknown'])
+  })
+})
+
+describe('newLoginUsername', () => {
+  it('reads the email a sign-up form is for, so the vault saves the new login under it', () => {
+    page(`
+      <form>
+        <input type="email" name="email" value=" pat@example.test ">
+        <input type="password" autocomplete="new-password">
+        <input type="password" autocomplete="new-password">
+      </form>`)
+    expect(newLoginUsername(document.body)).toBe('pat@example.test')
+  })
+
+  it('is empty with no sign-up form, or a blank username', () => {
+    page(
+      `<form><input name="username"><input type="password" autocomplete="current-password"></form>`
+    )
+    expect(newLoginUsername(document.body)).toBe('')
+    page(
+      `<form><input type="email" name="email"><input type="password" autocomplete="new-password"><input type="password" autocomplete="new-password"></form>`
+    )
+    expect(newLoginUsername(document.body)).toBe('')
+  })
+
+  it('offers the vault only on forms that make a new password', () => {
+    expect(['signup', 'change-password'].map(isNewLoginForm)).toEqual([true, true])
+    expect(['login', 'card', 'address', 'unknown'].some(isNewLoginForm)).toBe(false)
   })
 })

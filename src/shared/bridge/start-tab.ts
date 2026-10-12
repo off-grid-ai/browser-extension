@@ -23,6 +23,8 @@ export interface OfferHandle {
 
 export interface TabOffer {
   offer(tabId: number): OfferHandle
+  /** Pending offers keep the browser link available after a view detaches. */
+  pending(): boolean
   /**
    * True, once, when this tab was offered for this task. Without a task id (a desktop that does
    * not send one), only an offer made within the last minute counts, as before.
@@ -54,6 +56,7 @@ export function createTabOffer(now: () => number): TabOffer {
     )
   }
   return {
+    pending: () => offers.some((o) => o.taskId !== undefined || fresh(o)),
     offer(tabId) {
       const o: Offer = { tabId, at: now() }
       offers = [...offers, o].slice(-MAX_OFFERS)

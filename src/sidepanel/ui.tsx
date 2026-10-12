@@ -128,6 +128,7 @@ export function Select<T extends string | number>(props: {
     readonly value: T
     readonly label: string
     readonly disabled?: boolean
+    readonly reason?: string
   }[]
   readonly onChange: (value: T) => void
 }) {
@@ -135,6 +136,8 @@ export function Select<T extends string | number>(props: {
     <span className="relative inline-flex max-w-[180px]">
       <select
         aria-label={props.label}
+        disabled={props.options.length === 0 || props.options.every((o) => o.disabled)}
+        title={props.options.find((o) => o.value === props.value)?.reason}
         value={String(props.value)}
         onChange={(e) => {
           const picked = props.options.find((o) => String(o.value) === e.target.value)
@@ -145,8 +148,13 @@ export function Select<T extends string | number>(props: {
         className="min-w-0 w-full appearance-none rounded-md border border-border-light bg-background pl-2 pr-7 py-1 text-meta text-text-secondary focus:border-primary focus:outline-none"
       >
         {props.options.map((o) => (
-          <option key={String(o.value)} value={String(o.value)} disabled={o.disabled}>
-            {o.label}
+          <option
+            key={String(o.value)}
+            value={String(o.value)}
+            disabled={o.disabled}
+            title={o.reason}
+          >
+            {o.reason ? `${o.label} · ${o.reason}` : o.label}
           </option>
         ))}
       </select>

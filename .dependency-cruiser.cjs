@@ -7,6 +7,15 @@
 module.exports = {
   forbidden: [
     {
+      name: 'no-production-test-fixtures',
+      severity: 'error',
+      comment:
+        'The browser delegates vault operations to Desktop. Synthetic Desktop implementations ' +
+        'belong only to tests and must not enter a production dependency graph.',
+      from: { path: '^src/', pathNot: ['\\.test\\.tsx?$'] },
+      to: { path: '^(integration-tests|e2e)/' }
+    },
+    {
       name: 'no-gateway-outside-background',
       severity: 'error',
       comment:
@@ -46,7 +55,14 @@ module.exports = {
       name: 'no-orphans',
       severity: 'warn',
       comment: 'An unreachable module is either dead code or a missing wire-up.',
-      from: { orphan: true, pathNot: ['\\.d\\.ts$', '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$'] },
+      from: {
+        orphan: true,
+        pathNot: [
+          '^src/(background/index|content/index|sidepanel/main|permissions/main)\\.tsx?$',
+          '\\.d\\.ts$',
+          '(^|/)\\.[^/]+\\.(js|cjs|mjs|ts)$'
+        ]
+      },
       to: {}
     }
   ],

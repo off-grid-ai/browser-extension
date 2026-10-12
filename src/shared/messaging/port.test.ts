@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_PORT, parseCommand, parseEvent, portFrame } from './port'
+import { GENERIC_DESKTOP_ERROR } from '../desktop/desktop-errors'
+import { MAX_SUGGESTION_DISPLAY_CHARS } from '../suggestion'
+import {
+  CHAT_PORT,
+  parseCommand,
+  parseEvent,
+  parseDesktopEvent,
+  parseRunEvent,
+  portFrame as wrap
+} from './port'
+const portFrame = <T>(frame: T) => wrap(frame, 'test-run')
 
 const start = (over: Record<string, unknown> = {}) =>
   portFrame({ type: 'start', prompt: 'summarize', model: 'qwen3', ...over })
+
+const page = { title: 'Article', url: 'https://example.com', text: 'article body' }
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='
 
@@ -11,27 +23,47 @@ describe('parseCommand', () => {
     expect(parseCommand(start())).toEqual({ type: 'start', prompt: 'summarize', model: 'qwen3' })
   })
 
+  it('accepts a task control, and only a known one', () => {
+    expect(parseCommand(portFrame({ type: 'control', intent: 'resume' }))).toEqual({
+      type: 'control',
+      intent: 'resume'
+    })
+    expect(parseCommand(portFrame({ type: 'control', intent: 'delete' }))).toBeNull()
+    expect(parseCommand(portFrame({ type: 'control' }))).toBeNull()
+  })
+
+  it('accepts guidance for the task, within its limit', () => {
+    expect(parseCommand(portFrame({ type: 'guide', text: 'I finished the CAPTCHA.' }))).toEqual({
+      type: 'guide',
+      text: 'I finished the CAPTCHA.'
+    })
+    expect(parseCommand(portFrame({ type: 'guide', text: '   ' }))).toBeNull()
+    expect(parseCommand(portFrame({ type: 'guide', text: 'x'.repeat(2001) }))).toBeNull()
+  })
+
   it('accepts a cancel', () => {
     expect(parseCommand(portFrame({ type: 'cancel' }))).toEqual({ type: 'cancel' })
   })
 
   it('carries page text when present', () => {
-    const cmd = parseCommand(start({ pageText: 'article body' }))
-    expect(cmd).toMatchObject({ pageText: 'article body' })
+    const cmd = parseCommand(start({ page }))
+    expect(cmd).toMatchObject({ page })
   })
 
   it('omits absent optional fields rather than setting them to undefined', () => {
     // exactOptionalPropertyTypes is on; an explicit `undefined` would not satisfy it, and
     // JSON.stringify of the request body would differ.
     const cmd = parseCommand(start())
-    expect('pageText' in (cmd as object)).toBe(false)
+    expect('page' in (cmd as object)).toBe(false)
     expect('imageDataUrl' in (cmd as object)).toBe(false)
   })
 
-  it('accepts an empty-string pageText, which is different from absent', () => {
+  it('accepts an empty page text, which is different from absent', () => {
     // A page that genuinely extracted to nothing is a real state the UI reports; it must
     // not be conflated with "the user did not enable page context".
-    expect(parseCommand(start({ pageText: '' }))).toMatchObject({ pageText: '' })
+    expect(parseCommand(start({ page: { ...page, text: '' } }))).toMatchObject({
+      page: { ...page, text: '' }
+    })
   })
 
   it.each([
@@ -40,7 +72,7 @@ describe('parseCommand', () => {
     ['a non-string prompt', { prompt: 42 }],
     ['a missing model', { model: undefined }],
     ['an empty model', { model: '' }],
-    ['a non-string pageText', { pageText: 99 }]
+    ['an invalid page', { page: 99 }]
   ])('rejects %s', (_label, over) => {
     expect(parseCommand(start(over))).toBeNull()
   })
@@ -302,12 +334,72 @@ describe('parseEvent — event types', () => {
 })
 
 describe('suggest events', () => {
-  it('carries one clean next step, and drops anything else', () => {
-    expect(parseEvent(portFrame({ type: 'suggest', text: 'Sort by price.' }))).toEqual({
+  it.each(['Sort by price.', 'Next: open reviews.', 'NONE', 'none.', 'x', '**Open**\nreviews'])(
+    'carries Desktop suggestion %j with only outer whitespace removed',
+    (text) => {
+      const frame = { type: 'suggest', text: ` \n${text}\t ` }
+      expect(parseDesktopEvent(frame)).toEqual({ type: 'suggest', text })
+      expect(parseEvent(portFrame(frame))).toEqual({ type: 'suggest', text })
+    }
+  )
+
+  it.each(['', ' \n\t ', 7, null, undefined])('ignores invalid suggestion %j', (text) => {
+    const frame = { type: 'suggest', text }
+    expect(parseDesktopEvent(frame)).toBeNull()
+    expect(parseEvent(portFrame(frame))).toBeNull()
+  })
+
+  it('caps long Desktop suggestions for display instead of dropping them', () => {
+    const text = 'x'.repeat(MAX_SUGGESTION_DISPLAY_CHARS + 1)
+    const frame = { type: 'suggest', text }
+    const expected = {
       type: 'suggest',
-      text: 'Sort by price'
-    })
-    expect(parseEvent(portFrame({ type: 'suggest', text: 'NONE' }))).toBeNull()
-    expect(parseEvent(portFrame({ type: 'suggest', text: 7 }))).toBeNull()
+      text: `${text.slice(0, MAX_SUGGESTION_DISPLAY_CHARS - 1)}…`
+    }
+    expect(parseDesktopEvent(frame)).toEqual(expected)
+    expect(parseEvent(portFrame(frame))).toEqual(expected)
+    expect(expected.text).toHaveLength(MAX_SUGGESTION_DISPLAY_CHARS)
   })
 })
+
+describe('parseEvent - task guidance', () => {
+  it("reads Desktop's answer to guidance, and never trusts its shape", () => {
+    expect(
+      parseEvent(portFrame({ type: 'taskGuidance', result: { accepted: true, reason: '' } }))
+    ).toEqual({ type: 'taskGuidance', result: { accepted: true, reason: '' } })
+    expect(parseEvent(portFrame({ type: 'taskGuidance', result: { accepted: 'yes' } }))).toEqual({
+      type: 'taskGuidance',
+      result: { accepted: false, reason: '' }
+    })
+  })
+})
+
+describe('event run envelope', () => {
+  it('keeps the run ID with the parsed event', () => {
+    expect(parseRunEvent(wrap({ type: 'done' }, 'current-run'))).toEqual({
+      runId: 'current-run',
+      event: { type: 'done' }
+    })
+  })
+  it.each([undefined, null, 1, '', '   '])('rejects invalid run ID %s', (runId) => {
+    expect(parseEvent({ ...wrap({ type: 'done' }), runId })).toBeNull()
+  })
+  it('rejects foreign sources and array payloads', () => {
+    expect(parseEvent({ source: 'foreign', runId: 'run', frame: { type: 'done' } })).toBeNull()
+    expect(parseEvent(wrap([], 'run'))).toBeNull()
+  })
+})
+
+it.each(['desktop', 'aborted', 'network'])(
+  'keeps an empty %s error event with generic copy',
+  (kind) => {
+    expect(parseEvent(portFrame({ type: 'error', kind, message: '' }))).toEqual({
+      type: 'error',
+      kind,
+      message: GENERIC_DESKTOP_ERROR
+    })
+    expect(parseDesktopEvent({ type: 'error', kind, message: '' })).toMatchObject({
+      message: GENERIC_DESKTOP_ERROR
+    })
+  }
+)

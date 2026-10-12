@@ -1,22 +1,22 @@
-// The chat panel.
-//
-// Renders immediately and resolves the gateway underneath (CLAUDE.md "Design"). Everything
-// it decides is delegated: transcript folding to chat-state.ts, the library to
-// shared/chat/library.ts, request shaping to shared/chat/prompt.ts, model capability to
-// shared/gateway/client.ts. This file only composes the surfaces.
+// Composes the panel surfaces; pure helpers own the decisions.
 
 import { ArrowDown } from '@phosphor-icons/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
+import { usePairing } from './DesktopPairing'
+import { panelView } from './panel-gate'
+import { SettingsScreen } from './SettingsScreen'
+import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
-import { PanelNavContext } from './PanelNav'
+import { PanelNav, PanelNavContext } from './PanelNav'
+import { Mark } from '@/ui/Mark'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
-import { useChat, type Message } from './useChat'
+import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
@@ -26,14 +26,50 @@ import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
 import { useSpeech } from './useSpeech'
+import { useDesktopSettings } from './useDesktopSettings'
 import { modeRequest, useSubmit } from './useSubmit'
 import { useFollowBottom } from './useFollowBottom'
+import { queueNeedsAction } from './chat-queue'
+import { useSendQueued } from './useSendQueued'
 import { promptFor } from './chat-state'
 import type { ChatMode } from '@shared/messaging/port'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
 export function Panel() {
+  const { gate, refresh } = usePairing()
+  const [prefs, setPrefs] = usePrefs()
+  useEffect(() => {
+    const timer = setInterval(() => void refresh(), 2000)
+    return () => clearInterval(timer)
+  }, [refresh])
+  switch (panelView(gate)) {
+    case 'shell':
+      return (
+        <main className="relative flex h-full flex-col bg-background font-mono text-text">
+          <header className="flex items-center gap-1 border-b border-border px-2 py-2">
+            <Mark size={18} />
+            <span className="flex-1 px-1.5 text-h3 font-light text-text">Off Grid AI</span>
+            <PanelNav />
+          </header>
+        </main>
+      )
+    case 'setup':
+      return (
+        <SettingsScreen
+          setupOnly
+          onBack={closePanel}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          chatCount={0}
+        />
+      )
+    case 'chat':
+      return <ChatPanel />
+  }
+}
+
+function ChatPanel() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
@@ -45,8 +81,17 @@ export function Panel() {
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
-  const chat = useChat()
-  const speech = useSpeech(prefs)
+  const chat = useChat(
+    useCallback(
+      (message) => {
+        setHistoryOpen(false)
+        setNotice(message)
+      },
+      [setNotice]
+    )
+  )
+  const voice = useDesktopSettings('voice')
+  const speech = useSpeech(voice.value)
   const submit = useSubmit(chat, gateway.modelId, setNotice)
   // Follow the stream while at the bottom; opening a chat or sending a message rejoins it.
   const asked = chat.messages.filter((m) => m.role === 'user').length
@@ -58,13 +103,10 @@ export function Panel() {
     }
   }, [speech.error, setNotice])
 
-  useAutoRead(chat, prefs.autoRead, speech.toggle)
-  const holdQueue = useSendQueued(chat, Boolean(gateway.modelId), (text) =>
-    submit({ text, ...modeRequest(composerMode) })
-  )
+  useSendQueued(chat, gateway, (text) => submit({ text, ...modeRequest(composerMode) }))
   // Stop means stop: what is queued waits for the next send.
   const stopTurn = () => {
-    holdQueue()
+    chat.queueSignal('stop')
     chat.cancel()
   }
 
@@ -177,6 +219,8 @@ export function Panel() {
             <Transcript
               messages={chat.messages}
               onStop={stopTurn}
+              onTaskControl={chat.controlTask}
+              onTaskGuide={chat.guideTask}
               showDetails={prefs.showGenerationDetails}
               busy={chat.busy}
               chatKey={chat.chatId ?? ''}
@@ -190,7 +234,8 @@ export function Panel() {
               onVersion={chat.showVersion}
               onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(rerunMode()) })}
               speechFor={(message, key) =>
-                gateway.features.speech
+                // Desktop's Voice tab decides whether answers can be read aloud.
+                gateway.features.speech && voice.value?.ttsEnabled !== false
                   ? {
                       speaking: speech.speaking === key,
                       toggle: () => speech.toggle(key, message.content)
@@ -216,7 +261,21 @@ export function Panel() {
         </div>
 
         {/* Rendered whenever there is a notice, including before the first message. */}
-        {notice ? (
+        {queueNeedsAction(chat) ? (
+          <Banner
+            plain
+            notice={{
+              text: 'Desktop is not reachable. Your queued messages are kept.',
+              action: {
+                label: 'Send queued',
+                run: () => {
+                  chat.queueSignal('resume')
+                  gateway.refresh()
+                }
+              }
+            }}
+          />
+        ) : notice ? (
           <Banner notice={notice} onDismiss={() => setNotice(null)} />
         ) : (
           gateway.problem && (
@@ -247,67 +306,4 @@ export function Panel() {
       </main>
     </PanelNavContext.Provider>
   )
-}
-
-/**
- * Once the reply ends, what was queued goes: a message sent now on its own, else everything
- * together (composer-keys.ts nextToSend). One send at a time: the next waits for this reply.
- */
-function useSendQueued(
-  chat: {
-    busy: boolean
-    queue: readonly unknown[]
-    takeNext: () => string | null
-    enqueue: (text: string) => void
-  },
-  ready: boolean,
-  send: (text: string) => Promise<boolean>
-) {
-  const sending = useRef(false)
-  // Stop, or a send that failed, holds the queue until the next reply starts: no loop of retries.
-  const held = useRef(false)
-  const sendRef = useRef(send)
-  sendRef.current = send
-  const { busy, queue, takeNext, enqueue } = chat
-  useEffect(() => {
-    if (busy) {
-      held.current = false
-    }
-    if (busy || held.current || !ready || sending.current || queue.length === 0) {
-      return
-    }
-    const text = takeNext()
-    if (text) {
-      sending.current = true
-      void sendRef
-        .current(text)
-        // Not sent (the page needs access, say): it stays queued rather than lost.
-        .then((sent) => {
-          if (!sent) {
-            held.current = true
-            enqueue(text)
-          }
-        })
-        .finally(() => (sending.current = false))
-    }
-  }, [busy, ready, queue, takeNext, enqueue])
-  return useCallback(() => {
-    held.current = true
-  }, [])
-}
-
-/** Speak each answer as it finishes, when the user turned that on. */
-function useAutoRead(
-  chat: { busy: boolean; messages: readonly Message[]; chatId: string | null },
-  enabled: boolean,
-  speak: (key: string, text: string) => void
-) {
-  const wasBusy = useRef(false)
-  useEffect(() => {
-    const last = chat.messages.at(-1)
-    if (enabled && wasBusy.current && !chat.busy && last?.role === 'assistant' && last.content) {
-      speak(`${chat.chatId ?? ''}:${chat.messages.length - 1}`, last.content)
-    }
-    wasBusy.current = chat.busy
-  }, [chat.busy, chat.messages, chat.chatId, enabled, speak])
 }

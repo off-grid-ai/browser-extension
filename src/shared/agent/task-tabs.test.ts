@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatTabFor, withTaskTab, withoutTab } from './task-tabs'
+import { chatTabFor, withTaskTab, withoutTab, shouldGroupTaskTab } from './task-tabs'
 
 describe('task tabs', () => {
   it('shows the chat a task tab belongs to, and any other tab as itself', () => {
@@ -15,4 +15,12 @@ describe('task tabs', () => {
     expect(withoutTab(tabs, 12)).toEqual({ '13': 8 })
     expect(withoutTab(tabs, 8)).toEqual({ '12': 7 })
   })
+})
+
+it.each([
+  ['created', true],
+  ['adopted', false],
+  ['child', true]
+] as const)('groups %s task tabs: %s', (kind, grouped) => {
+  expect(shouldGroupTaskTab(kind)).toBe(grouped)
 })

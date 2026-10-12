@@ -11,6 +11,7 @@ import { MESSAGE_SOURCE } from '../messaging/contracts'
 import type { VaultGate } from '../vault/gate'
 
 export type InlineRequest =
+  | { readonly type: 'inline.generate' }
   /** Saved logins for the sending frame's site. No secrets. */
   | { readonly type: 'inline.matches' }
   /** Fill one of them into the sending frame. `isTrusted` is the click's. */
@@ -28,6 +29,8 @@ export type InlineRequest =
   /** Open the panel's vault searched for this site. `isTrusted` is the click's. */
   | { readonly type: 'inline.openVault'; readonly isTrusted: boolean }
 
+export type InlineGeneration = { readonly password: string } | { readonly note: string }
+
 export interface InlineAccount {
   readonly uuid: string
   readonly title: string
@@ -43,6 +46,7 @@ const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 const MAX_FIELD = 1024
 
 const BARE = new Set([
+  'inline.generate',
   'inline.matches',
   'inline.unlock',
   'inline.pendingSave',

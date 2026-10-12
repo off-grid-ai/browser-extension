@@ -1,3 +1,4 @@
+import { MAX_MODEL_ID_CHARS, MAX_VOICE_ID_CHARS, MAX_SPEAK_TEXT_CHARS } from '../bridge/limits'
 import { describe, expect, it } from 'vitest'
 import { envelope, MESSAGE_SOURCE, parseRequest } from './contracts'
 
@@ -39,7 +40,7 @@ describe('parseRequest', () => {
 describe('parseRequest — requests with fields', () => {
   const WEBM = `data:audio/webm;base64,${btoa('x')}`
 
-  it.each(['models.inventory', 'settings.get', 'voices'])('accepts bare %s', (type) => {
+  it.each(['models.inventory', 'voices'])('accepts bare %s', (type) => {
     expect(parseRequest(envelope({ type }))).toEqual({ type })
   })
 
@@ -109,53 +110,15 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type: 'models.activate', id: 'k', kind: 'speech' }))).toBeNull()
   })
 
-  it('keeps only known, correctly typed settings fields', () => {
-    const parsed = parseRequest(
-      envelope({
-        type: 'settings.update',
-        patch: { temperature: 0.4, flashAttn: 'yes', topK: 20, admin: true, systemPrompt: 'hi' }
-      })
-    )
-    expect(parsed).toEqual({
-      type: 'settings.update',
-      patch: { temperature: 0.4, topK: 20, systemPrompt: 'hi' }
-    })
-  })
-
-  it('keeps every Text tab control the panel offers, the newer ones included', () => {
-    // These were dropped here, so the panel showed the choice and the desktop never got it.
-    const patch = {
-      reasoningBudget: 512,
-      maxToolCalls: 10,
-      speculativeDecoding: 'ngram',
-      draftModel: 'draft.gguf'
-    }
-    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toEqual({
-      type: 'settings.update',
-      patch
-    })
-  })
-
-  it.each([undefined, null, 'x', [1]])('rejects a settings patch of %j', (patch) => {
-    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toBeNull()
-  })
-
-  it('ignores inherited keys in a patch', () => {
-    const patch = Object.create({ temperature: 1 }) as object
-    expect(parseRequest(envelope({ type: 'settings.update', patch }))).toEqual({
-      type: 'settings.update',
-      patch: {}
-    })
-  })
-
   it('accepts a recording and rejects anything else', () => {
     expect(parseRequest(envelope({ type: 'transcribe', audio: WEBM }))).toEqual({
       type: 'transcribe',
       audio: WEBM
     })
+    // Media format validation belongs to the shared bridge client, which returns a clear error.
     expect(
       parseRequest(envelope({ type: 'transcribe', audio: 'data:image/png;base64,AA' }))
-    ).toBeNull()
+    ).toEqual({ type: 'transcribe', audio: 'data:image/png;base64,AA' })
   })
 
   it('accepts speech text with an optional voice', () => {
@@ -170,34 +133,24 @@ describe('parseRequest — requests with fields', () => {
     })
   })
 
-  it.each([
-    { text: '' },
-    { text: '   ' },
-    { text: 3 },
-    { text: 'x'.repeat(20_000) },
-    { text: 'hi', voice: 5 }
-  ])('rejects speech %j', (fields) => {
-    expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
-  })
-
-  it('accepts agent.snapshot and validated agent actions', () => {
-    expect(parseRequest(envelope({ type: 'agent.snapshot' }))).toEqual({ type: 'agent.snapshot' })
-    expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
-    expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
-    expect(
-      parseRequest(envelope({ type: 'agent.act', action: { tool: 'click', id: 3, x: 1 } }))
-    ).toEqual({
-      type: 'agent.act',
-      action: { tool: 'click', id: 3 }
-    })
-  })
-
-  it.each([undefined, null, 'click', { tool: 'navigate', url: 'javascript:x' }, { tool: 'rm' }])(
-    'rejects agent action %j',
-    (action) => {
-      expect(parseRequest(envelope({ type: 'agent.act', action }))).toBeNull()
+  it.each([{ text: '' }, { text: '   ' }, { text: 3 }, { text: 'hi', voice: 5 }])(
+    'rejects speech %j',
+    (fields) => {
+      expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
     }
   )
+
+  it.each(['agent.act', 'agent.snapshot'])('rejects removed request %s', (type) => {
+    expect(parseRequest(envelope({ type, action: { tool: 'click', id: 3 } }))).toBeNull()
+  })
+
+  it('accepts pointer visibility requests', () => {
+    expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
+    expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
+    expect(parseRequest(envelope({ type: 'autofill.choose' }))).toEqual({
+      type: 'autofill.choose'
+    })
+  })
 
   it('accepts a tool probe for a model id', () => {
     expect(parseRequest(envelope({ type: 'tools.probe', model: 'qwen' }))).toEqual({
@@ -228,22 +181,62 @@ describe('parseRequest — requests with fields', () => {
     })
     expect(parseRequest(envelope({ type: 'vault.fill', uuid: 'u' }))).toBeNull()
     expect(
-      parseRequest(envelope({ type: 'vault.fillPassword', password: 'pw', isTrusted: false }))
+      parseRequest(
+        envelope({
+          type: 'vault.fillPassword',
+          tabId: 7,
+          origin: 'https://shop.test',
+          password: 'pw',
+          isTrusted: false
+        })
+      )
     ).toEqual({
       type: 'vault.fillPassword',
+      tabId: 7,
+      origin: 'https://shop.test',
       password: 'pw',
       isTrusted: false
     })
     expect(
-      parseRequest(envelope({ type: 'vault.fillPassword', password: '', isTrusted: true }))
+      parseRequest(
+        envelope({
+          type: 'vault.fillPassword',
+          tabId: 7,
+          origin: 'https://shop.test',
+          password: '',
+          isTrusted: true
+        })
+      )
+    ).toBeNull()
+    // The hand-off's one-click vault fill carries only the click's isTrusted: no password
+    // crosses from the panel, so none can be injected or read on the way.
+    expect(parseRequest(envelope({ type: 'vault.fillNewLogin', isTrusted: true }))).toEqual({
+      type: 'vault.fillNewLogin',
+      isTrusted: true
+    })
+    expect(parseRequest(envelope({ type: 'vault.fillNewLogin' }))).toBeNull()
+    expect(
+      parseRequest(envelope({ type: 'vault.fillNewLogin', isTrusted: 'yes', password: 'pw' }))
     ).toBeNull()
     expect(
       parseRequest(
-        envelope({ type: 'autofill.newPassword', password: 'x'.repeat(2000), isTrusted: true })
+        envelope({
+          type: 'autofill.newPassword',
+          origin: 'https://shop.test',
+          password: 'x'.repeat(2000),
+          isTrusted: true
+        })
       )
     ).toBeNull()
     expect(
-      parseRequest(envelope({ type: 'autofill.newPassword', password: 'pw', isTrusted: true }))
+      parseRequest(
+        envelope({
+          type: 'autofill.newPassword',
+          origin: 'https://shop.test',
+          password: 'pw',
+          isTrusted: true
+        })
+      )
     ).toMatchObject({
       password: 'pw'
     })
@@ -336,4 +329,13 @@ describe('envelope', () => {
     // Guards the pair together: a change to either side that breaks the other fails here.
     expect(parseRequest(envelope({ type: 'capture' }))).toEqual({ type: 'capture' })
   })
+})
+
+it('passes oversized media fields to the shared boundary so callers receive a refusal', () => {
+  const payloads = [
+    { type: 'models.activate', id: 'x'.repeat(MAX_MODEL_ID_CHARS + 1), kind: 'text' },
+    { type: 'speak', text: 'x'.repeat(MAX_SPEAK_TEXT_CHARS + 1) },
+    { type: 'speak', text: 'hi', voice: 'x'.repeat(MAX_VOICE_ID_CHARS + 1) }
+  ]
+  for (const payload of payloads) expect(parseRequest(envelope(payload))).toEqual(payload)
 })

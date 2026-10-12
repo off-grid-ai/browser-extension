@@ -69,3 +69,21 @@ describe('tab offer', () => {
     expect(offer.take(9)).toBe(false)
   })
 })
+
+it('keeps a pending offer across view detach until adoption, release or expiry', () => {
+  let now = 0
+  const offers = createTabOffer(() => now)
+  expect(offers.pending()).toBe(false)
+  const first = offers.offer(9)
+  expect(offers.pending()).toBe(true)
+  first.release()
+  expect(offers.pending()).toBe(false)
+  offers.offer(9)
+  now = START_TAB_TTL_MS + 1
+  expect(offers.pending()).toBe(false)
+  offers.offer(9).bind('task')
+  now += START_TAB_TTL_MS + 1
+  expect(offers.pending()).toBe(true)
+  offers.take(9, 'task')
+  expect(offers.pending()).toBe(false)
+})

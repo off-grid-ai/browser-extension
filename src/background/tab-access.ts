@@ -96,19 +96,6 @@ export async function actInTab<T>(
   return { reply, navigated }
 }
 
-/** Load a URL in a tab and wait for it to finish (or give up after a timeout). */
-export async function navigateTab(tabId: number, url: string, timeoutMs = 20_000): Promise<string> {
-  const loaded = waitForLoad(tabId, timeoutMs)
-  await browser.tabs.update(tabId, { url })
-  return (await loaded) ? `Opened ${url}.` : `Started loading ${url}; it is still loading.`
-}
-
-export async function goBackTab(tabId: number, timeoutMs = 20_000): Promise<string> {
-  const loaded = waitForLoad(tabId, timeoutMs)
-  await browser.tabs.goBack(tabId)
-  return (await loaded) ? 'Went back.' : 'Went back; the page is still loading.'
-}
-
 /** Resolves once the tab has finished loading (now, or within `timeoutMs`). */
 export function tabSettled(tabId: number, timeoutMs: number): Promise<boolean> {
   const loaded = waitForLoad(tabId, timeoutMs)

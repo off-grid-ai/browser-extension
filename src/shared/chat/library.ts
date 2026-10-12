@@ -1,12 +1,4 @@
-// The chat library — every saved conversation, the pure half.
-//
-// v1 stored exactly one conversation, so "New chat" destroyed the previous one. A chat
-// surface people return to needs the opposite: every conversation kept, listed newest first,
-// reopenable, deletable. This module owns the rules (titles, ordering, caps, validation,
-// search); src/sidepanel/library-store.ts is the browser.storage shell around it.
-//
-// Still extension-local. The gateway has no conversation endpoints (docs/GATEWAY_CHATS.md);
-// when the desktop grows them, this shape is what gets synced.
+// The bounded browser display cache. Desktop owns saved transcripts and titles.
 
 import { fromPersisted, MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from './persisted'
 
@@ -27,7 +19,7 @@ export interface ChatLibrary {
 
 export const EMPTY_LIBRARY: ChatLibrary = { version: 2, chats: [] }
 
-/** Most chats kept. The oldest fall off, like any chat app's retention window. */
+/** Display cache cap. Evicts only browser copies; Desktop retains its chats. */
 export const MAX_CHATS = 100
 
 /**
@@ -38,18 +30,6 @@ export const MAX_CHATS = 100
  * overhead is counted.
  */
 export const MAX_LIBRARY_CHARS = 3_000_000
-
-const TITLE_CHARS = 48
-
-/** A title from the first question, the way every chat app names a conversation. */
-export function deriveTitle(turns: readonly PersistedTurn[]): string {
-  const first = turns.find((t) => t.role === 'user')?.content ?? ''
-  const line = first.replace(/\s+/g, ' ').trim()
-  if (!line) {
-    return 'New chat'
-  }
-  return line.length > TITLE_CHARS ? `${line.slice(0, TITLE_CHARS - 3).trimEnd()}...` : line
-}
 
 function trimTurns(turns: readonly PersistedTurn[]): PersistedTurn[] {
   return turns
@@ -86,8 +66,7 @@ function enforceCaps(chats: readonly StoredChat[]): StoredChat[] {
 /**
  * Save a conversation into the library.
  *
- * The title is fixed on first save and not re-derived, so a chat does not rename itself
- * under the user as it grows.
+ * Desktop supplies saved titles. New drafts use a temporary label until a pull returns.
  */
 export function upsertChat(
   library: ChatLibrary,
@@ -98,7 +77,7 @@ export function upsertChat(
   const turns = trimTurns(chat.turns)
   const saved: StoredChat = {
     id: chat.id,
-    title: existing?.title ?? deriveTitle(turns),
+    title: existing?.title ?? 'New chat',
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     turns
@@ -208,11 +187,11 @@ export function recencyGroup(updatedAt: number, now: number): RecencyGroup {
 }
 
 /** Chats bucketed the way ChatGPT's sidebar lists them. Empty groups are omitted. */
-export function groupByRecency(
-  chats: readonly StoredChat[],
+export function groupByRecency<T extends { readonly updatedAt: number }>(
+  chats: readonly T[],
   now: number
-): { group: RecencyGroup; chats: StoredChat[] }[] {
-  const out: { group: RecencyGroup; chats: StoredChat[] }[] = []
+): { group: RecencyGroup; chats: T[] }[] {
+  const out: { group: RecencyGroup; chats: T[] }[] = []
   for (const chat of chats) {
     const group = recencyGroup(chat.updatedAt, now)
     const last = out.at(-1)
@@ -223,85 +202,4 @@ export function groupByRecency(
     }
   }
   return out
-}
-
-export interface ChatMatch {
-  readonly id: string
-  readonly title: string
-  readonly updatedAt: number
-  readonly snippet: string
-}
-
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1)
-}
-
-const SNIPPET_CHARS = 240
-
-function snippetAround(content: string, words: readonly string[]): string {
-  const lower = content.toLowerCase()
-  const at = words.map((w) => lower.indexOf(w)).find((i) => i >= 0) ?? 0
-  const start = Math.max(0, at - 60)
-  const text = content
-    .slice(start, start + SNIPPET_CHARS)
-    .replace(/\s+/g, ' ')
-    .trim()
-  return start > 0 ? `...${text}` : text
-}
-
-/**
- * Keyword search across saved chats.
- *
- * Powers both the history filter and the model's `search_chats` tool. Scored by how many
- * distinct query words a chat contains (title hits count double), newest first on ties.
- * Deliberately simple: no embeddings call, so it works with only a chat model loaded.
- */
-export function searchChats(
-  library: ChatLibrary,
-  query: string,
-  options: { limit?: number; excludeId?: string } = {}
-): ChatMatch[] {
-  const words = [...new Set(tokenize(query))]
-  if (words.length === 0) {
-    return []
-  }
-  const scored: { chat: StoredChat; score: number; best: string }[] = []
-  for (const chat of library.chats) {
-    if (chat.id === options.excludeId) {
-      continue
-    }
-    const title = chat.title.toLowerCase()
-    let best = ''
-    let bestHits = 0
-    let score = 0
-    for (const w of words) {
-      if (title.includes(w)) {
-        score += 2
-      }
-    }
-    for (const turn of chat.turns) {
-      const lower = turn.content.toLowerCase()
-      const hits = words.filter((w) => lower.includes(w)).length
-      if (hits > bestHits) {
-        bestHits = hits
-        best = turn.content
-      }
-    }
-    score += bestHits
-    if (score > 0) {
-      scored.push({ chat, score, best })
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || b.chat.updatedAt - a.chat.updatedAt)
-    .slice(0, options.limit ?? 5)
-    .map(({ chat, best }) => ({
-      id: chat.id,
-      title: chat.title,
-      updatedAt: chat.updatedAt,
-      snippet: snippetAround(best || chat.title, words)
-    }))
 }

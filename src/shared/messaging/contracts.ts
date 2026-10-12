@@ -1,3 +1,4 @@
+import { parseHistoryParams, type HistoryParams } from '../chat/history'
 // The typed runtime-message contract between the three MV3 contexts.
 //
 // This exists because `runtime.sendMessage` is untyped `any` on both ends, and the content
@@ -11,14 +12,18 @@ import type { Model } from '../gateway/client'
 import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
 import type { ModelInventory } from '../gateway/models'
-import { sanitizePatch, type LlmSettings, type SettingsPatch } from '../gateway/settings'
-import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
-import { parseToolCall, type AgentAction } from '../agent/tools'
+import { MODEL_TABS, type CatalogKind } from '../capabilities'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
 import { parseItem } from '../vault/items'
 import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
 import type { ChangeOutcome } from '../desktop/link'
 import type { VaultItem } from '../vault/types'
+import {
+  parseNewPassword,
+  parsePasswordFill,
+  type NewPasswordRequest,
+  type PasswordFillRequest
+} from '../autofill/requests'
 
 export const MESSAGE_SOURCE = 'offgrid' as const
 
@@ -28,15 +33,7 @@ export const MESSAGE_SOURCE = 'offgrid' as const
 // the honest fix rather than an exemption. The popup's dependency really is "the message
 // contract", not "the gateway client" — it just happens to need the shapes the worker
 // sends back.
-export type {
-  Model,
-  ClassifiedError,
-  GatewayResult,
-  CatalogKind,
-  ModelInventory,
-  LlmSettings,
-  SettingsPatch
-}
+export type { Model, ClassifiedError, GatewayResult, CatalogKind, ModelInventory }
 
 /** What the worker returns for a `probe` request. */
 export type ProbeResult =
@@ -64,16 +61,14 @@ export type Request =
       readonly id: string
     }
   // Settings.
-  | { readonly type: 'settings.get' }
-  | { readonly type: 'settings.update'; readonly patch: SettingsPatch }
   | { readonly type: 'voices' }
   // Agent hands, worker -> content script only.
-  | { readonly type: 'agent.snapshot' }
-  | { readonly type: 'agent.act'; readonly action: AgentAction }
   /** The run is over: the agent's pointer leaves the page. */
   | { readonly type: 'agent.end' }
   /** A page loaded in a tab a run is working in: the working bar shows again. */
   | { readonly type: 'agent.show' }
+  /** The fill shortcut found more than one login: open the in-field account menu. */
+  | { readonly type: 'autofill.choose' }
   /** A desktop web task's in-page Playwright tool (Firefox), worker -> content script only. */
   | {
       readonly type: 'page.call'
@@ -92,6 +87,8 @@ export type Request =
     }
   /** Pull the desktop's conversations and merge them into the local library. */
   | { readonly type: 'chats.pull' }
+  | { readonly type: 'chats.page'; readonly params: HistoryParams }
+  | { readonly type: 'chats.read'; readonly id: string }
   /** One change to the chat library, applied by the worker to the latest stored library. */
   | { readonly type: 'chats.change'; readonly change: LibraryChange }
   // Vault: any vault protocol request, answered by the desktop link.
@@ -99,7 +96,12 @@ export type Request =
   /** Fill a saved item into the active tab. `isTrusted` is the click's, from extension UI. */
   | { readonly type: 'vault.fill'; readonly uuid: string; readonly isTrusted: boolean }
   /** Fill a generated password into the active tab's sign-up form. */
-  | { readonly type: 'vault.fillPassword'; readonly password: string; readonly isTrusted: boolean }
+  | PasswordFillRequest
+  /**
+   * Generate a password in the vault, fill the active tab's sign-up form with it, and save the
+   * login: one click, so a task waiting on a new password needs only the user's approval.
+   */
+  | { readonly type: 'vault.fillNewLogin'; readonly isTrusted: boolean }
   /** The active tab's origin and its fillable forms, for "on this site". */
   | { readonly type: 'vault.site' }
   // Autofill hands, worker -> content script only.
@@ -113,11 +115,7 @@ export type Request =
       /** Picked from the in-field list: fill only the focused field's form. */
       readonly inField?: true
     }
-  | {
-      readonly type: 'autofill.newPassword'
-      readonly password: string
-      readonly isTrusted: boolean
-    }
+  | NewPasswordRequest
   | { readonly type: 'autofill.scan' }
   /** Does this chat model call tools? Probed once per model and cached. */
   | { readonly type: 'tools.probe'; readonly model: string }
@@ -126,7 +124,7 @@ export type Request =
   | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
 
 /** The requests that act on an element, which the agent's pointer goes to first. */
-export type ContentPointerRequest = Extract<Request, { type: 'agent.act' | 'page.call' }>
+export type ContentPointerRequest = Extract<Request, { type: 'page.call' }>
 
 /** Result of a `pageText` request. */
 export type PageTextResult =
@@ -159,11 +157,10 @@ const BARE_TYPES = new Set([
   'pageText',
   'capture',
   'models.inventory',
-  'settings.get',
   'voices',
-  'agent.snapshot',
   'agent.end',
   'agent.show',
+  'autofill.choose',
   'vault.site',
   'desktop.state',
   'desktop.pair',
@@ -174,26 +171,13 @@ const BARE_TYPES = new Set([
 type Fields = Record<string, unknown>
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
-const isSecret = (v: unknown): v is string =>
-  typeof v === 'string' && v.length > 0 && v.length <= 1024
 
 /** Settings fields a patch may carry, and the primitive type each must be. */
-/**
- * A Text tab patch, through the one validator the gateway client also uses (sanitizePatch):
- * a field it knows, of the right type, in range. A second list here went stale and dropped the
- * newer controls. Own keys only, so nothing inherited is read.
- */
-function parsePatch(raw: unknown): SettingsPatch | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return null
-  }
-  return sanitizePatch(Object.fromEntries(Object.entries(raw)) as SettingsPatch)
-}
-
-/** Validators for the requests that carry fields. Each rebuilds the value it accepts. */
 const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
   'models.activate': (p) =>
-    isId(p.id) && (MODEL_TABS as readonly unknown[]).includes(p.kind)
+    typeof p.id === 'string' &&
+    p.id.length > 0 &&
+    (MODEL_TABS as readonly unknown[]).includes(p.kind)
       ? { type: 'models.activate', id: p.id, kind: p.kind as CatalogKind }
       : null,
   'models.taskRole': (p) =>
@@ -210,12 +194,8 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       ? { type: 'desktop.settings.set', section: p.section, patch }
       : null
   },
-  'settings.update': (p) => {
-    const patch = parsePatch(p.patch)
-    return patch ? { type: 'settings.update', patch } : null
-  },
-  // Re-validated with the same parser the worker applied to the model's call, so the content
-  // script never acts on an action the worker would have refused.
+
+  // Only supported in-page tools with object arguments reach the content script.
   'page.call': (p) =>
     (IN_PAGE_TOOLS as readonly unknown[]).includes(p.tool) &&
     typeof p.args === 'object' &&
@@ -223,14 +203,14 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     !Array.isArray(p.args)
       ? { type: 'page.call', tool: p.tool as InPageTool, args: p.args as Record<string, unknown> }
       : null,
-  'agent.act': (p) => {
-    const action = p.action as { tool?: unknown } | null
-    if (typeof action !== 'object' || action === null) {
-      return null
-    }
-    const parsed = parseToolCall(action.tool, action)
-    return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
+  'chats.page': (p) => {
+    const params =
+      typeof p.params === 'object' && p.params !== null
+        ? parseHistoryParams(p.params as Fields)
+        : null
+    return params ? { type: 'chats.page', params } : null
   },
+  'chats.read': (p) => (isId(p.id) ? { type: 'chats.read', id: p.id } : null),
   'chats.change': (p) => {
     const change = parseLibraryChange(p.change)
     return change ? { type: 'chats.change', change } : null
@@ -243,9 +223,10 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     isId(p.uuid) && typeof p.isTrusted === 'boolean'
       ? { type: 'vault.fill', uuid: p.uuid, isTrusted: p.isTrusted }
       : null,
-  'vault.fillPassword': (p) =>
-    isSecret(p.password) && typeof p.isTrusted === 'boolean'
-      ? { type: 'vault.fillPassword', password: p.password, isTrusted: p.isTrusted }
+  'vault.fillPassword': parsePasswordFill,
+  'vault.fillNewLogin': (p) =>
+    typeof p.isTrusted === 'boolean'
+      ? { type: 'vault.fillNewLogin', isTrusted: p.isTrusted }
       : null,
   'autofill.fill': (p) => {
     const item = parseItem(p.item)
@@ -262,23 +243,24 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       ...(p.inField === true ? { inField: true as const } : {})
     }
   },
-  'autofill.newPassword': (p) =>
-    isSecret(p.password) && typeof p.isTrusted === 'boolean'
-      ? { type: 'autofill.newPassword', password: p.password, isTrusted: p.isTrusted }
-      : null,
+  'autofill.newPassword': parseNewPassword,
   'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
-    typeof p.audio === 'string' && isAudioDataUrl(p.audio)
+    typeof p.audio === 'string' && p.audio.length > 0
       ? { type: 'transcribe', audio: p.audio }
       : null,
   speak: (p) => {
-    if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > MAX_SPEECH_CHARS * 4) {
+    if (typeof p.text !== 'string' || !p.text.trim()) {
       return null
     }
-    if (p.voice !== undefined && !isId(p.voice)) {
+    if (p.voice !== undefined && (typeof p.voice !== 'string' || !p.voice)) {
       return null
     }
-    return { type: 'speak', text: p.text, ...(isId(p.voice) ? { voice: p.voice } : {}) }
+    return {
+      type: 'speak',
+      text: p.text,
+      ...(typeof p.voice === 'string' ? { voice: p.voice } : {})
+    }
   }
 }
 
@@ -318,7 +300,6 @@ export function parseRequest(raw: unknown): Request | null {
 export type SpeakResult = GatewayResult<string>
 export type TranscribeResult = GatewayResult<string>
 export type InventoryResult = GatewayResult<ModelInventory>
-export type SettingsResult = GatewayResult<LlmSettings>
 export type VoicesResult = GatewayResult<string[]>
 export type ActionResult = GatewayResult<true>
 /** A task role change on the paired desktop: done, or the desktop's reason it was not. */

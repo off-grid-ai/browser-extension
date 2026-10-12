@@ -1,5 +1,4 @@
-// Stub for the gateway's non-chat routes: model management, settings, voices, speech,
-// transcription and image generation. Same wire shapes as desktop model-server.ts, kept in
+// Synthetic model data plus the remaining HTTP settings and image routes. Same wire shapes as desktop model-server.ts, kept in
 // its own module so gateway.ts stays about chat streaming.
 //
 // Synthetic data only (CLAUDE.md "E2E — synthetic data only").
@@ -10,7 +9,6 @@ import { syntheticPng } from './png'
 
 // A synthetic PNG and a short silent WAV, so media responses are real decodable files.
 export const PNG_B64 = syntheticPng()
-const WAV_B64 = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='
 
 export interface ManagementState {
   installed: Set<string>
@@ -32,6 +30,7 @@ export function createManagementState(): ManagementState {
       'stub-grounder',
       'stub-decider',
       'kokoro',
+      'whisper-base',
       'remote-gemini'
     ]),
     active: {
@@ -67,7 +66,7 @@ export function createManagementState(): ManagementState {
   }
 }
 
-const CATALOG = {
+export const CATALOG = {
   kinds: ['text', 'vision', 'image', 'computer_use', 'voice', 'transcription'],
   models: [
     {
@@ -165,38 +164,11 @@ function readBody(req: IncomingMessage): Promise<string> {
 type Route = (body: string, state: ManagementState, res: ServerResponse) => void
 
 const ROUTES: Record<string, Route> = {
-  'GET /v1/models/catalog': (_b, _s, res) => send(res, 200, CATALOG),
-  'GET /v1/models/installed': (_b, s, res) => send(res, 200, { installed: [...s.installed] }),
-  'GET /v1/models/active': (_b, s, res) => send(res, 200, s.active),
-  // As the desktop's getActiveModelIds: catalog ids, a slot held by file name resolved.
-  'GET /v1/models/active-ids': (_b, s, res) =>
-    send(res, 200, {
-      ids: Object.values(s.active).flatMap((slot) => {
-        const model = CATALOG.models.find(
-          (m) => m.id === slot || m.files?.some((f) => f.name === slot)
-        )
-        return model ? [model.id] : []
-      })
-    }),
-  'POST /v1/models/activate': (b, s, res) => {
-    const { id, kind } = JSON.parse(b) as { id: string; kind: string }
-    // The desktop stores the image slot by file name (models-manager setActiveModalChoice).
-    const file = CATALOG.models.find((m) => m.id === id)?.files?.[0]?.name
-    s.active[kind === 'voice' ? 'speech' : kind] = kind === 'image' && file ? file : id
-    send(res, 200, { success: true })
-  },
   'GET /v1/settings': (_b, s, res) => send(res, 200, s.settings),
   'POST /v1/settings': (b, s, res) => {
     s.settings = { ...s.settings, ...JSON.parse(b) }
     send(res, 200, { success: true, settings: s.settings })
   },
-  'GET /v1/audio/voices': (_b, _s, res) => send(res, 200, { voices: ['af_heart', 'bm_george'] }),
-  'POST /v1/audio/speech': (_b, _s, res) =>
-    send(res, 200, { audio: `data:audio/wav;base64,${WAV_B64}`, format: 'wav' }),
-  'POST /v1/audio/transcriptions': (b, _s, res) =>
-    b.includes('filename="recording.')
-      ? send(res, 200, { text: 'what is on this page' })
-      : send(res, 400, { error: 'No audio file in "file" field.' }),
   'POST /v1/images/generations': (_b, _s, res) => send(res, 200, { data: [{ b64_json: PNG_B64 }] })
 }
 

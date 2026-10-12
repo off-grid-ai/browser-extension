@@ -98,7 +98,8 @@ describe('autofill inside a frame', () => {
     expect(fillItem(frame.document, login, user)).toEqual({
       ok: true,
       filled: 2,
-      formKind: 'login'
+      formKind: 'login',
+      origin: frame.location.origin
     })
     expect(field(frame, 'u')).toBe('demo@offgrid.test')
     expect(field(frame, 'p')).toBe('correct-horse-battery')

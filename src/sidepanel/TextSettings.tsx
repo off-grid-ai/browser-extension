@@ -1,84 +1,24 @@
-// Settings > Text: the desktop's runtime model settings, read and written over /v1/settings.
-// One copy of the truth: change temperature here and the desktop shows it too. Ranges,
-// clamping, the thinking-budget ceiling and "does this restart the model" are
-// shared/gateway/settings.ts (tested).
-
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { LlmSettings, SettingsPatch, SettingsResult } from '@shared/messaging/contracts'
-import {
-  contextOptions,
-  KV_CACHE_TYPES,
-  MAX_OUTPUT_TOKENS,
-  NUMERIC_SETTINGS,
-  patchReloads
-} from '@shared/gateway/settings'
-import {
-  draftModelOptions,
-  reasoningBudgetLabel,
-  reasoningBudgetOptions,
-  speculativeChange,
-  speculativeOptions,
-  withBudgetFit
-} from '@shared/gateway/text-settings'
-import { rpc } from './rpc'
+// Desktop owns Text choices and saves. Render its corrected response over the paired bridge.
+import type { TextSettings as Text } from '@shared/bridge/settings'
+import { KV_CACHE_TYPES, NUMERIC_SETTINGS } from '@shared/gateway/settings'
+import { reasoningBudgetLabel } from '@shared/gateway/text-settings'
+import { currentOnly, desktopOptions, modelOptions } from '@shared/desktop/settings-options'
+import { useDesktopSettings } from './useDesktopSettings'
 import { Row, SectionLabel, Select, Slider, Spinner, Toggle } from './ui'
 
-const SAVE_DELAY_MS = 400
-
-function useGatewaySettings() {
-  const [settings, setSettings] = useState<LlmSettings | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
-  const pending = useRef<SettingsPatch>({})
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const refresh = useCallback(async () => {
-    setStatus(null)
-    const r = await rpc<SettingsResult>({ type: 'settings.get' })
-    if (r?.ok) {
-      setSettings(r.value)
-    } else {
-      setStatus(
-        r && !r.ok && r.error.kind === 'gateway-unreachable'
-          ? 'Cannot reach Off Grid AI Desktop. Check the connection address and private network, then select Retry.'
-          : (r?.error.message ??
-              'Cannot reach Off Grid AI Desktop. Start the desktop app, then select Retry.')
+export function TextSettings() {
+  const handle = useDesktopSettings('text')
+  const settings = handle.value
+  const status = handle.error
+  const change = handle.change
+  if (!settings) {
+    if (settings === null) {
+      return (
+        <p className="pt-4 text-meta text-text-muted">
+          Pair with Off Grid AI Desktop in Settings &gt; Desktop to change Text settings.
+        </p>
       )
     }
-  }, [])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  // Optimistic: the control moves immediately, the write is debounced so a dragged slider
-  // sends one request, not fifty. A reload-triggering change says so while it applies.
-  const change = useCallback((patch: SettingsPatch) => {
-    setSettings((s) => (s ? { ...s, ...patch } : s))
-    pending.current = { ...pending.current, ...patch }
-    if (timer.current) {
-      clearTimeout(timer.current)
-    }
-    timer.current = setTimeout(() => {
-      const toSend = pending.current
-      pending.current = {}
-      setStatus(patchReloads(toSend) ? 'Restarting the model with the new settings' : 'Saving')
-      void rpc<SettingsResult>({ type: 'settings.update', patch: toSend }).then((r) => {
-        if (r?.ok) {
-          setSettings(r.value)
-          setStatus('Saved to Off Grid AI Desktop')
-        } else {
-          setStatus(r?.error.message ?? 'Could not save.')
-        }
-      })
-    }, SAVE_DELAY_MS)
-  }, [])
-
-  return { settings, status, change, refresh }
-}
-
-export function TextSettings(props: { remote?: boolean }) {
-  const { settings, status, change, refresh } = useGatewaySettings()
-  if (!settings) {
     return (
       <div className="flex flex-col items-start gap-3 pt-4">
         <p
@@ -94,7 +34,7 @@ export function TextSettings(props: { remote?: boolean }) {
         {status && (
           <button
             type="button"
-            onClick={() => void refresh()}
+            onClick={() => window.dispatchEvent(new Event('focus'))}
             className="og-press rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10"
           >
             Retry
@@ -112,12 +52,7 @@ export function TextSettings(props: { remote?: boolean }) {
           {status}
         </p>
       )}
-      {props.remote && (
-        <p className="pt-3 text-h3 leading-relaxed text-text-secondary">
-          Text settings are read-only for remote desktops. Change them in Off Grid AI Desktop.
-        </p>
-      )}
-      <fieldset disabled={props.remote}>
+      <fieldset>
         <SectionLabel>Generation</SectionLabel>
         {sampling.map((s) => (
           <Slider
@@ -132,22 +67,27 @@ export function TextSettings(props: { remote?: boolean }) {
           />
         ))}
         <Row label="Context window" hint="16K suits page questions and chat">
-          <Select
-            label="Context window"
-            value={settings.ctxSize ?? 16384}
-            options={contextOptions(settings.modelMaxCtx).map((n) => ({
-              value: n,
-              label: `${n / 1024}K`
-            }))}
-            onChange={(v) => change(withBudgetFit(settings, { ctxSize: v }))}
+          <input
+            type="number"
+            aria-label="Context window"
+            key={settings.ctxSize}
+            defaultValue={settings.ctxSize ?? 16384}
+            min={1}
+            max={1048576}
+            onBlur={(e) => change({ ctxSize: Number(e.target.value) })}
+            className="w-24 rounded-md border border-border-light bg-background p-1 text-meta text-text-secondary"
           />
         </Row>
-        <Row label="Max output">
-          <Select
-            label="Max output"
-            value={settings.maxTokens ?? 0}
-            options={MAX_OUTPUT_TOKENS.map((n) => ({ value: n, label: n === 0 ? 'Auto' : `${n}` }))}
-            onChange={(v) => change(withBudgetFit(settings, { maxTokens: v }))}
+        <Row label="Max output" hint="0 uses the model limit">
+          <input
+            type="number"
+            aria-label="Max output"
+            key={settings.maxTokens}
+            defaultValue={settings.maxTokens ?? 0}
+            min={0}
+            max={1048576}
+            onBlur={(e) => change({ maxTokens: Number(e.target.value) })}
+            className="w-24 rounded-md border border-border-light bg-background p-1 text-meta text-text-secondary"
           />
         </Row>
         <Row
@@ -161,16 +101,18 @@ export function TextSettings(props: { remote?: boolean }) {
           <Select
             label="Thinking budget"
             value={settings.reasoningBudget ?? 0}
-            options={reasoningBudgetOptions(settings).map((n) => ({
-              value: n,
-              label: reasoningBudgetLabel(n)
-            }))}
+            options={desktopOptions(
+              settings.options?.thinkingBudgets,
+              settings.reasoningBudget ?? 0,
+              reasoningBudgetLabel
+            )}
             onChange={(v) => change({ reasoningBudget: v })}
           />
         </Row>
         <SectionLabel>System prompt</SectionLabel>
         <textarea
           aria-label="System prompt"
+          key={settings.systemPrompt}
           defaultValue={settings.systemPrompt ?? ''}
           onBlur={(e) => {
             if (e.target.value !== (settings.systemPrompt ?? '')) {
@@ -227,11 +169,14 @@ export function TextSettings(props: { remote?: boolean }) {
 }
 
 function SpeculativeRows(props: {
-  readonly settings: LlmSettings
-  readonly change: (patch: SettingsPatch) => void
+  readonly settings: Text
+  readonly change: (patch: Record<string, unknown>) => void
 }) {
   const { settings, change } = props
-  const drafts = draftModelOptions(settings)
+  const drafts =
+    settings.speculativeDecoding === 'dflash'
+      ? settings.options?.dflashModels
+      : settings.options?.draftModels
   const mode = settings.speculativeDecoding ?? 'off'
   return (
     <>
@@ -239,8 +184,8 @@ function SpeculativeRows(props: {
         <Select
           label="Speculative decoding"
           value={mode}
-          options={speculativeOptions(settings)}
-          onChange={(v) => change(speculativeChange(settings, v))}
+          options={settings.options?.speculativeModes ?? currentOnly(mode)}
+          onChange={(v) => change({ speculativeDecoding: v })}
         />
       </Row>
       {(mode === 'draft' || mode === 'dflash') && (
@@ -248,11 +193,7 @@ function SpeculativeRows(props: {
           <Select
             label="Draft model"
             value={settings.draftModel ?? ''}
-            options={
-              drafts.length
-                ? drafts.map((f) => ({ value: f, label: f }))
-                : [{ value: '', label: 'No compatible model installed', disabled: true }]
-            }
+            options={modelOptions(drafts, settings.draftModel ?? '')}
             onChange={(v) => change({ draftModel: v })}
           />
         </Row>

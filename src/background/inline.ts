@@ -1,3 +1,5 @@
+import { generateInline } from '@shared/inline/generate'
+import { SUGGEST_PREFS_KEY } from '@shared/inline/suggest'
 // The in-field vault (key icon in a login field, LastPass-style), answered for the exact
 // frame that asked. A shell, excluded from coverage: the request contract is
 // shared/inline/contracts.ts, the vault states are shared/vault/gate.ts, the origin rules are
@@ -11,14 +13,15 @@ import { isSameSite, originForRequest } from '@shared/autofill/origin'
 import { envelope, type FillResult } from '@shared/messaging/contracts'
 import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
-import { SaveOffers } from '@shared/inline/save-offer'
+import { offerFor, SaveOffers } from '@shared/inline/save-offer'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
 import { desktop } from './desktop'
-import { fillRefusalText, refusalText } from '@shared/vault/copy'
+import { refusalText } from '@shared/vault/copy'
 import { openPanel } from './panel'
 import { itemFor } from './vault'
+import { boundFill, type FillReply } from '@shared/autofill/bound-fill'
 
 interface Frame {
   readonly tabId: number
@@ -80,19 +83,42 @@ async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> 
   }
 }
 
+/** Hold a submitted login to offer, unless Desktop has it saved already. */
+async function holdOffer(
+  req: Extract<InlineRequest, { type: 'inline.offerSave' }>,
+  frame: Frame
+): Promise<null> {
+  const known = await desktop
+    .vault({
+      id: newRequestId(),
+      type: 'loginStatus',
+      origin: frame.origin,
+      username: req.username,
+      password: req.password
+    })
+    .catch(() => null)
+  // Desktop unreachable: vault work pauses, so there is nothing to offer.
+  if (!known) {
+    return null
+  }
+  const offer = offerFor(known.type === 'loginStatus' ? known.status : undefined)
+  if (offer) {
+    offers.hold(frame.tabId, {
+      origin: frame.origin,
+      username: req.username,
+      password: req.password,
+      at: Date.now(),
+      ...(offer.update ? { update: true } : {})
+    })
+  }
+  return null
+}
+
 /** The save offer's requests. Only a frame on the top page's site may offer or save. */
 function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
   switch (req.type) {
     case 'inline.offerSave':
-      if (frame.sameSiteAsTop) {
-        offers.hold(frame.tabId, {
-          origin: frame.origin,
-          username: req.username,
-          password: req.password,
-          at: Date.now()
-        })
-      }
-      return null
+      return frame.sameSiteAsTop ? holdOffer(req, frame) : null
     case 'inline.pendingSave':
       return frame.sameSiteAsTop ? offers.peek(frame.tabId, frame.origin, Date.now()) : null
     case 'inline.save':
@@ -123,18 +149,26 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   if ('ok' in values) {
     return values
   }
-  const reply = (await browser.tabs.sendMessage(
-    frame.tabId,
-    envelope({ type: 'autofill.fill', isTrusted, origin: frame.origin, inField: true, ...values }),
-    { frameId: frame.frameId }
-  )) as { payload?: { ok: boolean; filled?: number; reason?: string } } | undefined
-  const r = reply?.payload
-  if (!r) {
-    return { ok: false, reason: 'The page did not answer.' }
-  }
-  return r.ok
-    ? { ok: true, filled: r.filled ?? 0 }
-    : { ok: false, reason: fillRefusalText(r.reason) }
+  return boundFill(
+    { tabId: frame.tabId, origin: frame.origin },
+    {
+      readUrl: async (tabId) => (await browser.tabs.get(tabId)).url,
+      send: async () => {
+        const reply = (await browser.tabs.sendMessage(
+          frame.tabId,
+          envelope({
+            type: 'autofill.fill',
+            isTrusted,
+            origin: frame.origin,
+            inField: true,
+            ...values
+          }),
+          { frameId: frame.frameId }
+        )) as { payload?: FillReply } | undefined
+        return reply?.payload ?? { ok: false, reason: 'no_fields' }
+      }
+    }
+  )
 }
 
 export async function handleInline(
@@ -145,6 +179,16 @@ export async function handleInline(
   if (!frame) {
     // Not an https page (or loopback): nothing here is ever filled.
     return req.type === 'inline.matches' ? { state: 'ready', site: '', accounts: [] } : null
+  }
+  if (req.type === 'inline.generate') {
+    return generateInline(
+      { url: sender.url ?? '', topUrl: sender.tab?.url ?? '' },
+      {
+        vault: (request) => desktop.vault(request),
+        savedOptions: async () =>
+          (await browser.storage.local.get(SUGGEST_PREFS_KEY))[SUGGEST_PREFS_KEY]
+      }
+    )
   }
   if (req.type === 'inline.matches') {
     return matches(frame)

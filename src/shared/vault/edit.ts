@@ -14,19 +14,38 @@ export interface FieldSpec {
   /** A password the generator can fill. */
   readonly generate?: boolean
   readonly placeholder?: string
+  /** An on/off choice, not text. */
+  readonly toggle?: boolean
 }
+
+/** Every kind can sit in a folder and be a favorite, as in Desktop's vault. */
+const SHARED_FIELDS: readonly FieldSpec[] = [
+  { key: 'folder', label: 'Folder', placeholder: 'Work/Email' },
+  { key: 'favorite', label: 'Favorite', toggle: true }
+]
+
+/** The text a toggle field holds when it is on. */
+export const TOGGLE_ON = 'Yes'
 
 export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
   login: [
     { key: 'title', label: 'Name' },
-    { key: 'urls', label: 'Website', placeholder: 'https://example.com' },
+    { key: 'urls', label: 'Websites', placeholder: 'https://example.com, https://app.example.com' },
     { key: 'username', label: 'Username' },
     { key: 'password', label: 'Password', secret: true, generate: true },
-    { key: 'notes', label: 'Notes', multiline: true }
+    {
+      key: 'totpSecret',
+      label: 'One-time code secret',
+      secret: true,
+      placeholder: 'Setup key or otpauth:// link'
+    },
+    { key: 'notes', label: 'Notes', multiline: true },
+    ...SHARED_FIELDS
   ],
   note: [
     { key: 'title', label: 'Name' },
-    { key: 'body', label: 'Note', multiline: true, secret: true }
+    { key: 'body', label: 'Note', multiline: true, secret: true },
+    ...SHARED_FIELDS
   ],
   card: [
     { key: 'title', label: 'Name' },
@@ -34,7 +53,8 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'number', label: 'Number', secret: true },
     { key: 'expMonth', label: 'Expiry month', numeric: true, placeholder: 'MM' },
     { key: 'expYear', label: 'Expiry year', numeric: true, placeholder: 'YYYY' },
-    { key: 'cvv', label: 'Security code', secret: true }
+    { key: 'cvv', label: 'Security code', secret: true },
+    ...SHARED_FIELDS
   ],
   identity: [
     { key: 'title', label: 'Name' },
@@ -47,7 +67,8 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'city', label: 'City' },
     { key: 'region', label: 'State or region' },
     { key: 'postalCode', label: 'Postal code' },
-    { key: 'country', label: 'Country' }
+    { key: 'country', label: 'Country' },
+    ...SHARED_FIELDS
   ]
 }
 
@@ -90,6 +111,9 @@ export function fieldText(item: VaultItem, key: string): string {
   if (Array.isArray(v)) {
     return v.join(', ')
   }
+  if (typeof v === 'boolean') {
+    return v ? TOGGLE_ON : ''
+  }
   return v === undefined || v === null ? '' : String(v)
 }
 
@@ -103,6 +127,12 @@ export function applyField(item: VaultItem, key: string, text: string): VaultIte
       .split(/[\s,]+/)
       .map((u) => u.trim())
       .filter(Boolean)
+  } else if (key === 'favorite') {
+    if (text === TOGGLE_ON) {
+      next.favorite = true
+    } else {
+      delete next.favorite
+    }
   } else if (key === 'expMonth' || key === 'expYear') {
     next[key] = Number.parseInt(text.replace(/\D/g, ''), 10) || 0
   } else if (key === 'number' || key === 'cvv') {

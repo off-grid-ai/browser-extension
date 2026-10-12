@@ -1,3 +1,12 @@
+import type { GeneratorSpec } from './generator-options'
+export type StrengthScore = 0 | 1 | 2 | 3 | 4
+
+export interface Strength {
+  readonly score: StrengthScore
+  readonly label: string
+  readonly entropyBits: number
+}
+
 // Vault protocol types: the frames exchanged with the desktop app over native messaging.
 //
 // This file IS the protocol spec for the desktop side (docs/VAULT_AUTOFILL.md §4). The
@@ -98,13 +107,23 @@ export const DENIED_REASONS = [
   'origin_mismatch',
   'not_found',
   'unsupported_version',
-  'rate_limited'
+  'rate_limited',
+  'unsupported_kind',
+  'pro_required',
+  'desktop_unavailable',
+  'vault_unavailable',
+  'export_in_desktop'
 ] as const
 export type KnownDeniedReason = (typeof DENIED_REASONS)[number]
 
 // ---- Requests (extension -> desktop) ------------------------------------------------------
 
 export type VaultRequest =
+  | { readonly id: string; readonly type: 'generatePassword'; readonly spec: GeneratorSpec }
+  | { readonly id: string; readonly type: 'strength'; readonly password: string }
+  | { readonly id: string; readonly type: 'importCsv'; readonly text: string }
+  | { readonly id: string; readonly type: 'exportCsv' }
+  | { readonly id: string; readonly type: 'previewTotp'; readonly secret: string }
   | {
       readonly id: string
       readonly type: 'hello'
@@ -134,6 +153,13 @@ export type VaultRequest =
   | {
       readonly id: string
       readonly type: 'saveLogin'
+      readonly origin: string
+      readonly username: string
+      readonly password: string
+    }
+  | {
+      readonly id: string
+      readonly type: 'loginStatus'
       readonly origin: string
       readonly username: string
       readonly password: string
@@ -180,6 +206,12 @@ export type ItemResponse = {
   readonly item: VaultItem
 }
 export type SavedResponse = { readonly id: string; readonly type: 'saved'; readonly uuid: string }
+/** Desktop's answer for a submitted login: offer to save it only when it is new or changed. */
+export type LoginStatusResponse = {
+  readonly id: string
+  readonly type: 'loginStatus'
+  readonly status: 'new' | 'changed' | 'saved'
+}
 export type DeletedResponse = { readonly id: string; readonly type: 'deleted' }
 export type TotpResponse = {
   readonly id: string
@@ -214,13 +246,48 @@ export type ErrorResponse = {
   readonly message: string
 }
 
+export type PasswordResponse = {
+  readonly id: string
+  readonly type: 'password'
+  readonly password: string
+}
+export type StrengthResponse = {
+  readonly id: string
+  readonly type: 'strength'
+  readonly value: Strength
+}
+export type ImportSkipReason =
+  'empty_row' | 'invalid_item' | 'malformed_row' | 'missing_credentials' | 'duplicate'
+
+export type ImportResponse = {
+  readonly id: string
+  readonly type: 'imported'
+  readonly saved: number
+  readonly skipped: number
+  readonly failed: number
+  readonly skippedRows?: readonly { readonly row: number; readonly reason: ImportSkipReason }[]
+  /** Complete counts, including when row details exceed the wire array limit. */
+  readonly skipReasons?: Readonly<Partial<Record<ImportSkipReason, number>>>
+}
+export type ExportResponse = {
+  readonly id: string
+  readonly type: 'exported'
+  readonly text: string
+  readonly count: number
+}
+
 export type VaultResponse =
+  | PasswordResponse
+  | StrengthResponse
+  | ImportResponse
+  | ExportResponse
   | StatusResponse
   | MatchesResponse
   | CredentialResponse
   | ItemsResponse
   | ItemResponse
   | SavedResponse
+  | LoginStatusResponse
   | DeletedResponse
   | TotpResponse
   | AuditResponse
@@ -232,6 +299,11 @@ export type VaultResponseType = VaultResponse['type']
 
 /** The success response each request expects. `denied` and `error` are valid for every one. */
 export interface ResponseMap {
+  generatePassword: PasswordResponse
+  strength: StrengthResponse
+  importCsv: ImportResponse
+  exportCsv: ExportResponse
+  previewTotp: TotpResponse
   hello: StatusResponse
   status: StatusResponse
   requestUnlock: StatusResponse
@@ -244,6 +316,7 @@ export interface ResponseMap {
   update: SavedResponse
   delete: DeletedResponse
   saveLogin: SavedResponse
+  loginStatus: LoginStatusResponse
   generateTotp: TotpResponse
   audit: AuditResponse
   pairingCode: PairingResponse

@@ -28,6 +28,39 @@ function regenerate(s: ChatState, answer: string): ChatState {
 }
 
 describe('answer versions', () => {
+  it('keeps each Desktop branch identity and drops replies derived from another version', () => {
+    let state = reduce(initialState, { type: 'send', prompt: 'Question' })
+    state = reduce(state, ev({ type: 'identity', conversationId: 'original-chat' }))
+    state = reduce(state, ev({ type: 'delta', content: 'First', reasoning: '' }))
+    state = reduce(state, ev({ type: 'done' }))
+    state = reduce(state, { type: 'again' })
+    state = reduce(state, ev({ type: 'identity', conversationId: 'regenerated-chat' }))
+    state = reduce(state, ev({ type: 'delta', content: 'Second', reasoning: '' }))
+    state = reduce(state, ev({ type: 'done' }))
+    expect(state.messages[1]?.variants?.map((version) => version.desktopConversationId)).toEqual([
+      'original-chat',
+      'regenerated-chat'
+    ])
+    state = reduce(state, { type: 'send', prompt: 'A later question' })
+    state = reduce(state, ev({ type: 'delta', content: 'A later answer', reasoning: '' }))
+    state = reduce(state, ev({ type: 'done' }))
+    const selected = reduce(state, { type: 'show', index: 1, version: 0 })
+    expect(selected.messages.map((message) => message.content)).toEqual(['Question', 'First'])
+    expect(selected.messages[1]?.desktopConversationId).toBe('original-chat')
+    expect(state.messages).toHaveLength(4)
+  })
+
+  it('records Desktop identity on a resumed answer before it becomes a version', () => {
+    let state = reduce(
+      initialState,
+      ev({ type: 'resume', conversationId: 'resumed-chat', prompt: 'Question', history: [] })
+    )
+    state = reduce(state, ev({ type: 'delta', content: 'Answer', reasoning: '' }))
+    state = reduce(state, ev({ type: 'done' }))
+    state = reduce(state, { type: 'again' })
+    expect(state.messages[1]?.variants?.[0]?.desktopConversationId).toBe('resumed-chat')
+  })
+
   it('keeps the earlier answer when regenerating and shows the new one', () => {
     const s = regenerate(answered('Hi', 'First'), 'Second')
     const last = s.messages.at(-1)

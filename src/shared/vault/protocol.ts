@@ -1,3 +1,4 @@
+import { parseGeneratorSpec } from './generator-spec'
 // Vault native-messaging protocol: frame validators for both directions.
 //
 // Extension -> desktop frames are validated too (parseRequest), so the desktop bridge can
@@ -8,7 +9,7 @@
 import { parseItem, parseKind, parseMatchEntry, parseSummary } from './items'
 import {
   VAULT_PROTOCOL_VERSION,
-  type ResponseFor,
+  type ImportSkipReason,
   type VaultRequest,
   type VaultRequestType,
   type VaultResponse,
@@ -31,6 +32,31 @@ export * from './types'
 
 /** Chrome caps host -> extension messages at 1 MB. The desktop must page above this. */
 export const MAX_HOST_MESSAGE_BYTES = 1024 * 1024
+
+const IMPORT_SKIP_REASONS: readonly ImportSkipReason[] = [
+  'empty_row',
+  'invalid_item',
+  'malformed_row',
+  'missing_credentials',
+  'duplicate'
+]
+
+function parseImportSkipReasons(value: unknown): Partial<Record<ImportSkipReason, number>> | null {
+  const counts = asObject(value)
+  if (!counts) {
+    return null
+  }
+  const result: Partial<Record<ImportSkipReason, number>> = {}
+  for (const key of Object.keys(counts)) {
+    const reason = IMPORT_SKIP_REASONS.find((candidate) => candidate === key)
+    const count = counts[key]
+    if (!reason || !isInt(count, 0, Number.MAX_SAFE_INTEGER)) {
+      return null
+    }
+    result[reason] = count
+  }
+  return result
+}
 
 const VAULT_STATES: readonly VaultState[] = ['locked', 'unlocked', 'not_initialized', 'not_paired']
 const TOTP_CODE = /^\d{6,8}$/
@@ -62,6 +88,23 @@ const bare =
   (_o, id) => ({ id, type })
 
 const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
+  generatePassword: (o, id) => {
+    const spec = parseGeneratorSpec(o.spec)
+    return spec ? { id, type: 'generatePassword', spec } : null
+  },
+  strength: (o, id) =>
+    typeof o.password === 'string' && o.password.length <= 4096
+      ? { id, type: 'strength', password: o.password }
+      : null,
+  importCsv: (o, id) =>
+    typeof o.text === 'string' && o.text.length <= 500_000
+      ? { id, type: 'importCsv', text: o.text }
+      : null,
+  exportCsv: (_o, id) => ({ id, type: 'exportCsv' }),
+  previewTotp: (o, id) =>
+    typeof o.secret === 'string' && o.secret.length <= 4096
+      ? { id, type: 'previewTotp', secret: o.secret }
+      : null,
   hello: (o, id) =>
     o.version === VAULT_PROTOCOL_VERSION && isNonEmptyString(o.extensionId)
       ? { id, type: 'hello', version: VAULT_PROTOCOL_VERSION, extensionId: o.extensionId }
@@ -93,11 +136,14 @@ const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
       ? null
       : { id, type: 'update', uuid: o.uuid, item }
   },
-  saveLogin: (o, id) =>
-    isOrigin(o.origin) && isString(o.username) && isNonEmptyString(o.password)
-      ? { id, type: 'saveLogin', origin: o.origin, username: o.username, password: o.password }
-      : null
+  saveLogin: (o, id) => submittedLogin(o, id, 'saveLogin'),
+  loginStatus: (o, id) => submittedLogin(o, id, 'loginStatus')
 }
+
+const submittedLogin = (o: Obj, id: string, type: 'saveLogin' | 'loginStatus') =>
+  isOrigin(o.origin) && isString(o.username) && isNonEmptyString(o.password)
+    ? ({ id, type, origin: o.origin, username: o.username, password: o.password } as VaultRequest)
+    : null
 
 function parseList(o: Obj, id: string): VaultRequest | null {
   const query = optionalString(o, 'query')
@@ -134,6 +180,61 @@ export function parseRequest(raw: unknown): VaultRequest | null {
 type ResParser = (o: Obj, id: string) => VaultResponse | null
 
 const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
+  password: (o, id) =>
+    typeof o.password === 'string' && o.password.length <= 4096
+      ? { id, type: 'password', password: o.password }
+      : null,
+  strength: (o, id) => {
+    const v = asObject(o.value)
+    return v &&
+      isInt(v.score, 0, 4) &&
+      typeof v.label === 'string' &&
+      typeof v.entropyBits === 'number' &&
+      Number.isFinite(v.entropyBits)
+      ? {
+          id,
+          type: 'strength',
+          value: { score: v.score as 0 | 1 | 2 | 3 | 4, label: v.label, entropyBits: v.entropyBits }
+        }
+      : null
+  },
+  imported: (o, id) => {
+    const skippedRows =
+      o.skippedRows === undefined
+        ? undefined
+        : arrayOf(o.skippedRows, (value) => {
+            const row = asObject(value)
+            const reason = IMPORT_SKIP_REASONS.find((candidate) => candidate === row?.reason)
+            return row && isInt(row.row, 2, Number.MAX_SAFE_INTEGER) && reason
+              ? { row: row.row, reason }
+              : null
+          })
+    if (skippedRows === null) {
+      return null
+    }
+    const skipReasons =
+      o.skipReasons === undefined ? undefined : parseImportSkipReasons(o.skipReasons)
+    if (skipReasons === null) {
+      return null
+    }
+    return isInt(o.saved, 0, Number.MAX_SAFE_INTEGER) &&
+      isInt(o.skipped, 0, Number.MAX_SAFE_INTEGER) &&
+      isInt(o.failed, 0, Number.MAX_SAFE_INTEGER)
+      ? {
+          id,
+          type: 'imported',
+          saved: o.saved,
+          skipped: o.skipped,
+          failed: o.failed,
+          ...opt('skippedRows', skippedRows),
+          ...opt('skipReasons', skipReasons)
+        }
+      : null
+  },
+  exported: (o, id) =>
+    typeof o.text === 'string' && isInt(o.count, 0, 10000)
+      ? { id, type: 'exported', text: o.text, count: o.count }
+      : null,
   status: (o, id) => {
     const state = VAULT_STATES.find((s) => s === o.state)
     return state === undefined ? null : { id, type: 'status', state }
@@ -154,6 +255,10 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
       : { id, type: 'item', uuid: o.uuid, item }
   },
   saved: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'saved', uuid: o.uuid } : null),
+  loginStatus: (o, id) =>
+    o.status === 'new' || o.status === 'changed' || o.status === 'saved'
+      ? { id, type: 'loginStatus', status: o.status }
+      : null,
   deleted: (_o, id) => ({ id, type: 'deleted' }),
   totp: (o, id) =>
     typeof o.code === 'string' &&
@@ -211,31 +316,4 @@ export function parseResponse(raw: unknown): VaultResponse | null {
   return RESPONSE_PARSERS[h.type](h.o, h.id)
 }
 
-// ---- Request/response pairing -------------------------------------------------------------
-
-/** The success response type each request expects. Single source of truth for ResponseMap. */
-export const EXPECTED_RESPONSE: Readonly<Record<VaultRequestType, VaultResponseType>> = {
-  hello: 'status',
-  status: 'status',
-  requestUnlock: 'status',
-  lock: 'status',
-  match: 'matches',
-  reveal: 'credential',
-  list: 'items',
-  get: 'item',
-  create: 'saved',
-  update: 'saved',
-  delete: 'deleted',
-  saveLogin: 'saved',
-  generateTotp: 'totp',
-  audit: 'audit',
-  pairingCode: 'pairing'
-}
-
-/** True when `res` is a legal answer to a request of type `req`: its success type, or denied/error. */
-export function isResponseFor<T extends VaultRequestType>(
-  req: T,
-  res: VaultResponse
-): res is ResponseFor<T> {
-  return res.type === 'denied' || res.type === 'error' || res.type === EXPECTED_RESPONSE[req]
-}
+export { EXPECTED_RESPONSE, isResponseFor } from './pairing'

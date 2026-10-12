@@ -149,6 +149,41 @@ describe('connectBrowserSocket', () => {
     ])
   })
 
+  it('replies not_allowed and never sends refused CDP calls to the tab', async () => {
+    const { command, driver, socket } = await linked()
+    const send = vi.spyOn(driver, 'send')
+    try {
+      await command(1, 'tab.create', { url: 'https://page.test/' })
+      for (const args of [
+        { method: 'Storage.getCookies' },
+        { method: 'Network.getAllCookies' },
+        { method: 'Browser.close' },
+        { method: 'Unknown.command' },
+        { method: 'Target.createTarget', params: { url: 'https://page.test/' } },
+        { method: 'Page.navigateToHistoryEntry', params: { entryId: 1 } },
+        { method: 'Page.navigate', params: { url: 'chrome://settings' } }
+      ]) {
+        expect(await command(2, 'cdp.send', { tabId: 101, ...args })).toEqual([
+          { id: 2, ok: false, error: 'not_allowed' }
+        ])
+      }
+      expect(send).not.toHaveBeenCalled()
+      await command(3, 'cdp.send', {
+        tabId: 101,
+        method: 'Page.navigate',
+        params: { url: 'https://page.test/' },
+        sessionId: 'child-session'
+      })
+      expect(send).toHaveBeenCalledWith(101, {
+        method: 'Page.navigate',
+        params: { url: 'https://page.test/' },
+        sessionId: 'child-session'
+      })
+    } finally {
+      socket.close()
+    }
+  })
+
   it("never touches the user's other tabs", async () => {
     const { command, driver } = await linked()
     for (const op of ['cdp.attach', 'cdp.send', 'tab.close', 'cdp.detach']) {
@@ -171,6 +206,28 @@ describe('connectBrowserSocket', () => {
     ws.close()
     await socket.closed
     expect(driver.log).toContain('detach 101')
+  })
+
+  it('admits reported children only through a current task opener', async () => {
+    const { command, socket, ws } = await linked()
+    try {
+      await command(1, 'tab.create', { url: 'https://a.test/' })
+      socket.emit({
+        event: 'tab.opened',
+        tabId: 102,
+        data: { tabId: 102, openerTabId: 7, url: '', title: '' }
+      })
+      expect(await command(2, 'tabs.list', {})).toEqual([{ id: 2, ok: true, result: [101] }])
+      socket.emit({
+        event: 'tab.opened',
+        tabId: 102,
+        data: { tabId: 102, openerTabId: 101, url: '', title: '' }
+      })
+      expect([...socket.taskTabs]).toEqual([101, 102])
+      await vi.waitFor(() => expect(ws.sent).toHaveLength(4))
+    } finally {
+      ws.close()
+    }
   })
 
   it('drops the link on a frame it cannot open', async () => {

@@ -223,6 +223,7 @@ export function canFill(attempt: FillAttempt): Verdict {
     () => onceVerdict(attempt.alreadyFilled),
     () => secureVerdict(attempt.topUrl, attempt.frameUrl),
     () => frameVerdict(attempt.topUrl, attempt.frameUrl),
+    () => siteVerdict(attempt.topUrl, attempt.revealedFor),
     () => siteVerdict(attempt.frameUrl, attempt.revealedFor),
     () => formActionVerdict(attempt.frameUrl, attempt.formAction),
     () => (attempt.fields.length === 0 ? no('no_fields') : OK)

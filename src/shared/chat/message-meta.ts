@@ -1,7 +1,7 @@
 // How a message's time, duration and Generation details read, as the desktop shows them
 // (MemoryChat AssistantMessageActions / MessageMetadata). Pure.
 
-import type { GenerationMetrics } from '../gateway/sse'
+import type { GenerationMetrics } from '../chat/generation-metrics'
 
 /** "820ms", "4.2s", "1m 05s". */
 export function formatDuration(ms: number): string {

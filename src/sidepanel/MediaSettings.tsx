@@ -1,4 +1,4 @@
-// Settings > Image and Settings > Transcription, and the desktop half of Settings > Voice:
+// Settings > Image, Settings > Transcription, and Settings > Voice:
 // Off Grid AI Desktop's own values (its Image, Transcription and Voice tabs), read and changed
 // over the paired link. Models themselves are picked in Models.
 
@@ -127,21 +127,18 @@ export function TranscriptionSettings() {
   )
 }
 
-/** The desktop's own voice options, under the panel's read-aloud settings. */
+/** The desktop's own voice options. */
 export function DesktopVoiceSettings(props: { readonly voices: readonly string[] }) {
   const settings = useDesktopSettings('voice')
-  if (settings.value === null) {
-    return null
-  }
   return (
     <>
       <SectionLabel>Off Grid AI Desktop</SectionLabel>
       <DesktopSection value={settings.value} error={settings.error} what="voice settings">
         {(voice: Voice) => (
           <>
-            <Row label="Text-to-speech" hint="The desktop reads its answers aloud">
+            <Row label="Read aloud" hint="Answers can be read aloud">
               <Toggle
-                label="Desktop text-to-speech"
+                label="Read aloud"
                 checked={voice.ttsEnabled}
                 onChange={(ttsEnabled) => settings.change({ ttsEnabled })}
               />
@@ -156,6 +153,14 @@ export function DesktopVoiceSettings(props: { readonly voices: readonly string[]
                 />
               </Row>
             )}
+            <Slider
+              label="Playback speed"
+              value={voice.speed}
+              min={0.5}
+              max={2}
+              step={0.1}
+              onChange={(speed) => settings.change({ speed })}
+            />
           </>
         )}
       </DesktopSection>

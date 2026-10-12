@@ -13,7 +13,7 @@
  * The v1 single-conversation key. Read once by the library store to migrate an existing
  * conversation into the v2 library (shared/chat/library.ts), then removed.
  */
-import type { GenerationMetrics } from '../gateway/sse'
+import type { GenerationMetrics } from '../chat/generation-metrics'
 import { parseTaskView, type TaskView } from '../agent/task-view'
 
 export const CONVERSATION_KEY = 'offgrid.conversation.v1'
@@ -21,6 +21,7 @@ export const CONVERSATION_KEY = 'offgrid.conversation.v1'
 export interface PersistedTurn {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  readonly desktopTurnIndex?: number
   /** A generated image on an assistant turn. Kept for display, never sent to the model. */
   readonly image?: string
   // Display only, never sent to the model: so a reopened chat looks as it did, as the
@@ -184,6 +185,9 @@ function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
     ...storedMetrics(t.metrics),
     ...(context ? { context } : {}),
     ...(t.stopped === true ? { stopped: true } : {}),
+    ...(Number.isSafeInteger(t.desktopTurnIndex) && Number(t.desktopTurnIndex) >= 0
+      ? { desktopTurnIndex: Number(t.desktopTurnIndex) }
+      : {}),
     ...storedTask(t.task)
   }
 }

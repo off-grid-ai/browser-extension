@@ -11,8 +11,11 @@ import {
   POINTER_START,
   POINTER_VISUAL,
   WORKING_BANNER,
+  isPageIcon,
+  TAB_ICON_ID,
   type Point
 } from '@shared/agent/pointer'
+import { LOGO_TAB_ICON } from './logo-mark'
 
 /** A run that never says it ended (a desktop task left open) still clears its pointer. */
 const IDLE_HIDE_MS = 60_000
@@ -80,6 +83,7 @@ function mount(): Layer {
   box.append(banner, cursor)
   root.append(box)
   document.documentElement.append(host)
+  markTab()
   layer = { host, root, cursor, marker: null }
   place(layer.cursor, at, 0)
   return layer
@@ -152,4 +156,42 @@ export function hidePointer(): void {
   window.clearTimeout(idle)
   layer?.host.remove()
   layer = null
+  unmarkTab()
+}
+
+let iconWatch: MutationObserver | null = null
+/** The page's own tab icons, put back when Off Grid AI is done with the tab. */
+let pageIcons: Element[] = []
+
+/** The tab strip shows it too: the tab's icon is the Off Grid AI mark while it drives the tab. */
+function markTab(): void {
+  setTabIcon()
+  iconWatch ??= new MutationObserver(() => setTabIcon())
+  iconWatch.observe(document.head ?? document.documentElement, { childList: true, subtree: true })
+}
+
+function setTabIcon(): void {
+  const head = document.head ?? document.documentElement
+  const own = Array.from(head.querySelectorAll('link')).filter(isPageIcon)
+  for (const el of own) {
+    pageIcons.push(el)
+    el.remove()
+  }
+  if (!document.getElementById(TAB_ICON_ID)) {
+    const icon = document.createElement('link')
+    icon.id = TAB_ICON_ID
+    icon.rel = 'icon'
+    icon.href = LOGO_TAB_ICON
+    head.append(icon)
+  }
+}
+
+function unmarkTab(): void {
+  iconWatch?.disconnect()
+  document.getElementById(TAB_ICON_ID)?.remove()
+  const head = document.head ?? document.documentElement
+  for (const el of pageIcons) {
+    head.append(el)
+  }
+  pageIcons = []
 }

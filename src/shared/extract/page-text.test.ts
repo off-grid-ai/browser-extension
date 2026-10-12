@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { extractPage, normalizeWhitespace, pickContentRoot, truncateToBudget } from './page-text'
+import { MAX_PAGE_TEXT_CHARS } from '../bridge/chat'
+import { extractPage, normalizeWhitespace, pickContentRoot } from './page-text'
 
 // jsdom rather than a hand-rolled fake Document: extraction is entirely about real DOM
 // behaviour (cloneNode, querySelectorAll, textContent), and a fake would let a wrong
@@ -30,48 +31,6 @@ describe('normalizeWhitespace', () => {
 
   it('trims the result', () => {
     expect(normalizeWhitespace('\n\n  text  \n\n')).toBe('text')
-  })
-})
-
-describe('truncateToBudget', () => {
-  it('leaves text under budget alone', () => {
-    expect(truncateToBudget('short', 100)).toEqual({ text: 'short', truncated: false })
-  })
-
-  it('reports truncation when it cuts', () => {
-    const { truncated } = truncateToBudget('a'.repeat(200), 50)
-    expect(truncated).toBe(true)
-  })
-
-  it('cuts on a paragraph break when one is available late in the window', () => {
-    const text = `${'a'.repeat(60)}\n\n${'b'.repeat(60)}`
-    const { text: out } = truncateToBudget(text, 70)
-    expect(out).toBe('a'.repeat(60))
-  })
-
-  it('cuts on a sentence end when there is no paragraph break', () => {
-    const text = `${'a'.repeat(58)}. ${'b'.repeat(60)}`
-    const { text: out } = truncateToBudget(text, 70)
-    expect(out).toBe(`${'a'.repeat(58)}.`)
-  })
-
-  it('never splits a word when a space is available', () => {
-    const text = `${'word '.repeat(20)}`
-    const { text: out } = truncateToBudget(text, 42)
-    expect(out.endsWith('word')).toBe(true)
-  })
-
-  it('hard-cuts text with no boundaries rather than returning nothing', () => {
-    // Minified content or CJK without spaces. Returning '' here would silently drop the
-    // page and look like an extraction failure.
-    const { text: out, truncated } = truncateToBudget('あ'.repeat(200), 50)
-    expect(out).toHaveLength(50)
-    expect(truncated).toBe(true)
-  })
-
-  it('handles a zero budget without throwing', () => {
-    expect(truncateToBudget('text', 0)).toEqual({ text: '', truncated: true })
-    expect(truncateToBudget('', 0)).toEqual({ text: '', truncated: false })
   })
 })
 
@@ -137,13 +96,20 @@ describe('extractPage', () => {
   })
 
   it('reports truncation through to the caller', () => {
-    const doc = docFrom(`<p>${'word '.repeat(500)}</p>`)
-    expect(extractPage(doc, 100).truncated).toBe(true)
-    expect(extractPage(doc, 100).text.length).toBeLessThanOrEqual(100)
+    const doc = docFrom(`<p>${'x'.repeat(MAX_PAGE_TEXT_CHARS + 1)}</p>`)
+    expect(extractPage(doc)).toMatchObject({
+      text: 'x'.repeat(MAX_PAGE_TEXT_CHARS),
+      truncated: true
+    })
   })
 
   it('returns empty text for a page with nothing readable, without throwing', () => {
     const doc = docFrom('<script>var a=1</script>')
     expect(extractPage(doc).text).toBe('')
   })
+})
+
+it('keeps page text above the former context cap', () => {
+  const text = 'x'.repeat(30_000)
+  expect(extractPage(docFrom(`<p>${text}</p>`))).toMatchObject({ text, truncated: false })
 })

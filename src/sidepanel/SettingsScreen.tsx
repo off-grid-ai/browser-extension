@@ -1,20 +1,21 @@
 // Settings use the desktop's tabs within the narrow browser panel.
 //
-//   Text     the desktop's runtime settings, read and written over /v1/settings. One copy of
+//   Text     the desktop's runtime settings, read and written over the paired bridge. One copy of
 //            the truth: change temperature here and the desktop app shows it too.
-//   Voice    read-aloud voice and speed (voice list from /v1/audio/voices).
-//   Image, Transcription, Tasks, Tools, Connectors, and the desktop half of Voice: the
+//   Voice, Image, Transcription, Tasks, Tools, Connectors: the
 //            desktop's own settings over the paired link (MediaSettings, TasksSettings,
 //            ToolsSettings).
 //   Desktop  the private link to Off Grid AI Desktop.
 //   General  panel behaviour and local data.
 //
 
+import { Trash } from '@phosphor-icons/react'
+import { IconButton } from './IconButton'
 import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
-import { SPEECH_RATES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import { type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -22,7 +23,7 @@ import { TasksSettings } from './TasksSettings'
 import { RemoteSettings } from './RemoteSettings'
 import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
 import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
-import { PillTabs, Row, Screen, SectionLabel, Select, Spinner, TabPanel, Toggle } from './ui'
+import { PillTabs, Row, Screen, SectionLabel, Select, TabPanel, Toggle } from './ui'
 
 // The desktop's tabs, in its order, then this panel's own.
 type Tab =
@@ -56,32 +57,33 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
 ]
 
 export interface SettingsScreenProps {
+  readonly setupOnly?: boolean
   readonly onBack: () => void
   readonly prefs: Prefs
   readonly onPrefs: (change: Partial<Prefs>) => void
   readonly chatCount: number
+  readonly onClearCache?: () => void
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
-  const [tab, setTab] = useState<Tab>('text')
+  const [tab, setTab] = useState<Tab>(props.setupOnly ? 'desktop' : 'text')
   const tabsId = useId()
-  const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(
-    new URL(configuredGateway(props.prefs.desktopAddress)).hostname
-  )
   return (
-    <Screen title="Settings" onBack={props.onBack}>
+    <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
       <div className="og-settings-tabs px-3 pt-3">
         <PillTabs
           label="Settings section"
           idBase={tabsId}
-          tabs={TABS}
+          tabs={
+            props.setupOnly ? TABS.filter((t) => t.id === 'desktop' || t.id === 'general') : TABS
+          }
           value={tab}
           onChange={setTab}
         />
       </div>
       <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
-        {tab === 'text' && <TextSettings remote={remote} />}
-        {tab === 'voice' && <VoiceSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'text' && <TextSettings />}
+        {tab === 'voice' && <VoiceSettings />}
         {tab === 'image' && <ImageSettings />}
         {tab === 'transcription' && <TranscriptionSettings />}
         {tab === 'remote' && <RemoteSettings />}
@@ -95,47 +97,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   )
 }
 
-function VoiceSettings(props: { prefs: Prefs; onPrefs: (change: Partial<Prefs>) => void }) {
+function VoiceSettings() {
   const [voices, setVoices] = useState<string[] | null>(null)
   useEffect(() => {
     void rpc<VoicesResult>({ type: 'voices' }).then((r) => setVoices(r?.ok ? r.value : []))
   }, [])
-  return (
-    <>
-      <SectionLabel>Read aloud</SectionLabel>
-      <Row label="Voice" hint="Kokoro, running on your selected desktop">
-        {voices === null ? (
-          <Spinner />
-        ) : (
-          <Select
-            label="Voice"
-            value={props.prefs.voice ?? ''}
-            options={[
-              { value: '', label: 'Desktop default' },
-              ...voices.map((v) => ({ value: v, label: v }))
-            ]}
-            onChange={(v) => props.onPrefs({ voice: v })}
-          />
-        )}
-      </Row>
-      <Row label="Speed">
-        <Select
-          label="Speed"
-          value={props.prefs.speechRate}
-          options={SPEECH_RATES.map((r) => ({ value: r, label: `${r}x` }))}
-          onChange={(v) => props.onPrefs({ speechRate: v })}
-        />
-      </Row>
-      <Row label="Read answers automatically" hint="Speaks each answer when it finishes">
-        <Toggle
-          label="Read answers automatically"
-          checked={props.prefs.autoRead}
-          onChange={(v) => props.onPrefs({ autoRead: v })}
-        />
-      </Row>
-      <DesktopVoiceSettings voices={voices ?? []} />
-    </>
-  )
+  return <DesktopVoiceSettings voices={voices ?? []} />
 }
 
 function GeneralSettings(props: SettingsScreenProps) {
@@ -196,10 +163,15 @@ function GeneralSettings(props: SettingsScreenProps) {
       </Row>
       <SectionLabel>Data</SectionLabel>
       <Row
-        label="Chats on this device"
-        hint={`${props.chatCount} saved in this browser. When paired, they also sync to your selected Off Grid AI Desktop.`}
-        children={null}
-      />
+        label="Browser chat cache"
+        hint={`${props.chatCount} cached in this browser. Clear this browser's copy. Your chats stay in Off Grid AI Desktop.`}
+      >
+        {props.onClearCache && (
+          <IconButton label="Clear" onClick={props.onClearCache} disabled={props.chatCount === 0}>
+            <Trash size={16} />
+          </IconButton>
+        )}
+      </Row>
       <SectionLabel>Connection</SectionLabel>
       <label className="flex flex-col gap-2">
         <span className="text-h3 text-text-secondary">Desktop address</span>

@@ -9,6 +9,7 @@ import {
   transcriptFor,
   type ChatState
 } from './chat-state'
+import { canDrainQueue, queueHoldAfter, queueNeedsAction } from './chat-queue'
 import type { ChatEvent } from '@shared/messaging/port'
 
 // The reducer is tested directly rather than through a render. Every case below is an
@@ -513,6 +514,12 @@ describe("a desktop web task's row", () => {
     expect(last?.frames?.map((f) => f.label)).toEqual(['Opened shop', 'Typed "boots"'])
   })
 
+  it("keeps Desktop's answer to guidance on the open turn's task", () => {
+    let s = event(send(initialState, 'find boots'), { type: 'task', task })
+    s = event(s, { type: 'taskGuidance', result: { accepted: true, reason: '' } })
+    expect(s.messages.at(-1)?.guidance).toEqual({ accepted: true, reason: '' })
+  })
+
   it('keeps the newest screens when a long task has many', () => {
     let s = send(initialState, 'q')
     for (let i = 0; i < MAX_FRAMES + 5; i++) {
@@ -554,5 +561,91 @@ describe('a suggested next step after an Agent run', () => {
     expect(
       reduce(busy, { type: 'event', event: { type: 'suggest', text: 'Sort by price' } }).suggestion
     ).toBeUndefined()
+  })
+})
+
+describe('queue hold and resume', () => {
+  const drains = (state: ChatState, ready = true) =>
+    canDrainQueue({ ...state, queue: [{ text: 'kept draft' }] }, ready, false)
+
+  it('drains after natural completion', () => {
+    expect(drains(event(send(initialState), { type: 'done' }))).toBe(true)
+  })
+
+  it.each(['desktop', 'stream-interrupted', 'unreachable'])(
+    'holds after an error of kind %s',
+    (kind) => {
+      const state = event(send(initialState), { type: 'error', kind, message: 'Failed.' })
+      expect(state.queueHold).toBe('failure')
+      expect(drains(state)).toBe(false)
+    }
+  )
+
+  it('holds after a disconnect, including while idle', () => {
+    for (const before of [initialState, send(initialState)]) {
+      const state = reduce(before, { type: 'disconnected' })
+      expect(drains(state)).toBe(false)
+      expect(drains(event(state, { type: 'done' }))).toBe(false)
+    }
+  })
+
+  it('holds while Desktop is unreachable and keeps the hold when it returns', () => {
+    const state = reduce(initialState, { type: 'queue', signal: 'unreachable' })
+    expect(drains(state, false)).toBe(false)
+    expect(drains(state)).toBe(false)
+    expect(state.messages).toEqual(initialState.messages)
+    expect(queueNeedsAction({ ...state, queue: [{}] })).toBe(true)
+    expect(queueNeedsAction({ ...state, queue: [] })).toBe(false)
+    expect(queueNeedsAction({ ...initialState, queue: [{}] })).toBe(false)
+  })
+
+  it('does not resume when an existing turn finishes after Desktop became unreachable', () => {
+    const held = reduce(send(initialState), { type: 'queue', signal: 'unreachable' })
+    expect(drains(event(held, { type: 'done' }))).toBe(false)
+  })
+
+  it('drains only after explicit resume', () => {
+    const state = reduce(initialState, { type: 'queue', signal: 'error' })
+    expect(drains(reduce(state, { type: 'queue', signal: 'resume' }))).toBe(true)
+  })
+
+  it('keeps the hold during a new send and resumes when that turn succeeds', () => {
+    const held = reduce(initialState, { type: 'disconnected' })
+    const sending = send(held, 'new message')
+    expect(sending.queueHold).toBe('failure')
+    expect(drains(sending)).toBe(false)
+    expect(drains(event(sending, { type: 'done' }))).toBe(true)
+    expect(drains(event(sending, { type: 'error', kind: 'desktop', message: 'Failed.' }))).toBe(
+      false
+    )
+  })
+
+  it('Stop keeps the queued drafts waiting, then a successful send resumes them', () => {
+    const stopped = event(send(initialState), {
+      type: 'error',
+      kind: 'aborted',
+      message: 'Stopped.'
+    })
+    expect(stopped.queueHold).toBe('stop')
+    expect(stopped.messages.at(-1)?.stopped).toBe(true)
+    expect(drains(stopped)).toBe(false)
+    expect(drains(reduce(send(initialState), { type: 'queue', signal: 'stop' }))).toBe(false)
+    expect(drains(event(send(stopped), { type: 'done' }))).toBe(true)
+  })
+
+  it('sends a message marked send now after the stop that send now caused', () => {
+    const stopped = { ...initialState, queueHold: 'stop' as const }
+    expect(canDrainQueue({ ...stopped, queue: [{ now: true }] }, true, false)).toBe(true)
+    expect(canDrainQueue({ ...stopped, queue: [{}] }, true, false)).toBe(false)
+    const failed = { ...initialState, queueHold: 'failure' as const }
+    expect(canDrainQueue({ ...failed, queue: [{ now: true }] }, true, false)).toBe(false)
+  })
+
+  it('does not drain without readiness, while sending, or with no queued draft', () => {
+    expect(drains(initialState, false)).toBe(false)
+    expect(canDrainQueue({ ...initialState, queue: [{}] }, true, true)).toBe(false)
+    expect(canDrainQueue({ ...initialState, queue: [] }, true, false)).toBe(false)
+    expect(queueHoldAfter('failure', 'resume')).toBeUndefined()
+    expect(queueHoldAfter('failure', 'send')).toBe('failure')
   })
 })

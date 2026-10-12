@@ -46,6 +46,9 @@ async function ask<T>(payload: unknown): Promise<T | null> {
 /** The sign-in field the in-field list was last opened for. */
 let lastField: HTMLInputElement | null = null
 export const inlineTarget = (): HTMLInputElement | null => lastField
+let openMenu = (): boolean => false
+/** Open the account menu at the focused login field, for the fill shortcut. */
+export const openInlineMenu = (): boolean => openMenu()
 
 export function startInlineVault(): void {
   let fields = new Set<HTMLInputElement>()
@@ -98,6 +101,17 @@ export function startInlineVault(): void {
     const shown = m.state === 'ready' ? filterAccounts(m.accounts, active.value) : []
     const content: ListContent = shown.length ? { accounts: shown } : (noticeFor(m) ?? { text: '' })
     view.showList(at, content)
+  }
+
+  openMenu = () => {
+    // Only the field the user is in: never a field focused earlier and left.
+    if (!lastField || lastField !== document.activeElement || !fields.has(lastField)) {
+      return false
+    }
+    active = lastField
+    dismissed = false
+    void render(true, true)
+    return true
   }
 
   const suggester = createSuggester({

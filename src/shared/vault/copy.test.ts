@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { fillRefusalText, refusalText } from './copy'
+import { fillRefusalText, importSummaryText, refusalText } from './copy'
+import { DENIED_REASONS } from './types'
 
 describe('refusalText', () => {
+  it.each(DENIED_REASONS)('has useful copy for %s', (reason) => {
+    const text = refusalText({ id: 'a', type: 'denied', reason }, 'Fallback')
+    expect(text.trim()).not.toBe('')
+    expect(text).not.toContain('Fallback')
+    expect(text).not.toMatch(/[—!‘’“”]/)
+  })
+
+  it('points export to Desktop and explains an item Desktop refused', () => {
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'export_in_desktop' }, 'x')).toBe(
+      'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
+    )
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toBe(
+      'Desktop could not save this item. Check that its required fields are filled in, then try again.'
+    )
+  })
+
   it('words a known refusal', () => {
     expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toMatch(
-      /Cards and addresses are not supported/
+      /Desktop could not save this item/
     )
     expect(refusalText({ id: 'a', type: 'denied', reason: 'origin_mismatch' }, 'x')).toBe(
       'That entry is not for this site, so it was not filled.'
@@ -12,8 +29,8 @@ describe('refusalText', () => {
   })
 
   it('names an unknown reason after the fallback, and falls back for errors and silence', () => {
-    expect(refusalText({ id: 'a', type: 'denied', reason: 'rate_limited' }, 'Not saved.')).toBe(
-      'Not saved. (rate_limited)'
+    expect(refusalText({ id: 'a', type: 'denied', reason: 'future_reason' }, 'Not saved.')).toBe(
+      'Not saved. (future_reason)'
     )
     expect(refusalText({ id: 'a', type: 'error', message: 'boom' }, 'Not saved.')).toBe(
       'Not saved.'
@@ -50,5 +67,51 @@ describe('fillRefusalText', () => {
     )
     expect(fillRefusalText(undefined)).toBe('Not filled.')
     expect(fillRefusalText('something_new')).toBe('Not filled.')
+  })
+})
+
+describe('importSummaryText', () => {
+  const result = { id: 'i', type: 'imported', saved: 120, skipped: 1, failed: 0 } as const
+
+  it.each([
+    ['duplicate', '1 already in your vault'],
+    ['missing_credentials', '1 had no username or password'],
+    ['empty_row', '1 empty'],
+    ['invalid_item', '1 not supported'],
+    ['malformed_row', '1 could not be read']
+  ] as const)('words %s without row details', (reason, text) => {
+    const summary = importSummaryText({
+      ...result,
+      skippedRows: [{ row: 42, reason }],
+      skipReasons: { [reason]: 1 }
+    })
+    expect(summary).toBe(`Imported 120 items. Skipped 1: ${text}.`)
+    expect(summary).not.toMatch(/[—!‘’“”]/)
+  })
+
+  it.each([0, 1, 2])('shows only the imported count with no skips: %s', (saved) => {
+    expect(importSummaryText({ ...result, saved, skipped: 0 })).toBe(
+      `Imported ${saved} ${saved === 1 ? 'item' : 'items'}.`
+    )
+  })
+
+  it('uses complete reason counts, omits zero reasons, and orders them consistently', () => {
+    expect(
+      importSummaryText({
+        ...result,
+        skipped: 3,
+        skipReasons: {
+          missing_credentials: 1,
+          duplicate: 2,
+          empty_row: 0
+        }
+      })
+    ).toBe('Imported 120 items. Skipped 3: 2 already in your vault, 1 had no username or password.')
+  })
+
+  it('keeps counts from older Desktop responses and reports failures', () => {
+    expect(importSummaryText({ ...result, saved: 1, failed: 2 })).toBe(
+      'Imported 1 item. Skipped 1. Failed 2.'
+    )
   })
 })

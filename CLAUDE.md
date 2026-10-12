@@ -18,7 +18,7 @@ Three contexts plus the toolbar icon, one rule each:
   route through here.
 - **content script** — extracts page text, fills forms, and draws the in-field vault icon.
   Injected on demand, never declared; registered for every page only after the user grants
-  all-sites access. Never calls the gateway directly. It may ask the worker only the three
+  all-sites access. Never calls the gateway directly. It may ask the worker only the nine
   `inline.*` requests (`shared/inline/contracts.ts`), and the worker takes the site from the
   browser's record of the frame, never from the page.
 - **side panel** — the chat surface. Talks to the worker over a long-lived port, because

@@ -1,3 +1,5 @@
+import { openSavedChat } from '@shared/chat/history'
+import { rpc } from './rpc'
 // The chat hook: one chat per browser tab (chat-sessions.ts) and the library around them.
 //
 // A SHELL — it wires runtime ports and the tab the panel is beside to the session store, and
@@ -8,16 +10,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { CHAT_PORT, type ChatCommand } from '@shared/messaging/port'
+import type { TaskControlIntent } from '@shared/agent/task-view'
 import { EMPTY_LIBRARY, type ChatLibrary } from '@shared/chat/library'
 import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
+import { branchPoint } from './chat-request'
 import { useActiveTab } from './useActiveTab'
+import type { ViewAction } from '@shared/chat/view-action'
+import type { QueueSignal } from './chat-queue'
 import type { Queued } from './composer-keys'
 import {
   loadLibrary,
   onLibrarySynced,
   pullFromDesktop,
-  removeAllChats,
+  clearChatCache,
   removeChat,
   retitleChat,
   saveChat,
@@ -32,7 +38,7 @@ export type { Message } from './chat-state'
 
 export type SendOptions = Omit<
   Extract<ChatCommand, { type: 'start' }>,
-  'type' | 'prompt' | 'history'
+  'type' | 'prompt' | 'history' | 'conversationId' | 'runId'
 >
 
 export interface UseChat extends ChatState {
@@ -48,11 +54,15 @@ export interface UseChat extends ChatState {
   /** Show another version of a regenerated answer. */
   showVersion(index: number, version: number): void
   cancel(): void
+  /** Pause, Continue, Resume or Take Over the open turn's Desktop task. */
+  controlTask(intent: Exclude<TaskControlIntent, 'stop'>): void
+  /** A detail or a correction for the open turn's Desktop task. */
+  guideTask(text: string): void
   newChat(): void
   openChat(id: string): void
   deleteChat(id: string): void
   renameChat(id: string, title: string): void
-  deleteAllChats(): void
+  clearCache(): void
   /** This tab's queued messages (composer-keys.ts). */
   readonly queue: readonly Queued[]
   enqueue(text: string, now?: boolean): void
@@ -60,14 +70,30 @@ export interface UseChat extends ChatState {
   sendQueuedNow(index: number): void
   /** What goes next once the reply ends, taken off the queue. */
   takeNext(): string | null
+  queueSignal(signal: QueueSignal): void
 }
 
-export function useChat(): UseChat {
+function useSession(sessions: ChatSessions, tab: string) {
+  const [session, setSession] = useState(() => sessions.get(tab))
+  useEffect(() => {
+    sessions.attach(tab)
+    setSession(sessions.get(tab))
+    const unsubscribe = sessions.subscribe(() => setSession(sessions.get(tab)))
+    return () => {
+      unsubscribe()
+      sessions.detach(tab, 'switch-chat')
+    }
+  }, [sessions, tab])
+  return session
+}
+
+export function useChat(report: (message: string) => void): UseChat {
   const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
   const [loaded, setLoaded] = useState(false)
   const [origins, setOrigins] = useState<ChatOrigins>({})
   const tabChats = useRef<TabChats | null>(null)
 
+  // The session manager stores run IDs and gives only matching events to the reducer.
   const sessions = useMemo<ChatSessions>(
     () =>
       createChatSessions({
@@ -94,17 +120,15 @@ export function useChat(): UseChat {
     []
   )
 
-  const active = useActiveTab(useCallback((closed: string) => sessions.drop(closed), [sessions]))
+  const active = useActiveTab(
+    useCallback((closed: string, action: ViewAction) => sessions.drop(closed, action), [sessions])
+  )
   // The chat shown, and the page a run reads: they differ while a desktop task's copy is in front.
   const tab = active?.chat ?? ''
   const page = active?.page ?? tab
   // Plain state, not useSyncExternalStore: a store change then renders in the same batch as
   // the composer clearing, instead of a frame with the turn sent and its text still typed.
-  const [session, setSession] = useState(() => sessions.get(tab))
-  useEffect(() => {
-    setSession(sessions.get(tab))
-    return sessions.subscribe(() => setSession(sessions.get(tab)))
-  }, [sessions, tab])
+  const session = useSession(sessions, tab)
   const current = useRef(session)
   current.current = session
 
@@ -120,13 +144,21 @@ export function useChat(): UseChat {
       }
       tabChats.current = ((stored as Record<string, unknown>)[TAB_CHATS_KEY] as TabChats) ?? {}
       setLibrary(lib)
-      setLoaded(true)
-      void pullFromDesktop().then((pulled) => {
-        if (!cancelled && pulled) {
-          setLibrary(pulled.library)
-          setOrigins(pulled.origins)
-        }
-      })
+      void pullFromDesktop()
+        .then((pulled) => {
+          if (!cancelled && pulled) {
+            setLibrary(pulled.library)
+            setOrigins(pulled.origins)
+          }
+          if (!cancelled) {
+            setLoaded(true)
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLoaded(true)
+          }
+        })
     })
     return () => {
       cancelled = true
@@ -142,7 +174,7 @@ export function useChat(): UseChat {
     if (loaded && tab && !sessions.has(tab)) {
       const id = tabChats.current?.[tab]
       const chat = id ? library.chats.find((c) => c.id === id) : undefined
-      sessions.open(tab, chat ?? null)
+      sessions.open(tab, chat ?? (id ? { id, turns: [] } : null))
     }
   }, [loaded, tab, library, sessions])
 
@@ -193,10 +225,14 @@ export function useChat(): UseChat {
       const prompt = promptFor(state, answer)
       if (prompt && !state.busy) {
         // That answer stays as an earlier version (‹ 1/2 ›); what came after it goes.
-        post(prompt, options, {
-          base: reduce(state, { type: 'retract', index: answer }),
-          next: reduce(state, { type: 'again', at: Date.now(), index: answer })
-        })
+        post(
+          prompt,
+          { ...options, ...branchPoint(state, answer) },
+          {
+            base: reduce(state, { type: 'retract', index: answer }),
+            next: reduce(state, { type: 'again', at: Date.now(), index: answer })
+          }
+        )
       }
     },
     [post]
@@ -208,10 +244,14 @@ export function useChat(): UseChat {
       const trimmed = prompt.trim()
       const base = reduce(state, { type: 'rewind', index })
       if (trimmed && base !== state) {
-        post(trimmed, options, {
-          base,
-          next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
-        })
+        post(
+          trimmed,
+          { ...options, ...branchPoint(state, index) },
+          {
+            base,
+            next: reduce(base, { type: 'send', prompt: trimmed, at: Date.now() })
+          }
+        )
       }
     },
     [post]
@@ -222,36 +262,43 @@ export function useChat(): UseChat {
     [sessions, tab]
   )
   const cancel = useCallback(() => sessions.cancel(tab), [sessions, tab])
+  const controlTask = useCallback(
+    (intent: Exclude<TaskControlIntent, 'stop'>) => sessions.control(tab, intent),
+    [sessions, tab]
+  )
+  const guideTask = useCallback((text: string) => sessions.guide(tab, text), [sessions, tab])
   const newChat = useCallback(() => sessions.open(tab, null), [sessions, tab])
 
   const openChat = useCallback(
     (id: string) => {
-      const chat = library.chats.find((c) => c.id === id)
-      if (chat) {
-        sessions.open(tab, chat)
-      }
+      const request = () =>
+        rpc<import('@shared/chat/library').StoredChat>({ type: 'chats.read', id })
+      openSavedChat({ library, id }, request, (row) => sessions.open(tab, row))
     },
     [library, sessions, tab]
   )
 
   const deleteChat = useCallback(
     (id: string) => {
-      if (id === current.current.chatId) {
-        newChat()
-      }
-      void removeChat(id).then(setLibrary)
+      void removeChat(id)
+        .then((next) => {
+          setLibrary(next)
+          if (id === current.current.chatId) {
+            newChat()
+          }
+        })
+        .catch((error: Error) => report(error.message))
     },
-    [newChat]
+    [newChat, report]
   )
 
   const renameChat = useCallback((id: string, title: string) => {
     void retitleChat(id, title).then(setLibrary)
   }, [])
 
-  const deleteAllChats = useCallback(() => {
-    newChat()
-    void removeAllChats().then(setLibrary)
-  }, [newChat])
+  const clearCache = useCallback(() => {
+    void clearChatCache().then(setLibrary)
+  }, [])
 
   const enqueue = useCallback(
     (text: string, now?: boolean) => sessions.enqueue(tab, text, now),
@@ -263,6 +310,10 @@ export function useChat(): UseChat {
 
   return {
     ...session.state,
+    queueSignal: useCallback(
+      (signal: QueueSignal) => sessions.edit(tab, { type: 'queue', signal }),
+      [sessions, tab]
+    ),
     queue: session.queue,
     enqueue,
     unqueue,
@@ -276,10 +327,12 @@ export function useChat(): UseChat {
     askAgainFrom,
     showVersion,
     cancel,
+    controlTask,
+    guideTask,
     newChat,
     openChat,
     deleteChat,
     renameChat,
-    deleteAllChats
+    clearCache
   }
 }

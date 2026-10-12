@@ -1,0 +1,143 @@
+// The task card's details below its screen, as mobile's task card has them: what it is doing or
+// needs from the user (with the vault offer at a sign-up form) and Desktop's controls, then the
+// plan and every step it took.
+
+import { useState } from 'react'
+import {
+  CaretDown,
+  CaretUp,
+  HandGrabbing,
+  Pause,
+  Play,
+  Stop,
+  type Icon
+} from '@phosphor-icons/react'
+import {
+  planRows,
+  taskRowControls,
+  taskRowStatus,
+  type PlanState,
+  type TaskControlIntent,
+  type TaskView
+} from '@shared/agent/task-view'
+import { LoadingDots } from '@/ui/LoadingDots'
+import { VaultFillOffer } from '../vault/VaultFillOffer'
+
+const CONTROL_ICONS: Record<TaskControlIntent, Icon> = {
+  pause: Pause,
+  resume: Play,
+  stop: Stop,
+  takeover: HandGrabbing
+}
+
+export /** What it is doing or needs from the user, the vault offer at a sign-up form, and controls. */
+function TaskInHand(props: { task: TaskView; onControl: (intent: TaskControlIntent) => void }) {
+  const needsYou = props.task.status === 'waiting'
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p
+        data-testid="task-status"
+        className={
+          needsYou
+            ? 'rounded-md border border-primary/40 bg-primary/[0.06] px-2 py-1 text-meta text-text'
+            : 'flex items-center gap-1 text-meta text-text-secondary'
+        }
+      >
+        {props.task.status === 'running' && <LoadingDots size="small" />}
+        {taskRowStatus(props.task)}
+      </p>
+      {needsYou && <VaultFillOffer />}
+      <div className="flex flex-wrap items-center gap-2">
+        {taskRowControls(props.task).map(({ intent, label }) => {
+          const ControlIcon = CONTROL_ICONS[intent]
+          // Continue after a step the user did is the one thing to press next.
+          const primary = intent === 'resume' && needsYou
+          return (
+            <button
+              key={intent}
+              type="button"
+              data-testid={`task-control-${intent}`}
+              onClick={() => props.onControl(intent)}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-meta ${
+                primary
+                  ? 'border-primary bg-primary text-background hover:bg-primary-light'
+                  : 'border-border-light text-text-secondary hover:text-text'
+              }`}
+            >
+              <ControlIcon size={12} aria-hidden="true" /> {label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const PLAN_STATE_LABEL: Record<PlanState, string> = { done: 'DONE', now: 'NOW', next: 'NEXT' }
+
+/** The task's plan, as mobile shows it: each phase done, in hand now, or next. */
+export function Plan({ task }: { task: TaskView }) {
+  const rows = planRows(task)
+  if (rows.length === 0) {
+    return null
+  }
+  return (
+    <div data-testid="task-plan" className="flex flex-col gap-0.5">
+      <span className="text-[10px] font-medium tracking-wide text-text-muted">PLAN</span>
+      <ol className="flex flex-col gap-0.5">
+        {rows.map((row, i) => (
+          <li key={i} className="flex items-baseline gap-2 text-meta">
+            <span className={row.state === 'now' ? 'text-primary' : 'text-text-muted'}>
+              {i + 1}
+            </span>
+            <span
+              className={`min-w-0 flex-1 ${row.state === 'done' ? 'text-text-muted' : 'text-text'}`}
+            >
+              {row.title}
+            </span>
+            <span
+              className={`text-[10px] tracking-wide ${row.state === 'now' ? 'text-primary' : 'text-text-muted'}`}
+            >
+              {PLAN_STATE_LABEL[row.state]}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** Every step it took, folded to the newest, as mobile's Activity. */
+export function Activity({ steps }: { steps: readonly string[] }) {
+  const [open, setOpen] = useState(false)
+  if (steps.length === 0) {
+    return null
+  }
+  return (
+    <div data-testid="task-activity" className="flex flex-col gap-1">
+      <button
+        type="button"
+        data-testid="task-activity-disclosure"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-w-0 items-center gap-1.5 text-left text-meta text-text-secondary hover:text-text"
+      >
+        {open ? (
+          <CaretUp size={11} aria-hidden="true" />
+        ) : (
+          <CaretDown size={11} aria-hidden="true" />
+        )}
+        <span>Activity</span>
+        <span className="text-text-muted">{steps.length}</span>
+        {!open && <span className="min-w-0 flex-1 truncate text-text-muted">{steps.at(-1)}</span>}
+      </button>
+      {open && (
+        <ol aria-label="Steps" className="ml-4 list-decimal text-meta text-text-secondary">
+          {steps.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}

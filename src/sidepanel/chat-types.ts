@@ -1,12 +1,16 @@
 // The chat transcript's shapes, on their own so the reducer (chat-state.ts) and its pure
 // helpers (chat-history.ts, chat-variants.ts) can share them without importing each other.
 
-import type { GenerationMetrics } from '@shared/gateway/sse'
-import type { TaskFrame, TaskView } from '@shared/agent/task-view'
+import type { QueueHold } from './chat-queue'
+import type { GenerationMetrics } from '@shared/chat/generation-metrics'
+import type { TaskFrame, TaskGuidanceResult, TaskView } from '@shared/agent/task-view'
 
 export interface Message {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  readonly desktopTurnIndex?: number
+  /** Desktop's saved branch containing this answer. Display/navigation metadata only. */
+  readonly desktopConversationId?: string
   /** Set when this assistant turn ended in a failure. */
   readonly error?: string
   /** The user stopped this turn: what arrived is kept, and it is not an error (as the desktop). */
@@ -21,6 +25,8 @@ export interface Message {
   readonly task?: TaskView
   /** That task's step screens, in order. Memory only: never saved, never synced. */
   readonly frames?: readonly TaskFrame[]
+  /** Desktop's answer to the last guidance the user sent that task. */
+  readonly guidance?: TaskGuidanceResult
   /** On an assistant turn: a generated image. */
   readonly image?: string
   /** On a user turn: the context the worker confirmed it sent with it. */
@@ -45,6 +51,9 @@ export interface AgentStep {
 }
 
 export interface ChatState {
+  readonly queueHold?: QueueHold
+  readonly queueNewSend?: boolean
+  readonly runId?: string | undefined
   readonly messages: readonly Message[]
   readonly busy: boolean
   /** What context the worker confirmed it used for the in-flight turn. */

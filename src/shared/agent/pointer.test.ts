@@ -8,7 +8,9 @@ import {
   pointerPresses,
   pointerTarget,
   POINTER_VISUAL,
-  type PointedRequest
+  type PointedRequest,
+  isPageIcon,
+  TAB_ICON_ID
 } from './pointer'
 
 beforeEach(() => {
@@ -21,18 +23,6 @@ beforeEach(() => {
 const idOf = (el: Element | null) => Number(el?.getAttribute(ID_ATTR))
 
 describe('pointerTarget', () => {
-  it("goes to the element the panel's agent clicks or types into", () => {
-    const button = document.querySelector('button')
-    const input = document.querySelector('input')
-    const click: PointedRequest = { type: 'agent.act', action: { tool: 'click', id: idOf(button) } }
-    const type: PointedRequest = {
-      type: 'agent.act',
-      action: { tool: 'type', id: idOf(input), text: 'boots', submit: false }
-    }
-    expect(pointerTarget(document, click)).toBe(button)
-    expect(pointerTarget(document, type)).toBe(input)
-  })
-
   it("goes to the element the desktop's web task names by ref", () => {
     const button = document.querySelector('button')
     const req: PointedRequest = {
@@ -44,10 +34,6 @@ describe('pointerTarget', () => {
   })
 
   it('stays put for steps that act on no element, or on a stale one', () => {
-    const scroll: PointedRequest = {
-      type: 'agent.act',
-      action: { tool: 'scroll', direction: 'down' }
-    }
     const key: PointedRequest = {
       type: 'page.call',
       tool: 'browser_press_key',
@@ -59,7 +45,7 @@ describe('pointerTarget', () => {
       args: { ref: 'e999' }
     }
     const noRef: PointedRequest = { type: 'page.call', tool: 'browser_click', args: {} }
-    for (const req of [scroll, key, stale, noRef]) {
+    for (const req of [key, stale, noRef]) {
       expect(pointerTarget(document, req)).toBeNull()
     }
   })
@@ -67,7 +53,6 @@ describe('pointerTarget', () => {
 
 describe('pointerPresses', () => {
   it('presses for a click or typing, and only arrives for a hover', () => {
-    expect(pointerPresses({ type: 'agent.act', action: { tool: 'click', id: 1 } })).toBe(true)
     expect(pointerPresses({ type: 'page.call', tool: 'browser_type', args: {} })).toBe(true)
     expect(pointerPresses({ type: 'page.call', tool: 'browser_hover', args: {} })).toBe(false)
   })
@@ -104,5 +89,22 @@ describe('pointerImage', () => {
     expect(svg).toContain(`fill="${POINTER_VISUAL.fill}"`)
     expect(svg).toContain(`stroke="${POINTER_VISUAL.stroke}"`)
     expect(svg.match(/<path /g)).toHaveLength(POINTER_VISUAL.paths.length)
+  })
+})
+
+describe('the tab icon while Off Grid AI drives the tab', () => {
+  it("knows the page's own icons from the one put up for the task", () => {
+    const link = (rel: string, id = ''): Element => {
+      const el = document.createElement('link')
+      el.setAttribute('rel', rel)
+      if (id) el.id = id
+      return el
+    }
+    expect(isPageIcon(link('icon'))).toBe(true)
+    expect(isPageIcon(link('shortcut icon'))).toBe(true)
+    expect(isPageIcon(link('apple-touch-icon'))).toBe(false)
+    expect(isPageIcon(link('stylesheet'))).toBe(false)
+    expect(isPageIcon(link('icon', TAB_ICON_ID))).toBe(false)
+    expect(isPageIcon(document.createElement('div'))).toBe(false)
   })
 })

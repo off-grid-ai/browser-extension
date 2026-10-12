@@ -4,16 +4,13 @@
 // non-extractable private key can be used after a restart but never read, not even by us.
 // A shell, excluded from coverage.
 
-import browser from 'webextension-polyfill'
 import {
   createBridgeLink,
   type BridgeIdentity,
   type BridgeKeyStore
 } from '@shared/desktop/bridge-link'
 import { cached, createSelectingLink, probeBridge } from '@shared/desktop/select'
-import { createStubLink } from '@shared/desktop/stub-link'
-import type { DesktopLink, KeyValueStore } from '@shared/desktop/link'
-import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
+import type { DesktopLink } from '@shared/desktop/link'
 import { fetchTransport, gatewayAddress } from './transport'
 
 const DB = 'offgrid-bridge'
@@ -41,11 +38,6 @@ async function idb<T>(
   }).finally(() => conn.close())
 }
 
-const storage: KeyValueStore = {
-  get: async (key) => (await browser.storage.local.get(key))[key],
-  set: (key, value) => browser.storage.local.set({ [key]: value })
-}
-
 function browserName(): string {
   const ua = navigator.userAgent
   const name = /Firefox\//.test(ua)
@@ -68,17 +60,17 @@ export const bridgeKeys: BridgeKeyStore = {
   }
 }
 
+const bridge = createBridgeLink({
+  transport: fetchTransport,
+  keys: bridgeKeys,
+  deviceName,
+  now: Date.now,
+  newId: () => crypto.randomUUID().replaceAll('-', '')
+})
+
 export const desktop: DesktopLink = createSelectingLink({
-  bridge: createBridgeLink({
-    transport: fetchTransport,
-    keys: bridgeKeys,
-    deviceName,
-    now: Date.now,
-    newId: () => crypto.randomUUID().replaceAll('-', '')
-  }),
-  demo: () => createStubLink(storage, Date.now, { deviceName }),
-  demoEnabled: async () =>
-    parsePrefs((await browser.storage.local.get(PREFS_KEY))[PREFS_KEY]).desktopDemo,
+  bridge,
+  hasPairing: () => bridge.hasPairing(),
   bridgeUp: cached(probeBridge(fetchTransport), Date.now, { key: gatewayAddress }),
   deviceName
 })

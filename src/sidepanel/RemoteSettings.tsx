@@ -2,6 +2,7 @@
 // machine. Only switching: adding a server, choosing its models and its API key stay in the
 // desktop's own Remote tab, so no key or full endpoint ever reaches the browser.
 
+import { UPDATE_DESKTOP } from '@shared/desktop/settings-options'
 import { CheckCircle } from '@phosphor-icons/react'
 import type { RemoteSettings as Remote } from '@shared/bridge/settings'
 import { DesktopSection } from './DesktopSection'
@@ -23,9 +24,18 @@ export function RemoteSettings() {
               <Toggle
                 label="Use remote server"
                 checked={remote.active}
+                disabled={
+                  !remote.active && !remote.servers.some((server) => server.available === true)
+                }
                 onChange={(on) =>
                   settings.change(
-                    on ? { use: remote.activeServerId ?? remote.servers[0]?.id } : { off: true }
+                    on
+                      ? {
+                          use:
+                            remote.activeServerId ??
+                            remote.servers.find((server) => server.available === true)?.id
+                        }
+                      : { off: true }
                   )
                 }
               />
@@ -39,7 +49,11 @@ export function RemoteSettings() {
                     <button
                       type="button"
                       aria-pressed={current}
-                      disabled={!server.model}
+                      disabled={server.available !== true}
+                      title={
+                        server.reasonIfNot ??
+                        (server.available === undefined ? UPDATE_DESKTOP : undefined)
+                      }
                       onClick={() => settings.change({ use: server.id })}
                       className="flex w-full items-center gap-2 py-2.5 text-left disabled:opacity-50"
                     >
@@ -47,7 +61,9 @@ export function RemoteSettings() {
                         <span className="block text-h3 text-text-secondary">{server.name}</span>
                         <span className="block truncate text-meta text-text-muted">
                           {server.host}
-                          {server.model ? ` · ${server.model}` : ' · no model chosen'}
+                          {server.model ? ` · ${server.model}` : ''}
+                          {server.reasonIfNot ??
+                            (server.available === undefined ? UPDATE_DESKTOP : '')}
                         </span>
                       </span>
                       {current && (

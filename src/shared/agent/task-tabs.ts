@@ -18,7 +18,9 @@ export function withTaskTab(tabs: unknown, taskTabId: number, chatTabId: number)
 }
 
 export function withoutTab(tabs: unknown, tabId: number): TaskTabs {
-  if (!isTaskTabs(tabs)) return {}
+  if (!isTaskTabs(tabs)) {
+    return {}
+  }
   return Object.fromEntries(
     Object.entries(tabs).filter(([task, chat]) => task !== String(tabId) && chat !== tabId)
   )
@@ -27,3 +29,8 @@ export function withoutTab(tabs: unknown, tabId: number): TaskTabs {
 function isTaskTabs(v: unknown): v is TaskTabs {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
+
+/** Only tabs opened by the task belong in its browser tab group. */
+export type TaskTabRegistration = 'created' | 'adopted' | 'child'
+
+export const shouldGroupTaskTab = (kind: TaskTabRegistration): boolean => kind !== 'adopted'

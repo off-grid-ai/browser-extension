@@ -1,3 +1,4 @@
+import { DEFAULT_SPEC } from './generator-options'
 import { describe, expect, it } from 'vitest'
 import {
   EXPECTED_RESPONSE,
@@ -52,6 +53,11 @@ const identity: VaultItem = {
 }
 
 const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
+  generatePassword: { id: 'gen', type: 'generatePassword', spec: DEFAULT_SPEC },
+  strength: { id: 'str', type: 'strength', password: 'test' },
+  importCsv: { id: 'imp', type: 'importCsv', text: 'csv' },
+  exportCsv: { id: 'exp', type: 'exportCsv' },
+  previewTotp: { id: 'tot', type: 'previewTotp', secret: 'ABC' },
   hello: { id: '1', type: 'hello', version: 1, extensionId: 'abc' },
   status: { id: '2', type: 'status' },
   requestUnlock: { id: '3', type: 'requestUnlock' },
@@ -70,12 +76,23 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
     username: 'demo',
     password: 'pw'
   },
+  loginStatus: {
+    id: '12b',
+    type: 'loginStatus',
+    origin: 'https://example.com',
+    username: 'demo',
+    password: 'pw'
+  },
   generateTotp: { id: '13', type: 'generateTotp', uuid: 'u1', origin: 'https://example.com' },
   audit: { id: '14', type: 'audit' },
   pairingCode: { id: '15', type: 'pairingCode' }
 }
 
 const VALID_RESPONSES: VaultResponse[] = [
+  { id: 'new', type: 'password', password: 'example' },
+  { id: 'new', type: 'strength', value: { score: 1, label: 'Weak', entropyBits: 30 } },
+  { id: 'new', type: 'imported', saved: 2, skipped: 1, failed: 0 },
+  { id: 'new', type: 'exported', text: 'csv', count: 2 },
   { id: 'a', type: 'status', state: 'locked' },
   { id: 'a', type: 'status', state: 'not_paired' },
   {
@@ -105,6 +122,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'a', type: 'item', uuid: 'u3', item: card },
   { id: 'a', type: 'item', uuid: 'u4', item: identity },
   { id: 'a', type: 'saved', uuid: 'u1' },
+  { id: 'a', type: 'loginStatus', status: 'changed' },
   { id: 'a', type: 'deleted' },
   { id: 'a', type: 'totp', code: '12345678', expiresAt: 1_700_000_000_000 },
   { id: 'a', type: 'audit', weak: ['u1'], reused: [['u2', 'u3']], old: [], score: 72 },
@@ -335,9 +353,78 @@ describe('request/response pairing', () => {
     expect(isResponseFor('reveal', { id: 'a', type: 'error', message: 'x' })).toBe(true)
   })
 
+  it('keeps the mirrored legacy export contract and accepts Desktop refusal', () => {
+    expect(parseRequest(VALID_REQUESTS.exportCsv)).toEqual(VALID_REQUESTS.exportCsv)
+    const denied = { id: 'exp', type: 'denied', reason: 'export_in_desktop' } as const
+    expect(parseResponse(denied)).toEqual(denied)
+    expect(isResponseFor('exportCsv', denied)).toBe(true)
+  })
+
   it('rejects a credential answering a match (secrets must only follow reveal)', () => {
     expect(
       isResponseFor('match', { id: 'a', type: 'credential', username: '', password: 'p' })
     ).toBe(false)
+  })
+})
+
+describe('import response details', () => {
+  const response = { id: 'i', type: 'imported', saved: 2, skipped: 1, failed: 0 }
+
+  it('preserves all reasons and optional fields', () => {
+    const reasons = [
+      'empty_row',
+      'invalid_item',
+      'malformed_row',
+      'missing_credentials',
+      'duplicate'
+    ]
+    const frame = {
+      ...response,
+      skippedRows: reasons.map((reason, index) => ({ row: index + 2, reason })),
+      skipReasons: Object.fromEntries(reasons.map((reason) => [reason, 1]))
+    }
+    expect(parseResponse(frame)).toEqual(frame)
+    expect(parseResponse(response)).toEqual(response)
+    expect(parseResponse({ ...response, skippedRows: [] })).toEqual({
+      ...response,
+      skippedRows: []
+    })
+    expect(parseResponse({ ...response, skipReasons: {} })).toEqual({
+      ...response,
+      skipReasons: {}
+    })
+  })
+
+  it('accepts counts and row numbers through MAX_SAFE_INTEGER', () => {
+    const frame = {
+      ...response,
+      saved: Number.MAX_SAFE_INTEGER,
+      skipped: 10001,
+      failed: Number.MAX_SAFE_INTEGER,
+      skippedRows: [{ row: Number.MAX_SAFE_INTEGER, reason: 'duplicate' }],
+      skipReasons: { duplicate: Number.MAX_SAFE_INTEGER }
+    }
+    expect(parseResponse(frame)).toEqual(frame)
+  })
+
+  it.each([
+    { skippedRows: null },
+    { skippedRows: {} },
+    { skippedRows: [null] },
+    { skippedRows: [{ row: 2, reason: 'unknown' }] },
+    ...[0, 1, -1, 2.5, '2', Number.MAX_SAFE_INTEGER + 1].map((row) => ({
+      skippedRows: [{ row, reason: 'duplicate' }]
+    })),
+    { skipReasons: null },
+    { skipReasons: [] },
+    { skipReasons: { unknown: 1 } },
+    ...[-1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1, Infinity, NaN].flatMap((count) => [
+      { skipReasons: { duplicate: count } },
+      { saved: count },
+      { skipped: count },
+      { failed: count }
+    ])
+  ])('rejects invalid import fields %j', (fields) => {
+    expect(parseResponse({ ...response, ...fields })).toBeNull()
   })
 })

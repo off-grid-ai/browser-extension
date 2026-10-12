@@ -4,7 +4,7 @@
 // The flow mirrors pairing a phone: both sides show the same six words, and the user
 // confirms them in the desktop's own window. Matching words mean nothing sat in between.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { PREFS_KEY } from '@shared/prefs/prefs'
 import { Check, Desktop, Minus } from '@phosphor-icons/react'
@@ -12,21 +12,27 @@ import type { LinkState } from '@shared/desktop/link'
 import { featureRows } from '@shared/desktop/summary'
 import type { Prefs } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
-import { Row, Spinner, Toggle } from './ui'
+import { Spinner } from './ui'
+import { panelGate } from './panel-gate'
 
 const POLL_MS = 1500
 
 export function usePairing(onPaired?: () => void) {
   const [state, setState] = useState<LinkState | null>(null)
+  const [gate, updateGate] = useReducer(panelGate, 'pending')
   const [code, setCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const refresh = useCallback(async () => {
-    setState(await rpc<LinkState>({ type: 'desktop.state' }))
+    const result = await rpc<LinkState>({ type: 'desktop.state' })
+    setState(result)
+    updateGate(result)
   }, [])
   useEffect(() => {
     void refresh()
     const changed = (changes: Record<string, browser.Storage.StorageChange>) => {
-      if (changes[PREFS_KEY]) void refresh()
+      if (changes[PREFS_KEY]) {
+        void refresh()
+      }
     }
     browser.storage.local.onChanged.addListener(changed)
     return () => browser.storage.local.onChanged.removeListener(changed)
@@ -56,7 +62,7 @@ export function usePairing(onPaired?: () => void) {
     setError(r?.code ? null : (r?.error ?? 'Could not reach Off Grid AI Desktop.'))
     await refresh()
   }, [refresh])
-  return { state, code, error, pair, refresh }
+  return { state, gate, code, error, pair, refresh }
 }
 
 function PrimaryButton(props: { onClick: () => void; children: string }) {
@@ -93,6 +99,17 @@ export function PairingCard(props: { onPaired?: () => void }) {
       </div>
     )
   }
+  if (state.paired && !state.features?.pro) {
+    return (
+      <div className="flex flex-col items-start gap-3" role="status">
+        <p className="text-h3 leading-relaxed text-text-secondary">
+          The browser extension is part of Off Grid AI Pro. Activate Pro in Off Grid AI Desktop,
+          then check again.
+        </p>
+        <PrimaryButton onClick={() => void refresh()}>Check again</PrimaryButton>
+      </div>
+    )
+  }
   if (state.pairing === 'waiting' && code) {
     return (
       <div className="og-rise flex flex-col gap-2" role="status">
@@ -121,7 +138,7 @@ export function PairingCard(props: { onPaired?: () => void }) {
   )
 }
 
-export function DesktopSettings(props: {
+export function DesktopSettings(_props: {
   prefs: Prefs
   onPrefs: (change: Partial<Prefs>) => void
 }) {
@@ -147,7 +164,7 @@ export function DesktopSettings(props: {
           <span className="text-label uppercase tracking-wider text-primary">Paired</span>
         )}
       </div>
-      {!state.paired && (
+      {(!state.paired || !state.features?.pro) && (
         <div className="py-3">
           <PairingCard onPaired={() => void refresh()} />
         </div>
@@ -176,21 +193,6 @@ export function DesktopSettings(props: {
         Paired requests are encrypted between this browser and Off Grid AI Desktop. This browser
         does not count toward your synced device limit.
       </p>
-      {(state.mode === 'unavailable' || state.mode === 'stub') && (
-        <Row
-          label="Demo desktop"
-          hint="Try the vault, synced chats and tools with sample data until the desktop is running"
-        >
-          <Toggle
-            label="Demo desktop"
-            checked={props.prefs.desktopDemo}
-            onChange={(desktopDemo) => {
-              props.onPrefs({ desktopDemo })
-              setTimeout(() => void refresh(), 100)
-            }}
-          />
-        </Row>
-      )}
     </>
   )
 }

@@ -94,20 +94,18 @@ describe('composerPlaceholder', () => {
 })
 
 describe('composerMode', () => {
-  const tools = (t: 'yes' | 'maybe' | 'no', imageGeneration = true) => ({
+  const tools = (t: 'yes' | 'no', imageGeneration = true) => ({
     tools: t,
     imageGeneration
   })
 
   it('is Agent by default once the model calls tools, chat until it is known', () => {
     expect(composerMode(null, tools('yes'))).toBe('agent')
-    expect(composerMode(null, tools('maybe'))).toBe('chat')
     expect(composerMode(null, tools('no'))).toBe('chat')
   })
 
   it("keeps the user's pick", () => {
     expect(composerMode('chat', tools('yes'))).toBe('chat')
-    expect(composerMode('agent', tools('maybe'))).toBe('agent')
     expect(composerMode('image', tools('yes'))).toBe('image')
   })
 

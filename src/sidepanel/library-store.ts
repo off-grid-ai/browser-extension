@@ -13,7 +13,12 @@ import {
   parseLibrary,
   type ChatLibrary
 } from '@shared/chat/library'
-import { LIBRARY_LOCK, type LibraryChange } from '@shared/desktop/chat-sync'
+import {
+  DELETE_CHAT_ERROR,
+  LIBRARY_LOCK,
+  migrateChatCache,
+  type LibraryChange
+} from '@shared/desktop/chat-sync'
 import { exclusive } from '@shared/storage/lock'
 import { CONVERSATION_KEY, type PersistedTurn } from '@shared/chat/persisted'
 import { ORIGINS_KEY } from '@shared/desktop/merge'
@@ -42,6 +47,7 @@ export async function loadLibrary(): Promise<ChatLibrary> {
     // Under the library lock: the one-time upgrade writes the library, and must not overwrite a
     // change the worker is making.
     current = await lock(LIBRARY_LOCK, async () => {
+      await migrateChatCache(browser.storage.local)
       const stored = await browser.storage.local.get([LIBRARY_KEY, CONVERSATION_KEY])
       const library = parseLibrary(stored[LIBRARY_KEY])
       if (stored[CONVERSATION_KEY] === undefined) {
@@ -101,6 +107,9 @@ export function onLibrarySynced(
  */
 function applyInWorker(libraryChange: LibraryChange): Promise<ChatLibrary> {
   return rpc<unknown>({ type: 'chats.change', change: libraryChange }).then((written) => {
+    if (written === null && libraryChange.kind === 'remove') {
+      throw new Error(DELETE_CHAT_ERROR)
+    }
     if (written !== null) {
       current = parseLibrary(written)
     }
@@ -121,7 +130,7 @@ export function removeChat(id: string): Promise<ChatLibrary> {
   return applyInWorker({ kind: 'remove', id })
 }
 
-/** Clears this browser only: the desktop keeps its copies, and they do not sync back here. */
-export function removeAllChats(): Promise<ChatLibrary> {
+/** Clears this browser only: the desktop keeps its copies, and a later pull can restore them. */
+export function clearChatCache(): Promise<ChatLibrary> {
   return applyInWorker({ kind: 'clear' })
 }

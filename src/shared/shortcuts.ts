@@ -69,3 +69,18 @@ export function readPendingPrompt(raw: unknown, now: number): PendingPrompt | nu
 export function isMenuId(v: unknown): v is MenuId {
   return MENU.some((m) => m.id === v)
 }
+
+/** What the fill-login shortcut does with the site's saved logins. */
+export type ShortcutFill =
+  | { readonly kind: 'fill'; readonly uuid: string }
+  | { readonly kind: 'choose' }
+  | { readonly kind: 'none' }
+
+/** One login fills at once. With more than one, the user chooses: a guess could sign them in
+ * to the wrong account. */
+export function shortcutFill(entries: readonly { readonly uuid: string }[]): ShortcutFill {
+  if (entries.length > 1) {
+    return { kind: 'choose' }
+  }
+  return entries[0] ? { kind: 'fill', uuid: entries[0].uuid } : { kind: 'none' }
+}

@@ -6,8 +6,16 @@
 // handle secrets, the vault does.
 
 import { extractPage } from '../extract/page-text'
-import type { AgentAction } from './tools'
+import { fitSnapshot } from './snapshot-budget'
 import { setInputValue } from '../dom/input'
+import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
+import {
+  FIELD_TAGS,
+  fieldState,
+  isDisabled,
+  isSensitiveField,
+  type FieldState
+} from './field-state'
 
 export const ID_ATTR = 'data-offgrid-id'
 
@@ -25,10 +33,7 @@ const INTERACTIVE = [
   '[contenteditable="true"]'
 ].join(',')
 
-export const MAX_ELEMENTS = 120
-const PAGE_TEXT_CHARS = 4000
-
-export interface SnapshotElement {
+export interface SnapshotElement extends FieldState {
   readonly id: number
   readonly tag: string
   readonly label: string
@@ -44,10 +49,8 @@ export interface PageSnapshot {
   readonly title: string
   readonly text: string
   readonly elements: readonly SnapshotElement[]
-  /** Visible controls past MAX_ELEMENTS, left out of `elements`. */
-  readonly moreElements?: number
-  /** True when the page text was longer than the snapshot keeps. */
-  readonly textCut?: boolean
+  /** True when the snapshot was cut to fit the sealed transport. */
+  readonly truncated?: true
   /** Headings, numbered after the controls: Playwright gives them refs a task can cite. */
   readonly headings?: readonly SnapshotHeading[]
 }
@@ -58,7 +61,6 @@ export interface SnapshotHeading {
   readonly text: string
 }
 
-const MAX_HEADINGS = 30
 const HEADINGS = 'h1,h2,h3,h4,h5,h6,[role="heading"]'
 
 /** The visible headings, numbered from `firstId`, in document order. */
@@ -69,8 +71,8 @@ function numberHeadings(
 ): SnapshotHeading[] {
   const out: SnapshotHeading[] = []
   for (const el of Array.from(doc.querySelectorAll(HEADINGS))) {
-    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
-    if (out.length >= MAX_HEADINGS || !text || el.hasAttribute(ID_ATTR) || !visible(el)) {
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (!text || el.hasAttribute(ID_ATTR) || !visible(el)) {
       continue
     }
     const id = firstId + out.length
@@ -93,7 +95,7 @@ export const isRendered: VisibilityCheck = (el) => {
   return style?.visibility !== 'hidden' && style?.display !== 'none'
 }
 
-const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim()
 
 /** What an input shows as its own text: placeholder, or a button-type input's value. */
 function inputText(el: Element): string {
@@ -148,7 +150,7 @@ function describe(el: Element, id: number): SnapshotElement {
   const type = tag === 'input' ? input.type : undefined
   const isSecret = type === 'password'
   const value =
-    !isSecret && (tag === 'input' || tag === 'textarea' || tag === 'select') && type !== 'checkbox'
+    !isSecret && FIELD_TAGS.has(tag) && type !== 'checkbox'
       ? clean((el as HTMLInputElement).value)
       : undefined
   const href = tag === 'a' ? (el as HTMLAnchorElement).href : undefined
@@ -160,7 +162,8 @@ function describe(el: Element, id: number): SnapshotElement {
     ...(value ? { value } : {}),
     ...(href ? { href } : {}),
     ...(type === 'checkbox' || type === 'radio' ? { checked: input.checked } : {}),
-    ...((el as HTMLButtonElement).disabled ? { disabled: true } : {})
+    ...(isDisabled(el) ? { disabled: true } : {}),
+    ...fieldState(el, type)
   }
 }
 
@@ -168,13 +171,8 @@ function describe(el: Element, id: number): SnapshotElement {
 export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendered): PageSnapshot {
   doc.querySelectorAll(`[${ID_ATTR}]`).forEach((el) => el.removeAttribute(ID_ATTR))
   const elements: SnapshotElement[] = []
-  let moreElements = 0
   for (const el of Array.from(doc.querySelectorAll(INTERACTIVE))) {
     if (!visible(el)) {
-      continue
-    }
-    if (elements.length >= MAX_ELEMENTS) {
-      moreElements++
       continue
     }
     const id = elements.length + 1
@@ -182,25 +180,19 @@ export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendere
     elements.push(describe(el, id))
   }
   const headings = numberHeadings(doc, visible, elements.length + 1)
-  const page = extractPage(doc)
-  const textCut = page.text.length > PAGE_TEXT_CHARS
-  return {
+  const page = extractPage(doc, Infinity)
+  return fitSnapshot({
     url: doc.location?.href ?? '',
     title: doc.title,
-    text: page.text.slice(0, PAGE_TEXT_CHARS),
+    text: page.text,
     elements,
-    ...(moreElements ? { moreElements } : {}),
-    ...(textCut ? { textCut } : {}),
     ...(headings.length ? { headings } : {})
-  }
+  })
 }
 
 /** What a snapshot left out, said to the model so it scrolls instead of assuming. */
 export function snapshotNotices(s: PageSnapshot): string[] {
-  return [
-    s.moreElements ? `(${s.moreElements} more controls not listed; scroll to reach them.)` : '',
-    s.textCut ? '(Page text was cut; scroll for the rest.)' : ''
-  ].filter(Boolean)
+  return s.truncated ? ['(Page snapshot was cut to fit the transport limit.)'] : []
 }
 
 /** Snapshot as compact text for the model: one element per line. */
@@ -212,6 +204,9 @@ export function formatSnapshot(s: PageSnapshot): string {
       e.value && `value="${e.value}"`,
       e.checked !== undefined && (e.checked ? 'checked' : 'unchecked'),
       e.disabled && 'disabled',
+      e.required && 'required',
+      e.invalid && 'invalid',
+      e.filled && 'filled',
       e.href && `-> ${e.href}`
     ]
     return bits.filter(Boolean).join(' ')
@@ -242,26 +237,10 @@ function pressEnter(el: HTMLElement) {
   }
 }
 
-type ElementAction = Extract<AgentAction, { id: number }>
-
-/** Codes, cards and CAPTCHAs, as the desktop matches them (isPrivateSemanticTarget). */
-const SENSITIVE =
-  /password|passcode|one[- ]?time|verification code|\botp\b|captcha|card number|cvv|cvc|security code/i
-const SENSITIVE_AUTOCOMPLETE = /one-time-code|cc-(number|csc|exp)|current-password|new-password/
-
-/** Fields whose entry stays with the user, whatever the model asks. */
-function isSensitiveField(el: HTMLInputElement): boolean {
-  if (el.type === 'password' || SENSITIVE_AUTOCOMPLETE.test(el.autocomplete ?? '')) {
-    return true
-  }
-  const described = [
-    elementLabel(el),
-    el.name,
-    el.id.replace(/[-_]/g, ' '),
-    el.placeholder ?? ''
-  ].join(' ')
-  return SENSITIVE.test(described)
-}
+type ElementAction =
+  | { readonly tool: 'click'; readonly id: number }
+  | { readonly tool: 'type'; readonly id: number; readonly text: string; readonly submit: boolean }
+  | { readonly tool: 'select'; readonly id: number; readonly value: string }
 
 /** A rich-text editor (mail and chat composers): contenteditable, not a form field. */
 const isEditable = (el: HTMLElement): boolean =>
@@ -279,12 +258,22 @@ function typeIntoEditor(el: HTMLElement, text: string, label: string): ActResult
   return { ok: true, message: `Typed into "${label}".` }
 }
 
+function click(el: HTMLElement, label: string): ActResult {
+  if (isDisabled(el)) {
+    // A silent no-op; reporting "Clicked" sent the model round the same button until it quit.
+    return {
+      ok: false,
+      message: `"${label}" is disabled, so clicking it does nothing. Fill the fields marked required or invalid first.`
+    }
+  }
+  const { skippedScript } = activate(el)
+  return { ok: true, message: `Clicked "${label}".${skippedScript ? SKIPPED_SCRIPT_NOTE : ''}` }
+}
+
 function actOn(el: HTMLElement, action: ElementAction): ActResult {
   const label = elementLabel(el) || el.tagName.toLowerCase()
   if (action.tool === 'click') {
-    el.scrollIntoView?.({ block: 'center' })
-    el.click()
-    return { ok: true, message: `Clicked "${label}".` }
+    return click(el, label)
   }
   if (action.tool === 'type' && isEditable(el)) {
     return typeIntoEditor(el, action.text, label)
@@ -296,7 +285,7 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
     ) {
       return { ok: false, message: `Element ${action.id} is not a text field.` }
     }
-    if (isSensitiveField(el as HTMLInputElement)) {
+    if (isSensitiveField(el as HTMLInputElement, elementLabel(el))) {
       return {
         ok: false,
         message: 'Refused: the agent does not type passwords, codes or card details. Ask the user.'
@@ -326,15 +315,7 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
 }
 
 /** Perform an in-page action. Navigation-level actions are the worker's, not this. */
-export function performAction(doc: Document, action: AgentAction): ActResult {
-  if (action.tool === 'scroll') {
-    const view = doc.defaultView
-    view?.scrollBy?.({ top: (action.direction === 'down' ? 1 : -1) * view.innerHeight * 0.8 })
-    return { ok: true, message: `Scrolled ${action.direction}.` }
-  }
-  if (action.tool !== 'click' && action.tool !== 'type' && action.tool !== 'select') {
-    return { ok: false, message: `${action.tool} is not a page action.` }
-  }
+export function performAction(doc: Document, action: ElementAction): ActResult {
   const el = findById(doc, action.id)
   if (!el) {
     return {

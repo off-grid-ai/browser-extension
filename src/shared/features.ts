@@ -1,21 +1,19 @@
-// What will work right now, decided from the gateway's own model list.
-//
-// The desktop's /v1/models lists an `image`, `speech` or `transcription` entry only when that
-// modality is actually usable (an active pick, or a resolved default), and tags text models
-// with their runtime capabilities. So every control in the panel can be offered only when the
-// request behind it can succeed, instead of failing after the user tries it.
+// Desktop owns active-model availability and supplies sealed media display data.
 
-import { isChatCapable, type Model } from './gateway/client'
+import type { TextSettings } from './bridge/settings'
+import { UPDATE_DESKTOP } from './desktop/settings-options'
+import { mayAcceptImages, type Model } from './gateway/client'
 
-/** 'yes' = advertised. 'maybe' = not advertised but plausible (see mayAcceptImages). */
-export type Support = 'yes' | 'maybe' | 'no'
+/** Explicit Desktop support only. */
+export type Support = 'yes' | 'no'
 
 export interface Features {
+  readonly reasonIfNot?: string
   /** A model that can take a chat turn. Everything else in the panel depends on this. */
   readonly chat: boolean
   /** Screenshots and image questions. */
   readonly vision: Support
-  /** Agent mode: native tool calling, or a JSON fallback the agent loop parses. */
+  /** Agent mode availability for Desktop's active model. */
   readonly tools: Support
   /** "Create image". */
   readonly imageGeneration: boolean
@@ -36,43 +34,17 @@ export const NO_FEATURES: Features = {
   transcription: false
 }
 
-const has = (m: Model | undefined, cap: string) => m?.capabilities?.includes(cap) === true
-
-/**
- * Features for the chosen chat model plus whatever else the gateway lists.
- *
- * Vision and tools are 'maybe' rather than 'no' for an untagged chat model: llama-server does
- * not reliably report them (see mayAcceptImages), and the gateway's precise errors explain a
- * real failure. Image, speech and transcription are exact: the entry is there or it is not.
- */
-export function featuresFrom(models: readonly Model[], chatModelId?: string): Features {
-  const chatModels = models.filter(isChatCapable)
-  const chat = chatModels.find((m) => m.id === chatModelId) ?? chatModels[0]
-  if (!chat && models.length === 0) {
-    return NO_FEATURES
-  }
-  const speech = models.find((m) => m.kind === 'speech')
+/** Only Desktop's active-model availability enables vision and Agent. */
+export function featuresFrom(models: readonly Model[], text?: TextSettings): Features {
+  const speech = models.find((model) => model.kind === 'speech')
   return {
-    chat: chat !== undefined,
-    vision: !chat ? 'no' : chat.kind === 'vision' || has(chat, 'vision') ? 'yes' : 'maybe',
-    tools: !chat ? 'no' : has(chat, 'tools') ? 'yes' : 'maybe',
-    imageGeneration: models.some((m) => m.kind === 'image'),
+    chat: Boolean(text?.activeModelId),
+    vision: mayAcceptImages(text?.availability) ? 'yes' : 'no',
+    tools: text?.availability?.agent === true ? 'yes' : 'no',
+    reasonIfNot: text?.availability?.reasonIfNot ?? UPDATE_DESKTOP,
+    imageGeneration: models.some((model) => model.kind === 'image'),
     speech: speech !== undefined,
     voices: speech?.voices ?? [],
-    transcription: models.some((m) => m.kind === 'transcription')
+    transcription: models.some((model) => model.kind === 'transcription')
   }
-}
-
-/**
- * The tool probe's answer, applied only where the model list could not say. A model the desktop
- * lists with tools calls them: a probe that came back empty (a reasoning model can spend a short
- * probe's tokens thinking) must not turn Agent off for it.
- */
-export function withToolProbe(
-  base: Features,
-  probed: 'yes' | 'no' | 'unknown' | undefined
-): Features {
-  return base.tools === 'maybe' && (probed === 'yes' || probed === 'no')
-    ? { ...base, tools: probed }
-    : base
 }

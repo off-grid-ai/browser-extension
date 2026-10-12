@@ -1,14 +1,12 @@
-// One chat per browser tab, as ChatGPT's side panel keeps them: switching tabs shows that
-// tab's chat, and a run started in one tab keeps streaming into its own chat while the user
-// looks at another.
-//
-// Pure: the port and the library writes are injected, so the whole lifecycle is tested
-// in-process (chat-sessions.test.ts). useChat.ts only wires it to the browser.
+// One chat per browser tab. Desktop keeps running when its view detaches.
 
-import { parseEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import { parseRunEvent, portFrame, type ChatCommand } from '@shared/messaging/port'
+import type { TaskControlIntent } from '@shared/agent/task-view'
 import { initialState, reduce, transcriptFor, type ChatAction, type ChatState } from './chat-state'
 import type { PersistedTurn } from '@shared/chat/persisted'
+import { requestFor, promptTooLong, LONG_PROMPT_COPY } from './chat-request'
 import { nextToSend, type Queued } from './composer-keys'
+import { viewEffect, type ViewAction } from '@shared/chat/view-action'
 
 /** A run's link to the worker: one per tab, so runs in two tabs never mix. */
 export interface SessionLink {
@@ -40,6 +38,7 @@ interface Live {
   link: SessionLink | null
   /** Set when a turn is sent, cleared when it is saved: reading a chat never re-saves it. */
   dirty: boolean
+  resumePending?: boolean
   /** What get() hands out: a new object per change, so a subscriber sees that it changed. */
   snap: Session
 }
@@ -54,7 +53,7 @@ export interface ChatSessions {
   get(tab: string): Session
   /** Whether the tab has had a chat shown in it since the panel opened. */
   has(tab: string): boolean
-  /** Shows a chat in a tab: a saved one, or a fresh one (null). Stops that tab's run first. */
+  /** Shows a chat in a tab: a saved one, or a fresh one (null). Detaches the previous view first. */
   open(tab: string, chat: { id: string; turns: readonly PersistedTurn[] } | null): void
   /**
    * Sends a start command for the tab's chat, showing `next` while it runs. The run reads and acts
@@ -69,6 +68,13 @@ export interface ChatSessions {
   /** A local change to the transcript (showing another version) that should be saved. */
   edit(tab: string, action: ChatAction): void
   cancel(tab: string): void
+  /** Detach or reattach a retained tab session through the existing resume command. */
+  detach(tab: string, action: ViewAction): void
+  attach(tab: string): void
+  /** Pause, Continue, Resume or Take Over the task the tab's open run started. */
+  control(tab: string, intent: Exclude<TaskControlIntent, 'stop'>): void
+  /** A detail or a correction for the task the tab's open run started. */
+  guide(tab: string, text: string): void
   /** Queues a message written while the reply runs; `now` sends it on its own, first. */
   enqueue(tab: string, text: string, now?: boolean): void
   /** Removes one queued message. */
@@ -80,9 +86,19 @@ export interface ChatSessions {
   /** Gives `from`'s chat, run and all, to `to` when `to` has none: a chat started before the
    *  panel knew its tab belongs to that tab. */
   adopt(from: string, to: string): void
-  /** The tab closed: its run stops, and what it had is kept in the history. */
-  drop(tab: string): void
+  /** The tab closed: its view detaches, and what it had is kept in the history. */
+  drop(tab: string, action?: ViewAction): void
   subscribe(listener: () => void): () => void
+}
+
+function leave(s: Live, action: ViewAction): void {
+  if (viewEffect(action) === 'cancel') {
+    s.link?.post(portFrame({ type: 'cancel' }))
+    return
+  }
+  const link = s.link
+  s.link = null
+  link?.close()
 }
 
 export function createChatSessions(deps: SessionDeps): ChatSessions {
@@ -119,13 +135,30 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
     notify(s)
   }
 
+  const tabFor = (s: Live) => [...sessions].find(([, value]) => value === s)?.[0] ?? ''
+
   const linkFor = (s: Live): SessionLink => {
     if (!s.link) {
       const link = deps.connect(
         (raw) => {
-          const event = parseEvent(raw)
-          if (event && s.link === link) {
-            apply(s, { type: 'event', event, at: deps.now() })
+          const envelope = parseRunEvent(raw)
+          if (envelope && s.link === link) {
+            const { event, runId } = envelope
+            if (s.resumePending && event.type === 'resume') {
+              s.state = { ...s.state, runId }
+              s.resumePending = false
+            }
+            if (runId !== s.state.runId) {
+              return
+            }
+            if (event.type === 'identity' || event.type === 'resume') {
+              s.chatId = event.conversationId
+              deps.bind(tabFor(s), s.chatId)
+            }
+            if (event.type === 'resume') {
+              s.dirty = true
+            }
+            apply(s, { type: 'event', event, runId, at: deps.now() })
           }
         },
         () => {
@@ -134,6 +167,8 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
             // An idle worker shutdown is routine; only an in-flight turn is worth an error.
             if (s.state.busy) {
               apply(s, { type: 'disconnected' })
+            } else {
+              apply(s, { type: 'queue', signal: 'disconnected' })
             }
           }
         }
@@ -143,17 +178,28 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
     return s.link
   }
 
-  /** Ends the tab's run (closing the port aborts it in the worker) and keeps what it had. */
-  const stop = (s: Live) => {
-    s.link?.close()
-    s.link = null
+  const detach = (s: Live, action: ViewAction) => {
+    leave(s, action)
     if (s.state.busy) {
       s.state = reduce(s.state, { type: 'disconnected' })
     }
     settle(s)
   }
 
-  const cancel = (tab: string) => sessions.get(tab)?.link?.post(portFrame({ type: 'cancel' }))
+  const leaveTab = (tab: string, action: ViewAction) => {
+    const s = sessions.get(tab)
+    if (s) {
+      leave(s, action)
+    }
+  }
+
+  const attach = (tab: string) => {
+    const s = sessions.get(tab)
+    if (s?.chatId && !s.link) {
+      s.resumePending = true
+      linkFor(s).post(portFrame({ type: 'resume', conversationId: s.chatId }))
+    }
+  }
 
   return {
     get: (tab) => sessions.get(tab)?.snap ?? EMPTY,
@@ -161,33 +207,86 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
 
     open(tab, chat) {
       const s = live(tab)
-      stop(s)
+      detach(s, chat ? 'switch-chat' : 'new-chat')
       s.chatId = chat?.id ?? null
       s.state = chat ? reduce(initialState, { type: 'restore', turns: chat.turns }) : initialState
+      if (chat) {
+        s.state = reduce(s.state, {
+          type: 'event',
+          event: { type: 'identity', conversationId: chat.id }
+        })
+      }
       s.dirty = false
       deps.bind(tab, s.chatId)
+      attach(tab)
       notify(s)
     },
 
     start(tab, command, next) {
       const s = live(tab)
+      if (promptTooLong(command.prompt)) {
+        apply(s, {
+          type: 'event',
+          event: { type: 'error', kind: 'desktop', message: LONG_PROMPT_COPY }
+        })
+        return
+      }
+      const existing = s.chatId !== null
       if (s.chatId === null) {
         s.chatId = deps.newId()
         deps.bind(tab, s.chatId)
       }
       s.dirty = true
-      s.state = next
-      linkFor(s).post(portFrame({ type: 'start', ...tabIdOf(tab), ...command }))
+      const selected = s.state.messages.at(-1)
+      const continuation =
+        selected?.variants && selected.desktopConversationId
+          ? {
+              branch: true,
+              ...(selected.desktopTurnIndex === undefined
+                ? {}
+                : { branchFrom: selected.desktopTurnIndex + 1 })
+            }
+          : {}
+      const runId = deps.newId()
+      s.resumePending = false
+      s.state = { ...next, runId }
+      linkFor(s).post(
+        portFrame({
+          type: 'start',
+          ...tabIdOf(tab),
+          ...requestFor({ ...continuation, ...command }, existing),
+          conversationId: s.chatId,
+          runId
+        })
+      )
       notify(s)
     },
 
     edit(tab, action) {
       const s = live(tab)
+      const next = reduce(s.state, action)
+      const selected = next.messages.at(-1)
+      if (
+        action.type === 'show' &&
+        next.messages !== s.state.messages &&
+        selected?.desktopConversationId
+      ) {
+        s.chatId = selected.desktopConversationId
+        deps.bind(tab, s.chatId)
+      }
       s.dirty = true
-      apply(s, action)
+      s.state = next
+      settle(s)
+      notify(s)
     },
 
-    cancel,
+    cancel: (tab) => leaveTab(tab, 'stop'),
+    detach: leaveTab,
+    attach,
+
+    control: (tab, intent) => sessions.get(tab)?.link?.post(portFrame({ type: 'control', intent })),
+
+    guide: (tab, text) => sessions.get(tab)?.link?.post(portFrame({ type: 'guide', text })),
 
     enqueue(tab, text, now = false) {
       const s = live(tab)
@@ -232,12 +331,12 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
       notify(s)
     },
 
-    drop(tab) {
+    drop(tab, action = 'close-tab') {
       const s = sessions.get(tab)
       if (!s) {
         return
       }
-      stop(s)
+      detach(s, action)
       sessions.delete(tab)
       deps.bind(tab, null)
       notify()

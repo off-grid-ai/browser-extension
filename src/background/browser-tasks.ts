@@ -15,69 +15,28 @@ import {
   type BrowserSocket,
   type TabDriver
 } from '@shared/bridge/socket-client'
-import { ALL_SITES } from '@shared/bridge/task-access'
+import { ALL_SITES, taskLinkIdle } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
-import { createFrameLog } from '@shared/agent/frame-log'
-import { TASK_TABS_KEY, withTaskTab, withoutTab } from '@shared/agent/task-tabs'
+import { registerTaskTab, registerTaskTabListeners } from './task-tab-registration'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { gatewayAddress } from './transport'
 
-// A closed tab is no longer a task's tab, nor a chat with one.
-browser.tabs.onRemoved.addListener((tabId) => {
-  void browser.storage.session
-    .get(TASK_TABS_KEY)
-    .then((got) =>
-      browser.storage.session.set({ [TASK_TABS_KEY]: withoutTab(got[TASK_TABS_KEY], tabId) })
-    )
-    .catch(() => undefined)
-})
-import { frameLabel, MAX_FRAME_CHARS } from '@shared/agent/task-view'
-import { captureWhileFront } from '@shared/agent/capture-guard'
-import type { PageTool, PageToolResult } from '@shared/bridge/socket'
+import { frameLabel } from '@shared/agent/task-view'
+import { LEGACY_PAGE_NO_ANSWER, type PageTool, type PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
 import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
+import {
+  hideTaskTab,
+  afterDebuggerCommand,
+  captureTaskFrame,
+  clearForeignFrames,
+  foreignFramesIn
+} from './task-tab'
 
 const ALARM = 'offgrid-browser-tasks'
-
-/** Step screens of the tasks the panel handed over, for its Web Use row. Memory only. */
-export const frameLog = createFrameLog()
-
-/** JPEG at this quality keeps a step's screen well under MAX_FRAME_CHARS. */
-const FRAME_QUALITY = 50
-
-/**
- * The tab's screen after a step, for a watched task only, and only while the tab is the one
- * showing in its window for the whole capture (captureVisibleTab takes whatever is in front, not
- * a tab by id: capture-guard.ts). Best effort.
- */
-async function recordStep(tabId: number, tool: PageTool, args: Record<string, unknown>) {
-  if (!frameLog.watching(tabId)) {
-    return
-  }
-  const tab = await browser.tabs.get(tabId).catch(() => null)
-  if (!tab?.active || tab.windowId === undefined) {
-    return
-  }
-  const windowId = tab.windowId
-  const image = await captureWhileFront({
-    front: async () => (await browser.tabs.get(tabId).catch(() => null))?.active === true,
-    capture: () =>
-      browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: FRAME_QUALITY }),
-    watch: (changed) => {
-      const activated = (info: browser.Tabs.OnActivatedActiveInfoType): void => {
-        if (info.windowId === windowId) changed()
-      }
-      browser.tabs.onActivated.addListener(activated)
-      return () => browser.tabs.onActivated.removeListener(activated)
-    }
-  })
-  if (image && image.length <= MAX_FRAME_CHARS) {
-    frameLog.push(tabId, { image, label: frameLabel(tool, args) })
-  }
-}
 
 /** One Playwright tool in the tab, then its screen when the panel is watching the task. */
 async function pageTool(
@@ -87,7 +46,7 @@ async function pageTool(
 ): Promise<PageToolResult> {
   const result = await runPageTool(tabId, tool, args)
   if (!result.isError) {
-    await recordStep(tabId, tool, args)
+    await captureTaskFrame(tabId, frameLabel(tool, args))
   }
   return result
 }
@@ -116,10 +75,11 @@ async function runPageTool(
   if (reply) {
     return reply
   }
-  // The action left the page before it could answer; it did happen.
+  // The action left the page before it could answer; it did happen. With no answer and no
+  // navigation it may or may not have run, so Desktop must look before it acts again.
   return navigated
     ? { text: 'Done. The page changed.', isError: false }
-    : { text: 'The page did not answer.', isError: true }
+    : { text: LEGACY_PAGE_NO_ANSWER, isError: true, uncertain: true }
 }
 
 async function inPage(
@@ -140,57 +100,33 @@ async function inPage(
 const debuggerApi = (globalThis as { chrome?: { debugger?: DebuggerApi } }).chrome?.debugger
 /** The task tabs attached to it; their protocol events go to the desktop over the live link. */
 const debuggerTabs = debuggerApi
-  ? createDebuggerTabs(debuggerApi, (event) => socket?.emit(event))
+  ? createDebuggerTabs(debuggerApi, (event) => socket?.emit(event), {
+      find: foreignFramesIn,
+      clear: clearForeignFrames,
+      ownId: browser.runtime.id
+    })
   : null
+
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
-
-/** What the user sees on the tabs a desktop task works in. */
-const TASK_GROUP = { title: 'Off Grid AI', color: 'green' } as const
-
-/**
- * Put a task's tab in the "Off Grid AI" group of its window, so it is plain which tab the desktop
- * is driving. Chrome only (tabGroups); elsewhere the tab is simply brought to the front.
- */
-async function showAsTaskTab(tabId: number): Promise<void> {
-  const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome
-  if (!chromeApi?.tabGroups?.query) return
-  try {
-    const tab = await chromeApi.tabs.get(tabId)
-    const [existing] = await chromeApi.tabGroups.query({
-      windowId: tab.windowId,
-      title: TASK_GROUP.title
-    })
-    const groupId = await chromeApi.tabs.group({
-      tabIds: [tabId],
-      ...(existing ? { groupId: existing.id } : { createProperties: { windowId: tab.windowId } })
-    })
-    await chromeApi.tabGroups.update(groupId, { ...TASK_GROUP, collapsed: false })
-  } catch {
-    // A label is a courtesy: the task runs the same without it.
-  }
-}
 
 const DRIVER: TabDriver = {
   cdp: debuggerTabs !== null,
   page: pageTool,
   async create(url) {
+    // In front: a tab in the background draws no frames, and the debugger's click then waits
+    // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
-    if (tab.id !== undefined) await showAsTaskTab(tab.id)
+    if (tab.id !== undefined) {
+      await registerTaskTab(tab.id, tab.id, 'created')
+    }
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },
-  // The chat's tab was offered (the fence checked the offer). The task works in a copy of it, in
-  // its own labeled tab: the same page with the same sign-ins, while the user's tab stays theirs.
+  // The fence checked the offer. Work in that same tab, preserving its live page state.
   async adopt(tabId, url) {
-    const copy = await browser.tabs.duplicate(tabId)
-    const taskTab = copy?.id ?? tabId
-    // The chat's live view follows the work into the copy.
-    frameLog.follow(tabId, taskTab)
-    // In front, so the user sees it work (and its live view can be captured); the panel keeps
-    // showing the chat that started it (task-tabs.ts).
-    const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
-    await browser.storage.session.set({ [TASK_TABS_KEY]: withTaskTab(saved, taskTab, tabId) })
+    const taskTab = tabId
+    await registerTaskTab(taskTab, tabId, 'adopted')
+    // Debugger input to a background tab never settles (see create), so bring it to the front.
     await browser.tabs.update(taskTab, { active: true })
-    await showAsTaskTab(taskTab)
     if (url) {
       const loaded = waitForLoad(taskTab, SETTLE_MS)
       await browser.tabs.update(taskTab, { url })
@@ -202,16 +138,22 @@ const DRIVER: TabDriver = {
   close: async (tabId) => {
     await browser.tabs.remove(tabId)
   },
-  attach: (tabId) => debuggerTabs?.attach(tabId) ?? noDebugger(),
+  async attach(tabId) {
+    await (debuggerTabs?.attach(tabId) ?? noDebugger())
+    void captureTaskFrame(tabId, 'Read the page')
+  },
   // The desktop is done with the tab: the pointer it drove leaves the page, and so does Chrome's
   // debugger, which takes its "started debugging" bar with it.
   detach: async (tabId) => {
-    await browser.tabs
-      .sendMessage(tabId, envelope({ type: 'agent.end' }), { frameId: 0 })
-      .catch(() => undefined)
+    await hideTaskTab(tabId)
     await debuggerTabs?.detach(tabId)
   },
-  send: (tabId, command) => debuggerTabs?.send(tabId, command) ?? noDebugger()
+  // A debugger step's screen, as a page step's: the live view follows the work either way.
+  async send(tabId, command) {
+    const result = await (debuggerTabs?.send(tabId, command) ?? noDebugger())
+    afterDebuggerCommand(tabId, command.method, command.params)
+    return result
+  }
 }
 
 let socket: BrowserSocket | null = null
@@ -234,7 +176,7 @@ async function wanted(): Promise<boolean> {
 export async function syncBrowserTasks(): Promise<void> {
   const want = await wanted().catch(() => false)
   if (!want) {
-    if (handedOver === 0) {
+    if (taskLinkIdle(handedOver, socket?.taskTabs.size ?? 0, tabOffer.pending())) {
       socket?.close()
     }
     return
@@ -251,7 +193,9 @@ async function openLink(): Promise<void> {
   let endpoint: string | undefined
   try {
     const creds = await linkCredentials(bridgeKeys)
-    if (!creds) return
+    if (!creds) {
+      return
+    }
     endpoint = await gatewayAddress()
     const linked = await connectBrowserSocket({
       baseUrl: endpoint,
@@ -268,12 +212,16 @@ async function openLink(): Promise<void> {
     }
     socket = linked
     void linked?.closed.then(() => {
-      if (socket === linked) socket = null
+      if (socket === linked) {
+        socket = null
+      }
     })
   } finally {
     connecting = false
     const current = await gatewayAddress()
-    if (endpoint && current !== endpoint) void syncBrowserTasks()
+    if (endpoint && current !== endpoint) {
+      void syncBrowserTasks()
+    }
   }
 }
 
@@ -296,9 +244,7 @@ export async function holdLinkFor<T>(work: (linked: boolean) => Promise<T>): Pro
 }
 
 export function registerBrowserTasks(): void {
-  browser.tabs.onRemoved.addListener((tabId) => {
-    socket?.emit({ event: 'tab.removed', tabId, data: {} })
-  })
+  registerTaskTabListeners(() => socket)
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (change.url !== undefined || change.title !== undefined) {
       socket?.emit({
@@ -324,8 +270,9 @@ export function registerBrowserTasks(): void {
     if (
       !prefs ||
       parsePrefs(prefs.oldValue).desktopAddress === parsePrefs(prefs.newValue).desktopAddress
-    )
+    ) {
       return
+    }
     socket?.close()
     socket = null
     resync()

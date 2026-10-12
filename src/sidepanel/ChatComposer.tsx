@@ -52,8 +52,8 @@ export function ChatComposer(props: ChatComposerProps) {
   const agentMode = mode === 'agent'
   const special = mode !== 'chat'
   const toggleMode = (next: ChatMode) => setChosen(mode === next ? 'chat' : next)
-  // Permissive for vision on purpose: the gateway under-reports it (see mayAcceptImages).
-  const canAttachImage = features.vision !== 'no'
+  // Desktop confirms image input for its active model.
+  const canAttachImage = features.vision === 'yes'
 
   // The panel sends Edit and Resend in the mode shown here.
   const { onModeChange } = props
@@ -171,8 +171,9 @@ export function ChatComposer(props: ChatComposerProps) {
               label: 'Agent',
               icon: <CursorClick size={16} />,
               unavailable: true,
-              hint: 'This model cannot call tools',
-              onSelect: () => props.onOpenModels('text')
+              hint: features.reasonIfNot ?? 'Update Off Grid AI Desktop to change this',
+              disabled: true,
+              onSelect: () => undefined
             }
           : {
               label: 'Agent',

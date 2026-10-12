@@ -1,17 +1,16 @@
-// Chat transcript state — the pure half of the side panel.
-//
-// Deliberately in its own module with NO `browser` import. webextension-polyfill throws on
-// load outside an extension context, so a reducer living next to it is untestable in
-// vitest — which is exactly the trap CLAUDE.md's "keep logic pure and extension-free" rule
-// exists to prevent. The hook that owns the port lives in useChat.ts and imports this.
-//
-// The reducer is where every ORDERING question lives (a delta arriving after an error, a
-// done with no deltas, a cancel racing the first token), and those are the cases a render
-// test would never cover.
+// Pure transcript reducer: stream ordering, cancellation, and response navigation.
 
 import type { ChatEvent, HistoryTurn } from '@shared/messaging/port'
 import type { PersistedTurn } from '@shared/chat/persisted'
-import { nextVersion, settleVersions, showVersion } from './chat-variants'
+import {
+  nextVersion,
+  settleVersions,
+  showVersion,
+  withDesktopConversation,
+  savedIndexes
+} from './chat-variants'
+import { resumedTurns } from './chat-history'
+import { queueHoldAfter, queueHoldAfterDone, withQueueSignal, type QueueSignal } from './chat-queue'
 import type { AgentStep, ChatState, Message } from './chat-types'
 
 export type { AgentStep, ChatState, Message } from './chat-types'
@@ -23,14 +22,16 @@ export const initialState: ChatState = {
   usedImage: false
 }
 
+export { promptFor, lastPrompt } from './chat-prompts'
 export { historyFor, IMAGE_PLACEHOLDER, transcriptFor } from './chat-history'
 
 export type ChatAction =
   | { type: 'send'; prompt: string; at?: number }
   | { type: 'restore'; turns: readonly (HistoryTurn | PersistedTurn)[] }
-  | { type: 'event'; event: ChatEvent; at?: number }
+  | { type: 'event'; event: ChatEvent; runId?: string; at?: number }
   | { type: 'disconnected' }
   | { type: 'clear' }
+  | { type: 'queue'; signal: QueueSignal }
   /** Drop an exchange (by its answer's index, the last by default) and everything after it. */
   | { type: 'retract'; index?: number }
   /** Ask an answer's question again (the last by default), keeping it as an earlier version. */
@@ -40,17 +41,14 @@ export type ChatAction =
   /** Drop the user message at `index` and everything after it: Edit and Resend ask from there. */
   | { type: 'rewind'; index: number }
 
-/**
- * Fold an action into state.
- *
- * Exported and tested directly. The invariant it protects: there is at most one streaming
- * assistant message, and it is always the last one.
- */
+/** Keep at most one streaming assistant message, always last. */
 export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'send':
       return {
         ...withoutSuggestion(state),
+        queueHold: queueHoldAfter(state.queueHold, 'send'),
+        queueNewSend: true,
         busy: true,
         usedPageText: false,
         usedImage: false,
@@ -68,17 +66,17 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         messages: action.turns.map(restored)
       }
 
-    case 'event': {
-      const next = applyEvent(state, action.event, action.at)
-      return next.busy ? next : { ...next, messages: settleVersions(next.messages) }
-    }
+    case 'event':
+      return eventState(state, action)
+
+    case 'queue':
+      return withQueueSignal(state, action.signal)
 
     case 'disconnected':
-      // The worker died or the port closed mid-stream. Close out the open turn so the UI
-      // does not sit on a spinner forever.
       return {
         ...state,
         busy: false,
+        queueHold: queueHoldAfter(state.queueHold, 'disconnected'),
         messages: settleVersions(
           state.messages.map((m) =>
             m.streaming
@@ -108,6 +106,26 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
   }
 }
 
+function eventState(state: ChatState, action: Extract<ChatAction, { type: 'event' }>): ChatState {
+  if (action.runId !== state.runId) {
+    return state
+  }
+  if (action.event.type === 'identity') {
+    return withDesktopConversation(state, action.event.conversationId, action.event.promptIndex)
+  }
+  if (action.event.type === 'resume') {
+    return withDesktopConversation(
+      { ...resume(state, action.event, action.at), runId: state.runId },
+      action.event.conversationId,
+      action.event.promptIndex
+    )
+  }
+  const next = applyEvent(state, action.event, action.at)
+  return next.busy
+    ? next
+    : { ...next, messages: settleVersions(savedIndexes(next.messages, state.messages)) }
+}
+
 /** Back to before the user message at `index`, so it can be asked again in place. */
 function rewind(state: ChatState, index: number): ChatState {
   return state.busy || state.messages[index]?.role !== 'user'
@@ -134,6 +152,7 @@ function again(state: ChatState, at: number | undefined, index?: number): ChatSt
   }
   return {
     ...withoutSuggestion(state),
+    queueNewSend: true,
     busy: true,
     usedPageText: false,
     usedImage: false,
@@ -150,31 +169,6 @@ function dropExchange(messages: readonly Message[], answerIndex?: number): Messa
     }
   }
   return [...messages]
-}
-
-/** The question behind the answer at `index`: what Regenerate on it asks again. */
-export function promptFor(state: ChatState, index: number): string | null {
-  if (state.messages[index]?.role !== 'assistant') {
-    return null
-  }
-  for (let i = index - 1; i >= 0; i--) {
-    const m = state.messages[i]
-    if (m?.role === 'user') {
-      return m.content
-    }
-  }
-  return null
-}
-
-/** The question behind the last answer: what Regenerate asks again. */
-export function lastPrompt(state: ChatState): string | null {
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const m = state.messages[i]
-    if (m?.role === 'user') {
-      return m.content
-    }
-  }
-  return null
 }
 
 const stamp = (at: number | undefined) => (at === undefined ? {} : { createdAt: at })
@@ -209,7 +203,11 @@ const onStreaming = (state: ChatState, change: (m: Message) => Message): ChatSta
   messages: state.messages.map((m) => (m.streaming ? change(m) : m))
 })
 
-function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState {
+function applyEvent(
+  state: ChatState,
+  event: Exclude<ChatEvent, { type: 'identity' | 'resume' }>,
+  at?: number
+): ChatState {
   switch (event.type) {
     case 'accepted':
       return {
@@ -233,7 +231,12 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
     }
 
     case 'done':
-      return { ...state, busy: false, messages: settle(finish(state.messages, event, at)) }
+      return {
+        ...state,
+        busy: false,
+        queueHold: queueHoldAfterDone(state.queueHold, state.busy, state.queueNewSend),
+        messages: settle(finish(state.messages, event, at))
+      }
 
     case 'step':
       return {
@@ -249,6 +252,9 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
     case 'task':
       return onStreaming(state, (m) => ({ ...m, task: event.task }))
 
+    case 'taskGuidance':
+      return onStreaming(state, (m) => ({ ...m, guidance: event.result }))
+
     case 'suggest':
       // Only once the turn is over and nothing else was asked meanwhile.
       return state.busy ? state : { ...state, suggestion: event.text }
@@ -263,6 +269,7 @@ function applyEvent(state: ChatState, event: ChatEvent, at?: number): ChatState 
       return {
         ...state,
         busy: false,
+        queueHold: queueHoldAfter(state.queueHold, event.kind === 'aborted' ? 'stop' : 'error'),
         messages: state.messages.map((m) => (m.streaming ? ended(m, event) : m))
       }
 
@@ -328,4 +335,16 @@ function appendToStreaming(
 
 function settle(messages: readonly Message[]): Message[] {
   return messages.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+}
+
+function resume(
+  _state: ChatState,
+  event: Extract<ChatEvent, { type: 'resume' }>,
+  at?: number
+): ChatState {
+  return reduce(reduce(initialState, { type: 'restore', turns: resumedTurns(event) }), {
+    type: 'send',
+    prompt: event.prompt,
+    ...(at === undefined ? {} : { at })
+  })
 }

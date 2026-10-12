@@ -1,8 +1,8 @@
 // Chat history: every saved conversation, grouped by recency, searchable, renamable, deletable (with a confirm).
 //
-// The grouping and the search are shared/chat/library.ts (tested); this only renders them.
+// Desktop supplies pages. Shared history logic owns request state; this renders it.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Cube,
   GearSix,
@@ -14,10 +14,20 @@ import {
   X
 } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
-import { groupByRecency, searchChats, type ChatLibrary } from '@shared/chat/library'
+import { groupByRecency, type ChatLibrary } from '@shared/chat/library'
+import {
+  createHistory,
+  shapeHistoryPage,
+  SEARCH_OFFLINE,
+  type HistoryRequest,
+  type HistoryRow as DesktopHistoryRow,
+  type HistoryState
+} from '@shared/chat/history'
+import { rpc } from './rpc'
 import { IconButton } from './IconButton'
 
 export interface HistoryDrawerProps {
+  readonly requestPage?: HistoryRequest
   readonly library: ChatLibrary
   readonly activeId: string | null
   /** Where each chat started; chats from the desktop or phone are labelled. */
@@ -40,16 +50,27 @@ interface Row {
 export function HistoryDrawer(props: HistoryDrawerProps) {
   const [query, setQuery] = useState('')
 
-  const sections = useMemo((): { heading: string; rows: Row[] }[] => {
-    if (query.trim()) {
-      const hits = searchChats(props.library, query, { limit: 30 })
-      return [{ heading: hits.length ? 'Results' : 'No matches', rows: hits }]
+  const [history, setHistory] = useState<HistoryState>({
+    query: '',
+    page: null,
+    loading: false,
+    offline: false
+  })
+  const controller = useMemo(
+    () => createHistory(props.requestPage ?? requestHistoryPage, setHistory),
+    [props.requestPage]
+  )
+  useEffect(() => {
+    controller.query(query)
+  }, [controller, query, props.library])
+  useEffect(() => () => controller.dispose(), [controller])
+  const rows: readonly DesktopHistoryRow[] = history.page?.conversations ?? props.library.chats
+  const sections = useMemo(() => {
+    if (history.query && history.page) {
+      return [{ heading: rows.length ? 'Results' : 'No matches', rows }]
     }
-    return groupByRecency(props.library.chats, Date.now()).map((g) => ({
-      heading: g.group,
-      rows: g.chats
-    }))
-  }, [props.library, query])
+    return groupByRecency(rows, Date.now()).map((g) => ({ heading: g.group, rows: g.chats }))
+  }, [rows, history.query, history.page])
 
   return (
     <div className="absolute inset-0 z-20 flex" role="dialog" aria-label="Chat history">
@@ -70,15 +91,23 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
             aria-label="Search chats"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            maxLength={500}
             placeholder="Search chats"
             className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
           />
         </label>
 
         <div className="flex-1 overflow-y-auto px-1 pb-3">
-          {props.library.chats.length === 0 && (
+          {history.offline && history.query && (
+            <p role="status" className="px-2 py-3 text-meta text-text-muted">
+              {SEARCH_OFFLINE}
+            </p>
+          )}
+          {rows.length === 0 && !history.query && (
             <p className="px-2 py-3 text-meta text-text-muted">
-              No chats yet. Every conversation is kept here, on this device.
+              {history.page
+                ? 'No saved chats in Off Grid AI Desktop.'
+                : 'No cached chats. Your saved chats stay in Off Grid AI Desktop.'}
             </p>
           )}
           {sections.map((section) => (
@@ -92,7 +121,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
                     key={row.id}
                     row={row}
                     active={row.id === props.activeId}
-                    origin={props.origins?.[row.id]}
+                    origin={row.origin ?? props.origins?.[row.id]}
                     onOpen={props.onOpen}
                     onDelete={props.onDelete}
                     onRename={props.onRename}
@@ -101,6 +130,16 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
               </ul>
             </section>
           ))}
+          {history.page?.nextCursor && (
+            <button
+              type="button"
+              disabled={history.loading}
+              onClick={() => controller.more()}
+              className="rounded-md px-2 py-2 text-meta text-text-secondary hover:text-text"
+            >
+              Load more
+            </button>
+          )}
         </div>
         <div className="border-t border-border p-1">
           <FooterLink
@@ -255,4 +294,9 @@ function FooterLink(props: { icon: ReactNode; label: string; onClick: () => void
       {props.label}
     </button>
   )
+}
+
+async function requestHistoryPage(params: import('@shared/chat/history').HistoryParams) {
+  const raw = await rpc<unknown>({ type: 'chats.page', params })
+  return raw === null ? null : shapeHistoryPage(raw)
 }

@@ -1,21 +1,24 @@
 // Sending a turn: gather the page's text when there is one, then hand the request to the chat
 // hook.
-// A shell (excluded from coverage); request shaping is shared/chat/prompt.ts.
+// A shell (excluded from coverage); Desktop owns request shaping.
 
 import { useCallback } from 'react'
+import type { ChatStart } from '@shared/bridge/chat'
 import type { PageTextResult } from '@shared/messaging/contracts'
 import type { ChatMode } from '@shared/messaging/port'
+import { promptTooLong, LONG_PROMPT_COPY } from './chat-request'
 import { rpc } from './rpc'
 import type { UseChat } from './useChat'
 import type { NoticeInput, NoticeSink } from './Banner'
 
 /**
  * What a send carries for the composer's mode, for a new message and for Edit and Resend alike:
- * in chat the page goes along whenever it can be read; Agent and Image read nothing up front
- * and say their mode.
+ * Chat and Agent include the readable page; Image only carries the image request.
  */
 export function modeRequest(mode: ChatMode): Pick<SubmitRequest, 'withPage' | 'mode'> {
-  return mode === 'chat' ? { withPage: 'auto' } : { withPage: false, mode }
+  return mode === 'chat'
+    ? { withPage: 'auto' }
+    : { withPage: mode === 'agent' ? 'auto' : false, mode }
 }
 
 export interface SubmitRequest {
@@ -43,12 +46,16 @@ export function useSubmit(
       if (!request.text.trim() || chat.busy || !modelId) {
         return false
       }
+      if (promptTooLong(request.text)) {
+        onNotice(LONG_PROMPT_COPY)
+        return false
+      }
       onNotice(null)
-      let pageText: string | undefined
+      let page: ChatStart['page']
       if (request.withPage) {
         const result = await rpc<PageTextResult>({ type: 'pageText' })
         if (result?.ok) {
-          pageText = result.text
+          page = { title: result.title, url: result.url, text: result.text }
         } else if (request.withPage === true) {
           // Say so rather than silently sending a context-free question — the user asked
           // about the page and would otherwise read the answer as being about it. With
@@ -59,7 +66,7 @@ export function useSubmit(
       }
       const options = {
         model: modelId,
-        ...(pageText === undefined ? {} : { pageText }),
+        ...(page === undefined ? {} : { page }),
         ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
         ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
       }

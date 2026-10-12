@@ -1,10 +1,10 @@
 // Voice input: record from the mic, transcribe on the desktop (whisper), hand back text.
 // A shell (excluded from coverage); the audio format and request validation are tested in
-// shared/capabilities + shared/messaging.
+// shared/bridge/media-validation + shared/messaging.
 //
 // Chrome's side panel cannot show the microphone permission prompt, so a first denial opens
 // a one-time extension page that asks in a normal tab. After that the panel records directly.
-// Audio goes to the desktop over loopback and nowhere else.
+// Audio goes to Desktop through the paired, sealed bridge.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'

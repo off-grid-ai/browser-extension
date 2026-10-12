@@ -1,9 +1,7 @@
-// Import from LastPass (its CSV export) and export the same format. Parsing and mapping are
-// shared/vault/csv.ts; imported items go to the desktop vault, never to browser storage.
+// Import LastPass CSV through Desktop. Parsing, mapping, and storage stay there.
 
 import { useState, type ChangeEvent } from 'react'
-import { parseLastPassCsv, serializeLastPassCsv, toCreateRequests } from '@shared/vault/csv'
-import type { VaultItem } from '@shared/vault/protocol'
+import { EXPORT_IN_DESKTOP_COPY, importSummaryText } from '@shared/vault/copy'
 import { Screen, SectionLabel } from '../ui'
 import { vaultCall } from './useVault'
 
@@ -15,42 +13,19 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
     if (!file) {
       return
     }
-    const parsed = parseLastPassCsv(await file.text())
-    if (parsed.error) {
-      setStatus(`That file could not be read (${parsed.error.replace(/_/g, ' ')}).`)
+    if (file.size > 500_000) {
+      setStatus('Choose a CSV smaller than 500 KB.')
       return
     }
-    let saved = 0
-    for (const request of toCreateRequests(parsed.items)) {
-      const { id: _id, ...rest } = request as { id: string }
-      const r = await vaultCall(rest as never)
-      saved += r?.type === 'saved' ? 1 : 0
-    }
-    const skipped = parsed.skipped.length ? `, ${parsed.skipped.length} rows skipped` : ''
+    setStatus('Importing into Desktop...')
+    const result = await vaultCall({ type: 'importCsv', text: await file.text() })
     setStatus(
-      `Imported ${saved} of ${parsed.items.length} items into Off Grid AI Desktop${skipped}.`
+      result?.type === 'imported'
+        ? importSummaryText(result)
+        : result?.type === 'error'
+          ? result.message
+          : 'The import did not complete. Check the vault in Desktop before you try again.'
     )
-  }
-
-  const exportFile = async () => {
-    if (!window.confirm('The export is a plain-text file with every password in it. Continue?')) {
-      return
-    }
-    const list = await vaultCall({ type: 'list' })
-    const items: VaultItem[] = []
-    for (const entry of list?.type === 'items' ? list.entries : []) {
-      const got = await vaultCall({ type: 'get', uuid: entry.uuid })
-      if (got?.type === 'item') {
-        items.push(got.item)
-      }
-    }
-    const url = URL.createObjectURL(new Blob([serializeLastPassCsv(items)], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'off-grid-vault.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-    setStatus(`Exported ${items.length} items.`)
   }
 
   const button =
@@ -60,8 +35,8 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
       <div className="flex flex-col gap-2 p-3">
         <SectionLabel>Import from LastPass</SectionLabel>
         <p className="text-meta text-text-muted">
-          In LastPass: Advanced Options, Export. Pick the CSV here. Logins, secure notes, cards and
-          addresses come across into the desktop vault.
+          In LastPass: Advanced Options, Export. Pick the CSV here. Desktop imports logins and
+          secure notes. Unsupported items are skipped and counted.
         </p>
         <label className={`${button} w-fit cursor-pointer`}>
           Choose CSV
@@ -74,9 +49,7 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
           />
         </label>
         <SectionLabel>Export</SectionLabel>
-        <button type="button" onClick={() => void exportFile()} className={`${button} w-fit`}>
-          Export CSV
-        </button>
+        <p className="text-meta text-text-muted">{EXPORT_IN_DESKTOP_COPY}</p>
         {status && (
           <p role="status" className="pt-2 text-meta text-text-secondary">
             {status}

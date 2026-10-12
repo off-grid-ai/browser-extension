@@ -3,7 +3,7 @@ import { envelope } from '../messaging/contracts'
 import { filterAccounts, parseInlineRequest } from './contracts'
 
 describe('parseInlineRequest', () => {
-  it('accepts exactly the three in-field requests', () => {
+  it('accepts the account requests', () => {
     expect(parseInlineRequest(envelope({ type: 'inline.matches' }))).toEqual({
       type: 'inline.matches'
     })
@@ -35,6 +35,18 @@ describe('parseInlineRequest', () => {
 })
 
 describe('parseInlineRequest: the suggested password and its save offer', () => {
+  it('ignores page-side generation options and site values', () => {
+    expect(
+      parseInlineRequest(
+        envelope({
+          type: 'inline.generate',
+          prefs: { length: 1 },
+          origin: 'https://evil.test'
+        })
+      )
+    ).toEqual({ type: 'inline.generate' })
+  })
+
   it('accepts the save offer requests, and a trusted flag on the clicks', () => {
     for (const type of ['inline.pendingSave', 'inline.discardSave']) {
       expect(parseInlineRequest(envelope({ type, origin: 'https://evil.test' }))).toEqual({ type })

@@ -1,5 +1,5 @@
 // Stub gateway for e2e. Speaks the real wire format (SSE frames, the [DONE] sentinel,
-// the OpenAI /v1/models envelope) so the extension is exercised against the actual
+// sealed Desktop model and audio methods) so the extension is exercised against the actual
 // contract rather than a convenient fake.
 //
 // Scenarios exist so the failure paths are testable. A suite that only covers the happy
@@ -17,6 +17,7 @@ const PAGES = resolve(dirname(fileURLToPath(import.meta.url)), 'pages')
 
 export type Scenario =
   | 'ok'
+  | 'versions' // different answers expose which response is used as later context
   | 'no-model' // gateway up, nothing activated
   | 'truncated' // stream cut before [DONE]
   | 'malformed' // one unparseable frame mid-stream
@@ -56,8 +57,18 @@ export async function startStubGateway(
 ): Promise<StubGateway> {
   const pace = { agentDelayMs: 0, chatDelayMs: 0 }
   const chatBodies: string[] = []
+  let answerVersion = 0
   const management = createManagementState()
-  const desktop = await createStubDesktopBridge()
+  const desktop = await createStubDesktopBridge(
+    undefined,
+    `http://127.0.0.1:${port}/v1`,
+    management
+  )
+  if (scenario === 'no-model') management.active.text = null
+  if (scenario === 'chat-only') {
+    management.installed = new Set(['stub-model'])
+    management.active.speech = null
+  }
   if (scenario === 'vision') {
     // The runtime's model is not in the catalog: the picker falls back to its id.
     management.active.text = 'stub-vision'
@@ -115,37 +126,6 @@ export async function startStubGateway(
       })
       return
     }
-    if (req.url?.endsWith('/v1/models')) {
-      if (scenario === 'no-model') {
-        res.writeHead(409, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ error: 'no active model' }))
-        return
-      }
-      res.writeHead(200, { 'content-type': 'application/json' })
-      // `kind` is a non-standard field the real gateway sets from llm.hasVision(). The
-      // extension gates the screenshot control on it, so the stub must speak it too —
-      // otherwise the vision path is untested against the actual contract.
-      // Shaped like desktop handleModelsList: the LLM, then the active image, speech (with
-      // voices) and transcription picks, each listed only when installed. `chat-only` is a
-      // desktop with just a text model.
-      const llm = {
-        // Follows the desktop's active pick, so switching in the picker is observable.
-        id: scenario === 'vision' ? 'stub-vision' : (management.active.text ?? 'stub-model'),
-        owned_by: 'local',
-        kind: scenario === 'vision' ? 'vision' : 'chat'
-      }
-      const media =
-        scenario === 'chat-only'
-          ? []
-          : [
-              { id: 'stub-image', object: 'model', kind: 'image' },
-              { id: 'kokoro', object: 'model', kind: 'speech', voices: ['af_heart', 'bm_george'] },
-              { id: 'ggml-base.bin', object: 'model', kind: 'transcription' }
-            ]
-      res.end(JSON.stringify({ data: [llm, ...media] }))
-      return
-    }
-
     if (req.url?.endsWith('/v1/chat/completions')) {
       if (scenario === 'no-projector') {
         // The exact error the desktop throws from llm.ts assertImageInputSupported.
@@ -167,6 +147,13 @@ export async function startStubGateway(
       })
 
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+
+      if (scenario === 'versions') {
+        answerVersion += 1
+        res.write(frame(`Answer version ${answerVersion}.`))
+        res.end('data: [DONE]\n\n')
+        return
+      }
 
       if (scenario === 'slow') {
         // First token, then hold the connection open indefinitely. Without this there is no

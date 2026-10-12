@@ -1,17 +1,17 @@
 // The streaming chat protocol, carried over a long-lived runtime port.
 //
-// `runtime.sendMessage` is request/response — it cannot deliver tokens as they arrive, so
-// chat uses `runtime.connect` instead. The port also gives cancellation for free: the
-// worker learns the panel closed via onDisconnect and aborts the in-flight generation,
-// rather than streaming into a surface nobody is watching.
+// The runtime port carries events. Disconnect detaches; only explicit Stop sends cancel.
 //
 // Pure: frame shapes and their validators, no extension APIs. Every inbound frame is
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
 // switches on an unvalidated `type` is a liability.
 
-import { parseTaskFrame, parseTaskView, type TaskFrame, type TaskView } from '../agent/task-view'
-import { cleanSuggestion } from '../agent/next-action'
-import type { GenerationMetrics } from '../gateway/sse'
+import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent } from './port-task'
+import { eventErrorCopy } from '../desktop/desktop-errors'
+import { suggestionForDisplay } from '../suggestion'
+import type { GenerationMetrics } from '../chat/generation-metrics'
+import { MAX_BRANCH_FROM, parseChatPage, type ChatStart } from '../bridge/chat'
+import { doneEvent } from './port-metrics'
 import { MESSAGE_SOURCE } from './contracts'
 
 /** Port name the panel connects with. The worker rejects any other name. */
@@ -27,20 +27,16 @@ export interface HistoryTurn {
 export type ChatCommand =
   | {
       readonly type: 'start'
+      readonly branch?: boolean
+      readonly branchFrom?: number
+      readonly conversationId?: string
+      readonly runId?: string
       readonly prompt: string
       readonly model: string
-      /**
-       * The conversation so far, sent by the UI on EVERY request.
-       *
-       * The worker used to hold this in a WeakMap keyed by port. That was wrong: an MV3
-       * service worker is terminated on idle, so the map vanished between messages and every
-       * turn arrived with no context — the model was answering each question cold. The panel
-       * is the long-lived context here, so it owns the transcript and replays it. The worker
-       * is stateless by design, which is the only thing that survives worker restarts.
-       */
+      /** Initial history for a new Desktop conversation only. */
       readonly history?: readonly HistoryTurn[]
       /** Extracted text of the current tab, when the user enabled page context. */
-      readonly pageText?: string
+      readonly page?: NonNullable<ChatStart['page']>
       /** A screenshot data URI, when the user attached one. */
       readonly imageDataUrl?: string
       /** 'image' generates a picture from the prompt instead of a chat reply. */
@@ -48,13 +44,23 @@ export type ChatCommand =
       /** The tab this chat belongs to: an agent run drives that tab, not whichever is active. */
       readonly tabId?: number
     }
+  | { readonly type: 'resume'; readonly conversationId: string }
   | { readonly type: 'cancel' }
+  | TaskCommand
 
 /** chat: a reply. image: generate a picture. agent: operate the current tab with tools. */
 export type ChatMode = 'chat' | 'image' | 'agent'
 
 /** What the worker streams back. */
 export type ChatEvent =
+  | { readonly type: 'identity'; readonly conversationId: string; readonly promptIndex?: number }
+  | {
+      readonly type: 'resume'
+      readonly promptIndex?: number
+      readonly conversationId: string
+      readonly prompt: string
+      readonly history: readonly HistoryTurn[]
+    }
   | { readonly type: 'delta'; readonly content: string; readonly reasoning: string }
   | { readonly type: 'done'; readonly metrics?: GenerationMetrics }
   /** An agent step started or finished (mode 'agent'); same id updates the same step. */
@@ -69,9 +75,7 @@ export type ChatEvent =
   /** A generated image for the open turn (mode 'image'). JPEG or PNG data URI. */
   | { readonly type: 'image'; readonly dataUrl: string }
   /** The desktop's web task for this turn, as it stands (shared/agent/task-view.ts). */
-  | { readonly type: 'task'; readonly task: TaskView }
-  /** One step's screen for that task, in order. Memory only. */
-  | { readonly type: 'taskFrame'; readonly frame: TaskFrame }
+  | TaskEvent
   /** After an Agent run: a next step to offer as the composer's placeholder (Tab takes it). */
   | { readonly type: 'suggest'; readonly text: string }
   | { readonly type: 'error'; readonly kind: string; readonly message: string }
@@ -85,10 +89,11 @@ export type ChatEvent =
 export interface PortFrame<T> {
   readonly source: typeof MESSAGE_SOURCE
   readonly frame: T
+  readonly runId?: string
 }
 
-export function portFrame<T>(frame: T): PortFrame<T> {
-  return { source: MESSAGE_SOURCE, frame }
+export function portFrame<T>(frame: T, runId?: string): PortFrame<T> {
+  return { source: MESSAGE_SOURCE, frame, ...(runId === undefined ? {} : { runId }) }
 }
 
 /** Unwrap and source-check a port frame. Returns null for anything foreign. */
@@ -118,8 +123,14 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   if (!frame) {
     return null
   }
+  if (frame.type === 'resume' && typeof frame.conversationId === 'string') {
+    return { type: 'resume', conversationId: frame.conversationId }
+  }
   if (frame.type === 'cancel') {
     return { type: 'cancel' }
+  }
+  if (frame.type === 'control' || frame.type === 'guide') {
+    return parseTaskCommand(frame)
   }
   if (frame.type !== 'start') {
     return null
@@ -127,18 +138,9 @@ export function parseCommand(raw: unknown): ChatCommand | null {
   return parseStart(frame)
 }
 
-/**
- * Validate a `start` frame.
- *
- * Split out of parseCommand because that function tripped the complexity cap once history
- * validation was added. The cap is a design signal, not an obstacle — one function
- * dispatching on frame type, another validating the one frame with a payload.
- *
- * optionalFieldsValid narrows the optional fields; the casts in the return restate that.
- */
+/** Validate a start frame, including initial history. */
 function parseStart(frame: Record<string, unknown>): ChatCommand | null {
-  // A start with an empty prompt is not a degenerate request to handle gracefully; it is a
-  // malformed frame. Rejecting it here keeps the worker from spending a generation on it.
+  // Reject an empty prompt before the worker starts a generation.
   if (!isNonEmptyString(frame.prompt) || !isNonEmptyString(frame.model)) {
     return null
   }
@@ -158,10 +160,14 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
 
   return {
     type: 'start',
+    ...(typeof frame.conversationId === 'string' ? { conversationId: frame.conversationId } : {}),
+    ...(typeof frame.runId === 'string' ? { runId: frame.runId } : {}),
     prompt: frame.prompt,
+    ...(frame.branch === true ? { branch: true } : {}),
+    ...branchField(frame),
     model: frame.model,
     ...(history === undefined ? {} : { history }),
-    ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
+    ...(frame.page === undefined ? {} : { page: parseChatPage(frame.page)! }),
     ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl as string }),
     ...(frame.mode === 'image' || frame.mode === 'agent' ? { mode: frame.mode } : {}),
     ...(frame.tabId === undefined ? {} : { tabId: frame.tabId as number })
@@ -172,7 +178,15 @@ const MODES = new Set(['chat', 'image', 'agent'])
 
 /** The scalar optional fields of a start frame: page text, attached image, mode, tab. */
 function optionalFieldsValid(frame: Record<string, unknown>): boolean {
-  if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
+  if (
+    frame.branchFrom !== undefined &&
+    (!Number.isSafeInteger(frame.branchFrom) ||
+      Number(frame.branchFrom) < 0 ||
+      Number(frame.branchFrom) > MAX_BRANCH_FROM)
+  ) {
+    return false
+  }
+  if (parseChatPage(frame.page) === null) {
     return false
   }
   // Validated against a strict allowlist rather than a `startsWith('data:image')` check.
@@ -225,22 +239,39 @@ type EventParser = (frame: Record<string, unknown>) => ChatEvent | null
 
 /** One validator per event type; each rebuilds the event it accepts. */
 const EVENT_PARSERS: Record<string, EventParser> = {
+  ...TASK_EVENT_PARSERS,
+  identity: (f) =>
+    typeof f.conversationId === 'string'
+      ? {
+          type: 'identity',
+          conversationId: f.conversationId,
+          ...(Number.isSafeInteger(f.promptIndex) && Number(f.promptIndex) >= 0
+            ? { promptIndex: Number(f.promptIndex) }
+            : {})
+        }
+      : null,
+  resume: (f) => {
+    const history = parseHistory(f.history)
+    return typeof f.conversationId === 'string' && typeof f.prompt === 'string' && history
+      ? {
+          type: 'resume',
+          conversationId: f.conversationId,
+          prompt: f.prompt,
+          history,
+          ...(Number.isSafeInteger(f.promptIndex) && Number(f.promptIndex) >= history.length
+            ? { promptIndex: Number(f.promptIndex) }
+            : {})
+        }
+      : null
+  },
   delta: (f) =>
     typeof f.content === 'string' && typeof f.reasoning === 'string'
       ? { type: 'delta', content: f.content, reasoning: f.reasoning }
       : null,
   done: (f) => doneEvent(f.metrics),
   step: (f) => parseStep(f),
-  task: (f) => {
-    const task = parseTaskView(f.task)
-    return task ? { type: 'task', task } : null
-  },
-  taskFrame: (f) => {
-    const shot = parseTaskFrame(f.frame)
-    return shot ? { type: 'taskFrame', frame: shot } : null
-  },
   suggest: (f) => {
-    const text = typeof f.text === 'string' ? cleanSuggestion(f.text) : null
+    const text = suggestionForDisplay(f.text)
     return text ? { type: 'suggest', text } : null
   },
   image: (f) =>
@@ -248,8 +279,8 @@ const EVENT_PARSERS: Record<string, EventParser> = {
       ? { type: 'image', dataUrl: f.dataUrl }
       : null,
   error: (f) =>
-    isNonEmptyString(f.kind) && isNonEmptyString(f.message)
-      ? { type: 'error', kind: f.kind, message: f.message }
+    isNonEmptyString(f.kind) && typeof f.message === 'string'
+      ? { type: 'error', kind: f.kind, message: eventErrorCopy(f.message, f.kind) }
       : null,
   accepted: (f) => ({
     type: 'accepted',
@@ -259,7 +290,26 @@ const EVENT_PARSERS: Record<string, EventParser> = {
 }
 
 export function parseEvent(raw: unknown): ChatEvent | null {
+  const envelope = parseRunEvent(raw)
+  return envelope?.event ?? null
+}
+
+export function parseRunEvent(raw: unknown): { runId: string; event: ChatEvent } | null {
   const frame = unwrap(raw)
+  const runId = (raw as { runId?: unknown } | null)?.runId
+  if (!frame || !isNonEmptyString(runId) || !runId.trim()) {
+    return null
+  }
+  const event = parseDesktopEvent(frame)
+  return event ? { runId, event } : null
+}
+
+/** Desktop event pages have no port envelope; the observer supplies their run ID. */
+export function parseDesktopEvent(raw: unknown): ChatEvent | null {
+  const frame =
+    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null
   // Own keys only: a frame typed "constructor" or "toString" must not reach an inherited function.
   const parse =
     frame && typeof frame.type === 'string' && Object.hasOwn(EVENT_PARSERS, frame.type)
@@ -288,24 +338,6 @@ function parseStep(frame: Record<string, unknown>): ChatEvent | null {
   }
 }
 
-function doneEvent(raw: unknown): ChatEvent {
-  const metrics =
-    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-      ? cleanMetrics(raw as Record<string, unknown>)
-      : undefined
-  return metrics ? { type: 'done', metrics } : { type: 'done' }
-}
-
-/** Keep only the metric fields with the right types; the panel renders them as text. */
-function cleanMetrics(raw: Record<string, unknown>): GenerationMetrics | undefined {
-  const num = (v: unknown) =>
-    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined
-  const out: Record<string, unknown> = {
-    model: typeof raw.model === 'string' && raw.model.length <= 200 ? raw.model : undefined,
-    promptTokens: num(raw.promptTokens),
-    completionTokens: num(raw.completionTokens),
-    tokensPerSecond: num(raw.tokensPerSecond)
-  }
-  const kept = Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined))
-  return Object.keys(kept).length ? (kept as GenerationMetrics) : undefined
+function branchField(frame: Record<string, unknown>): { branchFrom?: number } {
+  return frame.branchFrom === undefined ? {} : { branchFrom: Number(frame.branchFrom) }
 }

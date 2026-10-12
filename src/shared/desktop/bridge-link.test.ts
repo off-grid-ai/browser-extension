@@ -1,9 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { createDesktopMedia } from '../../../e2e/fixtures/desktop-media'
+import { createManagementState } from '../../../e2e/fixtures/management'
+import { MAX_TRANSCRIBE_AUDIO_BYTES, MAX_SPEAK_TEXT_CHARS } from '../bridge/limits'
+import { describe, expect, it, vi } from 'vitest'
 import type { Transport } from '../gateway/client'
 import { generateKeyPair } from '../bridge/protocol'
-import { createBridgeService, type BridgeData, type BridgeFeatures } from '../bridge/service'
+import {
+  createBridgeService,
+  type BridgeData,
+  type BridgeFeatures
+} from '../../../integration-tests/fixtures/bridge/service'
 import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge-link'
-import { createStubSettings } from './stub-settings'
+import { ERROR_COPY } from './desktop-errors'
+import { createStubSettings } from '../../../integration-tests/fixtures/desktop/stub-settings'
 import { isConflict, settled } from './link'
 
 const settings = createStubSettings()
@@ -22,10 +30,13 @@ const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: t
 
 async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}) {
   const wire: string[] = []
+  const urls: string[] = []
+  const management = createManagementState()
   const pushed: unknown[] = []
   const roles: unknown[] = []
   const data: BridgeData = {
-    features: () => opts.features ?? FREE,
+    media: createDesktopMedia(management),
+    features: () => opts.features ?? PRO,
     desktopName: () => 'Off Grid AI Desktop',
     listConversations: async () => [
       {
@@ -51,32 +62,33 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     deleteConversation: async () => undefined,
     // As the desktop lists them: connector tools always, its own tools only when it has them.
-    listTools: async () => [
-      {
-        name: 'notion_search',
-        description: 'Search Notion',
-        parameters: { type: 'object' },
-        source: 'connector',
-        connector: 'Notion'
-      },
-      { name: 'bad name!' },
-      ...((opts.features ?? FREE).tools
-        ? [
-            {
-              name: 'mail_send',
-              description: 'Send mail',
-              parameters: { type: 'object' },
-              source: 'native'
-            },
-            {
-              name: 'web_use',
-              description: 'Web task',
-              parameters: { type: 'object' },
-              source: 'native'
-            }
-          ]
-        : [])
-    ],
+    listTools: async (task) =>
+      [
+        {
+          name: 'notion_search',
+          description: 'Search Notion',
+          parameters: { type: 'object' },
+          source: 'connector',
+          connector: 'Notion'
+        },
+        { name: 'bad name!' },
+        ...((opts.features ?? PRO).tools
+          ? [
+              {
+                name: 'mail_send',
+                description: 'Send mail',
+                parameters: { type: 'object' },
+                source: 'native'
+              },
+              {
+                name: 'web_use',
+                description: 'Web task',
+                parameters: { type: 'object' },
+                source: 'native'
+              }
+            ]
+          : [])
+      ].filter((tool) => task === undefined || task.includes(tool.name)),
     runTool: async (name, _args, _browser, tabId) => ({
       ok: true,
       output: `ran ${name}${tabId === undefined ? '' : ` in tab ${tabId}`}`
@@ -122,8 +134,22 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     now: () => Date.now(),
     newId: () => 'device000001'
   })
+  let failure: 'offline' | 'unauthorized' | 'malformed' | null = null
   const transport: Transport = {
     async request(url, init) {
+      urls.push(url)
+      if (!/\/extension\/(rpc|info|pair)$/.test(url)) throw new Error('Plain HTTP forbidden')
+      if (failure === 'offline') {
+        throw new Error('Connection refused')
+      }
+      if (failure) {
+        return {
+          ok: false,
+          status: failure === 'unauthorized' ? 401 : 503,
+          text: async () => 'Unavailable',
+          async *stream() {}
+        }
+      }
       wire.push(String(init.body ?? ''))
       const body = init.body ? JSON.parse(String(init.body)) : null
       const reply = url.endsWith('/extension/info')
@@ -151,7 +177,13 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   })
   return {
     link,
+    data,
+    fail: (value: typeof failure) => {
+      failure = value
+    },
     wire,
+    urls,
+    management,
     pushed,
     roles,
     approve: () => confirm(opts.approve ?? true),
@@ -168,18 +200,113 @@ async function paired(features?: BridgeFeatures) {
 }
 
 describe('BridgeLink against the real bridge service', () => {
+  it.each(['deviceId', 'desktopKey'] as const)(
+    'reports unpaired without a network probe when stored keys lack %s',
+    async (missing) => {
+      const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+      const identity: BridgeIdentity = {
+        keyPair: await generateKeyPair(false),
+        deviceId: 'device000001',
+        desktopKey: 'unused',
+        [missing]: undefined
+      }
+      const link = createBridgeLink({
+        transport: { request },
+        keys: { load: async () => identity, save: async () => undefined },
+        deviceName: 'Chrome',
+        now: Date.now,
+        newId: () => 'req00000001'
+      })
+      expect(await link.hasPairing()).toBe(false)
+      expect(await link.state()).toMatchObject({ definitive: true, paired: false })
+      expect(request).not.toHaveBeenCalled()
+    }
+  )
+
+  it('drops invalid features and uses the default name from a malformed desktop state', async () => {
+    const w = await paired()
+    // Invalid values at the desktop boundary still arrive over the real sealed transport.
+    vi.spyOn(w.data, 'features').mockReturnValue({ pro: 'yes' } as unknown as BridgeFeatures)
+    vi.spyOn(w.data, 'desktopName').mockReturnValue(42 as unknown as string)
+    const state = await w.link.state()
+    expect(state).toMatchObject({
+      definitive: true,
+      paired: true,
+      desktopName: 'Off Grid AI Desktop'
+    })
+    expect(state).not.toHaveProperty('features')
+  })
+
+  it('reports no stored pairing without a network probe', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+    const link = createBridgeLink({
+      transport: { request },
+      keys: { load: async () => null, save: async () => undefined },
+      deviceName: 'Chrome',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    expect(await link.hasPairing()).toBe(false)
+    expect(await link.state()).toMatchObject({ definitive: true, paired: false })
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('pairs: shows a six-word code, waits for the desktop, then is paired', async () => {
     const w = await world()
     const { code } = await w.link.pair()
     expect(code.split('-')).toHaveLength(6)
-    expect(await w.link.state()).toMatchObject({ paired: false, pairing: 'waiting' })
+    expect(await w.link.state()).toMatchObject({
+      definitive: true,
+      paired: false,
+      pairing: 'waiting'
+    })
     w.approve()
     await expect.poll(async () => (await w.link.state()).paired).toBe(true)
     expect(await w.link.state()).toMatchObject({
       mode: 'sync',
-      features: FREE,
+      definitive: true,
+      paired: true,
+      features: PRO,
       desktopName: 'Off Grid AI Desktop'
     })
+  })
+
+  it('checks stored pairing keys without a network request', async () => {
+    const w = await paired()
+    const request = vi.fn().mockRejectedValue(new Error('Connection refused'))
+    const link = createBridgeLink({
+      transport: { request },
+      keys: { load: async () => w.identity(), save: async () => undefined },
+      deviceName: 'Chrome',
+      now: Date.now,
+      newId: () => 'req00000001'
+    })
+    expect(await link.hasPairing()).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('marks transport failures as uncertain and recovers on the next state poll', async () => {
+    const w = await paired()
+    for (const failure of ['offline', 'malformed'] as const) {
+      w.fail(failure)
+      expect(await w.link.state()).toMatchObject({ definitive: false, paired: false })
+    }
+    w.fail(null)
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: true, features: PRO })
+  })
+
+  it('distinguishes a desktop pairing rejection from a transport failure', async () => {
+    const w = await paired()
+    w.fail('unauthorized')
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
+  })
+
+  it('reports a definitive unpaired answer without keys even when Desktop is offline', async () => {
+    const w = await world()
+    w.fail('offline')
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
+    w.fail(null)
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
   })
 
   it('reports a declined pairing', async () => {
@@ -196,11 +323,25 @@ describe('BridgeLink against the real bridge service', () => {
     ).rejects.toThrow()
   })
 
+  it('requests task-selected tools while preserving the full catalog without a task', async () => {
+    const w = await paired(PRO)
+    expect((await w.link.tools()).map((tool) => tool.name)).toEqual([
+      'notion_search',
+      'mail_send',
+      'web_use'
+    ])
+    expect((await w.link.tools('Use mail_send for this task')).map((tool) => tool.name)).toEqual([
+      'mail_send'
+    ])
+  })
+
   it('syncs chats and tools, dropping malformed entries', async () => {
     const w = await paired()
     expect((await w.link.listConversations()).map((c) => c.title)).toEqual(['Trip notes'])
     expect((await w.link.tools()).map((t) => [t.name, t.source, t.connector])).toEqual([
-      ['notion_search', 'connector', 'Notion']
+      ['notion_search', 'connector', 'Notion'],
+      ['mail_send', 'native', undefined],
+      ['web_use', 'native', undefined]
     ])
     await w.link.putConversation({
       id: 'conv-abcdefgh',
@@ -276,7 +417,7 @@ describe('BridgeLink against the real bridge service', () => {
     })
     expect(await w.link.runTool('mail_send', {})).toEqual({
       ok: false,
-      output: 'This tool needs Off Grid AI Pro on the desktop.'
+      output: 'The browser extension needs Off Grid AI Pro on the desktop.'
     })
   })
 
@@ -325,22 +466,27 @@ describe('BridgeLink against the real bridge service', () => {
     const w = await paired(PRO)
     expect(await w.link.stopTask('task-1')).toBe(true)
     expect(await w.link.stopTask('other')).toBe(false)
-    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(false)
+    expect(await (await paired(FREE)).link.stopTask('task-1')).toBe(true)
   })
 
   it('reads and changes the desktop settings over the sealed link', async () => {
     const w = await paired()
-    expect(await w.link.settings('voice')).toEqual({ ttsEnabled: true, voice: 'af_heart' })
-    expect(await w.link.setSettings('voice', { voice: 'bm_george' })).toEqual({
+    expect(await w.link.settings('voice')).toEqual({
       ttsEnabled: true,
-      voice: 'bm_george'
+      voice: 'af_heart',
+      speed: 1
+    })
+    expect(await w.link.setSettings('voice', { voice: 'bm_george', speed: 1.5 })).toEqual({
+      ttsEnabled: true,
+      voice: 'bm_george',
+      speed: 1.5
     })
     await expect(w.link.setSettings('voice', { voice: 'not a voice' })).rejects.toThrow()
   })
 
   it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
     const w = await world()
-    expect(await w.link.state()).toMatchObject({ paired: false })
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
     expect(await w.link.listConversations()).toEqual([])
     expect(await w.link.tools()).toEqual([])
     expect(await w.link.settings('tasks')).toBeNull()
@@ -407,5 +553,71 @@ describe('BridgeLink against the real bridge service', () => {
     expect(
       await linkCredentials({ load: async () => null, save: async () => undefined })
     ).toBeNull()
+  })
+})
+
+it('maps a chat 401 with an empty response to pairing or update copy', async () => {
+  const link = createBridgeLink({
+    transport: {
+      request: async () => ({ ok: false, status: 401, text: async () => '', async *stream() {} })
+    },
+    keys: {
+      load: async () => ({
+        keyPair: await generateKeyPair(),
+        deviceId: 'device000001',
+        desktopKey: await import('../bridge/protocol').then(async (protocol) =>
+          protocol.exportPublicKey((await generateKeyPair()).publicKey)
+        )
+      }),
+      save: async () => undefined
+    },
+    deviceName: 'Test browser',
+    now: Date.now,
+    newId: () => 'request000001'
+  })
+  await expect(link.readChat('run00001', 0)).rejects.toThrow(ERROR_COPY.unauthorized)
+})
+
+describe('sealed model and audio transport', () => {
+  it('sends all five methods only as ciphertext on extension/rpc', async () => {
+    const w = await paired()
+    w.urls.length = 0
+    w.wire.length = 0
+    await expect(w.link.modelInventory()).resolves.toMatchObject({ active: { voice: 'kokoro' } })
+    await w.link.activateModel('stub-model', 'text')
+    await expect(w.link.voices()).resolves.toContain('af_heart')
+    await expect(
+      w.link.transcribe('data:audio/webm;base64,c2VjcmV0LW1pYy1ieXRlcw==')
+    ).resolves.toBe('what is on this page')
+    await expect(w.link.speak('private answer', 'af_heart')).resolves.toMatch(
+      /^data:audio\/wav;base64,/
+    )
+    expect(w.urls).toHaveLength(5)
+    expect(w.urls.every((url) => url.endsWith('/extension/rpc'))).toBe(true)
+    for (const raw of w.wire) {
+      expect(Object.keys(JSON.parse(raw)).sort()).toEqual(['c', 'd', 'n', 'v'])
+      expect(raw).not.toMatch(
+        /private answer|af_heart|secret-mic-bytes|models.inventory|audio.transcribe|c2VjcmV0/
+      )
+    }
+    expect(w.management.log).toEqual([
+      'models.inventory {}',
+      'models.activate {"id":"stub-model","kind":"text"}',
+      'audio.voices {}',
+      'audio.transcribe {"audio":"c2VjcmV0LW1pYy1ieXRlcw==","mimeType":"audio/webm"}',
+      'audio.speak {"text":"private answer","voice":"af_heart"}'
+    ])
+  })
+  it('refuses caps without any HTTP transport call', async () => {
+    const w = await paired()
+    w.urls.length = 0
+    await expect(w.link.speak('x'.repeat(MAX_SPEAK_TEXT_CHARS + 1))).rejects.toThrow(
+      'This answer is too long to read aloud.'
+    )
+    const audio = Buffer.alloc(MAX_TRANSCRIBE_AUDIO_BYTES + 1).toString('base64')
+    await expect(w.link.transcribe(`data:audio/webm;base64,${audio}`)).rejects.toThrow(
+      'That recording is too long to send. Keep it under about two minutes.'
+    )
+    expect(w.urls).toEqual([])
   })
 })

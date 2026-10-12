@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  elementLabel,
-  formatSnapshot,
-  ID_ATTR,
-  MAX_ELEMENTS,
-  performAction,
-  snapshotPage
-} from './snapshot'
+import { MAX_RPC_PLAINTEXT_BYTES, SEALED_METADATA_BYTES } from '../bridge/limits'
+import { formatAriaSnapshot } from './aria'
+import { elementLabel, formatSnapshot, ID_ATTR, performAction, snapshotPage } from './snapshot'
 
 const all = () => true
 
@@ -38,7 +33,7 @@ describe('snapshotPage', () => {
     expect(s.elements).toEqual([
       { id: 1, tag: 'a', label: 'Cart', href: 'http://localhost:3000/cart' },
       { id: 2, tag: 'input', label: 'Search', type: 'text', value: 'shoes' },
-      { id: 3, tag: 'input', label: 'Password', type: 'password' },
+      { id: 3, tag: 'input', label: 'Password', type: 'password', filled: true },
       { id: 4, tag: 'input', label: 'Remember me', type: 'checkbox', checked: true },
       { id: 5, tag: 'select', label: 'Size', value: 'M' },
       { id: 6, tag: 'button', label: 'Buy', disabled: true }
@@ -62,9 +57,60 @@ describe('snapshotPage', () => {
     expect(document.querySelector('.hide')?.getAttribute(ID_ATTR)).toBe('2')
   })
 
-  it('caps the element count', () => {
-    page(Array.from({ length: MAX_ELEMENTS + 20 }, (_, i) => `<button>b${i}</button>`).join(''))
-    expect(snapshotPage(document, all).elements).toHaveLength(MAX_ELEMENTS)
+  it('marks a control disabled by attribute, fieldset or aria-disabled', () => {
+    page(`
+      <fieldset disabled><button>In fieldset</button></fieldset>
+      <div role="button" aria-disabled="true">Custom</div>
+      <button aria-disabled="false">Live</button>`)
+    expect(snapshotPage(document, all).elements.map((e) => [e.label, e.disabled])).toEqual([
+      ['In fieldset', true],
+      ['Custom', true],
+      ['Live', undefined]
+    ])
+  })
+
+  it('says which fields are required, rejected or (for a password) filled', () => {
+    page(`
+      <input aria-label="Email" type="email" required value="not-an-email">
+      <input aria-label="Name" aria-required="true">
+      <input aria-label="Company" aria-invalid="true" value="x">
+      <input aria-label="Password" type="password" required>
+      <input aria-label="Confirm" type="password" value="s3cret">
+      <select aria-label="Country" required><option value="">-</option></select>
+      <input type="checkbox" required aria-label="Terms">
+      <button>Create Account</button>`)
+    const s = snapshotPage(document, all)
+    const state = s.elements.map(({ label, required, invalid, filled }) => ({
+      label,
+      required,
+      invalid,
+      filled
+    }))
+    expect(state).toEqual([
+      { label: 'Email', required: true, invalid: true, filled: undefined },
+      // Empty and required is shown by `required` with no value, not as invalid.
+      { label: 'Name', required: true, invalid: undefined, filled: undefined },
+      { label: 'Company', required: undefined, invalid: true, filled: undefined },
+      { label: 'Password', required: true, invalid: undefined, filled: undefined },
+      { label: 'Confirm', required: undefined, invalid: undefined, filled: true },
+      { label: 'Country', required: true, invalid: undefined, filled: undefined },
+      // Checkbox and button state is `checked` / `disabled`, not field state.
+      { label: 'Terms', required: undefined, invalid: undefined, filled: undefined },
+      { label: 'Create Account', required: undefined, invalid: undefined, filled: undefined }
+    ])
+    expect(JSON.stringify(s)).not.toContain('s3cret')
+  })
+
+  it('returns all 500 controls and page text above 4000 characters', () => {
+    page(
+      Array.from({ length: 500 }, (_, i) => `<button>B${i}</button>`).join('') +
+        `<p>${'word '.repeat(2000)}</p>`
+    )
+    const snap = snapshotPage(document, all)
+    expect(snap.elements).toHaveLength(500)
+    expect(snap.elements.at(-1)).toMatchObject({ id: 500, label: 'B499' })
+    expect(snap.text).toContain('word '.repeat(1999))
+    expect(snap).not.toHaveProperty('truncated')
   })
 
   it('uses the default layout check, which jsdom reports as unrendered', () => {
@@ -90,26 +136,48 @@ describe('elementLabel', () => {
   })
 })
 
-describe('snapshot limits are said, never silent', () => {
-  it('counts the elements past the cap and marks cut text', () => {
-    page(
-      Array.from({ length: MAX_ELEMENTS + 5 }, (_, i) => `<button>B${i}</button>`).join('') +
-        `<p>${'word '.repeat(2000)}</p>`
-    )
+describe('snapshot transport limit', () => {
+  it('keeps the first controls that fit and reports truncation', () => {
+    const label = '界"\\'.repeat(2000)
+    page('<main>' + 'text '.repeat(200) + '</main>')
+    for (let i = 0; i < 500; i++) {
+      const button = document.createElement('button')
+      button.setAttribute('aria-label', `${i}${label}`)
+      document.body.append(button)
+    }
     const snap = snapshotPage(document, all)
-    expect(snap.elements).toHaveLength(MAX_ELEMENTS)
-    expect(snap.moreElements).toBe(5)
-    expect(snap.textCut).toBe(true)
-    const text = formatSnapshot(snap)
-    expect(text).toContain('5 more controls not listed')
-    expect(text).toContain('Page text was cut')
+    expect(snap.truncated).toBe(true)
+    expect(snap.elements.length).toBeGreaterThan(0)
+    expect(snap.elements.length).toBeLessThan(500)
+    expect(snap.elements.map((e) => e.id)).toEqual(
+      Array.from({ length: snap.elements.length }, (_, i) => i + 1)
+    )
+    const budget = Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    expect(new TextEncoder().encode(JSON.stringify(snap)).length).toBeLessThanOrEqual(budget)
+    const next = {
+      id: snap.elements.length + 1,
+      tag: 'button',
+      label: `${snap.elements.length}${label}`
+    }
+    expect(
+      new TextEncoder().encode(JSON.stringify({ ...snap, elements: [...snap.elements, next] }))
+        .length
+    ).toBeGreaterThan(budget)
+    expect(
+      new TextEncoder().encode(JSON.stringify({ text: formatAriaSnapshot(snap), isError: false }))
+        .length
+    ).toBeLessThan(MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES)
+    expect(formatSnapshot(snap)).toContain('snapshot was cut')
   })
 
-  it('adds no notice when everything fits', () => {
-    page('<button>One</button><p>Short.</p>')
+  it('bounds page text and metadata even without controls', () => {
+    page(`<main>${'界"\\'.repeat(MAX_RPC_PLAINTEXT_BYTES)}</main>`)
+    document.title = 't'.repeat(MAX_RPC_PLAINTEXT_BYTES)
     const snap = snapshotPage(document, all)
-    expect(snap.moreElements ?? 0).toBe(0)
-    expect(formatSnapshot(snap)).not.toMatch(/not listed|was cut/)
+    expect(snap.truncated).toBe(true)
+    expect(new TextEncoder().encode(JSON.stringify(snap)).length).toBeLessThanOrEqual(
+      Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    )
   })
 })
 
@@ -123,13 +191,23 @@ describe('formatSnapshot', () => {
         { id: 1, tag: 'input', type: 'checkbox', label: 'Agree', checked: false },
         { id: 2, tag: 'a', label: 'Cart', href: 'https://shop.example/cart' },
         { id: 3, tag: 'button', label: 'Buy', disabled: true },
-        { id: 4, tag: 'input', type: 'text', label: 'Q', value: 'x' }
+        {
+          id: 4,
+          tag: 'input',
+          type: 'text',
+          label: 'Q',
+          value: 'x',
+          required: true,
+          invalid: true
+        },
+        { id: 5, tag: 'input', type: 'password', label: 'P', filled: true }
       ]
     })
     expect(text).toContain('[1] input:checkbox "Agree" unchecked')
     expect(text).toContain('[2] a "Cart" -> https://shop.example/cart')
     expect(text).toContain('[3] button "Buy" disabled')
-    expect(text).toContain('[4] input:text "Q" value="x"')
+    expect(text).toContain('[4] input:text "Q" value="x" required invalid')
+    expect(text).toContain('[5] input:password "P" filled')
     expect(text).toContain('Page text:\nHello')
   })
 
@@ -150,6 +228,22 @@ describe('performAction', () => {
       label: 'Go'
     })
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('refuses to click a disabled control instead of reporting a click that did nothing', () => {
+    page(
+      `<button disabled>Create Account</button><div role="button" aria-disabled="true">Next</div>`
+    )
+    snapshotPage(document, all)
+    const onClick = vi.fn()
+    document.querySelector('div')?.addEventListener('click', onClick)
+    for (const id of [1, 2]) {
+      expect(performAction(document, { tool: 'click', id })).toMatchObject({
+        ok: false,
+        message: expect.stringContaining('is disabled, so clicking it does nothing')
+      })
+    }
+    expect(onClick).not.toHaveBeenCalled()
   })
 
   it('types with input events and can submit the form', () => {
@@ -259,16 +353,5 @@ describe('performAction', () => {
   it('reports a stale id', () => {
     page('<button>B</button>')
     expect(performAction(document, { tool: 'click', id: 9 }).message).toMatch(/read_page/)
-  })
-
-  it('scrolls the view', () => {
-    const scrollBy = vi.fn()
-    window.scrollBy = scrollBy as unknown as typeof window.scrollBy
-    expect(performAction(document, { tool: 'scroll', direction: 'down' }).ok).toBe(true)
-    expect(scrollBy).toHaveBeenCalled()
-  })
-
-  it('leaves navigation to the worker', () => {
-    expect(performAction(document, { tool: 'go_back' }).ok).toBe(false)
   })
 })

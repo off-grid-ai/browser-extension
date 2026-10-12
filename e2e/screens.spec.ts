@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPanel, send } from './fixtures/extension'
+import { launch, openPairedPanel as openPanel, send } from './fixtures/extension'
 
 // The Models and Settings screens: the desktop's model management and runtime settings,
 // driven over the gateway from the panel. The stub records every request, so these assert
@@ -64,9 +64,9 @@ test.describe('models and settings', () => {
     await card.getByRole('button', { name: 'Use' }).click()
     await expect(card).toContainText('Active')
     await expect(page.getByRole('status')).toHaveCount(0)
-    expect(gateway?.management.log).toContain(
-      'POST /v1/models/activate {"id":"stub-image","kind":"image"}'
-    )
+    await expect
+      .poll(() => gateway?.management.log)
+      .toContain('models.activate {"id":"stub-image","kind":"image"}')
     await page.screenshot({ path: 'e2e/screenshots/models-image-active.png' })
   })
 
@@ -112,7 +112,7 @@ test.describe('models and settings', () => {
     await expect(page.getByRole('listitem').first()).toContainText('Stub Coder 7B')
   })
 
-  test('Settings reads the desktop settings and writes a clamped change back', async () => {
+  test('Settings reads the desktop settings and writes a change through the paired bridge', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
@@ -133,28 +133,31 @@ test.describe('models and settings', () => {
 
     await screen.getByLabel('Temperature').fill('1.2')
     await expect.poll(() => gateway?.management.settings.temperature).toBe(1.2)
-    await expect(screen.getByRole('status')).toHaveText('Saved to Off Grid AI Desktop')
+    await expect(screen.getByLabel('Temperature')).toHaveValue('1.2')
 
     // A launch-time setting says it restarts the model.
     await screen.getByRole('button', { name: 'q8_0' }).click()
-    await expect(screen.getByRole('status')).toHaveText(/Restarting the model|Saved/)
+    await expect(screen.getByRole('button', { name: 'q8_0' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
     await expect.poll(() => gateway?.management.settings.kvCacheType).toBe('q8_0')
   })
 
-  test('Settings voice tab lists desktop voices and stores the choice locally', async () => {
+  test('Settings voice tab shows and saves Desktop voice settings', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await page.getByRole('combobox', { name: 'Voice', exact: true }).selectOption('bm_george')
+    await expect(page.getByRole('slider', { name: 'Playback speed' })).toHaveValue('1')
+    await page.getByRole('combobox', { name: 'Desktop voice' }).selectOption('bm_george')
     await page.screenshot({ path: 'e2e/screenshots/settings-voice.png' })
 
+    // The choice lives in Desktop, so a reloaded panel reads it back from there.
     await page.reload()
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await expect(page.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue(
-      'bm_george'
-    )
+    await expect(page.getByRole('combobox', { name: 'Desktop voice' })).toHaveValue('bm_george')
   })
 
   test('Settings tabs work from the keyboard alone', async () => {
@@ -195,8 +198,8 @@ test.describe('models and settings', () => {
     await expect(textTab).toBeFocused()
   })
 
-  test('Settings counts saved chats and offers no bulk delete', async () => {
-    // Bulk deletion was removed on purpose (3558c3b): chats are deleted one at a time from history.
+  test('Settings clears only the browser cache', async () => {
+    // Clear affects the display cache only. Desktop still owns the saved chats.
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await page.getByRole('textbox', { name: 'Message' }).fill('kept')
@@ -205,8 +208,17 @@ test.describe('models and settings', () => {
 
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'General' }).click()
-    await expect(page.getByText('1 saved in this browser', { exact: false })).toBeVisible()
+    await expect(page.getByText('2 cached in this browser', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Delete all' })).toHaveCount(0)
+    const desktopChats = await gateway!.desktop.conversations()
+    await expect(page.getByText("Clear this browser's copy.", { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(page.getByText('0 cached in this browser', { exact: false })).toBeVisible()
+    expect(await gateway!.desktop.conversations()).toEqual(desktopChats)
+    await page.close()
+    const reopened = await openPanel(context)
+    await reopened.getByRole('button', { name: 'Chat history' }).click()
+    await expect(reopened.getByRole('button', { name: 'kept', exact: true })).toBeVisible()
   })
   test('Settings switches between light, dark and system themes', async () => {
     ;({ context, gateway } = await launch('ok'))
@@ -253,8 +265,8 @@ test.describe('models and settings', () => {
 
     await menu.getByRole('menuitemradio', { name: /Gemini Flash/ }).click()
     await expect(picker).toHaveAccessibleName('Model: Gemini Flash (demo)')
-    expect(gateway?.management.log).toContain(
-      'POST /v1/models/activate {"id":"remote-gemini","kind":"text"}'
-    )
+    await expect
+      .poll(() => gateway?.management.log)
+      .toContain('models.activate {"id":"remote-gemini","kind":"text"}')
   })
 })

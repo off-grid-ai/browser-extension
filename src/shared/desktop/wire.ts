@@ -1,10 +1,11 @@
 // The desktop's replies over the sealed link, read defensively: a field of the wrong type is
 // dropped rather than trusted. Pure.
 
-import type { DesktopTool, LinkFeatures } from './link'
+import type { DesktopTool } from './link'
+import type { BridgeFeatures } from '../bridge/protocol'
 
 /** What the desktop says this browser may use, or null for a reply that is not that. */
-export function parseFeatures(raw: unknown): LinkFeatures | null {
+export function parseFeatures(raw: unknown): BridgeFeatures | null {
   if (typeof raw !== 'object' || raw === null) {
     return null
   }
@@ -12,13 +13,14 @@ export function parseFeatures(raw: unknown): LinkFeatures | null {
   const keys = ['pro', 'chats', 'tools', 'connectors', 'vault'] as const
   return keys.every((k) => typeof f[k] === 'boolean')
     ? ({
+        browserChat: typeof f.browserChat === 'number' ? f.browserChat : 0,
         pro: f.pro,
         chats: f.chats,
         tools: f.tools,
         connectors: f.connectors,
         vault: f.vault,
         ...(f.browserTasks === true ? { browserTasks: true } : {})
-      } as LinkFeatures)
+      } as BridgeFeatures)
     : null
 }
 

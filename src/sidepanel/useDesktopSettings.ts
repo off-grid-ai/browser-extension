@@ -33,7 +33,9 @@ export function useDesktopSettings<S extends SettingsSection>(
     }
     read()
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') read()
+      if (document.visibilityState === 'visible') {
+        read()
+      }
     }, REREAD_MS)
     window.addEventListener('focus', read)
     return () => {

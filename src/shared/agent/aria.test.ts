@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RPC_PLAINTEXT_BYTES, SEALED_METADATA_BYTES } from '../bridge/limits'
 import { formatAriaSnapshot, mayNavigate, refId, roleOf, runPageTool } from './aria'
 
 const all = () => true
@@ -22,13 +23,22 @@ describe('formatAriaSnapshot notices', () => {
       title: 't',
       text: '',
       elements: [],
-      moreElements: 3
+      truncated: true
     })
-    expect(text).toContain('3 more controls not listed')
+    expect(text).toContain('snapshot was cut')
   })
 })
 
 describe('browser_snapshot', () => {
+  it('bounds the encoded reply when formatting adds many text lines', () => {
+    page(`<main>${'x\n'.repeat(Math.floor(MAX_RPC_PLAINTEXT_BYTES / 4))}</main>`)
+    const result = snap()
+    expect(result.text).toContain('snapshot was cut')
+    expect(new TextEncoder().encode(JSON.stringify(result)).length).toBeLessThanOrEqual(
+      Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    )
+  })
+
   it("prints Playwright MCP's page state, with refs the desktop loop acts on", () => {
     page(`
       <main><p>Welcome to the shop.</p></main>
@@ -50,7 +60,7 @@ describe('browser_snapshot', () => {
     ])
     expect(r.text).toContain('- link "Cart" [ref=e1]: https://shop.test/cart')
     expect(r.text).toContain('- textbox "Search products" [ref=e2]: "boots"')
-    expect(r.text).toContain('- textbox "Password" [ref=e3]')
+    expect(r.text).toContain('- textbox "Password" [filled] [ref=e3]')
     expect(r.text).toContain('- checkbox "Remember me" [checked] [ref=e4]')
     expect(r.text).toContain('- combobox "Size" [ref=e5]')
     expect(r.text).toContain('- button "Pay" [disabled] [ref=e6]')
@@ -172,6 +182,21 @@ describe('acting on refs', () => {
       expect(result.isError).toBe(true)
       expect(isStale(result.text)).toBe(true)
     }
+  })
+
+  it('prints field state as Playwright-style flags the desktop model can read', () => {
+    page(`
+      <input aria-label="Email" type="email" required aria-invalid="true" value="a@b">
+      <input aria-label="Password" type="password" required>
+      <button disabled>Create Account</button>`)
+    const r = snap()
+    expect(r.text).toContain('- textbox "Email" [required] [invalid] [ref=e1]: "a@b"')
+    expect(r.text).toContain('- textbox "Password" [required] [ref=e2]')
+    expect(r.text).toContain('- button "Create Account" [disabled] [ref=e3]')
+    expect(runPageTool(document, { tool: 'browser_click', args: { target: 'e3' } })).toEqual({
+      isError: true,
+      text: '"Create Account" is disabled, so clicking it does nothing. Fill the fields marked required or invalid first.'
+    })
   })
 
   it('refuses, with a reason the model can act on', () => {

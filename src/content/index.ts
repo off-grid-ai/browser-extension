@@ -11,10 +11,10 @@
 import browser from 'webextension-polyfill'
 import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
-import { formatSnapshot, performAction, snapshotPage } from '@shared/agent/snapshot'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
-import { inlineTarget, startInlineVault } from './inline'
+import { newLoginUsername } from '@shared/autofill/fields'
+import { inlineTarget, openInlineMenu, startInlineVault } from './inline'
 import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
@@ -45,15 +45,6 @@ async function pointFirst(req: ContentPointerRequest): Promise<void> {
 // worker after a click in extension UI; the trigger is a user action and the click's
 // isTrusted rides along to the safety gate.
 const HANDLERS = {
-  'agent.snapshot': () => {
-    showPointer()
-    const snapshot = snapshotPage(document)
-    return { text: formatSnapshot(snapshot), title: snapshot.title }
-  },
-  'agent.act': async (req: Of<'agent.act'>) => {
-    await pointFirst(req)
-    return performAction(document, req.action)
-  },
   'page.call': async (req: Of<'page.call'>) => {
     await pointFirst(req)
     return runPageTool(document, req)
@@ -66,6 +57,7 @@ const HANDLERS = {
     showPointer()
     return { ok: true }
   },
+  'autofill.choose': () => ({ ok: openInlineMenu() }),
   'autofill.fill': (req: Of<'autofill.fill'>) => {
     const within = req.inField ? inlineTarget() : null
     return fillItem(document, req.item, {
@@ -76,8 +68,15 @@ const HANDLERS = {
       ...(within ? { within } : {})
     })
   },
-  'autofill.newPassword': (req: Of<'autofill.newPassword'>) =>
-    fillNewPassword(document, req.password, { trigger: 'user-action', isTrusted: req.isTrusted }),
+  'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
+    const outcome = fillNewPassword(document, req.password, {
+      trigger: 'user-action',
+      isTrusted: req.isTrusted,
+      revealedFor: req.origin
+    })
+    // Who the new login is for, so the worker can save it; only after a fill the gate allowed.
+    return outcome.ok ? { ...outcome, username: newLoginUsername(document) } : outcome
+  },
   'autofill.scan': () => scanForms(document),
   pageText: () => {
     const page = extractPage(document)

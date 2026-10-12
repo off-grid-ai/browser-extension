@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   deleteChat,
-  deriveTitle,
   EMPTY_LIBRARY,
   groupByRecency,
   MAX_CHATS,
@@ -10,11 +9,10 @@ import {
   parseLibrary,
   recencyGroup,
   renameChat,
-  searchChats,
   upsertChat,
   type ChatLibrary
 } from './library'
-import { chatsToPush, mergeLibrary } from '../desktop/merge'
+import { mergeLibrary } from '../desktop/merge'
 import { MAX_STORED_CHARS, MAX_STORED_TURNS, type PersistedTurn } from './persisted'
 
 const u = (content: string): PersistedTurn => ({ role: 'user', content })
@@ -24,32 +22,16 @@ const DAY = 86_400_000
 // A fixed local noon, so day boundaries do not depend on when the suite runs.
 const NOW = new Date(2026, 5, 15, 12).getTime()
 
-describe('deriveTitle', () => {
-  it('uses the first question', () => {
-    expect(deriveTitle([u('What is MV3?'), a('A manifest.')])).toBe('What is MV3?')
-  })
-
-  it('collapses whitespace onto one line', () => {
-    expect(deriveTitle([u('  line one\n\n line two ')])).toBe('line one line two')
-  })
-
-  it('truncates a long question with an ellipsis', () => {
-    const title = deriveTitle([u('x'.repeat(200))])
-    expect(title.length).toBe(48)
-    expect(title.endsWith('...')).toBe(true)
-  })
-
-  it('falls back when there is no user turn', () => {
-    expect(deriveTitle([a('hi')])).toBe('New chat')
-    expect(deriveTitle([u('   ')])).toBe('New chat')
-  })
-})
-
 describe('upsertChat', () => {
-  it('adds a new chat at the top with a derived title', () => {
+  it('adds a new chat at the top with a temporary label', () => {
     const lib = upsertChat(EMPTY_LIBRARY, { id: 'a', turns: [u('hello')] }, NOW)
     expect(lib.chats).toHaveLength(1)
-    expect(lib.chats[0]).toMatchObject({ id: 'a', title: 'hello', createdAt: NOW, updatedAt: NOW })
+    expect(lib.chats[0]).toMatchObject({
+      id: 'a',
+      title: 'New chat',
+      createdAt: NOW,
+      updatedAt: NOW
+    })
   })
 
   it('moves an updated chat to the top and keeps its title and createdAt', () => {
@@ -57,7 +39,7 @@ describe('upsertChat', () => {
     lib = upsertChat(lib, { id: 'b', turns: [u('second')] }, 2)
     lib = upsertChat(lib, { id: 'a', turns: [u('changed'), a('x')] }, 3)
     expect(lib.chats.map((c) => c.id)).toEqual(['a', 'b'])
-    expect(lib.chats[0]).toMatchObject({ title: 'first', createdAt: 1, updatedAt: 3 })
+    expect(lib.chats[0]).toMatchObject({ title: 'New chat', createdAt: 1, updatedAt: 3 })
     expect(lib.chats[0]?.turns).toHaveLength(2)
   })
 
@@ -113,9 +95,8 @@ describe('deleteChat / renameChat', () => {
     const renamed = renameChat(lib, { id: 'a', title: 'Synthetic title' }, 50)
     expect(renamed.chats[0]).toMatchObject({ id: 'a', title: 'Synthetic title', updatedAt: 50 })
     const remote = lib.chats.map((c) => ({ ...c, origin: 'browser' as const }))
-    expect(chatsToPush(renamed, remote).map((c) => c.id)).toEqual(['a'])
     expect(mergeLibrary(renamed, remote).library.chats.find((c) => c.id === 'a')?.title).toBe(
-      'Synthetic title'
+      lib.chats.find((c) => c.id === 'a')?.title
     )
   })
 
@@ -179,7 +160,7 @@ describe('migrateV1', () => {
       { version: 1, updatedAt: 7, turns: [u('legacy'), a('r')] },
       'm'
     )
-    expect(lib.chats[0]).toMatchObject({ id: 'm', title: 'legacy', updatedAt: 7 })
+    expect(lib.chats[0]).toMatchObject({ id: 'm', title: 'New chat', updatedAt: 7 })
   })
 
   it('defaults a missing timestamp to 0', () => {
@@ -221,56 +202,6 @@ describe('recencyGroup / groupByRecency', () => {
       ['Today', ['a', 'b']],
       ['Older', ['c']]
     ])
-  })
-})
-
-describe('searchChats', () => {
-  let lib: ChatLibrary = EMPTY_LIBRARY
-  lib = upsertChat(
-    lib,
-    { id: 'trip', turns: [u('Plan a trip to Lisbon'), a('Day one: Alfama.')] },
-    1
-  )
-  lib = upsertChat(lib, { id: 'code', turns: [u('Fix my regex'), a('Use a lookahead.')] }, 2)
-  lib = upsertChat(
-    lib,
-    { id: 'trip2', turns: [u('Packing list'), a('For Lisbon bring sandals.')] },
-    3
-  )
-
-  it('finds chats by content and ranks title hits higher', () => {
-    const hits = searchChats(lib, 'lisbon')
-    expect(hits.map((h) => h.id)).toEqual(['trip', 'trip2'])
-  })
-
-  it('returns a snippet around the match', () => {
-    expect(searchChats(lib, 'sandals')[0]?.snippet).toContain('sandals')
-  })
-
-  it('breaks score ties by recency', () => {
-    let tied = upsertChat(EMPTY_LIBRARY, { id: 'old', turns: [u('x'), a('apple')] }, 1)
-    tied = upsertChat(tied, { id: 'new', turns: [u('y'), a('apple')] }, 2)
-    expect(searchChats(tied, 'apple').map((h) => h.id)).toEqual(['new', 'old'])
-  })
-
-  it('excludes the current chat and honours the limit', () => {
-    expect(searchChats(lib, 'lisbon', { excludeId: 'trip' }).map((h) => h.id)).toEqual(['trip2'])
-    expect(searchChats(lib, 'lisbon', { limit: 1 })).toHaveLength(1)
-  })
-
-  it('returns nothing for an empty or one-letter query, or no match', () => {
-    expect(searchChats(lib, '  ')).toEqual([])
-    expect(searchChats(lib, 'a')).toEqual([])
-    expect(searchChats(lib, 'kubernetes')).toEqual([])
-  })
-
-  it('prefixes a snippet that starts mid-turn', () => {
-    const long = upsertChat(
-      EMPTY_LIBRARY,
-      { id: 'l', turns: [u('q'), a(`${'pad '.repeat(50)}needle`)] },
-      1
-    )
-    expect(searchChats(long, 'needle')[0]?.snippet.startsWith('...')).toBe(true)
   })
 })
 

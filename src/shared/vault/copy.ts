@@ -1,24 +1,33 @@
 // What the user reads when the desktop's vault says no. One wording for every surface.
 
-import type { VaultResponse } from './types'
+import type { ImportResponse, ImportSkipReason, KnownDeniedReason, VaultResponse } from './types'
 
-const DENIED_COPY: Record<string, string> = {
+export const EXPORT_IN_DESKTOP_COPY =
+  'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
+
+const DENIED_COPY: Record<KnownDeniedReason, string> = {
   locked: 'The vault is locked. Unlock it in Off Grid AI Desktop.',
   not_paired: 'Pair this browser with Off Grid AI Desktop first.',
   origin_mismatch: 'That entry is not for this site, so it was not filled.',
   user_rejected: 'Declined in Off Grid AI Desktop.',
   not_found: 'That entry no longer exists.',
+  // Desktop stores every item kind; it refuses only an item whose fields are not valid.
   unsupported_kind:
-    'Your Off Grid AI Desktop vault keeps passwords and notes. Cards and addresses are not supported there yet.',
+    'Desktop could not save this item. Check that its required fields are filled in, then try again.',
   pro_required: 'The vault is part of Off Grid AI Pro.',
   desktop_unavailable: 'Open Off Grid AI Desktop to use your vault.',
-  vault_unavailable: 'Update Off Grid AI Desktop to use your vault here.'
+  vault_unavailable: 'Update Off Grid AI Desktop to use your vault here.',
+  unsupported_version: 'Update this extension and Off Grid AI Desktop to use your vault.',
+  rate_limited: 'Too many vault requests. Wait a moment and try again.',
+  export_in_desktop: EXPORT_IN_DESKTOP_COPY
 }
 
 /** A refusal or error, in words. `fallback` covers anything the desktop did not explain. */
 export function refusalText(res: VaultResponse | null, fallback: string): string {
   if (res?.type === 'denied') {
-    return DENIED_COPY[res.reason] ?? `${fallback} (${res.reason})`
+    return Object.hasOwn(DENIED_COPY, res.reason)
+      ? DENIED_COPY[res.reason as KnownDeniedReason]
+      : `${fallback} (${res.reason})`
   }
   return fallback
 }
@@ -48,4 +57,27 @@ const FILL_REFUSAL: Record<string, string> = {
 /** What to tell the person when the page refused a fill, for any reason the gate gives. */
 export function fillRefusalText(reason: string | undefined): string {
   return (reason && FILL_REFUSAL[reason]) || 'Not filled.'
+}
+
+const IMPORT_SKIP_COPY: Record<ImportSkipReason, string> = {
+  duplicate: 'already in your vault',
+  missing_credentials: 'had no username or password',
+  empty_row: 'empty',
+  invalid_item: 'not supported',
+  malformed_row: 'could not be read'
+}
+
+/** A compact import summary. Counts cover all skips, even when row details are limited. */
+export function importSummaryText(result: ImportResponse): string {
+  const imported = `Imported ${result.saved} ${result.saved === 1 ? 'item' : 'items'}.`
+  const details = (Object.keys(IMPORT_SKIP_COPY) as ImportSkipReason[]).flatMap((reason) => {
+    const count = result.skipReasons?.[reason] ?? 0
+    return count > 0 ? [`${count} ${IMPORT_SKIP_COPY[reason]}`] : []
+  })
+  const skipped =
+    result.skipped > 0
+      ? ` Skipped ${result.skipped}${details.length > 0 ? `: ${details.join(', ')}` : ''}.`
+      : ''
+  const failed = result.failed > 0 ? ` Failed ${result.failed}.` : ''
+  return `${imported}${skipped}${failed}`
 }

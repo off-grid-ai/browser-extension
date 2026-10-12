@@ -1,3 +1,8 @@
+import type { ModelsInventoryResponse, ModelKind } from '../bridge/media-protocol'
+import type { HistoryParams } from '../chat/history'
+import type { BridgeFeatures } from '../bridge/protocol'
+import type { ChatStart, ChatRead } from '../bridge/chat'
+import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
 // The desktop link: the one interface every caller uses to reach Off Grid AI Desktop.
 //
 // Two implementations: bridge-link.ts, the real one, a private end-to-end sealed link to the
@@ -13,22 +18,12 @@ export type { VaultRequest, VaultResponse }
 
 export type LinkMode = 'stub' | 'sync' | 'unavailable'
 
-/** What the desktop offers this browser, from its real entitlement (Free vs Pro). */
-export interface LinkFeatures {
-  readonly pro: boolean
-  readonly chats: boolean
-  /** The desktop's native action tools (Pro). */
-  readonly tools: boolean
-  /** The user's MCP connectors (core). */
-  readonly connectors: boolean
-  /** The vault (Pro). */
-  readonly vault: boolean
-  /** The desktop runs web tasks in this browser (Tasks > Web Use > Default browser). */
-  readonly browserTasks?: boolean
-}
+export type LinkFeatures = BridgeFeatures
 
 export type LinkState = {
   readonly mode: LinkMode
+  /** True when the answer is definitive enough to replace the panel's last confirmed view. */
+  readonly definitive: boolean
   readonly paired: boolean
   /** How the desktop lists this browser, e.g. "Chrome on this Mac". */
   readonly deviceName: string
@@ -84,12 +79,25 @@ export interface DesktopConversation {
 }
 
 export interface DesktopLink {
+  modelInventory(): Promise<ModelsInventoryResponse>
+  activateModel(id: string, kind: ModelKind): Promise<true>
+  voices(): Promise<string[]>
+  transcribe(audioDataUrl: string): Promise<string>
+  speak(text: string, voice?: string): Promise<string>
+  startChat(input: ChatStart): Promise<ChatRead>
+  readChat(runId: string, cursor: number): Promise<ChatRead>
+  stopChat(runId: string): Promise<boolean>
+  /** Pause, Continue, Resume, Take Over or Stop the task this run started. */
+  controlChat(runId: string, intent: TaskControlIntent): Promise<boolean>
+  /** Guidance for the task this run started: a detail or a correction, used once. */
+  guideChat(runId: string, text: string): Promise<TaskGuidanceResult>
   state(): Promise<LinkState>
   /** Start pairing. The returned six-word code is shown in the extension and approved in OGAD. */
   pair(): Promise<{ code: string }>
   /** One vault request, answered exactly as src/shared/vault/protocol.ts specifies. */
   vault(request: VaultRequest): Promise<VaultResponse>
   /** Newest first. Empty when not paired. */
+  conversationPage(params: HistoryParams): Promise<unknown>
   listConversations(): Promise<DesktopConversation[]>
   /** Rejects with DesktopLinkError when not paired, the conversation is malformed, or the
    *  desktop refuses an edit to history it has moved on from ('conflict'). */
@@ -97,7 +105,7 @@ export interface DesktopLink {
   /** Rejects with DesktopLinkError when not paired. Deleting an unknown id is a no-op. */
   deleteConversation(id: string): Promise<void>
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
-  tools(): Promise<DesktopTool[]>
+  tools(task?: string): Promise<DesktopTool[]>
   /** `tabId`: for web_use, the chat's tab the task should work in (shared/bridge/start-tab.ts). */
   runTool(name: string, args: Record<string, unknown>, tabId?: number): Promise<ToolRun>
   /** This browser's latest desktop task started at or after `since` (ms); null when none yet. */
@@ -158,6 +166,15 @@ export class DesktopLinkError extends Error {
   constructor(code: DesktopLinkErrorCode, message: string) {
     super(message)
     this.name = 'DesktopLinkError'
+    this.code = code
+  }
+}
+
+/** A verified rejection from Desktop, distinct from an uncertain transport failure. */
+export class DesktopRequestError extends Error {
+  readonly code: string
+  constructor(code: string, message = code) {
+    super(message)
     this.code = code
   }
 }

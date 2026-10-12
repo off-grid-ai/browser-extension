@@ -5,6 +5,8 @@
 // The fence: the desktop may drive only tabs it opened on this link. It can never attach to,
 // read or close the user's other tabs, and every tab it opened is released when the link ends.
 
+import { isTaskChild } from './child-tab'
+import { assertCdpAllowed, isWebPageUrl } from './cdp-policy'
 import { open, seal } from './protocol'
 import {
   createChannel,
@@ -59,6 +61,7 @@ export interface TabDriver {
 }
 
 export interface BrowserSocket {
+  readonly taskTabs: ReadonlySet<number>
   /** Report something that happened in a tab. Ignored for tabs the desktop does not own. */
   emit(event: SocketEvent): void
   close(): void
@@ -95,8 +98,6 @@ export const fenceOf = (
   takeOffer
 })
 
-const HTTP_URL = /^https?:\/\//
-
 /** ws://127.0.0.1:7878/v1/extension/socket?d=<deviceId> from the gateway's http base. */
 export function socketUrl(baseUrl: string, deviceId: string): string {
   const origin = new URL(baseUrl).origin.replace(/^http/, 'ws')
@@ -121,7 +122,7 @@ export async function runCommand(
   }
   if (cmd.op === 'tab.create') {
     const url = typeof cmd.args.url === 'string' ? cmd.args.url : ''
-    if (!HTTP_URL.test(url)) {
+    if (!isWebPageUrl(url)) {
       throw new Error('Only web pages can be opened.')
     }
     const tab = await driver.create(url)
@@ -168,10 +169,12 @@ async function runInTaskTab(
   if (typeof method !== 'string') {
     throw new Error('invalid')
   }
+  const input =
+    typeof params === 'object' && params !== null ? (params as Record<string, unknown>) : {}
+  assertCdpAllowed(method, input)
   return driver.send(tabId, {
     method,
-    params:
-      typeof params === 'object' && params !== null ? (params as Record<string, unknown>) : {},
+    params: input,
     ...(typeof sessionId === 'string' ? { sessionId } : {})
   })
 }
@@ -190,7 +193,7 @@ async function adoptTab(
     throw new Error('That tab was not offered for this task.')
   }
   const url = typeof args.url === 'string' ? args.url : undefined
-  if (url !== undefined && !HTTP_URL.test(url)) {
+  if (url !== undefined && !isWebPageUrl(url)) {
     throw new Error('Only web pages can be opened.')
   }
   const tab = await ctx.driver.adopt(tabId, url)
@@ -215,7 +218,7 @@ function pageCall(
       ? (toolArgs as Record<string, unknown>)
       : {}
   // Navigation goes through the same rule as opening a tab: web pages only.
-  if (tool === 'browser_navigate' && !HTTP_URL.test(String(input.url ?? ''))) {
+  if (tool === 'browser_navigate' && !isWebPageUrl(input.url)) {
     throw new Error('Only web pages can be opened.')
   }
   return driver.page(tabId, tool, input)
@@ -293,7 +296,18 @@ export async function connectBrowserSocket(opts: ConnectOptions): Promise<Browse
   ws.addEventListener('close', release)
 
   return {
+    taskTabs: owned,
     emit(event) {
+      if (event.event === 'tab.opened') {
+        const openerTabId = event.data.openerTabId
+        if (
+          typeof openerTabId !== 'number' ||
+          !isTaskChild({ openerTabId }, owned, owned.size > 0)
+        ) {
+          return
+        }
+        owned.add(event.tabId)
+      }
       if (owned.has(event.tabId)) {
         if (event.event === 'tab.removed') {
           owned.delete(event.tabId)

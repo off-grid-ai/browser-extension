@@ -88,7 +88,7 @@ describe('parseSettingsPatch', () => {
     expect(SETTINGS_SECTIONS.every(isSettingsSection)).toBe(true)
     expect(isSettingsSection('remote')).toBe(true)
     expect(isSettingsSection('secrets')).toBe(false)
-    expect(isSettingsSection('text')).toBe(false)
+    expect(isSettingsSection('text')).toBe(true)
   })
 
   it('switches the remote server by id, or off, and nothing else', () => {
@@ -105,5 +105,28 @@ describe('parseSettingsPatch', () => {
     ).toEqual({ grounding: 'ui-tars', web: { decisionModelId: '' } })
     expect(parseSettingsPatch('tasks', { grounding: '' })).toBeNull()
     expect(parseSettingsPatch('tasks', { computer: { decisionModelId: 'a b' } })).toBeNull()
+  })
+})
+
+describe('Text bridge patches', () => {
+  it('accepts bounded budgets without deciding offered choices and strips Desktop derived data', () => {
+    expect(
+      parseSettingsPatch('text', {
+        reasoningBudget: 777,
+        maxTokens: 128,
+        speculativeDecoding: 'draft',
+        options: {},
+        activeModelId: 'x',
+        availability: { agent: true },
+        modelsByTab: {}
+      })
+    ).toEqual({ reasoningBudget: 777, maxTokens: 128, speculativeDecoding: 'draft' })
+    expect(
+      parseSettingsPatch('text', {
+        reasoningBudget: -1,
+        ctxSize: Infinity,
+        draftModel: '/etc/file'
+      })
+    ).toBeNull()
   })
 })

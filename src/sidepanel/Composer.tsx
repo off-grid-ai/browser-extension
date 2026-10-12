@@ -23,7 +23,7 @@ export interface ComposerProps {
   readonly busy: boolean
   readonly onCancel: () => void
   readonly canSend: boolean
-  /** Permissive by design — see mayAcceptImages in shared/gateway/client.ts. */
+  /** Desktop confirms vision for its active model. */
   readonly canAttachImage: boolean
   readonly pendingImage: string | null
   readonly onAttachImage: () => void

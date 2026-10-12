@@ -45,6 +45,12 @@ export async function launch(
     channel: 'chromium',
     // Dark, Off Grid's primary theme; the theme spec flips it to check light and system.
     colorScheme: 'dark',
+    // Opt-in evidence for synthetic UI runs; no user browsing is recorded.
+    ...(process.env.OFFGRID_E2E_VIDEO_DIR
+      ? {
+          recordVideo: { dir: process.env.OFFGRID_E2E_VIDEO_DIR, size: { width: 400, height: 700 } }
+        }
+      : {}),
     // Opt-in override for environments whose preinstalled Chromium differs from the pinned
     // Playwright build (e.g. cloud containers). Unset everywhere else.
     ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
@@ -111,4 +117,18 @@ export async function pageWithPanel(
   await panel.waitForLoadState()
   await panel.setViewportSize({ width: 400, height: 700 })
   return { page, panel }
+}
+
+/** Pair through the public setup screen before using Pro features. */
+export async function pairPanel(panel: Page): Promise<void> {
+  await panel.getByRole('button', { name: 'Pair with desktop' }).click()
+  await expect(panel.getByRole('textbox', { name: 'Message' })).toBeVisible()
+}
+
+export async function openPairedPanel(context: BrowserContext): Promise<Page> {
+  const panel = await openPanel(context)
+  const pairing = panel.getByRole('button', { name: 'Pair with desktop' })
+  await expect(pairing.or(panel.getByRole('textbox', { name: 'Message' }))).toBeVisible()
+  if (await pairing.isVisible()) await pairPanel(panel)
+  return panel
 }

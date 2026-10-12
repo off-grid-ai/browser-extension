@@ -10,7 +10,9 @@ import {
   parseReady,
   parseUpstream,
   readyAad,
-  type SealedChannel
+  type SealedChannel,
+  isUncertainPageResult,
+  LEGACY_PAGE_NO_ANSWER
 } from './socket'
 
 async function sharedKey(): Promise<CryptoKey> {
@@ -175,6 +177,25 @@ describe('message shapes', () => {
     expect(parseCommand({ id: 1, op: 'tabs.list' })).toBeNull()
   })
 
+  it('parses a child task tab event and rejects malformed fields', () => {
+    const data = { tabId: 8, openerTabId: 7, url: 'https://apply.test/', title: 'Apply' }
+    const event = { event: 'tab.opened', tabId: 8, data }
+    expect(parseUpstream(event)).toEqual(event)
+    for (const bad of [
+      null,
+      [],
+      {},
+      { ...data, tabId: 9 },
+      { ...data, openerTabId: '7' },
+      { ...data, openerTabId: 1.5 },
+      { ...data, url: null },
+      { ...data, title: undefined }
+    ]) {
+      expect(parseUpstream({ ...event, data: bad })).toBeNull()
+    }
+    expect(parseUpstream({ ...event, tabId: '8' })).toBeNull()
+  })
+
   it('accepts replies and known events from the browser', () => {
     expect(parseUpstream({ id: 1, ok: true, result: 5 })).toEqual({ id: 1, ok: true, result: 5 })
     expect(parseUpstream({ id: 1, ok: false, error: 'no' })).toEqual({
@@ -189,5 +210,16 @@ describe('message shapes', () => {
     expect(parseUpstream({ event: 'ping', tabId: 0, data: {} })).toMatchObject({ event: 'ping' })
     expect(parseUpstream({ event: 'shell', tabId: 4, data: {} })).toBeNull()
     expect(parseUpstream('x')).toBeNull()
+  })
+})
+
+describe('uncertain page results', () => {
+  it('reports a page with no answer as uncertain, also in the form older extensions sent', () => {
+    expect(
+      isUncertainPageResult({ text: LEGACY_PAGE_NO_ANSWER, isError: true, uncertain: true })
+    ).toBe(true)
+    expect(isUncertainPageResult({ text: LEGACY_PAGE_NO_ANSWER, isError: true })).toBe(true)
+    expect(isUncertainPageResult({ text: 'Permission denied', isError: true })).toBe(false)
+    expect(isUncertainPageResult({ text: 'Clicked', isError: false })).toBe(false)
   })
 })

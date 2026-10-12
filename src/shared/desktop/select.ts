@@ -1,5 +1,4 @@
-// Which desktop link answers: the paired bridge when Off Grid AI Desktop offers one, the demo
-// desktop only when the user turned it on, otherwise an honest "not available" link.
+// Uses the paired Desktop bridge, or reports that Desktop is unavailable.
 //
 // Callers keep one DesktopLink; this decides per call, so starting or updating the desktop
 // takes effect without reloading the extension. The probe result is cached briefly so a
@@ -16,10 +15,8 @@ export const UNAVAILABLE_MESSAGE =
 
 export interface SelectOptions {
   readonly bridge: DesktopLink
-  /** The demo desktop, built on first use. */
-  readonly demo: () => DesktopLink
-  readonly demoEnabled: () => Promise<boolean>
   readonly bridgeUp: () => Promise<boolean>
+  readonly hasPairing: () => Promise<boolean>
   readonly deviceName: string
 }
 
@@ -64,12 +61,24 @@ export function unavailableLink(deviceName: string): DesktopLink {
   return {
     state: async (): Promise<LinkState> => ({
       mode: 'unavailable',
+      definitive: false,
       paired: false,
       deviceName,
       desktopName: 'Off Grid AI Desktop'
     }),
+    modelInventory: refuse,
+    activateModel: refuse,
+    voices: refuse,
+    transcribe: refuse,
+    speak: refuse,
+    startChat: refuse,
+    readChat: refuse,
+    stopChat: async () => false,
+    controlChat: async () => false,
+    guideChat: async () => ({ accepted: false, reason: 'Desktop is not connected.' }),
     pair: () => Promise.reject(new Error(UNAVAILABLE_MESSAGE)),
     vault: async (request) => ({ id: request.id, type: 'denied', reason: 'desktop_unavailable' }),
+    conversationPage: refuse,
     listConversations: async () => [],
     putConversation: refuse,
     deleteConversation: refuse,
@@ -87,25 +96,36 @@ export function unavailableLink(deviceName: string): DesktopLink {
 
 export function createSelectingLink(opts: SelectOptions): DesktopLink {
   const none = unavailableLink(opts.deviceName)
-  let demo: DesktopLink | null = null
   const pick = async (): Promise<DesktopLink> => {
     if (await opts.bridgeUp()) {
       return opts.bridge
     }
-    if (await opts.demoEnabled()) {
-      demo ??= opts.demo()
-      return demo
-    }
     return none
   }
   return {
-    state: async () => (await pick()).state(),
+    modelInventory: async () => (await pick()).modelInventory(),
+    activateModel: async (id, kind) => (await pick()).activateModel(id, kind),
+    voices: async () => (await pick()).voices(),
+    transcribe: async (audio) => (await pick()).transcribe(audio),
+    speak: async (text, voice) => (await pick()).speak(text, voice),
+    startChat: async (input) => (await pick()).startChat(input),
+    readChat: async (id, cursor) => (await pick()).readChat(id, cursor),
+    stopChat: async (id) => (await pick()).stopChat(id),
+    controlChat: async (id, intent) => (await pick()).controlChat(id, intent),
+    guideChat: async (id, text) => (await pick()).guideChat(id, text),
+    async state() {
+      if (await opts.bridgeUp()) {
+        return opts.bridge.state()
+      }
+      return { ...(await none.state()), definitive: !(await opts.hasPairing()) }
+    },
     pair: async () => (await pick()).pair(),
     vault: async (request) => (await pick()).vault(request),
+    conversationPage: async (params) => (await pick()).conversationPage(params),
     listConversations: async () => (await pick()).listConversations(),
     putConversation: async (c) => (await pick()).putConversation(c),
     deleteConversation: async (id) => (await pick()).deleteConversation(id),
-    tools: async () => (await pick()).tools(),
+    tools: async (task) => (await pick()).tools(task),
     runTool: async (name, args, tabId) => (await pick()).runTool(name, args, tabId),
     latestTask: async (since, taskId) => (await pick()).latestTask(since, taskId),
     stopTask: async (taskId) => (await pick()).stopTask(taskId),

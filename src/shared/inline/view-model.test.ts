@@ -82,6 +82,12 @@ describe('the suggested password and save offer wording', () => {
     )
   })
 
+  it('asks to update when the saved password for the account is different', () => {
+    expect(saveOfferText({ site: 'shop.test', username: 'sam@offgrid.test', update: true })).toBe(
+      'Update the saved password for sam@offgrid.test on shop.test in your Off Grid AI vault?'
+    )
+  })
+
   it('uses no em dashes anywhere', () => {
     const all = [...Object.values(SUGGEST_COPY), ...Object.values(SAVE_COPY)]
     for (const text of all) {
