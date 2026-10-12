@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icons/icon-128.png" width="112" alt="Off Grid AI" />
+  <img src="public/icons/mark-128.png" width="112" alt="Off Grid AI" />
 </p>
 
 <h1 align="center">Off Grid AI — Browser Extension</h1>

@@ -4,7 +4,7 @@
 export function Mark({ size = 24 }: { size?: number }) {
   return (
     <img
-      src="/icons/icon-128.png"
+      src="/icons/mark-128.png"
       width={size}
       height={size}
       alt=""
