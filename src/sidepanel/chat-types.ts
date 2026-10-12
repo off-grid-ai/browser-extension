@@ -1,6 +1,7 @@
 // The chat transcript's shapes, on their own so the reducer (chat-state.ts) and its pure
 // helpers (chat-history.ts, chat-variants.ts) can share them without importing each other.
 
+import type { QueueHold } from './chat-queue'
 import type { GenerationMetrics } from '@shared/chat/generation-metrics'
 import type { TaskFrame, TaskGuidanceResult, TaskView } from '@shared/agent/task-view'
 
@@ -50,6 +51,8 @@ export interface AgentStep {
 }
 
 export interface ChatState {
+  readonly queueHold?: QueueHold
+  readonly queueNewSend?: boolean
   readonly runId?: string | undefined
   readonly messages: readonly Message[]
   readonly busy: boolean

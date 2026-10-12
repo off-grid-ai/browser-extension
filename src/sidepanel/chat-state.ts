@@ -10,6 +10,7 @@ import {
   savedIndexes
 } from './chat-variants'
 import { resumedTurns } from './chat-history'
+import { queueHoldAfter, queueHoldAfterDone, withQueueSignal, type QueueSignal } from './chat-queue'
 import type { AgentStep, ChatState, Message } from './chat-types'
 
 export type { AgentStep, ChatState, Message } from './chat-types'
@@ -30,6 +31,7 @@ export type ChatAction =
   | { type: 'event'; event: ChatEvent; runId?: string; at?: number }
   | { type: 'disconnected' }
   | { type: 'clear' }
+  | { type: 'queue'; signal: QueueSignal }
   /** Drop an exchange (by its answer's index, the last by default) and everything after it. */
   | { type: 'retract'; index?: number }
   /** Ask an answer's question again (the last by default), keeping it as an earlier version. */
@@ -45,6 +47,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case 'send':
       return {
         ...withoutSuggestion(state),
+        queueHold: queueHoldAfter(state.queueHold, 'send'),
+        queueNewSend: true,
         busy: true,
         usedPageText: false,
         usedImage: false,
@@ -65,10 +69,14 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case 'event':
       return eventState(state, action)
 
+    case 'queue':
+      return withQueueSignal(state, action.signal)
+
     case 'disconnected':
       return {
         ...state,
         busy: false,
+        queueHold: queueHoldAfter(state.queueHold, 'disconnected'),
         messages: settleVersions(
           state.messages.map((m) =>
             m.streaming
@@ -144,6 +152,7 @@ function again(state: ChatState, at: number | undefined, index?: number): ChatSt
   }
   return {
     ...withoutSuggestion(state),
+    queueNewSend: true,
     busy: true,
     usedPageText: false,
     usedImage: false,
@@ -222,7 +231,12 @@ function applyEvent(
     }
 
     case 'done':
-      return { ...state, busy: false, messages: settle(finish(state.messages, event, at)) }
+      return {
+        ...state,
+        busy: false,
+        queueHold: queueHoldAfterDone(state.queueHold, state.busy, state.queueNewSend),
+        messages: settle(finish(state.messages, event, at))
+      }
 
     case 'step':
       return {
@@ -255,6 +269,7 @@ function applyEvent(
       return {
         ...state,
         busy: false,
+        queueHold: queueHoldAfter(state.queueHold, event.kind === 'aborted' ? 'stop' : 'error'),
         messages: state.messages.map((m) => (m.streaming ? ended(m, event) : m))
       }
 

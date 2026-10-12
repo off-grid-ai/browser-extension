@@ -28,6 +28,8 @@ import { usePrefs } from './usePrefs'
 import { useSpeech } from './useSpeech'
 import { modeRequest, useSubmit } from './useSubmit'
 import { useFollowBottom } from './useFollowBottom'
+import { queueNeedsAction } from './chat-queue'
+import { useSendQueued } from './useSendQueued'
 import { promptFor } from './chat-state'
 import type { ChatMode } from '@shared/messaging/port'
 
@@ -92,12 +94,10 @@ function ChatPanel() {
   }, [speech.error, setNotice])
 
   useAutoRead(chat, prefs.autoRead, speech.toggle)
-  const holdQueue = useSendQueued(chat, Boolean(gateway.modelId), (text) =>
-    submit({ text, ...modeRequest(composerMode) })
-  )
+  useSendQueued(chat, gateway, (text) => submit({ text, ...modeRequest(composerMode) }))
   // Stop means stop: what is queued waits for the next send.
   const stopTurn = () => {
-    holdQueue()
+    chat.queueSignal('stop')
     chat.cancel()
   }
 
@@ -251,7 +251,21 @@ function ChatPanel() {
         </div>
 
         {/* Rendered whenever there is a notice, including before the first message. */}
-        {notice ? (
+        {queueNeedsAction(chat) ? (
+          <Banner
+            plain
+            notice={{
+              text: 'Desktop is not reachable. Your queued messages are kept.',
+              action: {
+                label: 'Send queued',
+                run: () => {
+                  chat.queueSignal('resume')
+                  gateway.refresh()
+                }
+              }
+            }}
+          />
+        ) : notice ? (
           <Banner notice={notice} onDismiss={() => setNotice(null)} />
         ) : (
           gateway.problem && (
@@ -282,53 +296,6 @@ function ChatPanel() {
       </main>
     </PanelNavContext.Provider>
   )
-}
-
-/**
- * Once the reply ends, what was queued goes: a message sent now on its own, else everything
- * together (composer-keys.ts nextToSend). One send at a time: the next waits for this reply.
- */
-function useSendQueued(
-  chat: {
-    busy: boolean
-    queue: readonly unknown[]
-    takeNext: () => string | null
-    enqueue: (text: string) => void
-  },
-  ready: boolean,
-  send: (text: string) => Promise<boolean>
-) {
-  const sending = useRef(false)
-  // Stop, or a send that failed, holds the queue until the next reply starts: no loop of retries.
-  const held = useRef(false)
-  const sendRef = useRef(send)
-  sendRef.current = send
-  const { busy, queue, takeNext, enqueue } = chat
-  useEffect(() => {
-    if (busy) {
-      held.current = false
-    }
-    if (busy || held.current || !ready || sending.current || queue.length === 0) {
-      return
-    }
-    const text = takeNext()
-    if (text) {
-      sending.current = true
-      void sendRef
-        .current(text)
-        // Not sent (the page needs access, say): it stays queued rather than lost.
-        .then((sent) => {
-          if (!sent) {
-            held.current = true
-            enqueue(text)
-          }
-        })
-        .finally(() => (sending.current = false))
-    }
-  }, [busy, ready, queue, takeNext, enqueue])
-  return useCallback(() => {
-    held.current = true
-  }, [])
 }
 
 /** Speak each answer as it finishes, when the user turned that on. */

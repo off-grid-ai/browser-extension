@@ -182,7 +182,7 @@ describe('chat sessions, one per tab', () => {
     expect(h.links[1]?.posted.at(-1)).toEqual(portFrame({ type: 'cancel' }))
   })
 
-  it('a worker that dies mid-run closes out the turn; an idle one is routine', () => {
+  it('a worker that dies holds the queue; only an active turn gets an error', () => {
     const h = harness()
     sendIn(h, '1', 'q')
     h.links[0]?.gone()
@@ -193,7 +193,9 @@ describe('chat sessions, one per tab', () => {
     h.links[1]?.emit({ type: 'done' })
     const before = h.sessions.get('1')
     h.links[1]?.gone()
-    expect(h.sessions.get('1')).toBe(before)
+    expect(h.sessions.get('1').state.messages).toEqual(before.state.messages)
+    expect(h.sessions.get('1').state.queueHold).toBe('failure')
+    expect(h.sessions.get('1').state.messages.at(-1)?.error).toBeUndefined()
   })
 
   it('a local edit is saved and seen by subscribers', () => {
@@ -329,4 +331,31 @@ describe('prompt limits', () => {
     expect(h.links).toHaveLength(0)
     expect(h.sessions.get('1').chatId).toBeNull()
   })
+})
+
+describe('queue holds on worker events', () => {
+  it.each(['error', 'busy disconnect', 'idle disconnect'])(
+    'keeps queued drafts after %s',
+    (ending) => {
+      const h = harness()
+      sendIn(h, '1', 'first')
+      h.sessions.enqueue('1', 'kept draft')
+      const link = h.links[0]!
+      if (ending === 'error') {
+        link.emit({ type: 'error', kind: 'desktop', message: 'Failed.' })
+      } else {
+        if (ending === 'idle disconnect') {
+          link.emit({ type: 'done' })
+        }
+        link.gone()
+      }
+      expect(h.sessions.get('1').state.queueHold).toBe('failure')
+      expect(h.sessions.get('1').queue).toEqual([{ text: 'kept draft' }])
+      expect(h.links).toHaveLength(1)
+      expect(link.posted).toHaveLength(1)
+      h.sessions.edit('1', { type: 'queue', signal: 'resume' })
+      expect(h.sessions.get('1').state.queueHold).toBeUndefined()
+      expect(h.sessions.get('1').queue).toEqual([{ text: 'kept draft' }])
+    }
+  )
 })

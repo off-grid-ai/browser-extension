@@ -158,6 +158,8 @@ export function createChatSessions(deps: SessionDeps): ChatSessions {
             // An idle worker shutdown is routine; only an in-flight turn is worth an error.
             if (s.state.busy) {
               apply(s, { type: 'disconnected' })
+            } else {
+              apply(s, { type: 'queue', signal: 'disconnected' })
             }
           }
         }

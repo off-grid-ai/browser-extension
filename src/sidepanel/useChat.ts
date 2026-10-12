@@ -14,6 +14,7 @@ import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
 import { branchPoint } from './chat-request'
 import { useActiveTab } from './useActiveTab'
+import type { QueueSignal } from './chat-queue'
 import type { Queued } from './composer-keys'
 import {
   loadLibrary,
@@ -66,6 +67,7 @@ export interface UseChat extends ChatState {
   sendQueuedNow(index: number): void
   /** What goes next once the reply ends, taken off the queue. */
   takeNext(): string | null
+  queueSignal(signal: QueueSignal): void
 }
 
 export function useChat(): UseChat {
@@ -291,6 +293,10 @@ export function useChat(): UseChat {
 
   return {
     ...session.state,
+    queueSignal: useCallback(
+      (signal: QueueSignal) => sessions.edit(tab, { type: 'queue', signal }),
+      [sessions, tab]
+    ),
     queue: session.queue,
     enqueue,
     unqueue,
