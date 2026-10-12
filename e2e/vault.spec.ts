@@ -279,8 +279,8 @@ test.describe('vault and desktop link', () => {
     // The password box is masked, with an eye; generating shows what was made.
     await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
     // Every field Desktop stores: a one-time code secret, a folder and a favorite.
-    await expect(panel.getByLabel('One-time code secret')).toHaveCount(1)
-    await expect(panel.getByLabel('Folder')).toHaveCount(1)
+    await expect(panel.getByLabel('One-time code secret', { exact: true })).toHaveCount(1)
+    await expect(panel.getByLabel('Folder', { exact: true })).toHaveCount(1)
     await expect(panel.getByRole('switch', { name: 'Favorite' })).toHaveCount(1)
     await panel.getByRole('button', { name: 'Generate password' }).click()
     await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
