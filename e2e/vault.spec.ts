@@ -278,8 +278,10 @@ test.describe('vault and desktop link', () => {
     await panel.getByLabel('Username', { exact: true }).fill('sam@offgrid.test')
     // The password box is masked, with an eye; generating shows what was made.
     await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
-    await expect(panel.getByLabel('Authenticator key')).toHaveCount(0)
-    await expect(panel.getByLabel('Folder')).toHaveCount(0)
+    // Every field Desktop stores: a one-time code secret, a folder and a favorite.
+    await expect(panel.getByLabel('One-time code secret')).toHaveCount(1)
+    await expect(panel.getByLabel('Folder')).toHaveCount(1)
+    await expect(panel.getByRole('switch', { name: 'Favorite' })).toHaveCount(1)
     await panel.getByRole('button', { name: 'Generate password' }).click()
     await expect(panel.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
     await panel.getByRole('button', { name: 'Hide Password' }).click()
@@ -408,17 +410,28 @@ test.describe('vault and desktop link', () => {
     await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('sam@offgrid.test')
   })
 
-  test('a password typed by hand is not offered for saving', async () => {
+  test('a typed login is offered for saving, and not again once it is saved', async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     const { page, panel } = await pageWithPanel(context, SIGNUP)
     await pairPanel(panel)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
-    await page.reload()
-    await page.getByLabel('Email').fill('sam@offgrid.test')
-    await page.getByLabel('New password').fill('typed-by-hand-1')
-    await page.getByLabel('Confirm password').fill('typed-by-hand-1')
-    await page.getByRole('button', { name: 'Create account' }).click()
+    const signUp = async () => {
+      await page.reload()
+      await page.getByLabel('Email').fill('typed@offgrid.test')
+      await page.getByLabel('New password').fill('typed-by-hand-1')
+      await page.getByLabel('Confirm password').fill('typed-by-hand-1')
+      await page.getByRole('button', { name: 'Create account' }).click()
+    }
+    await signUp()
+    await expect.poll(() => locateInShadow(page, 'button', 'Save')).not.toBeNull()
+    await pressInShadow(page, 'button', 'Save')
+    await expect
+      .poll(() => locateInShadow(page, 'StaticText', 'Saved to your Off Grid AI vault.'))
+      .not.toBeNull()
+
+    // Desktop has it now: the same login submitted again is not offered.
+    await signUp()
     await page.waitForTimeout(600)
     expect(await locateInShadow(page, 'button', 'Save')).toBeNull()
   })
