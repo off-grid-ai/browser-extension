@@ -8,7 +8,7 @@
 
 import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent } from './port-task'
 import { eventErrorCopy } from '../desktop/desktop-errors'
-import { cleanSuggestion } from '../agent/next-action'
+import { suggestionForDisplay } from '../suggestion'
 import type { GenerationMetrics } from '../chat/generation-metrics'
 import { MAX_BRANCH_FROM } from '../bridge/chat'
 import { doneEvent } from './port-metrics'
@@ -271,7 +271,7 @@ const EVENT_PARSERS: Record<string, EventParser> = {
   done: (f) => doneEvent(f.metrics),
   step: (f) => parseStep(f),
   suggest: (f) => {
-    const text = typeof f.text === 'string' ? cleanSuggestion(f.text) : null
+    const text = suggestionForDisplay(f.text)
     return text ? { type: 'suggest', text } : null
   },
   image: (f) =>

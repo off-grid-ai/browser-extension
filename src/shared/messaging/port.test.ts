@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GENERIC_DESKTOP_ERROR } from '../desktop/desktop-errors'
+import { MAX_SUGGESTION_DISPLAY_CHARS } from '../suggestion'
 import {
   CHAT_PORT,
   parseCommand,
@@ -329,13 +330,31 @@ describe('parseEvent — event types', () => {
 })
 
 describe('suggest events', () => {
-  it('carries one clean next step, and drops anything else', () => {
-    expect(parseEvent(portFrame({ type: 'suggest', text: 'Sort by price.' }))).toEqual({
+  it.each(['Sort by price.', 'Next: open reviews.', 'NONE', 'none.', 'x', '**Open**\nreviews'])(
+    'carries Desktop suggestion %j with only outer whitespace removed',
+    (text) => {
+      const frame = { type: 'suggest', text: ` \n${text}\t ` }
+      expect(parseDesktopEvent(frame)).toEqual({ type: 'suggest', text })
+      expect(parseEvent(portFrame(frame))).toEqual({ type: 'suggest', text })
+    }
+  )
+
+  it.each(['', ' \n\t ', 7, null, undefined])('ignores invalid suggestion %j', (text) => {
+    const frame = { type: 'suggest', text }
+    expect(parseDesktopEvent(frame)).toBeNull()
+    expect(parseEvent(portFrame(frame))).toBeNull()
+  })
+
+  it('caps long Desktop suggestions for display instead of dropping them', () => {
+    const text = 'x'.repeat(MAX_SUGGESTION_DISPLAY_CHARS + 1)
+    const frame = { type: 'suggest', text }
+    const expected = {
       type: 'suggest',
-      text: 'Sort by price'
-    })
-    expect(parseEvent(portFrame({ type: 'suggest', text: 'NONE' }))).toBeNull()
-    expect(parseEvent(portFrame({ type: 'suggest', text: 7 }))).toBeNull()
+      text: `${text.slice(0, MAX_SUGGESTION_DISPLAY_CHARS - 1)}…`
+    }
+    expect(parseDesktopEvent(frame)).toEqual(expected)
+    expect(parseEvent(portFrame(frame))).toEqual(expected)
+    expect(expected.text).toHaveLength(MAX_SUGGESTION_DISPLAY_CHARS)
   })
 })
 
