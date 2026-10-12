@@ -2,7 +2,7 @@
 // hook.
 // A shell (excluded from coverage); Desktop owns request shaping.
 
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { ChatStart } from '@shared/bridge/chat'
 import { chatPage } from '@shared/extract/page-text'
 import type { PageTextResult } from '@shared/messaging/contracts'
@@ -42,6 +42,7 @@ export function useSubmit(
   modelId: string,
   onNotice: NoticeSink
 ): (request: SubmitRequest) => Promise<boolean> {
+  const inFlight = useRef<boolean>(false)
   const submit = useCallback(
     async (request: SubmitRequest): Promise<boolean> => {
       if (!request.text.trim() || chat.busy || !modelId) {
@@ -51,30 +52,39 @@ export function useSubmit(
         onNotice(LONG_PROMPT_COPY)
         return false
       }
-      onNotice(null)
-      const read = await readPage(request.withPage)
-      if ('failure' in read) {
-        // Say so rather than silently sending a context-free question — the user asked
-        // about the page and would otherwise read the answer as being about it. With
-        // 'auto', no readable page (a browser page, no access yet) is an ordinary turn.
-        onNotice(pageFailure(read.failure, () => void submit(request)))
+      if (inFlight.current) {
         return false
       }
-      const { page } = read
-      const options = {
-        model: modelId,
-        ...(page === undefined ? {} : { page }),
-        ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
-        ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
+      // A second click while the page is being read would start a second Desktop run.
+      inFlight.current = true
+      try {
+        onNotice(null)
+        const read = await readPage(request.withPage)
+        if ('failure' in read) {
+          // Say so rather than silently sending a context-free question — the user asked
+          // about the page and would otherwise read the answer as being about it. With
+          // 'auto', no readable page (a browser page, no access yet) is an ordinary turn.
+          onNotice(pageFailure(read.failure, () => void submit(request)))
+          return false
+        }
+        const { page } = read
+        const options = {
+          model: modelId,
+          ...(page === undefined ? {} : { page }),
+          ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
+          ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
+        }
+        if (request.regenerate !== undefined) {
+          chat.regenerate(options, request.regenerate)
+        } else if (request.from !== undefined) {
+          chat.askAgainFrom(request.from, request.text, options)
+        } else {
+          chat.send(request.text, options)
+        }
+        return true
+      } finally {
+        inFlight.current = false
       }
-      if (request.regenerate !== undefined) {
-        chat.regenerate(options, request.regenerate)
-      } else if (request.from !== undefined) {
-        chat.askAgainFrom(request.from, request.text, options)
-      } else {
-        chat.send(request.text, options)
-      }
-      return true
     },
     [chat, modelId, onNotice]
   )
