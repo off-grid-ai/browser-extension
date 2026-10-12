@@ -159,6 +159,13 @@ export type VaultRequest =
     }
   | {
       readonly id: string
+      readonly type: 'loginStatus'
+      readonly origin: string
+      readonly username: string
+      readonly password: string
+    }
+  | {
+      readonly id: string
       readonly type: 'generateTotp'
       readonly uuid: string
       readonly origin: string
@@ -199,6 +206,12 @@ export type ItemResponse = {
   readonly item: VaultItem
 }
 export type SavedResponse = { readonly id: string; readonly type: 'saved'; readonly uuid: string }
+/** Desktop's answer for a submitted login: offer to save it only when it is new or changed. */
+export type LoginStatusResponse = {
+  readonly id: string
+  readonly type: 'loginStatus'
+  readonly status: 'new' | 'changed' | 'saved'
+}
 export type DeletedResponse = { readonly id: string; readonly type: 'deleted' }
 export type TotpResponse = {
   readonly id: string
@@ -274,6 +287,7 @@ export type VaultResponse =
   | ItemsResponse
   | ItemResponse
   | SavedResponse
+  | LoginStatusResponse
   | DeletedResponse
   | TotpResponse
   | AuditResponse
@@ -302,6 +316,7 @@ export interface ResponseMap {
   update: SavedResponse
   delete: DeletedResponse
   saveLogin: SavedResponse
+  loginStatus: LoginStatusResponse
   generateTotp: TotpResponse
   audit: AuditResponse
   pairingCode: PairingResponse

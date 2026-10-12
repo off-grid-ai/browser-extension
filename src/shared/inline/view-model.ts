@@ -95,9 +95,16 @@ export const SAVE_COPY = {
 } as const
 
 /** The save offer's question. */
-export function saveOfferText(o: { readonly site: string; readonly username: string }): string {
+export function saveOfferText(o: {
+  readonly site: string
+  readonly username: string
+  readonly update?: boolean
+}): string {
   const who = o.username ? ` for ${o.username}` : ''
-  return `Save this password${who} on ${o.site || 'this site'} to your Off Grid AI vault?`
+  const site = o.site || 'this site'
+  return o.update
+    ? `Update the saved password${who} on ${site} in your Off Grid AI vault?`
+    : `Save this password${who} on ${site} to your Off Grid AI vault?`
 }
 
 /** Failed requests have a message and no password to fill or copy. */

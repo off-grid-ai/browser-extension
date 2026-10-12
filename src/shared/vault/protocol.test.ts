@@ -76,6 +76,13 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
     username: 'demo',
     password: 'pw'
   },
+  loginStatus: {
+    id: '12b',
+    type: 'loginStatus',
+    origin: 'https://example.com',
+    username: 'demo',
+    password: 'pw'
+  },
   generateTotp: { id: '13', type: 'generateTotp', uuid: 'u1', origin: 'https://example.com' },
   audit: { id: '14', type: 'audit' },
   pairingCode: { id: '15', type: 'pairingCode' }
@@ -115,6 +122,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'a', type: 'item', uuid: 'u3', item: card },
   { id: 'a', type: 'item', uuid: 'u4', item: identity },
   { id: 'a', type: 'saved', uuid: 'u1' },
+  { id: 'a', type: 'loginStatus', status: 'changed' },
   { id: 'a', type: 'deleted' },
   { id: 'a', type: 'totp', code: '12345678', expiresAt: 1_700_000_000_000 },
   { id: 'a', type: 'audit', weak: ['u1'], reused: [['u2', 'u3']], old: [], score: 72 },

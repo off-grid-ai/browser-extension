@@ -27,7 +27,7 @@ interface Suggester {
   /** The menu content for a new-password field: a fresh suggestion the first time. */
   content(): SuggestContent
   act(action: SuggestAction, e: MouseEvent, field: HTMLInputElement): void
-  /** Offer to save when a form is submitted with the password we filled. */
+  /** Offer to save when a login form is submitted, typed or generated. */
   onSubmit(form: HTMLFormElement): void
   /** Show an offer held for this page (after a submit that navigated here). */
   showPending(): void
@@ -45,8 +45,6 @@ export function createSuggester(deps: {
   let customizing = false
   let copied = false
   let note: string | undefined
-  /** The password filled into this page, until its form is submitted. */
-  let filled: string | null = null
 
   const prefsReady = browser.storage.local
     .get(SUGGEST_PREFS_KEY)
@@ -107,7 +105,6 @@ export function createSuggester(deps: {
       within: field
     })
     if (r.ok) {
-      filled = password
       return
     }
     note = fillRefusalText(r.reason)
@@ -203,10 +200,9 @@ export function createSuggester(deps: {
     },
     onSubmit(form) {
       const submitted = captureSubmission(form)
-      if (!submitted || !shouldOfferSave(submitted, filled)) {
+      if (!submitted || !shouldOfferSave(submitted)) {
         return
       }
-      filled = null
       password = ''
       void deps
         .ask({

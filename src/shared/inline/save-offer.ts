@@ -1,4 +1,5 @@
-// "Save this password?" after a generated password is submitted, LastPass-style.
+// "Save this password?" after a login is submitted, typed or generated, LastPass-style.
+// Desktop says whether the login is new, changed or already saved; a saved one is not offered.
 //
 // The submit often navigates away, which ends the content script that saw it. So the worker
 // holds the login in memory for a short while, keyed by tab and site, and the next page in that
@@ -14,20 +15,28 @@ export interface HeldLogin {
   readonly username: string
   readonly password: string
   readonly at: number
+  /** Desktop has this username for the site with another password: offer an update. */
+  readonly update?: boolean
 }
 
 /** What the page is told: enough to word the offer, nothing secret. */
 export interface SaveOffer {
   readonly site: string
   readonly username: string
+  readonly update?: boolean
 }
 
-/** Offer to save only what we generated and filled, exactly as submitted. */
-export function shouldOfferSave(
-  submitted: { readonly password: string } | null,
-  generated: string | null
-): boolean {
-  return Boolean(submitted && generated && submitted.password === generated)
+/** Any submitted login with a password may be offered; Desktop then rules out saved ones. */
+export function shouldOfferSave(submitted: { readonly password: string } | null): boolean {
+  return Boolean(submitted?.password)
+}
+
+/** Desktop's answer decides: only a new or changed login is offered. */
+export function offerFor(status: string | undefined): { readonly update: boolean } | null {
+  if (status === 'saved') {
+    return null
+  }
+  return { update: status === 'changed' }
 }
 
 const siteOf = (origin: string): string => {
@@ -65,7 +74,9 @@ export class SaveOffers {
   /** The offer for this tab's page, if it is on the site the login was submitted to. */
   peek(tabId: number, origin: string, now: number): SaveOffer | null {
     const h = this.live(tabId, origin, now)
-    return h ? { site: siteOf(h.origin), username: h.username } : null
+    return h
+      ? { site: siteOf(h.origin), username: h.username, ...(h.update ? { update: true } : {}) }
+      : null
   }
 
   /** Hand the login over to save, once. */

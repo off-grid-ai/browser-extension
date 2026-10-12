@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SECRET_CHARS, SAVE_OFFER_TTL_MS, SaveOffers, shouldOfferSave } from './save-offer'
+import {
+  MAX_SECRET_CHARS,
+  offerFor,
+  SAVE_OFFER_TTL_MS,
+  SaveOffers,
+  shouldOfferSave
+} from './save-offer'
 
 const SITE = 'https://shop.test'
 const login = (over = {}) => ({
@@ -11,11 +17,25 @@ const login = (over = {}) => ({
 })
 
 describe('shouldOfferSave', () => {
-  it('offers only the password we generated and filled, exactly as submitted', () => {
-    expect(shouldOfferSave({ password: 'abc' }, 'abc')).toBe(true)
-    expect(shouldOfferSave({ password: 'abc-edited' }, 'abc')).toBe(false)
-    expect(shouldOfferSave({ password: 'abc' }, null)).toBe(false)
-    expect(shouldOfferSave(null, 'abc')).toBe(false)
+  it('offers a typed login as well as a generated one', () => {
+    expect(shouldOfferSave({ password: 'typed-by-the-user' })).toBe(true)
+  })
+
+  it('offers nothing for a submit without a password', () => {
+    expect(shouldOfferSave({ password: '' })).toBe(false)
+    expect(shouldOfferSave(null)).toBe(false)
+  })
+})
+
+describe('offerFor', () => {
+  it('follows Desktop: no offer for a saved login, an update for a changed one', () => {
+    expect(offerFor('saved')).toBeNull()
+    expect(offerFor('changed')).toEqual({ update: true })
+    expect(offerFor('new')).toEqual({ update: false })
+  })
+
+  it('offers to save when Desktop cannot check, such as a locked vault', () => {
+    expect(offerFor(undefined)).toEqual({ update: false })
   })
 })
 
@@ -26,6 +46,12 @@ describe('SaveOffers', () => {
     const offer = offers.peek(1, SITE, 2000)
     expect(offer).toEqual({ site: 'shop.test', username: 'sam@offgrid.test' })
     expect(JSON.stringify(offer)).not.toContain('Gen3rated')
+  })
+
+  it('tells the page when the offer updates a saved password', () => {
+    const offers = new SaveOffers()
+    offers.hold(1, login({ update: true }))
+    expect(offers.peek(1, SITE, 2000)).toMatchObject({ update: true })
   })
 
   it('hands the login over once, then has nothing', () => {

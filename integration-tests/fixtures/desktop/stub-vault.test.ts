@@ -305,6 +305,12 @@ describe('stub vault: writes', () => {
     const v = setup()
     const forum = await v.uuidOf('Demo forum')
     const origin = 'https://forum.example.test'
+    const status = async (username: string, password: string) =>
+      (await v.call({ type: 'loginStatus', origin, username, password })) as { status?: string }
+    expect(await status('demo@offgrid.test', 'n3w-Pass-phrase!')).toMatchObject({
+      status: 'changed'
+    })
+    expect(await status('nobody@offgrid.test', 'x')).toMatchObject({ status: 'new' })
     const same = await v.call({
       type: 'saveLogin',
       origin,
@@ -312,6 +318,9 @@ describe('stub vault: writes', () => {
       password: 'n3w-Pass-phrase!'
     })
     expect(same).toMatchObject({ type: 'saved', uuid: forum })
+    expect(await status('demo@offgrid.test', 'n3w-Pass-phrase!')).toMatchObject({
+      status: 'saved'
+    })
     expect(await v.call({ type: 'get', uuid: forum })).toMatchObject({
       item: { password: 'n3w-Pass-phrase!', title: 'Demo forum (demo)' }
     })

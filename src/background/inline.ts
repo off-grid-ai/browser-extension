@@ -13,7 +13,7 @@ import { isSameSite, originForRequest } from '@shared/autofill/origin'
 import { envelope, type FillResult } from '@shared/messaging/contracts'
 import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
-import { SaveOffers } from '@shared/inline/save-offer'
+import { offerFor, SaveOffers } from '@shared/inline/save-offer'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
@@ -83,19 +83,42 @@ async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> 
   }
 }
 
+/** Hold a submitted login to offer, unless Desktop has it saved already. */
+async function holdOffer(
+  req: Extract<InlineRequest, { type: 'inline.offerSave' }>,
+  frame: Frame
+): Promise<null> {
+  const known = await desktop
+    .vault({
+      id: newRequestId(),
+      type: 'loginStatus',
+      origin: frame.origin,
+      username: req.username,
+      password: req.password
+    })
+    .catch(() => null)
+  // Desktop unreachable: vault work pauses, so there is nothing to offer.
+  if (!known) {
+    return null
+  }
+  const offer = offerFor(known.type === 'loginStatus' ? known.status : undefined)
+  if (offer) {
+    offers.hold(frame.tabId, {
+      origin: frame.origin,
+      username: req.username,
+      password: req.password,
+      at: Date.now(),
+      ...(offer.update ? { update: true } : {})
+    })
+  }
+  return null
+}
+
 /** The save offer's requests. Only a frame on the top page's site may offer or save. */
 function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
   switch (req.type) {
     case 'inline.offerSave':
-      if (frame.sameSiteAsTop) {
-        offers.hold(frame.tabId, {
-          origin: frame.origin,
-          username: req.username,
-          password: req.password,
-          at: Date.now()
-        })
-      }
-      return null
+      return frame.sameSiteAsTop ? holdOffer(req, frame) : null
     case 'inline.pendingSave':
       return frame.sameSiteAsTop ? offers.peek(frame.tabId, frame.origin, Date.now()) : null
     case 'inline.save':

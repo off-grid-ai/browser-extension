@@ -9,7 +9,6 @@ import { parseGeneratorSpec } from './generator-spec'
 import { parseItem, parseKind, parseMatchEntry, parseSummary } from './items'
 import {
   VAULT_PROTOCOL_VERSION,
-  type ResponseFor,
   type ImportSkipReason,
   type VaultRequest,
   type VaultRequestType,
@@ -137,11 +136,14 @@ const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
       ? null
       : { id, type: 'update', uuid: o.uuid, item }
   },
-  saveLogin: (o, id) =>
-    isOrigin(o.origin) && isString(o.username) && isNonEmptyString(o.password)
-      ? { id, type: 'saveLogin', origin: o.origin, username: o.username, password: o.password }
-      : null
+  saveLogin: (o, id) => submittedLogin(o, id, 'saveLogin'),
+  loginStatus: (o, id) => submittedLogin(o, id, 'loginStatus')
 }
+
+const submittedLogin = (o: Obj, id: string, type: 'saveLogin' | 'loginStatus') =>
+  isOrigin(o.origin) && isString(o.username) && isNonEmptyString(o.password)
+    ? ({ id, type, origin: o.origin, username: o.username, password: o.password } as VaultRequest)
+    : null
 
 function parseList(o: Obj, id: string): VaultRequest | null {
   const query = optionalString(o, 'query')
@@ -253,6 +255,10 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
       : { id, type: 'item', uuid: o.uuid, item }
   },
   saved: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'saved', uuid: o.uuid } : null),
+  loginStatus: (o, id) =>
+    o.status === 'new' || o.status === 'changed' || o.status === 'saved'
+      ? { id, type: 'loginStatus', status: o.status }
+      : null,
   deleted: (_o, id) => ({ id, type: 'deleted' }),
   totp: (o, id) =>
     typeof o.code === 'string' &&
@@ -310,36 +316,4 @@ export function parseResponse(raw: unknown): VaultResponse | null {
   return RESPONSE_PARSERS[h.type](h.o, h.id)
 }
 
-// ---- Request/response pairing -------------------------------------------------------------
-
-/** The success response type each request expects. Single source of truth for ResponseMap. */
-export const EXPECTED_RESPONSE: Readonly<Record<VaultRequestType, VaultResponseType>> = {
-  generatePassword: 'password',
-  strength: 'strength',
-  importCsv: 'imported',
-  exportCsv: 'exported',
-  previewTotp: 'totp',
-  hello: 'status',
-  status: 'status',
-  requestUnlock: 'status',
-  lock: 'status',
-  match: 'matches',
-  reveal: 'credential',
-  list: 'items',
-  get: 'item',
-  create: 'saved',
-  update: 'saved',
-  delete: 'deleted',
-  saveLogin: 'saved',
-  generateTotp: 'totp',
-  audit: 'audit',
-  pairingCode: 'pairing'
-}
-
-/** True when `res` is a legal answer to a request of type `req`: its success type, or denied/error. */
-export function isResponseFor<T extends VaultRequestType>(
-  req: T,
-  res: VaultResponse
-): res is ResponseFor<T> {
-  return res.type === 'denied' || res.type === 'error' || res.type === EXPECTED_RESPONSE[req]
-}
+export { EXPECTED_RESPONSE, isResponseFor } from './pairing'

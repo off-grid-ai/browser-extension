@@ -182,11 +182,21 @@ async function remove(req: Req<'delete'>, ctx: Ctx): Promise<VaultResponse> {
   return { id: req.id, type: 'deleted' }
 }
 
-/** Update the login saved for this exact origin and username, or create one. */
-async function saveLogin(req: Req<'saveLogin'>, ctx: Ctx): Promise<VaultResponse> {
-  const existing = ctx.data.entries
+const savedLogin = (req: Req<'saveLogin' | 'loginStatus'>, ctx: Ctx) =>
+  ctx.data.entries
     .filter(isLoginEntry)
     .find((e) => e.item.username === req.username && loginRank(req.origin, e.item.urls) === 0)
+
+/** As Desktop: a submitted login is new, changed, or already saved. */
+async function loginStatus(req: Req<'loginStatus'>, ctx: Ctx): Promise<VaultResponse> {
+  const existing = savedLogin(req, ctx)
+  const status = !existing ? 'new' : existing.item.password === req.password ? 'saved' : 'changed'
+  return { id: req.id, type: 'loginStatus', status }
+}
+
+/** Update the login saved for this exact origin and username, or create one. */
+async function saveLogin(req: Req<'saveLogin'>, ctx: Ctx): Promise<VaultResponse> {
+  const existing = savedLogin(req, ctx)
   if (existing !== undefined) {
     await replaceItem(ctx, existing, { ...existing.item, password: req.password })
     return { id: req.id, type: 'saved', uuid: existing.uuid }
@@ -259,6 +269,8 @@ function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
       return remove(req, ctx)
     case 'saveLogin':
       return saveLogin(req, ctx)
+    case 'loginStatus':
+      return loginStatus(req, ctx)
     case 'match':
     case 'list':
     case 'get':
