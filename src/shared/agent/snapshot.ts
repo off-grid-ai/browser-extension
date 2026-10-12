@@ -6,6 +6,7 @@
 // handle secrets, the vault does.
 
 import { extractPage } from '../extract/page-text'
+import { fitSnapshot } from './snapshot-budget'
 import { setInputValue } from '../dom/input'
 import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
@@ -32,9 +33,6 @@ const INTERACTIVE = [
   '[contenteditable="true"]'
 ].join(',')
 
-export const MAX_ELEMENTS = 120
-const PAGE_TEXT_CHARS = 4000
-
 export interface SnapshotElement extends FieldState {
   readonly id: number
   readonly tag: string
@@ -51,10 +49,8 @@ export interface PageSnapshot {
   readonly title: string
   readonly text: string
   readonly elements: readonly SnapshotElement[]
-  /** Visible controls past MAX_ELEMENTS, left out of `elements`. */
-  readonly moreElements?: number
-  /** True when the page text was longer than the snapshot keeps. */
-  readonly textCut?: boolean
+  /** True when the snapshot was cut to fit the sealed transport. */
+  readonly truncated?: true
   /** Headings, numbered after the controls: Playwright gives them refs a task can cite. */
   readonly headings?: readonly SnapshotHeading[]
 }
@@ -65,7 +61,6 @@ export interface SnapshotHeading {
   readonly text: string
 }
 
-const MAX_HEADINGS = 30
 const HEADINGS = 'h1,h2,h3,h4,h5,h6,[role="heading"]'
 
 /** The visible headings, numbered from `firstId`, in document order. */
@@ -76,8 +71,8 @@ function numberHeadings(
 ): SnapshotHeading[] {
   const out: SnapshotHeading[] = []
   for (const el of Array.from(doc.querySelectorAll(HEADINGS))) {
-    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
-    if (out.length >= MAX_HEADINGS || !text || el.hasAttribute(ID_ATTR) || !visible(el)) {
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (!text || el.hasAttribute(ID_ATTR) || !visible(el)) {
       continue
     }
     const id = firstId + out.length
@@ -100,7 +95,7 @@ export const isRendered: VisibilityCheck = (el) => {
   return style?.visibility !== 'hidden' && style?.display !== 'none'
 }
 
-const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim()
 
 /** What an input shows as its own text: placeholder, or a button-type input's value. */
 function inputText(el: Element): string {
@@ -176,13 +171,8 @@ function describe(el: Element, id: number): SnapshotElement {
 export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendered): PageSnapshot {
   doc.querySelectorAll(`[${ID_ATTR}]`).forEach((el) => el.removeAttribute(ID_ATTR))
   const elements: SnapshotElement[] = []
-  let moreElements = 0
   for (const el of Array.from(doc.querySelectorAll(INTERACTIVE))) {
     if (!visible(el)) {
-      continue
-    }
-    if (elements.length >= MAX_ELEMENTS) {
-      moreElements++
       continue
     }
     const id = elements.length + 1
@@ -190,25 +180,19 @@ export function snapshotPage(doc: Document, visible: VisibilityCheck = isRendere
     elements.push(describe(el, id))
   }
   const headings = numberHeadings(doc, visible, elements.length + 1)
-  const page = extractPage(doc)
-  const textCut = page.text.length > PAGE_TEXT_CHARS
-  return {
+  const page = extractPage(doc, Infinity)
+  return fitSnapshot({
     url: doc.location?.href ?? '',
     title: doc.title,
-    text: page.text.slice(0, PAGE_TEXT_CHARS),
+    text: page.text,
     elements,
-    ...(moreElements ? { moreElements } : {}),
-    ...(textCut ? { textCut } : {}),
     ...(headings.length ? { headings } : {})
-  }
+  })
 }
 
 /** What a snapshot left out, said to the model so it scrolls instead of assuming. */
 export function snapshotNotices(s: PageSnapshot): string[] {
-  return [
-    s.moreElements ? `(${s.moreElements} more controls not listed; scroll to reach them.)` : '',
-    s.textCut ? '(Page text was cut; scroll for the rest.)' : ''
-  ].filter(Boolean)
+  return s.truncated ? ['(Page snapshot was cut to fit the transport limit.)'] : []
 }
 
 /** Snapshot as compact text for the model: one element per line. */

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RPC_PLAINTEXT_BYTES, SEALED_METADATA_BYTES } from '../bridge/limits'
 import { formatAriaSnapshot, mayNavigate, refId, roleOf, runPageTool } from './aria'
 
 const all = () => true
@@ -22,13 +23,22 @@ describe('formatAriaSnapshot notices', () => {
       title: 't',
       text: '',
       elements: [],
-      moreElements: 3
+      truncated: true
     })
-    expect(text).toContain('3 more controls not listed')
+    expect(text).toContain('snapshot was cut')
   })
 })
 
 describe('browser_snapshot', () => {
+  it('bounds the encoded reply when formatting adds many text lines', () => {
+    page(`<main>${'x\n'.repeat(Math.floor(MAX_RPC_PLAINTEXT_BYTES / 4))}</main>`)
+    const result = snap()
+    expect(result.text).toContain('snapshot was cut')
+    expect(new TextEncoder().encode(JSON.stringify(result)).length).toBeLessThanOrEqual(
+      Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    )
+  })
+
   it("prints Playwright MCP's page state, with refs the desktop loop acts on", () => {
     page(`
       <main><p>Welcome to the shop.</p></main>

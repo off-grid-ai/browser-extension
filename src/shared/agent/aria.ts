@@ -10,6 +10,7 @@
 // read and the agent never types into a password field, as everywhere else.
 
 import type { PageToolResult } from '../bridge/socket'
+import { fitSnapshot } from './snapshot-budget'
 import { setInputValue } from '../dom/input'
 import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
@@ -278,7 +279,11 @@ export function runPageTool(
   visible: VisibilityCheck = isRendered
 ): PageToolResult {
   if (tool === 'browser_snapshot') {
-    return ok(formatAriaSnapshot(snapshotPage(doc, visible)))
+    const snapshot = fitSnapshot(
+      snapshotPage(doc, visible),
+      (value) => new TextEncoder().encode(JSON.stringify(ok(formatAriaSnapshot(value)))).length
+    )
+    return ok(formatAriaSnapshot(snapshot))
   }
   if (tool === 'browser_press_key') {
     return typeof args.key === 'string' && args.key ? pressKey(doc, args.key) : fail('key required')

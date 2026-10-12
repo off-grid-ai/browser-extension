@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  elementLabel,
-  formatSnapshot,
-  ID_ATTR,
-  MAX_ELEMENTS,
-  performAction,
-  snapshotPage
-} from './snapshot'
+import { MAX_RPC_PLAINTEXT_BYTES, SEALED_METADATA_BYTES } from '../bridge/limits'
+import { formatAriaSnapshot } from './aria'
+import { elementLabel, formatSnapshot, ID_ATTR, performAction, snapshotPage } from './snapshot'
 
 const all = () => true
 
@@ -106,9 +101,16 @@ describe('snapshotPage', () => {
     expect(JSON.stringify(s)).not.toContain('s3cret')
   })
 
-  it('caps the element count', () => {
-    page(Array.from({ length: MAX_ELEMENTS + 20 }, (_, i) => `<button>b${i}</button>`).join(''))
-    expect(snapshotPage(document, all).elements).toHaveLength(MAX_ELEMENTS)
+  it('returns all 500 controls and page text above 4000 characters', () => {
+    page(
+      Array.from({ length: 500 }, (_, i) => `<button>B${i}</button>`).join('') +
+        `<p>${'word '.repeat(2000)}</p>`
+    )
+    const snap = snapshotPage(document, all)
+    expect(snap.elements).toHaveLength(500)
+    expect(snap.elements.at(-1)).toMatchObject({ id: 500, label: 'B499' })
+    expect(snap.text).toContain('word '.repeat(1999))
+    expect(snap).not.toHaveProperty('truncated')
   })
 
   it('uses the default layout check, which jsdom reports as unrendered', () => {
@@ -134,26 +136,48 @@ describe('elementLabel', () => {
   })
 })
 
-describe('snapshot limits are said, never silent', () => {
-  it('counts the elements past the cap and marks cut text', () => {
-    page(
-      Array.from({ length: MAX_ELEMENTS + 5 }, (_, i) => `<button>B${i}</button>`).join('') +
-        `<p>${'word '.repeat(2000)}</p>`
-    )
+describe('snapshot transport limit', () => {
+  it('keeps the first controls that fit and reports truncation', () => {
+    const label = '界"\\'.repeat(2000)
+    page('<main>' + 'text '.repeat(200) + '</main>')
+    for (let i = 0; i < 500; i++) {
+      const button = document.createElement('button')
+      button.setAttribute('aria-label', `${i}${label}`)
+      document.body.append(button)
+    }
     const snap = snapshotPage(document, all)
-    expect(snap.elements).toHaveLength(MAX_ELEMENTS)
-    expect(snap.moreElements).toBe(5)
-    expect(snap.textCut).toBe(true)
-    const text = formatSnapshot(snap)
-    expect(text).toContain('5 more controls not listed')
-    expect(text).toContain('Page text was cut')
+    expect(snap.truncated).toBe(true)
+    expect(snap.elements.length).toBeGreaterThan(0)
+    expect(snap.elements.length).toBeLessThan(500)
+    expect(snap.elements.map((e) => e.id)).toEqual(
+      Array.from({ length: snap.elements.length }, (_, i) => i + 1)
+    )
+    const budget = Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    expect(new TextEncoder().encode(JSON.stringify(snap)).length).toBeLessThanOrEqual(budget)
+    const next = {
+      id: snap.elements.length + 1,
+      tag: 'button',
+      label: `${snap.elements.length}${label}`
+    }
+    expect(
+      new TextEncoder().encode(JSON.stringify({ ...snap, elements: [...snap.elements, next] }))
+        .length
+    ).toBeGreaterThan(budget)
+    expect(
+      new TextEncoder().encode(JSON.stringify({ text: formatAriaSnapshot(snap), isError: false }))
+        .length
+    ).toBeLessThan(MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES)
+    expect(formatSnapshot(snap)).toContain('snapshot was cut')
   })
 
-  it('adds no notice when everything fits', () => {
-    page('<button>One</button><p>Short.</p>')
+  it('bounds page text and metadata even without controls', () => {
+    page(`<main>${'界"\\'.repeat(MAX_RPC_PLAINTEXT_BYTES)}</main>`)
+    document.title = 't'.repeat(MAX_RPC_PLAINTEXT_BYTES)
     const snap = snapshotPage(document, all)
-    expect(snap.moreElements ?? 0).toBe(0)
-    expect(formatSnapshot(snap)).not.toMatch(/not listed|was cut/)
+    expect(snap.truncated).toBe(true)
+    expect(new TextEncoder().encode(JSON.stringify(snap)).length).toBeLessThanOrEqual(
+      Math.floor((MAX_RPC_PLAINTEXT_BYTES - SEALED_METADATA_BYTES) / 2)
+    )
   })
 })
 
