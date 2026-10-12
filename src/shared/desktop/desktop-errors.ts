@@ -7,9 +7,19 @@ export const ERROR_COPY = {
   pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
   tools_unavailable:
     'Off Grid AI Desktop has no tools for the browser yet. Update it to the latest version.',
+  tool_unavailable: 'This tool is not available in Off Grid AI Desktop. Choose another tool.',
   connectors_unavailable: 'No connectors are set up in Off Grid AI Desktop.',
   chat_unavailable: 'Chat is not available in Off Grid AI Desktop. Update Desktop and try again.',
-  invalid: 'Desktop could not accept this request. Open the chat again and try again.',
+  chats_unavailable:
+    'Saved chats are not available in Off Grid AI Desktop. Update Desktop and try again.',
+  models_unavailable:
+    'Models are not available in Off Grid AI Desktop. Update Desktop and try again.',
+  audio_unavailable: 'Audio is not available in Off Grid AI Desktop. Update Desktop and try again.',
+  invalid: 'Desktop could not accept this request. Try again.',
+  'invalid audio base64': 'Desktop could not read the recording. Record it again.',
+  'invalid audio mimeType':
+    'Desktop does not support this audio format. Record it again in the browser.',
+  'invalid voice': 'This voice is not available in Off Grid AI Desktop. Choose another voice.',
   run_not_found: 'This chat run is no longer available. Open the chat again.',
   unauthorized: 'Pair this browser again or update Off Grid AI Desktop.'
 } as const
@@ -29,10 +39,11 @@ export function desktopErrorCopy(error: unknown): string {
   if (!copy) {
     return GENERIC_DESKTOP_ERROR
   }
+  if (Object.hasOwn(ERROR_COPY, copy)) {
+    return ERROR_COPY[copy as keyof typeof ERROR_COPY]
+  }
   if (/^[a-z][a-z0-9_]*$/.test(copy)) {
-    return Object.hasOwn(ERROR_COPY, copy)
-      ? ERROR_COPY[copy as keyof typeof ERROR_COPY]
-      : GENERIC_DESKTOP_ERROR
+    return GENERIC_DESKTOP_ERROR
   }
   return copy.length > 600 ? `${copy.slice(0, 599)}…` : copy
 }
