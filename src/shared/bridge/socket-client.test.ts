@@ -149,6 +149,41 @@ describe('connectBrowserSocket', () => {
     ])
   })
 
+  it('replies not_allowed and never sends refused CDP calls to the tab', async () => {
+    const { command, driver, socket } = await linked()
+    const send = vi.spyOn(driver, 'send')
+    try {
+      await command(1, 'tab.create', { url: 'https://page.test/' })
+      for (const args of [
+        { method: 'Storage.getCookies' },
+        { method: 'Network.getAllCookies' },
+        { method: 'Browser.close' },
+        { method: 'Unknown.command' },
+        { method: 'Target.createTarget', params: { url: 'https://page.test/' } },
+        { method: 'Page.navigateToHistoryEntry', params: { entryId: 1 } },
+        { method: 'Page.navigate', params: { url: 'chrome://settings' } }
+      ]) {
+        expect(await command(2, 'cdp.send', { tabId: 101, ...args })).toEqual([
+          { id: 2, ok: false, error: 'not_allowed' }
+        ])
+      }
+      expect(send).not.toHaveBeenCalled()
+      await command(3, 'cdp.send', {
+        tabId: 101,
+        method: 'Page.navigate',
+        params: { url: 'https://page.test/' },
+        sessionId: 'child-session'
+      })
+      expect(send).toHaveBeenCalledWith(101, {
+        method: 'Page.navigate',
+        params: { url: 'https://page.test/' },
+        sessionId: 'child-session'
+      })
+    } finally {
+      socket.close()
+    }
+  })
+
   it("never touches the user's other tabs", async () => {
     const { command, driver } = await linked()
     for (const op of ['cdp.attach', 'cdp.send', 'tab.close', 'cdp.detach']) {
