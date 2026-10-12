@@ -1,3 +1,4 @@
+import { runDetached } from '@shared/chat/view-action'
 import { browserChatError } from '@shared/desktop/chat-capability'
 import { promptIndex } from '@shared/desktop/turn-index'
 import { runAddresses } from '@shared/desktop/run-addresses'
@@ -156,7 +157,7 @@ export async function runDesktopChat(
       )
     }
   } finally {
-    offer?.release()
+    releaseOffer(offer, controller)
     if (tabId !== undefined) {
       frameLog.unwatch(tabId)
     }
@@ -215,7 +216,7 @@ export async function resumeDesktopChat(
       )
     }
   } finally {
-    offer?.release()
+    releaseOffer(offer, controller)
     if (tabId !== undefined) {
       frameLog.unwatch(tabId)
     }
@@ -238,4 +239,10 @@ async function indexFor(read: ChatRead, branchFrom?: number): Promise<{ promptIn
   )?.turns
   const index = promptIndex(read, turns)
   return index === undefined ? {} : { promptIndex: index }
+}
+
+function releaseOffer(offer: OfferHandle | null, controller: AbortController): void {
+  if (!runDetached(controller.signal)) {
+    offer?.release()
+  }
 }

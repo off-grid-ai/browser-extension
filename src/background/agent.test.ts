@@ -3,6 +3,7 @@ import type { ChatRead, ChatStart } from '@shared/bridge/chat'
 import { runDesktopChat, resumeDesktopChat } from './agent'
 import { DesktopRequestError } from '@shared/desktop/link'
 import { ERROR_COPY, Unauthorized } from '@shared/desktop/desktop-errors'
+import { leaveRun } from '@shared/chat/view-action'
 import { tabOffer } from './browser-tasks'
 import { frameLog, releaseTaskTabs, showTaskTab } from './task-tab'
 
@@ -271,4 +272,64 @@ describe('browser chat capability gate', () => {
       )
     }
   )
+})
+
+it.each(['new-chat', 'switch-chat', 'close-panel', 'close-tab'] as const)(
+  '%s detaches a worker observation without chat.stop and keeps the run resumable',
+  async (action) => {
+    const address = `offgrid.chat-run:${command.conversationId}`
+    const controller = new AbortController()
+    api.rpc.mockImplementation(async (method: string) => {
+      expect(method).toBe('chat.start')
+      leaveRun(controller, action)
+      return { ...snapshot, done: false, tabId: command.tabId }
+    })
+    const send = vi.fn()
+    await runDesktopChat({ ...command, mode: 'agent' }, controller, send)
+    expect(api.rpc).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+    expect(releaseTaskTabs).not.toHaveBeenCalled()
+    expect(frameLog.watching(command.tabId)).toBe(false)
+    expect(tabOffer.take(command.tabId)).toBe(true)
+    expect(api.stored.get(address)).toBe(command.runId)
+    api.rpc.mockResolvedValue(snapshot)
+    await resumeDesktopChat(command.conversationId, new AbortController(), send)
+    expect(api.rpc).toHaveBeenLastCalledWith('chat.read', { runId: command.runId, cursor: 0 })
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'resume' }), command.runId)
+  }
+)
+
+it('explicit Stop calls chat.stop through the worker observer', async () => {
+  const controller = new AbortController()
+  api.rpc.mockImplementation(async (method: string) => {
+    if (method === 'chat.start') {
+      leaveRun(controller, 'stop')
+      return { ...snapshot, done: false }
+    }
+    expect(method).toBe('chat.stop')
+    return true
+  })
+  const send = vi.fn()
+  await runDesktopChat(command, controller, send)
+  expect(api.rpc).toHaveBeenLastCalledWith('chat.stop', { runId: command.runId })
+  expect(send).toHaveBeenCalledWith(
+    { type: 'error', kind: 'aborted', message: 'Stopped.' },
+    command.runId
+  )
+})
+
+it('detaching a resumed worker observation keeps its tab offer and run address', async () => {
+  const address = `offgrid.chat-run:${command.conversationId}`
+  api.stored.set(address, command.runId)
+  api.getTab.mockResolvedValue({ id: command.tabId })
+  const controller = new AbortController()
+  api.rpc.mockImplementation(async () => {
+    leaveRun(controller, 'close-panel')
+    return { ...snapshot, done: false, tabId: command.tabId }
+  })
+  await resumeDesktopChat(command.conversationId, controller, vi.fn())
+  expect(api.rpc).toHaveBeenCalledExactlyOnceWith('chat.read', { runId: command.runId, cursor: 0 })
+  expect(releaseTaskTabs).not.toHaveBeenCalled()
+  expect(tabOffer.take(command.tabId)).toBe(true)
+  expect(api.stored.get(address)).toBe(command.runId)
 })

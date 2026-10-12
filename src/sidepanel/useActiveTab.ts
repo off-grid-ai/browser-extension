@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import browser from 'webextension-polyfill'
+import type { ViewAction } from '@shared/chat/view-action'
 import { TASK_TABS_KEY, chatTabFor } from '@shared/agent/task-tabs'
 
 /** The chat to show beside a tab: a desktop task's tab shows the chat that started it. */
@@ -30,7 +31,9 @@ export interface ActiveTab {
 
 const PANEL: ActiveTab = { chat: 'panel', page: 'panel' }
 
-export function useActiveTab(onClosed: (tab: string) => void): ActiveTab | null {
+export function useActiveTab(
+  onClosed: (tab: string, action: ViewAction) => void
+): ActiveTab | null {
   const [tab, setTab] = useState<ActiveTab | null>(null)
   useEffect(() => {
     // Unset until known: an activation before then, or in a panel opened as a tab, is ignored.
@@ -54,7 +57,7 @@ export function useActiveTab(onClosed: (tab: string) => void): ActiveTab | null 
         void chatTab(info.tabId).then(setTab)
       }
     }
-    const removed = (tabId: number) => onClosed(String(tabId))
+    const removed = (tabId: number) => onClosed(String(tabId), 'close-tab')
     // A task's copy can come to the front a moment before it is recorded as the chat's.
     const recorded = (changes: Record<string, unknown>, area: string) => {
       if (area === 'session' && TASK_TABS_KEY in changes && front !== undefined) {

@@ -1,3 +1,4 @@
+import { viewEffect } from '../chat/view-action'
 import type { ChatRead } from '../bridge/chat'
 import { parseDesktopEvent, type ChatEvent } from '../messaging/port'
 import { taskTabReleaseDue, taskTabShowDue, type TaskStatus } from '../agent/task-view'
@@ -18,7 +19,7 @@ export interface RunObserverDeps {
   now(): number
 }
 
-/** Aborting detaches the read loop immediately; only the stop result can then be sent. */
+/** Every abort ends observation. Only an explicit Stop asks Desktop to stop the run. */
 export async function observeRun(
   snapshot: ChatRead,
   signal: AbortSignal,
@@ -29,13 +30,15 @@ export async function observeRun(
   const aborted = new Promise<undefined>((resolve) => {
     wake = () => resolve(undefined)
   })
-  const stop = () => {
+  const onAbort = () => {
     wake()
-    stopResult = confirmStop(snapshot.runId, deps)
+    if (viewEffect(signal.reason) === 'cancel') {
+      stopResult = confirmStop(snapshot.runId, deps)
+    }
   }
-  signal.addEventListener('abort', stop, { once: true })
+  signal.addEventListener('abort', onAbort, { once: true })
   if (signal.aborted) {
-    stop()
+    onAbort()
   }
   const shown = { status: 'done' as TaskStatus, at: 0, released: false }
   let taskId: string | undefined
@@ -86,7 +89,7 @@ export async function observeRun(
       current = await Promise.race([deps.read(snapshot.runId, current.cursor), aborted])
     }
   } finally {
-    signal.removeEventListener('abort', stop)
+    signal.removeEventListener('abort', onAbort)
     if (await stopResult) {
       await release()
     }

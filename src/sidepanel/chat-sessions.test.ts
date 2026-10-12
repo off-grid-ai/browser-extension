@@ -150,23 +150,25 @@ describe('chat sessions, one per tab', () => {
     expect(h.bound['1']).toBe('old')
   })
 
-  it('opening another chat ends the run there, keeps what it had, and ignores late tokens', () => {
+  it('New chat detaches, keeps what it had, and ignores late tokens', () => {
     const h = harness()
     sendIn(h, '1', 'q')
     h.links[0]?.emit(delta('partial'))
     h.sessions.open('1', null)
     expect(h.links[0]?.closed).toBe(true)
+    expect(h.links[0]?.posted).toHaveLength(1)
     expect(h.saved[0]?.turns.map((t) => t.content)).toEqual(['q', 'partial'])
     h.links[0]?.emit(delta(' late'))
     expect(h.sessions.get('1').state).toEqual(initialState)
   })
 
-  it('a closed tab stops its run, saves it and forgets the binding', () => {
+  it('a closed tab detaches its run, saves the local transcript and forgets the binding', () => {
     const h = harness()
     sendIn(h, '1', 'q')
     h.links[0]?.emit(delta('a'))
     h.sessions.drop('1')
     expect(h.links[0]?.closed).toBe(true)
+    expect(h.links[0]?.posted).toHaveLength(1)
     expect(h.saved).toHaveLength(1)
     expect(h.bound['1']).toBeNull()
     expect(h.sessions.get('1').chatId).toBeNull()
@@ -358,4 +360,42 @@ describe('queue holds on worker events', () => {
       expect(h.sessions.get('1').queue).toEqual([{ text: 'kept draft' }])
     }
   )
+})
+
+it.each(['new-chat', 'switch-chat'] as const)(
+  '%s detaches and reopening uses the existing resume path',
+  (action) => {
+    const h = harness()
+    sendIn(h, '1', 'Keep working')
+    const id = h.sessions.get('1').chatId!
+    h.sessions.open('1', action === 'new-chat' ? null : { id: 'other', turns: [] })
+    expect(h.links[0]?.closed).toBe(true)
+    expect(h.links[0]?.posted).toHaveLength(1)
+    h.sessions.open('1', { id, turns: [] })
+    const resumed = h.links.at(-1)!
+    expect(resumed.posted).toEqual([portFrame({ type: 'resume', conversationId: id })])
+    resumed.emit({ type: 'resume', conversationId: id, prompt: 'Keep working', history: [] })
+    expect(h.sessions.get('1').state.busy).toBe(true)
+    resumed.emit(delta('Continued in Desktop'))
+    resumed.emit({ type: 'done' })
+    expect(h.sessions.get('1').state.messages.at(-1)?.content).toBe('Continued in Desktop')
+  }
+)
+
+it('detaches a retained tab view and resumes when it comes back, keeping its queue', () => {
+  const h = harness()
+  h.sessions.attach('unknown')
+  h.sessions.detach('unknown', 'close-panel')
+  expect(h.sessions.has('unknown')).toBe(false)
+  sendIn(h, '1', 'Keep working')
+  h.sessions.enqueue('1', 'Next')
+  h.sessions.detach('1', 'switch-chat')
+  expect(h.links[0]?.closed).toBe(true)
+  expect(h.links[0]?.posted).toHaveLength(1)
+  h.links[0]?.gone()
+  h.sessions.attach('1')
+  h.sessions.attach('1')
+  expect(h.links).toHaveLength(2)
+  expect(h.links[1]?.posted).toEqual([portFrame({ type: 'resume', conversationId: 'chat-1' })])
+  expect(h.sessions.get('1').queue).toEqual([{ text: 'Next' }])
 })

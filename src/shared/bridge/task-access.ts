@@ -7,3 +7,8 @@
 // permission (scripts/manifest.shared.mjs); it reaches only the tabs a task owns.
 
 export const ALL_SITES = { origins: ['<all_urls>'] }
+
+/** A view leaving cannot close the link Desktop still needs for its task. */
+export function taskLinkIdle(held: number, tabs: number, pending: boolean): boolean {
+  return held === 0 && tabs === 0 && !pending
+}

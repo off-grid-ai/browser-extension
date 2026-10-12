@@ -15,7 +15,7 @@ import {
   type BrowserSocket,
   type TabDriver
 } from '@shared/bridge/socket-client'
-import { ALL_SITES } from '@shared/bridge/task-access'
+import { ALL_SITES, taskLinkIdle } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
 import { registerTaskTab, registerTaskTabListeners } from './task-tab-registration'
@@ -175,7 +175,7 @@ async function wanted(): Promise<boolean> {
 export async function syncBrowserTasks(): Promise<void> {
   const want = await wanted().catch(() => false)
   if (!want) {
-    if (handedOver === 0) {
+    if (taskLinkIdle(handedOver, socket?.taskTabs.size ?? 0, tabOffer.pending())) {
       socket?.close()
     }
     return

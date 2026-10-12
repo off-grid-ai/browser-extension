@@ -14,6 +14,7 @@ import { historyFor, promptFor, reduce, type ChatState } from './chat-state'
 import { createChatSessions, tabIdOf, type ChatSessions, type SessionLink } from './chat-sessions'
 import { branchPoint } from './chat-request'
 import { useActiveTab } from './useActiveTab'
+import type { ViewAction } from '@shared/chat/view-action'
 import type { QueueSignal } from './chat-queue'
 import type { Queued } from './composer-keys'
 import {
@@ -70,6 +71,20 @@ export interface UseChat extends ChatState {
   queueSignal(signal: QueueSignal): void
 }
 
+function useSession(sessions: ChatSessions, tab: string) {
+  const [session, setSession] = useState(() => sessions.get(tab))
+  useEffect(() => {
+    sessions.attach(tab)
+    setSession(sessions.get(tab))
+    const unsubscribe = sessions.subscribe(() => setSession(sessions.get(tab)))
+    return () => {
+      unsubscribe()
+      sessions.detach(tab, 'switch-chat')
+    }
+  }, [sessions, tab])
+  return session
+}
+
 export function useChat(): UseChat {
   const [library, setLibrary] = useState<ChatLibrary>(EMPTY_LIBRARY)
   const [loaded, setLoaded] = useState(false)
@@ -103,17 +118,15 @@ export function useChat(): UseChat {
     []
   )
 
-  const active = useActiveTab(useCallback((closed: string) => sessions.drop(closed), [sessions]))
+  const active = useActiveTab(
+    useCallback((closed: string, action: ViewAction) => sessions.drop(closed, action), [sessions])
+  )
   // The chat shown, and the page a run reads: they differ while a desktop task's copy is in front.
   const tab = active?.chat ?? ''
   const page = active?.page ?? tab
   // Plain state, not useSyncExternalStore: a store change then renders in the same batch as
   // the composer clearing, instead of a frame with the turn sent and its text still typed.
-  const [session, setSession] = useState(() => sessions.get(tab))
-  useEffect(() => {
-    setSession(sessions.get(tab))
-    return sessions.subscribe(() => setSession(sessions.get(tab)))
-  }, [sessions, tab])
+  const session = useSession(sessions, tab)
   const current = useRef(session)
   current.current = session
 

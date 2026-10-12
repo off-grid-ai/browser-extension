@@ -52,7 +52,7 @@ describe('Desktop run observer', () => {
 
   it('forwards no snapshot events when already aborted', async () => {
     const controller = new AbortController()
-    controller.abort()
+    controller.abort('stop')
     const deps = harness()
     await observeRun({ ...snapshot(), events: [delta('late')] }, controller.signal, deps)
     expect(deps.read).not.toHaveBeenCalled()
@@ -74,7 +74,7 @@ describe('Desktop run observer', () => {
     })
     const running = observeRun(snapshot(), controller.signal, deps)
     await reading.promise
-    controller.abort()
+    controller.abort('stop')
     await running
     pending.resolve({ ...snapshot(), events: [delta('late'), { type: 'done' }], done: true })
     await Promise.resolve()
@@ -103,7 +103,7 @@ describe('Desktop run observer', () => {
     )
     await reading.promise
     state = { ...reduce(initialState, { type: 'send', prompt: 'second' }), runId: 'second-run' }
-    first.abort()
+    first.abort('stop')
     await observeRun(
       { ...snapshot('second-run'), done: true, events: [delta('new reply'), { type: 'done' }] },
       new AbortController().signal,
@@ -132,7 +132,7 @@ describe('Desktop run observer', () => {
           : () => result.promise
     })
     const running = observeRun(snapshot(), controller.signal, deps)
-    controller.abort()
+    controller.abort('stop')
     expect(deps.send).not.toHaveBeenCalled()
     result.resolve(false)
     await running
@@ -146,7 +146,7 @@ describe('Desktop run observer', () => {
   it('checks abort between sends in one event page', async () => {
     const controller = new AbortController()
     const send = vi.fn((event) => {
-      if (event.type === 'delta') controller.abort()
+      if (event.type === 'delta') controller.abort('stop')
     })
     await observeRun(
       { ...snapshot(), events: [delta('first'), delta('late')] },
@@ -161,7 +161,7 @@ describe('Desktop run observer', () => {
     const controller = new AbortController()
     const deps = harness({
       release: async () => {
-        controller.abort()
+        controller.abort('stop')
       }
     })
     await observeRun(
@@ -199,7 +199,7 @@ describe('Desktop run observer', () => {
     )
     await reading.promise
     expect(deps.show).toHaveBeenCalledOnce()
-    controller.abort()
+    controller.abort('stop')
     await Promise.resolve()
     expect(deps.release).not.toHaveBeenCalled()
     const sent = vi.mocked(deps.send).mock.calls.length
@@ -235,7 +235,7 @@ describe('Desktop run observer', () => {
       deps
     )
     await released.promise
-    controller.abort()
+    controller.abort('stop')
     releasing.resolve()
     await run
     expect(deps.release).toHaveBeenCalledOnce()
@@ -355,7 +355,7 @@ describe('Desktop run observer', () => {
     await reading.promise
     expect(bound).toBe('B')
     expect(deps.show).toHaveBeenCalledOnce()
-    controller.abort()
+    controller.abort('stop')
     await Promise.resolve()
     expect(released).toEqual(['A'])
     confirmed.resolve(true)
@@ -410,7 +410,7 @@ describe('task and frame abort boundaries', () => {
     const deps = harness({
       now: () => TASK_TAB_SHOW_MS,
       show: async () => {
-        controller.abort()
+        controller.abort('stop')
       },
       frames: vi.fn(() => [delta('late')])
     })
@@ -420,7 +420,7 @@ describe('task and frame abort boundaries', () => {
   })
   it('checks abort before each frame and before reading', async () => {
     const controller = new AbortController()
-    const send = vi.fn(() => controller.abort())
+    const send = vi.fn(() => controller.abort('stop'))
     const deps = harness({ frames: () => [delta('first'), delta('late')], send })
     await observeRun(snapshot(), controller.signal, deps)
     expect(send).not.toHaveBeenCalledWith(delta('late'), 'first-run')
@@ -437,7 +437,7 @@ describe('task and frame abort boundaries', () => {
     })
     const run = observeRun(snapshot(), controller.signal, deps)
     await waiting.promise
-    controller.abort()
+    controller.abort('stop')
     await run
     expect(deps.read).not.toHaveBeenCalled()
   })

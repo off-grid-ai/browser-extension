@@ -77,6 +77,59 @@ test.describe('Desktop-owned run lifetime', () => {
     expect(gateway!.chatBodies()).toHaveLength(1)
   })
 
+  for (const action of ['New chat', 'switch chat']) {
+    test(`${action} detaches a running reply and reopening resumes it`, async () => {
+      ;({ context, gateway } = await launch('ok'))
+      const panel = await openPairedPanel(context)
+      await send(panel, 'Earlier chat')
+      await expect(panel.getByText('Hello from the stub')).toBeVisible()
+      await panel.getByRole('button', { name: 'New chat' }).click()
+      gateway!.pace.chatDelayMs = 6000
+      await send(panel, 'Continue in Desktop')
+      await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await expect.poll(() => gateway!.chatBodies().length).toBe(2)
+      if (action === 'New chat') {
+        await panel.getByRole('button', { name: 'New chat' }).click()
+      } else {
+        await panel.getByRole('button', { name: 'Chat history' }).click()
+        await panel
+          .getByRole('dialog', { name: 'Chat history' })
+          .getByRole('button', { name: 'Earlier chat', exact: true })
+          .click()
+      }
+      await expect(panel.getByText('Continue in Desktop')).toHaveCount(0)
+      await panel.getByRole('button', { name: 'Chat history' }).click()
+      await panel
+        .getByRole('dialog', { name: 'Chat history' })
+        .getByRole('button', { name: 'Continue in Desktop', exact: true })
+        .click()
+      await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await expect(panel.getByText('Hello from the stub')).toBeVisible({ timeout: 10000 })
+      await expect(panel.getByText('Stopped.', { exact: true })).toHaveCount(0)
+      expect(gateway!.chatBodies()).toHaveLength(2)
+    })
+  }
+
+  test('New chat leaves a Desktop web task running and reopening resumes its view', async () => {
+    const { panel, page } = await openShop()
+    gateway!.desktop.webTask.pace.stepMs = 1200
+    await send(panel, 'Search this store for boots')
+    await expect(page.locator('offgrid-agent-pointer')).toHaveCount(1)
+    await panel.getByRole('button', { name: 'New chat' }).click()
+    expect(gateway!.desktop.webTask.latest(0)?.status).toBe('running')
+    await expect(page.locator('offgrid-agent-pointer')).toHaveCount(1)
+    await panel.getByRole('button', { name: 'Chat history' }).click()
+    await panel
+      .getByRole('dialog', { name: 'Chat history' })
+      .getByRole('button', { name: 'Search this store for boots', exact: true })
+      .click()
+    await expect(panel.getByTestId('task-control-stop')).toBeVisible()
+    await expect(
+      panel.getByText('Searched the shop for boots. The first result is Trail boots.')
+    ).toBeVisible({ timeout: 15000 })
+    expect(gateway!.desktop.chatRequests).toHaveLength(1)
+  })
+
   test('Stop cancels a Desktop web task and releases the browser pointer', async () => {
     const { panel, page: taskTab } = await openShop()
     gateway!.desktop.webTask.pace.stepMs = 1200

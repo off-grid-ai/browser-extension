@@ -5,6 +5,7 @@
 // If a decision appears here, it belongs in shared/ with a unit test. The one thing this
 // file is allowed to own is browser-API sequencing, because that is all it does.
 
+import { leaveRun } from '@shared/chat/view-action'
 import { desktop } from './desktop'
 import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
@@ -71,7 +72,7 @@ browser.runtime.onConnect.addListener((port) => {
     }
 
     if (command.type === 'cancel') {
-      inFlight.get(port)?.abort()
+      leaveRun(inFlight.get(port), 'stop')
       return
     }
 
@@ -86,13 +87,13 @@ browser.runtime.onConnect.addListener((port) => {
     }
 
     if (command.type === 'resume') {
-      inFlight.get(port)?.abort()
+      leaveRun(inFlight.get(port), 'switch-chat')
       const controller = new AbortController()
       inFlight.set(port, controller)
       void resumeDesktopChat(command.conversationId, controller, send)
       return
     }
-    inFlight.get(port)?.abort()
+    leaveRun(inFlight.get(port), 'switch-chat')
     const controller = new AbortController()
     inFlight.set(port, controller)
     void run({
@@ -104,6 +105,7 @@ browser.runtime.onConnect.addListener((port) => {
 
   port.onDisconnect.addListener(() => {
     // Closing a view detaches it. Desktop continues and saves the result.
+    leaveRun(inFlight.get(port), 'close-panel')
     inFlight.delete(port)
   })
 })

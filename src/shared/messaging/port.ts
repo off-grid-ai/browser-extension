@@ -1,6 +1,6 @@
 // The streaming chat protocol, carried over a long-lived runtime port.
 //
-// The runtime port carries tokens and cancels generation when the panel disconnects.
+// The runtime port carries events. Disconnect detaches; only explicit Stop sends cancel.
 //
 // Pure: frame shapes and their validators, no extension APIs. Every inbound frame is
 // validated for the same reason as contracts.ts — the channel is shared, and a worker that
