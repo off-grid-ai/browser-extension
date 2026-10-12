@@ -23,7 +23,7 @@ import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { gatewayAddress } from './transport'
 
 import { frameLabel } from '@shared/agent/task-view'
-import type { PageTool, PageToolResult } from '@shared/bridge/socket'
+import { LEGACY_PAGE_NO_ANSWER, type PageTool, type PageToolResult } from '@shared/bridge/socket'
 import { isInPageTool, mayNavigate } from '@shared/agent/aria'
 import { envelope } from '@shared/messaging/contracts'
 import { desktop, bridgeKeys } from './desktop'
@@ -75,10 +75,11 @@ async function runPageTool(
   if (reply) {
     return reply
   }
-  // The action left the page before it could answer; it did happen.
+  // The action left the page before it could answer; it did happen. With no answer and no
+  // navigation it may or may not have run, so Desktop must look before it acts again.
   return navigated
     ? { text: 'Done. The page changed.', isError: false }
-    : { text: 'The page did not answer.', isError: true }
+    : { text: LEGACY_PAGE_NO_ANSWER, isError: true, uncertain: true }
 }
 
 async function inPage(

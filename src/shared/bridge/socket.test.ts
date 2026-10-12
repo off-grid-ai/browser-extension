@@ -10,7 +10,9 @@ import {
   parseReady,
   parseUpstream,
   readyAad,
-  type SealedChannel
+  type SealedChannel,
+  isUncertainPageResult,
+  LEGACY_PAGE_NO_ANSWER
 } from './socket'
 
 async function sharedKey(): Promise<CryptoKey> {
@@ -208,5 +210,16 @@ describe('message shapes', () => {
     expect(parseUpstream({ event: 'ping', tabId: 0, data: {} })).toMatchObject({ event: 'ping' })
     expect(parseUpstream({ event: 'shell', tabId: 4, data: {} })).toBeNull()
     expect(parseUpstream('x')).toBeNull()
+  })
+})
+
+describe('uncertain page results', () => {
+  it('reports a page with no answer as uncertain, also in the form older extensions sent', () => {
+    expect(
+      isUncertainPageResult({ text: LEGACY_PAGE_NO_ANSWER, isError: true, uncertain: true })
+    ).toBe(true)
+    expect(isUncertainPageResult({ text: LEGACY_PAGE_NO_ANSWER, isError: true })).toBe(true)
+    expect(isUncertainPageResult({ text: 'Permission denied', isError: true })).toBe(false)
+    expect(isUncertainPageResult({ text: 'Clicked', isError: false })).toBe(false)
   })
 })
