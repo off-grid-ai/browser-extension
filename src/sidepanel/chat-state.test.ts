@@ -633,6 +633,14 @@ describe('queue hold and resume', () => {
     expect(drains(event(send(stopped), { type: 'done' }))).toBe(true)
   })
 
+  it('sends a message marked send now after the stop that send now caused', () => {
+    const stopped = { ...initialState, queueHold: 'stop' as const }
+    expect(canDrainQueue({ ...stopped, queue: [{ now: true }] }, true, false)).toBe(true)
+    expect(canDrainQueue({ ...stopped, queue: [{}] }, true, false)).toBe(false)
+    const failed = { ...initialState, queueHold: 'failure' as const }
+    expect(canDrainQueue({ ...failed, queue: [{ now: true }] }, true, false)).toBe(false)
+  })
+
   it('does not drain without readiness, while sending, or with no queued draft', () => {
     expect(drains(initialState, false)).toBe(false)
     expect(canDrainQueue({ ...initialState, queue: [{}] }, true, true)).toBe(false)

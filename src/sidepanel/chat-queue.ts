@@ -20,12 +20,22 @@ export function queueHoldAfter(hold: QueueHold, signal: QueueSignal): QueueHold 
   }
 }
 
+/** A queued message, as far as draining it is concerned. */
+interface QueuedTurn {
+  readonly text?: string
+  readonly now?: boolean
+}
+
+/** Send now stops the reply so its message can go: a stop holds the rest, never that one. */
 export function canDrainQueue(
-  chat: { busy: boolean; queueHold?: QueueHold; queue: readonly unknown[] },
+  chat: { busy: boolean; queueHold?: QueueHold; queue: readonly QueuedTurn[] },
   ready: boolean,
   sending: boolean
 ): boolean {
-  return ready && !sending && !chat.busy && !chat.queueHold && chat.queue.length > 0
+  const held =
+    chat.queueHold === 'failure' ||
+    (chat.queueHold === 'stop' && !chat.queue.some((queued) => queued.now))
+  return ready && !sending && !chat.busy && !held && chat.queue.length > 0
 }
 
 export function queueHoldAfterDone(
