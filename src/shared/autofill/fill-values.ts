@@ -41,7 +41,7 @@ function cardValue(item: CardItem, role: FieldRole, extras: FillExtras): string 
     case 'name':
       return item.cardholder
     case 'cc-number':
-      return item.number
+      return item.number === '' ? null : item.number
     case 'cc-exp': {
       const long = extras.maxLength === undefined || extras.maxLength < 0 || extras.maxLength >= 7
       return `${pad2(item.expMonth)}/${long ? item.expYear : pad2(item.expYear % 100)}`
