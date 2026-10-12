@@ -143,8 +143,8 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
         <TabPanel idBase={tabsId} value={mode}>
           <Slider
             label={mode === 'passphrase' ? 'Words (x5)' : 'Length'}
-            min={MIN_LENGTH < 8 ? 8 : MIN_LENGTH}
-            max={Math.min(MAX_LENGTH, 64)}
+            min={MIN_LENGTH}
+            max={MAX_LENGTH}
             step={1}
             value={length}
             onChange={(l) => update({ length: l })}
