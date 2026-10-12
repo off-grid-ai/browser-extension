@@ -232,12 +232,11 @@ test.describe('web tasks in this browser', () => {
       `(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'upload';
         document.body.appendChild(i); return true })()`
     )
-    const doc = (await cdp('DOM.getDocument')) as { root: { nodeId: number } }
-    const input = (await cdp('DOM.querySelector', {
-      nodeId: doc.root.nodeId,
-      selector: '#upload'
-    })) as { nodeId: number }
-    await cdp('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [upload] })
+    // Playwright finds the input as a remote object; DOM.querySelector is not on the allow-list.
+    const input = (await cdp('Runtime.evaluate', {
+      expression: "document.querySelector('#upload')"
+    })) as { result: { objectId: string } }
+    await cdp('DOM.setFileInputFiles', { objectId: input.result.objectId, files: [upload] })
     expect(await value(`document.querySelector('#upload').files[0].name`)).toBe('notes.txt')
 
     await desk.request('cdp.detach', { tabId: tab.tabId })
