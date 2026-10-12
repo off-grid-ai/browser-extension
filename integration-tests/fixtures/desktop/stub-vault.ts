@@ -6,7 +6,7 @@
 // vault answers `denied`. The one thing it does not do is ask a human: where OGAD would show
 // an approval prompt, the stub approves. Every answer passes parseResponse.
 
-import { bestRank, rankMatches } from '../../../src/shared/autofill/origin'
+import { isFillableUrl, isSameSite, parseOrigin } from '../../../src/shared/autofill/origin'
 import {
   parseRequest,
   type KnownDeniedReason,
@@ -80,6 +80,28 @@ async function write(ctx: Ctx, entries: readonly StubEntry[]): Promise<void> {
   await saveVault(ctx.deps.store, { ...ctx.data, entries })
 }
 
+/** Synthetic Desktop matching only; production matching is owned by Desktop. */
+function loginRank(origin: string, urls: readonly string[]): number | null {
+  if (!isFillableUrl(origin)) {
+    return null
+  }
+  let rank: number | null = null
+  for (const raw of urls) {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      continue
+    }
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    if (parseOrigin(origin)?.origin === parseOrigin(url)?.origin) {
+      return 0
+    }
+    if (isSameSite(origin, url)) {
+      rank = 1
+    }
+  }
+  return rank
+}
+
 /** A login the page origin may use, or the denial explaining why not. */
 function loginForOrigin(
   ctx: Ctx,
@@ -89,7 +111,7 @@ function loginForOrigin(
   if (e === undefined) {
     return denied(req.id, 'not_found')
   }
-  return bestRank(req.origin, e.item.urls) === null ? denied(req.id, 'origin_mismatch') : e
+  return loginRank(req.origin, e.item.urls) === null ? denied(req.id, 'origin_mismatch') : e
 }
 
 function isResponse(v: LoginEntry | VaultResponse): v is VaultResponse {
@@ -164,7 +186,7 @@ async function remove(req: Req<'delete'>, ctx: Ctx): Promise<VaultResponse> {
 async function saveLogin(req: Req<'saveLogin'>, ctx: Ctx): Promise<VaultResponse> {
   const existing = ctx.data.entries
     .filter(isLoginEntry)
-    .find((e) => e.item.username === req.username && bestRank(req.origin, e.item.urls) === 0)
+    .find((e) => e.item.username === req.username && loginRank(req.origin, e.item.urls) === 0)
   if (existing !== undefined) {
     await replaceItem(ctx, existing, { ...existing.item, password: req.password })
     return { id: req.id, type: 'saved', uuid: existing.uuid }
@@ -190,7 +212,10 @@ function lookup(req: Req<'match' | 'list' | 'get' | 'audit'>, ctx: Ctx): VaultRe
   switch (req.type) {
     case 'match': {
       const logins = entries.filter(isLoginEntry).map((e) => ({ urls: e.item.urls, login: e }))
-      const ranked = rankMatches(req.origin, logins)
+      const ranked = logins
+        .map((entry) => ({ entry, rank: loginRank(req.origin, entry.urls) }))
+        .filter((r): r is typeof r & { rank: number } => r.rank !== null)
+        .sort((a, b) => a.rank - b.rank)
       return { id: req.id, type: 'matches', entries: ranked.map((r) => toMatch(r.entry.login)) }
     }
     case 'list':

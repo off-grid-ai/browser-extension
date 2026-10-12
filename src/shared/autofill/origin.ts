@@ -1,24 +1,8 @@
-// Origin matching for autofill: docs/VAULT_AUTOFILL.md §6, exactly.
-//
-//   Exact origin match                -> offer, rank 0
-//   Same eTLD+1, different subdomain  -> offer, rank 1
-//   Different eTLD+1                  -> never, no override
-//   IP address origin                 -> exact match only
-//   http:// (non-localhost)           -> never
-//
-// eTLD+1 comes from `tldts`, whose Public Suffix List is bundled at build time and never
-// fetched. Private suffixes (github.io, blogspot.com, ...) are ON, so `a.github.io` and
-// `b.github.io` are different owners. String arithmetic (endsWith, last two labels) is
-// exactly the bug this module exists to avoid.
-//
-// This is the extension's copy, a UI convenience. The desktop re-checks on `reveal` and is
-// the authority.
+// URL safety and same-site checks for autofill. Desktop owns credential matching.
 
 import { getDomain, parse } from 'tldts'
 
 const PSL_OPTIONS = { allowPrivateDomains: true } as const
-
-export type MatchRank = 0 | 1
 
 interface ParsedOrigin {
   readonly origin: string
@@ -26,7 +10,6 @@ interface ParsedOrigin {
   readonly hostname: string
   /** Registrable domain (eTLD+1), or null for IPs, localhost and bare public suffixes. */
   readonly site: string | null
-  readonly isIp: boolean
 }
 
 /** True for localhost, *.localhost, 127.0.0.0/8 and [::1]. */
@@ -60,18 +43,8 @@ export function parseOrigin(raw: string): ParsedOrigin | null {
     origin: u.origin,
     protocol: u.protocol,
     hostname: u.hostname,
-    site: isIp ? null : getDomain(u.hostname, PSL_OPTIONS),
-    isIp
+    site: isIp ? null : getDomain(u.hostname, PSL_OPTIONS)
   }
-}
-
-/** Stored entry URLs may lack a scheme ("example.com/login"). Assume https for those. */
-function parseEntryUrl(raw: string): ParsedOrigin | null {
-  const trimmed = raw.trim()
-  if (trimmed === '') {
-    return null
-  }
-  return parseOrigin(/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
 }
 
 /**
@@ -97,67 +70,6 @@ export function isSameSite(a: string, b: string): boolean {
     return true
   }
   return pa.site !== null && pa.site === pb.site
-}
-
-/** Rank one stored URL against the page. Null = never offer. */
-export function matchRank(pageUrl: string, entryUrl: string): MatchRank | null {
-  if (!isFillableUrl(pageUrl)) {
-    return null
-  }
-  const page = parseOrigin(pageUrl)
-  const entry = parseEntryUrl(entryUrl)
-  if (page === null || entry === null) {
-    return null
-  }
-  if (page.origin === entry.origin) {
-    return 0
-  }
-  if (page.isIp || entry.isIp || page.site === null) {
-    return null
-  }
-  return page.site === entry.site ? 1 : null
-}
-
-export interface HasUrls {
-  readonly urls: readonly string[]
-}
-
-export interface RankedMatch<T> {
-  readonly entry: T
-  readonly rank: MatchRank
-}
-
-/** Best rank across an entry's URLs, or null if none match. */
-export function bestRank(pageUrl: string, urls: readonly string[]): MatchRank | null {
-  let best: MatchRank | null = null
-  for (const u of urls) {
-    const r = matchRank(pageUrl, u)
-    if (r === 0) {
-      return 0
-    }
-    if (r !== null) {
-      best = r
-    }
-  }
-  return best
-}
-
-/**
- * Entries that may be offered on `pageUrl`, exact-origin matches first. Stable within a
- * rank, so the caller's order (e.g. most recently used) survives.
- */
-export function rankMatches<T extends HasUrls>(
-  pageUrl: string,
-  entries: readonly T[]
-): RankedMatch<T>[] {
-  const out: RankedMatch<T>[] = []
-  for (const entry of entries) {
-    const rank = bestRank(pageUrl, entry.urls)
-    if (rank !== null) {
-      out.push({ entry, rank })
-    }
-  }
-  return out.sort((a, b) => a.rank - b.rank)
 }
 
 /** Canonical origin string for a page, for `match`/`reveal` frames. Null if unfillable. */

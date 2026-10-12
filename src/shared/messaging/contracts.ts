@@ -13,7 +13,6 @@ import type { ClassifiedError } from '../gateway/errors'
 import type { GatewayResult } from '../gateway/call'
 import type { ModelInventory } from '../gateway/models'
 import { isAudioDataUrl, MAX_SPEECH_CHARS, MODEL_TABS, type CatalogKind } from '../capabilities'
-import { parseToolCall, type AgentAction } from '../agent/tools'
 import { parseRequest as parseVaultRequest, type VaultRequest } from '../vault/protocol'
 import { parseItem } from '../vault/items'
 import { parseLibraryChange, type LibraryChange } from '../desktop/chat-sync'
@@ -64,8 +63,6 @@ export type Request =
   // Settings.
   | { readonly type: 'voices' }
   // Agent hands, worker -> content script only.
-  | { readonly type: 'agent.snapshot' }
-  | { readonly type: 'agent.act'; readonly action: AgentAction }
   /** The run is over: the agent's pointer leaves the page. */
   | { readonly type: 'agent.end' }
   /** A page loaded in a tab a run is working in: the working bar shows again. */
@@ -125,7 +122,7 @@ export type Request =
   | { readonly type: 'speak'; readonly text: string; readonly voice?: string }
 
 /** The requests that act on an element, which the agent's pointer goes to first. */
-export type ContentPointerRequest = Extract<Request, { type: 'agent.act' | 'page.call' }>
+export type ContentPointerRequest = Extract<Request, { type: 'page.call' }>
 
 /** Result of a `pageText` request. */
 export type PageTextResult =
@@ -159,7 +156,6 @@ const BARE_TYPES = new Set([
   'capture',
   'models.inventory',
   'voices',
-  'agent.snapshot',
   'agent.end',
   'agent.show',
   'vault.site',
@@ -194,7 +190,7 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       : null
   },
 
-  // script never acts on an action the worker would have refused.
+  // Only supported in-page tools with object arguments reach the content script.
   'page.call': (p) =>
     (IN_PAGE_TOOLS as readonly unknown[]).includes(p.tool) &&
     typeof p.args === 'object' &&
@@ -202,14 +198,6 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     !Array.isArray(p.args)
       ? { type: 'page.call', tool: p.tool as InPageTool, args: p.args as Record<string, unknown> }
       : null,
-  'agent.act': (p) => {
-    const action = p.action as { tool?: unknown } | null
-    if (typeof action !== 'object' || action === null) {
-      return null
-    }
-    const parsed = parseToolCall(action.tool, action)
-    return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
-  },
   'chats.page': (p) => {
     const params =
       typeof p.params === 'object' && p.params !== null

@@ -330,15 +330,4 @@ describe('performAction', () => {
     page('<button>B</button>')
     expect(performAction(document, { tool: 'click', id: 9 }).message).toMatch(/read_page/)
   })
-
-  it('scrolls the view', () => {
-    const scrollBy = vi.fn()
-    window.scrollBy = scrollBy as unknown as typeof window.scrollBy
-    expect(performAction(document, { tool: 'scroll', direction: 'down' }).ok).toBe(true)
-    expect(scrollBy).toHaveBeenCalled()
-  })
-
-  it('leaves navigation to the worker', () => {
-    expect(performAction(document, { tool: 'go_back' }).ok).toBe(false)
-  })
 })

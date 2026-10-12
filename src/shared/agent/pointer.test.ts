@@ -23,18 +23,6 @@ beforeEach(() => {
 const idOf = (el: Element | null) => Number(el?.getAttribute(ID_ATTR))
 
 describe('pointerTarget', () => {
-  it("goes to the element the panel's agent clicks or types into", () => {
-    const button = document.querySelector('button')
-    const input = document.querySelector('input')
-    const click: PointedRequest = { type: 'agent.act', action: { tool: 'click', id: idOf(button) } }
-    const type: PointedRequest = {
-      type: 'agent.act',
-      action: { tool: 'type', id: idOf(input), text: 'boots', submit: false }
-    }
-    expect(pointerTarget(document, click)).toBe(button)
-    expect(pointerTarget(document, type)).toBe(input)
-  })
-
   it("goes to the element the desktop's web task names by ref", () => {
     const button = document.querySelector('button')
     const req: PointedRequest = {
@@ -46,10 +34,6 @@ describe('pointerTarget', () => {
   })
 
   it('stays put for steps that act on no element, or on a stale one', () => {
-    const scroll: PointedRequest = {
-      type: 'agent.act',
-      action: { tool: 'scroll', direction: 'down' }
-    }
     const key: PointedRequest = {
       type: 'page.call',
       tool: 'browser_press_key',
@@ -61,7 +45,7 @@ describe('pointerTarget', () => {
       args: { ref: 'e999' }
     }
     const noRef: PointedRequest = { type: 'page.call', tool: 'browser_click', args: {} }
-    for (const req of [scroll, key, stale, noRef]) {
+    for (const req of [key, stale, noRef]) {
       expect(pointerTarget(document, req)).toBeNull()
     }
   })
@@ -69,7 +53,6 @@ describe('pointerTarget', () => {
 
 describe('pointerPresses', () => {
   it('presses for a click or typing, and only arrives for a hover', () => {
-    expect(pointerPresses({ type: 'agent.act', action: { tool: 'click', id: 1 } })).toBe(true)
     expect(pointerPresses({ type: 'page.call', tool: 'browser_type', args: {} })).toBe(true)
     expect(pointerPresses({ type: 'page.call', tool: 'browser_hover', args: {} })).toBe(false)
   })

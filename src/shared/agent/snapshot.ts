@@ -6,7 +6,6 @@
 // handle secrets, the vault does.
 
 import { extractPage } from '../extract/page-text'
-import type { AgentAction } from './tools'
 import { setInputValue } from '../dom/input'
 import { activate, SKIPPED_SCRIPT_NOTE } from '../dom/activate'
 import {
@@ -254,7 +253,10 @@ function pressEnter(el: HTMLElement) {
   }
 }
 
-type ElementAction = Extract<AgentAction, { id: number }>
+type ElementAction =
+  | { readonly tool: 'click'; readonly id: number }
+  | { readonly tool: 'type'; readonly id: number; readonly text: string; readonly submit: boolean }
+  | { readonly tool: 'select'; readonly id: number; readonly value: string }
 
 /** A rich-text editor (mail and chat composers): contenteditable, not a form field. */
 const isEditable = (el: HTMLElement): boolean =>
@@ -329,15 +331,7 @@ function actOn(el: HTMLElement, action: ElementAction): ActResult {
 }
 
 /** Perform an in-page action. Navigation-level actions are the worker's, not this. */
-export function performAction(doc: Document, action: AgentAction): ActResult {
-  if (action.tool === 'scroll') {
-    const view = doc.defaultView
-    view?.scrollBy?.({ top: (action.direction === 'down' ? 1 : -1) * view.innerHeight * 0.8 })
-    return { ok: true, message: `Scrolled ${action.direction}.` }
-  }
-  if (action.tool !== 'click' && action.tool !== 'type' && action.tool !== 'select') {
-    return { ok: false, message: `${action.tool} is not a page action.` }
-  }
+export function performAction(doc: Document, action: ElementAction): ActResult {
   const el = findById(doc, action.id)
   if (!el) {
     return {

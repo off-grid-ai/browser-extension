@@ -86,7 +86,7 @@ export function aimAt(
   }
 }
 
-/** A request the pointer goes to: an element action, from the panel's agent or the desktop. */
+/** A desktop page request the pointer goes to. */
 export type PointedRequest = ContentPointerRequest
 
 const PAGE_TOOLS_ON_ELEMENTS = new Set([
@@ -98,12 +98,6 @@ const PAGE_TOOLS_ON_ELEMENTS = new Set([
 
 /** The element a request acts on, or null when it acts on none (scroll, a snapshot, a key). */
 export function pointerTarget(doc: Document, req: PointedRequest): HTMLElement | null {
-  if (req.type === 'agent.act') {
-    const a = req.action
-    return a.tool === 'click' || a.tool === 'type' || a.tool === 'select'
-      ? findById(doc, a.id)
-      : null
-  }
   if (!PAGE_TOOLS_ON_ELEMENTS.has(req.tool)) {
     return null
   }
@@ -113,5 +107,5 @@ export function pointerTarget(doc: Document, req: PointedRequest): HTMLElement |
 
 /** Whether the pointer presses there (a pulse), or only arrives (hover). */
 export function pointerPresses(req: PointedRequest): boolean {
-  return req.type === 'agent.act' || req.tool !== 'browser_hover'
+  return req.tool !== 'browser_hover'
 }

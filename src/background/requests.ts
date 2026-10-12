@@ -46,8 +46,6 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   transcribe: (r) => media.transcribe(r.audio),
   // Answers are markdown; strip it here, once, so no caller can forget.
   // Content-script-only requests: the worker never acts on them, whoever sends them.
-  'agent.snapshot': async () => undefined,
-  'agent.act': async () => undefined,
   'agent.end': async () => undefined,
   'agent.show': async () => undefined,
   'page.call': async () => undefined,

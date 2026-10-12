@@ -141,24 +141,14 @@ describe('parseRequest — requests with fields', () => {
     expect(parseRequest(envelope({ type: 'speak', ...fields }))).toBeNull()
   })
 
-  it('accepts agent.snapshot and validated agent actions', () => {
-    expect(parseRequest(envelope({ type: 'agent.snapshot' }))).toEqual({ type: 'agent.snapshot' })
-    expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
-    expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
-    expect(
-      parseRequest(envelope({ type: 'agent.act', action: { tool: 'click', id: 3, x: 1 } }))
-    ).toEqual({
-      type: 'agent.act',
-      action: { tool: 'click', id: 3 }
-    })
+  it.each(['agent.act', 'agent.snapshot'])('rejects removed request %s', (type) => {
+    expect(parseRequest(envelope({ type, action: { tool: 'click', id: 3 } }))).toBeNull()
   })
 
-  it.each([undefined, null, 'click', { tool: 'navigate', url: 'javascript:x' }, { tool: 'rm' }])(
-    'rejects agent action %j',
-    (action) => {
-      expect(parseRequest(envelope({ type: 'agent.act', action }))).toBeNull()
-    }
-  )
+  it('accepts pointer visibility requests', () => {
+    expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
+    expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
+  })
 
   it('accepts a tool probe for a model id', () => {
     expect(parseRequest(envelope({ type: 'tools.probe', model: 'qwen' }))).toEqual({
