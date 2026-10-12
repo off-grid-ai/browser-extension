@@ -14,7 +14,7 @@ import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { newLoginUsername } from '@shared/autofill/fields'
-import { inlineTarget, startInlineVault } from './inline'
+import { inlineTarget, openInlineMenu, startInlineVault } from './inline'
 import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
@@ -57,6 +57,7 @@ const HANDLERS = {
     showPointer()
     return { ok: true }
   },
+  'autofill.choose': () => ({ ok: openInlineMenu() }),
   'autofill.fill': (req: Of<'autofill.fill'>) => {
     const within = req.inField ? inlineTarget() : null
     return fillItem(document, req.item, {

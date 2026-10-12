@@ -74,7 +74,8 @@ async function sendFill(
   )
 }
 
-const prepare = (tabId: number) =>
+/** Load the content script in the tab's top frame; a loaded script ignores the second load. */
+export const prepare = (tabId: number) =>
   browser.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
 
 const readUrl = async (tabId: number) => (await browser.tabs.get(tabId)).url

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isMenuId, MENU, PENDING_PROMPT_TTL_MS, promptFor, readPendingPrompt } from './shortcuts'
+import {
+  isMenuId,
+  MENU,
+  PENDING_PROMPT_TTL_MS,
+  promptFor,
+  readPendingPrompt,
+  shortcutFill
+} from './shortcuts'
 
 describe('MENU', () => {
   it('offers vault fills on fields, questions on selections, summaries on pages', () => {
@@ -64,5 +71,19 @@ describe('isMenuId', () => {
   it('knows its own ids only', () => {
     expect(isMenuId('fill-login')).toBe(true)
     expect(isMenuId('toString')).toBe(false)
+  })
+})
+
+describe('fill-login shortcut', () => {
+  it('fills the only saved login for the site', () => {
+    expect(shortcutFill([{ uuid: 'a' }])).toEqual({ kind: 'fill', uuid: 'a' })
+  })
+
+  it('asks which login to use when the site has more than one', () => {
+    expect(shortcutFill([{ uuid: 'a' }, { uuid: 'b' }])).toEqual({ kind: 'choose' })
+  })
+
+  it('does nothing when the site has no saved login', () => {
+    expect(shortcutFill([])).toEqual({ kind: 'none' })
   })
 })

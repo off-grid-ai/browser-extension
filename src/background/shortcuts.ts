@@ -6,14 +6,17 @@
 // lets the worker open the panel. Fills started here pass isTrusted: true for that reason.
 
 import browser from 'webextension-polyfill'
-import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor } from '@shared/shortcuts'
+import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor, shortcutFill } from '@shared/shortcuts'
+import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import { envelope } from '@shared/messaging/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
 import { desktop } from './desktop'
 import { openPanel } from './panel'
-import { fillFromVault, fillPassword, siteInfo } from './vault'
+import { fillFromVault, fillPassword, prepare, siteInfo } from './vault'
 
-async function fillBestLogin(tabId: number | undefined): Promise<void> {
+async function fillBestLogin(tab: browser.Tabs.Tab | undefined): Promise<void> {
+  const tabId = tab?.id
   if (tabId === undefined) {
     return
   }
@@ -22,10 +25,25 @@ async function fillBestLogin(tabId: number | undefined): Promise<void> {
     return
   }
   const found = await desktop.vault({ id: newRequestId(), type: 'match', origin: site.origin })
-  const best = found.type === 'matches' ? found.entries[0] : undefined
-  if (best) {
-    await fillFromVault(best.uuid, true, tabId)
+  const action = shortcutFill(found.type === 'matches' ? found.entries : [])
+  if (action.kind === 'fill') {
+    await fillFromVault(action.uuid, true, tabId)
+  } else if (action.kind === 'choose') {
+    await chooseLogin(tabId, site.origin, tab?.windowId)
   }
+}
+
+/** More than one login: the in-field menu lists them, else the panel's vault for the site. */
+async function chooseLogin(tabId: number, origin: string, windowId?: number): Promise<void> {
+  await prepare(tabId).catch(() => undefined)
+  const opened = (await browser.tabs
+    .sendMessage(tabId, envelope({ type: 'autofill.choose' }), { frameId: 0 })
+    .catch(() => undefined)) as { payload?: { ok?: boolean } } | undefined
+  if (opened?.payload?.ok) {
+    return
+  }
+  await browser.storage.session.set({ [PANEL_ROUTE_KEY]: vaultRouteFor(origin, Date.now()) })
+  await openPanel(windowId).catch(() => undefined)
 }
 
 async function generateAndFill(tabId: number | undefined): Promise<void> {
@@ -51,7 +69,7 @@ export function registerShortcuts(): void {
     if (command === 'open-panel') {
       void openPanel(tab?.windowId)
     } else if (command === 'fill-login') {
-      void fillBestLogin(tab?.id)
+      void fillBestLogin(tab)
     } else if (command === 'generate-password') {
       void generateAndFill(tab?.id)
     }
@@ -75,7 +93,7 @@ export function registerShortcuts(): void {
       return
     }
     if (id === 'fill-login') {
-      void fillBestLogin(tab?.id)
+      void fillBestLogin(tab)
       return
     }
     if (id === 'generate-password') {

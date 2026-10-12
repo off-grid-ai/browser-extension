@@ -147,6 +147,9 @@ describe('parseRequest — requests with fields', () => {
   it('accepts pointer visibility requests', () => {
     expect(parseRequest(envelope({ type: 'agent.end' }))).toEqual({ type: 'agent.end' })
     expect(parseRequest(envelope({ type: 'agent.show' }))).toEqual({ type: 'agent.show' })
+    expect(parseRequest(envelope({ type: 'autofill.choose' }))).toEqual({
+      type: 'autofill.choose'
+    })
   })
 
   it('accepts a tool probe for a model id', () => {

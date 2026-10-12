@@ -67,6 +67,8 @@ export type Request =
   | { readonly type: 'agent.end' }
   /** A page loaded in a tab a run is working in: the working bar shows again. */
   | { readonly type: 'agent.show' }
+  /** The fill shortcut found more than one login: open the in-field account menu. */
+  | { readonly type: 'autofill.choose' }
   /** A desktop web task's in-page Playwright tool (Firefox), worker -> content script only. */
   | {
       readonly type: 'page.call'
@@ -158,6 +160,7 @@ const BARE_TYPES = new Set([
   'voices',
   'agent.end',
   'agent.show',
+  'autofill.choose',
   'vault.site',
   'desktop.state',
   'desktop.pair',
