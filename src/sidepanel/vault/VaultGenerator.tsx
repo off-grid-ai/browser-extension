@@ -5,10 +5,11 @@ import { useEffect, useId, useState, type MouseEvent } from 'react'
 import { ArrowClockwise, Copy } from '@phosphor-icons/react'
 import type { FillResult } from '@shared/messaging/contracts'
 import {
-  DEFAULT_PASSPHRASE,
   DEFAULT_RANDOM,
   MAX_LENGTH,
+  MAX_WORDS,
   MIN_LENGTH,
+  specFor,
   type GeneratorSpec
 } from '@shared/vault/generator-options'
 import { IconButton } from '../IconButton'
@@ -25,22 +26,6 @@ const MODES: readonly { id: Mode; label: string }[] = [
   { id: 'pronounceable', label: 'Say it' },
   { id: 'passphrase', label: 'Passphrase' }
 ]
-
-function specFor(mode: Mode, length: number, flags: Record<string, boolean>): GeneratorSpec {
-  if (mode === 'passphrase') {
-    return {
-      mode,
-      ...DEFAULT_PASSPHRASE,
-      words: Math.max(3, Math.round(length / 5)),
-      capitalize: flags.upper ?? false,
-      includeNumber: flags.digits ?? false
-    }
-  }
-  if (mode === 'pronounceable') {
-    return { mode, length, upper: flags.upper ?? true, lower: true }
-  }
-  return { mode, ...DEFAULT_RANDOM, length, ...flags }
-}
 
 export function VaultGenerator(props: { readonly onBack: () => void }) {
   const [mode, setMode] = useState<Mode>('random')
@@ -144,7 +129,7 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
           <Slider
             label={mode === 'passphrase' ? 'Words (x5)' : 'Length'}
             min={MIN_LENGTH}
-            max={MAX_LENGTH}
+            max={mode === 'passphrase' ? MAX_WORDS * 5 : MAX_LENGTH}
             step={1}
             value={length}
             onChange={(l) => update({ length: l })}

@@ -237,6 +237,10 @@ describe('item validation (via create)', () => {
     expect(create(item)).toBeNull()
   })
 
+  it('accepts a card Desktop stored without its number', () => {
+    expect(create({ ...card, number: '' })).not.toBeNull()
+  })
+
   it('accepts a card with an empty cvv and no brand', () => {
     const { brand: _b, ...noBrand } = card as { brand: string }
     expect(create({ ...noBrand, cvv: '' })).not.toBeNull()

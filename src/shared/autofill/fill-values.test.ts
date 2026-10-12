@@ -86,10 +86,11 @@ describe('card values', () => {
     expect(valueForRole(card, 'cc-exp-year', { maxLength: 4 })).toBe('2030')
   })
 
-  it('empty cvv and missing brand leave the field alone', () => {
-    const bare: CardItem = { ...card, cvv: '' }
+  it('empty cvv, number and missing brand leave the field alone', () => {
+    const bare: CardItem = { ...card, cvv: '', number: '' }
     delete (bare as { brand?: string }).brand
     expect(valueForRole(bare, 'cc-csc')).toBeNull()
+    expect(valueForRole(bare, 'cc-number')).toBeNull()
     expect(valueForRole(bare, 'cc-type')).toBeNull()
   })
 

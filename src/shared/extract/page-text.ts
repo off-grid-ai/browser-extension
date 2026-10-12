@@ -1,4 +1,10 @@
-import { MAX_PAGE_TEXT_CHARS } from '../bridge/chat'
+import {
+  MAX_PAGE_TEXT_CHARS,
+  MAX_PAGE_TITLE_CHARS,
+  MAX_PAGE_URL_CHARS,
+  parseChatPage,
+  type ChatStart
+} from '../bridge/chat'
 
 // Page → text.
 //
@@ -98,4 +104,35 @@ export function extractPage(doc: Document, maxChars = MAX_PAGE_TEXT_CHARS): Extr
   const truncated = normalized.length > maxChars
 
   return { title, url, text, truncated }
+}
+
+/**
+ * The page as chat context, fitted to Desktop's bounds: a long title is cut and a long address
+ * keeps its origin and path. Null for a page Desktop refuses, such as a file: address.
+ */
+export function chatPage(page: {
+  readonly title: string
+  readonly url: string
+  readonly text: string
+}): ChatStart['page'] | null {
+  return (
+    parseChatPage({
+      title: page.title.slice(0, MAX_PAGE_TITLE_CHARS),
+      url: fitUrl(page.url),
+      text: page.text.slice(0, MAX_PAGE_TEXT_CHARS)
+    }) ?? null
+  )
+}
+
+function fitUrl(url: string): string {
+  if (url.length <= MAX_PAGE_URL_CHARS) {
+    return url
+  }
+  try {
+    const { origin, pathname } = new URL(url)
+    const path = `${origin}${pathname}`
+    return path.length <= MAX_PAGE_URL_CHARS ? path : origin
+  } catch {
+    return url
+  }
 }

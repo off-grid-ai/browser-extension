@@ -13,7 +13,7 @@ import { isSameSite, originForRequest } from '@shared/autofill/origin'
 import { envelope, type FillResult } from '@shared/messaging/contracts'
 import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
-import { offerFor, SaveOffers } from '@shared/inline/save-offer'
+import { offerForAnswer, SaveOffers } from '@shared/inline/save-offer'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
@@ -97,11 +97,7 @@ async function holdOffer(
       password: req.password
     })
     .catch(() => null)
-  // Desktop unreachable: vault work pauses, so there is nothing to offer.
-  if (!known) {
-    return null
-  }
-  const offer = offerFor(known.type === 'loginStatus' ? known.status : undefined)
+  const offer = offerForAnswer(known)
   if (offer) {
     offers.hold(frame.tabId, {
       origin: frame.origin,

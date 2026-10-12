@@ -92,7 +92,11 @@ function parseNote(o: Obj, base: Base): NoteItem | null {
 function parseCard(o: Obj, base: Base): CardItem | null {
   const s = requiredStrings(o, ['cardholder', 'number', 'cvv'])
   const brand = optionalString(o, 'brand')
-  if (s === null || brand === null || !CARD_NUMBER.test(s.number) || !CARD_CVV.test(s.cvv)) {
+  if (s === null || brand === null) {
+    return null
+  }
+  // Desktop can store a card without its number.
+  if ((s.number !== '' && !CARD_NUMBER.test(s.number)) || !CARD_CVV.test(s.cvv)) {
     return null
   }
   if (!isInt(o.expMonth, 1, 12) || !isInt(o.expYear, MIN_EXP_YEAR, MAX_EXP_YEAR)) {

@@ -60,6 +60,13 @@ export function capChats<T extends { readonly turns: readonly PersistedTurn[] }>
   return out
 }
 
+/** Where Desktop's window of latest turns starts in its stored transcript. */
+function windowStart(turns: readonly unknown[], turnCount: unknown): number {
+  return Number.isSafeInteger(turnCount) && Number(turnCount) >= turns.length
+    ? Number(turnCount) - turns.length
+    : 0
+}
+
 /**
  * Validate one conversation from an untrusted source (storage, or the sync wire later).
  * Reuses the library's chat validator so there is one rule for what a stored chat is.
@@ -69,9 +76,12 @@ export function parseConversation(raw: unknown): DesktopConversation | null {
     return null
   }
   const origin = (raw as { origin?: unknown }).origin
-  const value = raw as { turns?: unknown }
+  const value = raw as { turns?: unknown; turnCount?: unknown }
   const indexed = Array.isArray(value.turns)
-    ? value.turns.map((turn, desktopTurnIndex) => ({ desktopTurnIndex, ...turn }))
+    ? value.turns.map((turn, i) => ({
+        desktopTurnIndex: windowStart(value.turns as unknown[], value.turnCount) + i,
+        ...turn
+      }))
     : value.turns
   const chat = parseLibrary({ version: 2, chats: [{ ...raw, turns: indexed }] }).chats[0]
   if (chat === undefined || !isConversationOrigin(origin)) {
@@ -109,8 +119,17 @@ function withLocalDetails(
   theirs: readonly PersistedTurn[],
   mine: readonly PersistedTurn[] = []
 ): PersistedTurn[] {
+  // Desktop sends a window of its latest turns, so a turn is found by its Desktop index.
+  // A cached turn without an index can only be matched by position.
+  const byIndex = new Map(
+    mine.flatMap((t) =>
+      t.desktopTurnIndex === undefined ? [] : [[t.desktopTurnIndex, t] as const]
+    )
+  )
   return theirs.map((t, i) => {
-    const own = mine[i]
+    const own =
+      (t.desktopTurnIndex === undefined ? undefined : byIndex.get(t.desktopTurnIndex)) ??
+      (mine[i]?.desktopTurnIndex === undefined ? mine[i] : undefined)
     return own && own.role === t.role && own.content === t.content ? { ...own, ...t } : t
   })
 }
