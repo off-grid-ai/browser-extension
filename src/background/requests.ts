@@ -10,6 +10,7 @@ import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillNewLogin, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
 import { settled } from '@shared/desktop/link'
+import { parseConversation } from '@shared/desktop/merge'
 import { syncBrowserTasks } from './browser-tasks'
 import { changeChats, pullChats, syncOnPairing } from './chats'
 import { capturePage, extractActiveTabText } from './tab-access'
@@ -68,7 +69,11 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
     ),
   'chats.pull': () => pullChats(),
   'chats.page': (r) => desktop.conversationPage(r.params),
-  'chats.read': (r) => findHistoryConversation((params) => desktop.conversationPage(params), r.id),
+  // Validated and numbered like the synced library, so Edit can branch from Desktop's turn.
+  'chats.read': async (r) => {
+    const row = await findHistoryConversation((params) => desktop.conversationPage(params), r.id)
+    return row && parseConversation(row)
+  },
   'chats.change': (r) => changeChats(r.change),
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),

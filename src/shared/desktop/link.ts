@@ -76,6 +76,8 @@ export interface DesktopConversation {
   /** The device the conversation started on. Fixed for its lifetime. */
   readonly origin: ConversationOrigin
   readonly turns: readonly PersistedTurn[]
+  /** Desktop's count of every stored turn. `turns` is its latest window. */
+  readonly turnCount?: number
 }
 
 export interface DesktopLink {

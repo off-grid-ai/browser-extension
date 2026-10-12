@@ -73,6 +73,38 @@ describe('mergeLibrary', () => {
     }
   })
 
+  it("numbers a window of Desktop's latest turns from its stored turn count", () => {
+    const { library } = mergeLibrary(EMPTY_LIBRARY, [remote('long', 20, { turnCount: 50 })])
+    expect(library.chats[0]?.turns.map((t) => t.desktopTurnIndex)).toEqual([48, 49])
+  })
+
+  it("keeps a long chat's browser-only details on the same Desktop turn", () => {
+    const local: StoredChat = {
+      ...chat('long', 10),
+      turns: [
+        { role: 'user', content: 'older', desktopTurnIndex: 47 },
+        { role: 'user', content: 'q', desktopTurnIndex: 48 },
+        { role: 'assistant', content: 'a', reasoning: 'thought', desktopTurnIndex: 49 }
+      ]
+    }
+    const { library } = mergeLibrary(lib(local), [remote('long', 20, { turnCount: 50 })])
+    expect(library.chats[0]?.turns).toEqual([
+      { role: 'user', content: 'q', desktopTurnIndex: 48 },
+      { role: 'assistant', content: 'a', reasoning: 'thought', desktopTurnIndex: 49 }
+    ])
+  })
+
+  it('numbers from the start when Desktop sends no usable turn count', () => {
+    const { library } = mergeLibrary(EMPTY_LIBRARY, [
+      remote('a', 20),
+      remote('b', 20, { turnCount: 1 })
+    ])
+    expect(library.chats.map((c) => c.turns.map((t) => t.desktopTurnIndex))).toEqual([
+      [0, 1],
+      [0, 1]
+    ])
+  })
+
   it('drops malformed remote conversations', () => {
     const bad = [
       remote('a', 1, { origin: 'fax' as never }),
