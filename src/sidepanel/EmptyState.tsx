@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Translate
 } from '@phosphor-icons/react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SiteAccess } from './useSiteAccess'
 import { Mark } from '@/ui/Mark'
 
@@ -57,9 +57,16 @@ export const STARTERS: readonly Starter[] = [
 
 export function EmptyState(props: {
   readonly disabled: boolean
-  readonly onStarter: (starter: Starter) => void
+  /** Settles once the turn is sent, or refused. */
+  readonly onStarter: (starter: Starter) => Promise<unknown>
   readonly access: SiteAccess
 }) {
+  // Reading the page takes a moment; the starters wait for it, so one click is one question.
+  const [starting, setStarting] = useState(false)
+  const start = (starter: Starter) => {
+    setStarting(true)
+    void props.onStarter(starter).finally(() => setStarting(false))
+  }
   return (
     <div className="flex h-full flex-col justify-end gap-5 pb-1">
       <div className="og-rise flex flex-col items-start gap-3 px-1">
@@ -82,8 +89,8 @@ export function EmptyState(props: {
           <button
             key={starter.label}
             type="button"
-            disabled={props.disabled}
-            onClick={() => props.onStarter(starter)}
+            disabled={props.disabled || starting}
+            onClick={() => start(starter)}
             className="og-lift og-press group flex flex-col items-start gap-2.5 rounded-md border border-border-light bg-surface/40 p-3 text-left hover:border-text-disabled hover:bg-surface disabled:opacity-40"
           >
             <span className="grid h-7 w-7 place-items-center rounded-md bg-surface-light text-text-muted transition-colors group-hover:text-primary">

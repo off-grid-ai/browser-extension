@@ -118,7 +118,7 @@ function ChatPanel() {
   }, [chat, speech, setNotice])
 
   const onStarter = useCallback(
-    (starter: Starter) => void submit({ text: starter.prompt, withPage: starter.usesPage }),
+    (starter: Starter) => submit({ text: starter.prompt, withPage: starter.usesPage }),
     [submit]
   )
 
