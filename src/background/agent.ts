@@ -119,7 +119,7 @@ export async function runDesktopChat(
         branch: command.branch,
         branchFrom: command.branchFrom,
         ...(command.history === undefined ? {} : { history: [...command.history] }),
-        pageText: command.pageText,
+        page: command.page,
         imageDataUrl: command.imageDataUrl,
         ...(tabId === undefined ? {} : { tabId })
       })

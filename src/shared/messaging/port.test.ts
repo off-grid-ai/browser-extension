@@ -14,6 +14,8 @@ const portFrame = <T>(frame: T) => wrap(frame, 'test-run')
 const start = (over: Record<string, unknown> = {}) =>
   portFrame({ type: 'start', prompt: 'summarize', model: 'qwen3', ...over })
 
+const page = { title: 'Article', url: 'https://example.com', text: 'article body' }
+
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='
 
 describe('parseCommand', () => {
@@ -44,22 +46,24 @@ describe('parseCommand', () => {
   })
 
   it('carries page text when present', () => {
-    const cmd = parseCommand(start({ pageText: 'article body' }))
-    expect(cmd).toMatchObject({ pageText: 'article body' })
+    const cmd = parseCommand(start({ page }))
+    expect(cmd).toMatchObject({ page })
   })
 
   it('omits absent optional fields rather than setting them to undefined', () => {
     // exactOptionalPropertyTypes is on; an explicit `undefined` would not satisfy it, and
     // JSON.stringify of the request body would differ.
     const cmd = parseCommand(start())
-    expect('pageText' in (cmd as object)).toBe(false)
+    expect('page' in (cmd as object)).toBe(false)
     expect('imageDataUrl' in (cmd as object)).toBe(false)
   })
 
-  it('accepts an empty-string pageText, which is different from absent', () => {
+  it('accepts an empty page text, which is different from absent', () => {
     // A page that genuinely extracted to nothing is a real state the UI reports; it must
     // not be conflated with "the user did not enable page context".
-    expect(parseCommand(start({ pageText: '' }))).toMatchObject({ pageText: '' })
+    expect(parseCommand(start({ page: { ...page, text: '' } }))).toMatchObject({
+      page: { ...page, text: '' }
+    })
   })
 
   it.each([
@@ -68,7 +72,7 @@ describe('parseCommand', () => {
     ['a non-string prompt', { prompt: 42 }],
     ['a missing model', { model: undefined }],
     ['an empty model', { model: '' }],
-    ['a non-string pageText', { pageText: 99 }]
+    ['an invalid page', { page: 99 }]
   ])('rejects %s', (_label, over) => {
     expect(parseCommand(start(over))).toBeNull()
   })

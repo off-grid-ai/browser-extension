@@ -10,7 +10,7 @@ import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent 
 import { eventErrorCopy } from '../desktop/desktop-errors'
 import { suggestionForDisplay } from '../suggestion'
 import type { GenerationMetrics } from '../chat/generation-metrics'
-import { MAX_BRANCH_FROM } from '../bridge/chat'
+import { MAX_BRANCH_FROM, parseChatPage, type ChatStart } from '../bridge/chat'
 import { doneEvent } from './port-metrics'
 import { MESSAGE_SOURCE } from './contracts'
 
@@ -36,7 +36,7 @@ export type ChatCommand =
       /** Initial history for a new Desktop conversation only. */
       readonly history?: readonly HistoryTurn[]
       /** Extracted text of the current tab, when the user enabled page context. */
-      readonly pageText?: string
+      readonly page?: NonNullable<ChatStart['page']>
       /** A screenshot data URI, when the user attached one. */
       readonly imageDataUrl?: string
       /** 'image' generates a picture from the prompt instead of a chat reply. */
@@ -167,7 +167,7 @@ function parseStart(frame: Record<string, unknown>): ChatCommand | null {
     ...branchField(frame),
     model: frame.model,
     ...(history === undefined ? {} : { history }),
-    ...(frame.pageText === undefined ? {} : { pageText: frame.pageText as string }),
+    ...(frame.page === undefined ? {} : { page: parseChatPage(frame.page)! }),
     ...(frame.imageDataUrl === undefined ? {} : { imageDataUrl: frame.imageDataUrl as string }),
     ...(frame.mode === 'image' || frame.mode === 'agent' ? { mode: frame.mode } : {}),
     ...(frame.tabId === undefined ? {} : { tabId: frame.tabId as number })
@@ -186,7 +186,7 @@ function optionalFieldsValid(frame: Record<string, unknown>): boolean {
   ) {
     return false
   }
-  if (frame.pageText !== undefined && typeof frame.pageText !== 'string') {
+  if (parseChatPage(frame.page) === null) {
     return false
   }
   // Validated against a strict allowlist rather than a `startsWith('data:image')` check.

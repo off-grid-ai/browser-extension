@@ -196,7 +196,7 @@ export function createChatExecutor(options: DesktopChatOptions) {
     let result: Result = { content: '', terminal: { type: 'done' } }
     emit({
       type: 'accepted',
-      usedPageText: !!run.input.pageText,
+      usedPageText: !!run.input.page?.text,
       usedImage: !!run.input.imageDataUrl && (options.hasVision?.() ?? true)
     })
     try {

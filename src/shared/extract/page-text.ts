@@ -1,3 +1,5 @@
+import { MAX_PAGE_TEXT_CHARS } from '../bridge/chat'
+
 // Page → text.
 //
 // Takes a Document and returns readable text. Pure in the sense that matters here: it
@@ -62,36 +64,6 @@ export function normalizeWhitespace(raw: string): string {
   )
 }
 
-/**
- * Cut text to a character budget on a boundary, never mid-word.
- *
- * Character budget rather than tokens: a real tokenizer is a large dependency for a
- * guardrail whose only job is to keep a 200-page document from blowing the context window.
- * ~4 chars/token is the standard approximation and it errs on the safe side.
- */
-export function truncateToBudget(
-  text: string,
-  maxChars: number
-): { text: string; truncated: boolean } {
-  if (maxChars <= 0) {
-    return { text: '', truncated: text.length > 0 }
-  }
-  if (text.length <= maxChars) {
-    return { text, truncated: false }
-  }
-
-  const window = text.slice(0, maxChars)
-  // Prefer a paragraph break, then a sentence end, then a space. Falling back to a hard
-  // cut only when the text has no boundaries at all (minified content, CJK without spaces).
-  const breakAt = Math.max(
-    window.lastIndexOf('\n\n'),
-    window.lastIndexOf('. '),
-    window.lastIndexOf(' ')
-  )
-  const cut = breakAt > maxChars * 0.5 ? breakAt : maxChars
-  return { text: window.slice(0, cut).trim(), truncated: true }
-}
-
 /** Pick the element most likely to hold the article, falling back to the body. */
 export function pickContentRoot(doc: Document): Element | null {
   for (const selector of CONTENT_SELECTORS) {
@@ -105,13 +77,8 @@ export function pickContentRoot(doc: Document): Element | null {
   return doc.body ?? null
 }
 
-/**
- * Extract readable text from a document.
- *
- * `maxChars` defaults to a conservative budget; the caller can raise it when the user has
- * a long-context model active.
- */
-export function extractPage(doc: Document, maxChars = 24000): ExtractedPage {
+/** Extract readable text, bounded only by the bridge wire limit. */
+export function extractPage(doc: Document, maxChars = MAX_PAGE_TEXT_CHARS): ExtractedPage {
   const root = pickContentRoot(doc)
   const title = (doc.title ?? '').trim()
   const url = doc.location?.href ?? ''
@@ -127,7 +94,8 @@ export function extractPage(doc: Document, maxChars = 24000): ExtractedPage {
   }
 
   const normalized = normalizeWhitespace(clone.textContent ?? '')
-  const { text, truncated } = truncateToBudget(normalized, maxChars)
+  const text = normalized.slice(0, maxChars)
+  const truncated = normalized.length > maxChars
 
   return { title, url, text, truncated }
 }

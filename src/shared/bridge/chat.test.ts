@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_BRANCH_FROM,
+  MAX_PAGE_TEXT_CHARS,
   MAX_HISTORY_TURNS,
   MAX_PROMPT_CHARS,
   MAX_TURN_CHARS,
@@ -24,7 +25,7 @@ describe('Desktop ChatStart parser parity', () => {
       branch: true,
       branchFrom: undefined,
       history: [],
-      pageText: undefined,
+      page: undefined,
       imageDataUrl: undefined,
       tabId: undefined
     })
@@ -67,9 +68,32 @@ describe('Desktop ChatStart parser parity', () => {
     { ...input, history: [{ role: 'system', content: '' }] },
     { ...input, imageDataUrl: 'data:image/svg+xml;base64,AA==' },
     { ...input, tabId: -1 },
-    { ...input, pageText: 'x'.repeat(100001) },
+    {
+      ...input,
+      page: { title: '', url: 'https://example.com', text: 'x'.repeat(MAX_PAGE_TEXT_CHARS + 1) }
+    },
     { ...input, extra: 'x'.repeat(2800001) }
   ])('rejects invalid input', (value) => {
     expect(parseChatStart(value)).toBeNull()
   })
+})
+
+it('accepts the Desktop page contract and rejects invalid identity or extra fields', () => {
+  const page = {
+    title: 'x'.repeat(500),
+    url: 'https://example.com',
+    text: 'x'.repeat(MAX_PAGE_TEXT_CHARS)
+  }
+  expect(parseChatStart({ ...input, page })?.page).toEqual(page)
+  for (const invalid of [
+    { ...page, title: 'x'.repeat(501) },
+    { ...page, url: 'https://example.com/' + 'x'.repeat(2000) },
+    { ...page, url: 'file:///tmp/page' },
+    { ...page, url: 'invalid' },
+    { ...page, extra: true },
+    { title: '', url: page.url },
+    Object.assign(Object.create({ inherited: true }), page)
+  ]) {
+    expect(parseChatStart({ ...input, page: invalid })).toBeNull()
+  }
 })

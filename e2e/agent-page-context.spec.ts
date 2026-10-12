@@ -24,9 +24,10 @@ test('Agent sends the current page identity and text to Desktop', async () => {
     const request = gateway.desktop.chatRequests[0]!
     expect(request.mode).toBe('agent')
     expect(request.tabId).toBeGreaterThan(0)
-    expect(request.pageText).toContain(`Title: ${await page.title()}`)
-    expect(request.pageText).toContain(`URL: ${url}`)
-    expect(request.pageText).toContain(await page.locator('h1').innerText())
+    expect(request.page?.title).toBe(await page.title())
+    expect(request.page?.url).toBe(url)
+    expect(request.page?.text).toContain(await page.locator('h1').innerText())
+    expect(request.pageText).toBeUndefined()
     await expect(panel.getByText('Page', { exact: true })).toBeVisible()
   } finally {
     await context.close()

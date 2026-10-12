@@ -3,6 +3,7 @@
 // A shell (excluded from coverage); Desktop owns request shaping.
 
 import { useCallback } from 'react'
+import type { ChatStart } from '@shared/bridge/chat'
 import type { PageTextResult } from '@shared/messaging/contracts'
 import type { ChatMode } from '@shared/messaging/port'
 import { promptTooLong, LONG_PROMPT_COPY } from './chat-request'
@@ -50,11 +51,11 @@ export function useSubmit(
         return false
       }
       onNotice(null)
-      let pageText: string | undefined
+      let page: ChatStart['page']
       if (request.withPage) {
         const result = await rpc<PageTextResult>({ type: 'pageText' })
         if (result?.ok) {
-          pageText = `Title: ${result.title}\nURL: ${result.url}\n\n${result.text}`
+          page = { title: result.title, url: result.url, text: result.text }
         } else if (request.withPage === true) {
           // Say so rather than silently sending a context-free question — the user asked
           // about the page and would otherwise read the answer as being about it. With
@@ -65,7 +66,7 @@ export function useSubmit(
       }
       const options = {
         model: modelId,
-        ...(pageText === undefined ? {} : { pageText }),
+        ...(page === undefined ? {} : { page }),
         ...(request.image === undefined ? {} : { imageDataUrl: request.image }),
         ...(request.mode && request.mode !== 'chat' ? { mode: request.mode } : {})
       }
