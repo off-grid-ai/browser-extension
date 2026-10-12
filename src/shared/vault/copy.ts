@@ -11,8 +11,9 @@ const DENIED_COPY: Record<KnownDeniedReason, string> = {
   origin_mismatch: 'That entry is not for this site, so it was not filled.',
   user_rejected: 'Declined in Off Grid AI Desktop.',
   not_found: 'That entry no longer exists.',
+  // Desktop stores every item kind; it refuses only an item whose fields are not valid.
   unsupported_kind:
-    'Desktop saves logins with at most one website and secure notes. Remove folders, favorites, extra websites and TOTP secrets, then try again.',
+    'Desktop could not save this item. Check that its required fields are filled in, then try again.',
   pro_required: 'The vault is part of Off Grid AI Pro.',
   desktop_unavailable: 'Open Off Grid AI Desktop to use your vault.',
   vault_unavailable: 'Update Off Grid AI Desktop to use your vault here.',

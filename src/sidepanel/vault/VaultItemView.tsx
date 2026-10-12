@@ -4,6 +4,7 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { Copy, Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
 import {
+  TOGGLE_ON,
   applyField,
   emptyItem,
   FIELDS,
@@ -15,7 +16,7 @@ import { DEFAULT_SPEC } from '@shared/vault/generator-options'
 import type { Strength } from '@shared/vault/types'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
-import { Screen, Spinner } from '../ui'
+import { Row, Screen, Spinner, Toggle } from '../ui'
 import { refusalText } from '@shared/vault/copy'
 import { vaultCall } from './useVault'
 
@@ -164,6 +165,14 @@ function EditField(props: {
   const set = (text: string) => props.onChange(applyField(item, spec.key, text))
   const input =
     'w-full rounded-md border border-border-light bg-background px-2 py-1.5 text-h3 text-text placeholder:text-text-disabled focus:border-primary focus:outline-none'
+  if (spec.toggle) {
+    const on = value === TOGGLE_ON
+    return (
+      <Row label={spec.label}>
+        <Toggle label={spec.label} checked={on} onChange={(v) => set(v ? TOGGLE_ON : '')} />
+      </Row>
+    )
+  }
   return (
     <label className="flex flex-col gap-1 py-1.5">
       <span className="text-label uppercase tracking-wider text-text-muted">{spec.label}</span>
@@ -310,7 +319,7 @@ function ItemBody(props: {
       {FIELDS[props.item.kind].map((spec) =>
         props.editing ? (
           <EditField key={spec.key} spec={spec} item={props.item} onChange={props.onChange} />
-        ) : (
+        ) : spec.toggle ? null : (
           <ViewField key={spec.key} spec={spec} value={fieldText(props.item, spec.key)} />
         )
       )}

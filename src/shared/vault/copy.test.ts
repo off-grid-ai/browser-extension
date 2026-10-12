@@ -10,18 +10,18 @@ describe('refusalText', () => {
     expect(text).not.toMatch(/[—!‘’“”]/)
   })
 
-  it('points export to Desktop and explains the supported item fields', () => {
+  it('points export to Desktop and explains an item Desktop refused', () => {
     expect(refusalText({ id: 'a', type: 'denied', reason: 'export_in_desktop' }, 'x')).toBe(
       'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
     )
     expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toBe(
-      'Desktop saves logins with at most one website and secure notes. Remove folders, favorites, extra websites and TOTP secrets, then try again.'
+      'Desktop could not save this item. Check that its required fields are filled in, then try again.'
     )
   })
 
   it('words a known refusal', () => {
     expect(refusalText({ id: 'a', type: 'denied', reason: 'unsupported_kind' }, 'x')).toMatch(
-      /Desktop saves logins with at most one website and secure notes/
+      /Desktop could not save this item/
     )
     expect(refusalText({ id: 'a', type: 'denied', reason: 'origin_mismatch' }, 'x')).toBe(
       'That entry is not for this site, so it was not filled.'

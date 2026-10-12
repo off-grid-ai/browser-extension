@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ENTRY_KINDS } from './types'
-import { applyField, emptyItem, FIELDS, fieldText, readyToSave } from './edit'
+import { applyField, emptyItem, FIELDS, fieldText, readyToSave, TOGGLE_ON } from './edit'
 
 describe('FIELDS', () => {
   it('describes every kind, with a name field first', () => {
@@ -17,17 +17,25 @@ describe('FIELDS', () => {
     expect(FIELDS.card.find((f) => f.key === 'cvv')?.secret).toBe(true)
   })
 
-  it('offers only what the desktop vault stores: no authenticator key, folder', () => {
-    const keys = Object.values(FIELDS).flatMap((fields) => fields.map((f) => f.key))
-    expect(keys).not.toContain('totpSecret')
-    expect(keys).not.toContain('folder')
-    expect(FIELDS.login.map((f) => f.key)).toEqual([
-      'title',
-      'urls',
-      'username',
-      'password',
-      'notes'
-    ])
+  it('offers every field the desktop vault stores', () => {
+    for (const kind of ENTRY_KINDS) {
+      const keys = FIELDS[kind].map((f) => f.key)
+      expect(keys).toContain('folder')
+      expect(keys).toContain('favorite')
+    }
+    expect(FIELDS.login.find((f) => f.key === 'totpSecret')?.secret).toBe(true)
+  })
+})
+
+describe('favorite', () => {
+  it('turns on and off from the toggle, and shows only when on', () => {
+    const login = emptyItem('login')
+    const starred = applyField(login, 'favorite', TOGGLE_ON)
+    expect(starred).toMatchObject({ favorite: true })
+    expect(fieldText(starred, 'favorite')).toBe(TOGGLE_ON)
+    const cleared = applyField(starred, 'favorite', '')
+    expect(cleared).not.toHaveProperty('favorite')
+    expect(fieldText(cleared, 'favorite')).toBe('')
   })
 })
 
@@ -84,6 +92,24 @@ describe('readyToSave', () => {
     item = applyField(item, 'urls', 'https://demo.test')
     item = applyField(item, 'password', 'pw')
     expect(readyToSave(item).ok).toBe(true)
+  })
+
+  it('keeps folder, favorite, one-time code secret and every website on save', () => {
+    let item = applyField(emptyItem('login'), 'title', 'Demo')
+    item = applyField(item, 'urls', 'https://demo.test, https://app.demo.test')
+    item = applyField(item, 'password', 'Demo-Password-1')
+    item = applyField(item, 'totpSecret', 'JBSWY3DPEHPK3PXP')
+    item = applyField(item, 'folder', 'Work/Email')
+    item = applyField(item, 'favorite', TOGGLE_ON)
+    expect(readyToSave(item)).toMatchObject({
+      ok: true,
+      item: {
+        urls: ['https://demo.test', 'https://app.demo.test'],
+        totpSecret: 'JBSWY3DPEHPK3PXP',
+        folder: 'Work/Email',
+        favorite: true
+      }
+    })
   })
 
   it('explains an invalid card', () => {
