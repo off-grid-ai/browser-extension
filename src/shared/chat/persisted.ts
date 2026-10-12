@@ -13,7 +13,7 @@
  * The v1 single-conversation key. Read once by the library store to migrate an existing
  * conversation into the v2 library (shared/chat/library.ts), then removed.
  */
-import type { GenerationMetrics } from '../gateway/sse'
+import type { GenerationMetrics } from '../chat/generation-metrics'
 import { parseTaskView, type TaskView } from '../agent/task-view'
 
 export const CONVERSATION_KEY = 'offgrid.conversation.v1'

@@ -1,7 +1,7 @@
 // Synthetic Desktop execution for browser tests. The browser uses sealed chat RPC;
 // this fixture owns history, model requests and run lifetime, including detached observers.
 import { parseTaskView } from '../../src/shared/agent/task-view'
-import { GatewayClient } from '../../src/shared/gateway/client'
+import { ChatClient } from '../../integration-tests/fixtures/gateway/chat-client'
 import { fetchTransport } from '../../src/shared/gateway/fetch-transport'
 import { generateImage } from './image-client'
 import { SettingsClient } from '../../src/shared/gateway/settings'
@@ -11,7 +11,7 @@ import type { DesktopConversation } from '../../src/shared/desktop/link'
 import type { StubChats } from '../../integration-tests/fixtures/desktop/stub-chats'
 import type { ChatEvent } from '../../src/shared/messaging/port'
 import { doneEvent } from '../../src/shared/messaging/port-metrics'
-import type { GenerationMetrics } from '../../src/shared/gateway/sse'
+import type { GenerationMetrics } from '../../src/shared/chat/generation-metrics'
 import type { ScriptedWebTask } from './desktop-web-task'
 
 export interface Run {
@@ -43,7 +43,7 @@ interface Result {
 type Emit = (event: ChatEvent | { type: 'taskLink'; taskId: string }) => void
 
 export function createChatExecutor(options: DesktopChatOptions) {
-  const client = new GatewayClient(fetchTransport, options.url)
+  const client = new ChatClient(fetchTransport, options.url)
   async function model(run: Run, emit: Emit): Promise<Result> {
     const result: Result = { content: '', terminal: { type: 'done' } }
     let metrics: GenerationMetrics | undefined

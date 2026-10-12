@@ -9,7 +9,7 @@
 import { parseTaskCommand, TASK_EVENT_PARSERS, type TaskCommand, type TaskEvent } from './port-task'
 import { eventErrorCopy } from '../desktop/desktop-errors'
 import { cleanSuggestion } from '../agent/next-action'
-import type { GenerationMetrics } from '../gateway/sse'
+import type { GenerationMetrics } from '../chat/generation-metrics'
 import { MAX_BRANCH_FROM } from '../bridge/chat'
 import { doneEvent } from './port-metrics'
 import { MESSAGE_SOURCE } from './contracts'

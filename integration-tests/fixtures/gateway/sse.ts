@@ -17,13 +17,7 @@ export interface StreamDelta {
   readonly metrics?: GenerationMetrics
 }
 
-/** The desktop's "Generation details": what a finished answer cost. All optional. */
-export interface GenerationMetrics {
-  readonly model?: string
-  readonly promptTokens?: number
-  readonly completionTokens?: number
-  readonly tokensPerSecond?: number
-}
+import type { GenerationMetrics } from '../../../src/shared/chat/generation-metrics'
 
 const count = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined

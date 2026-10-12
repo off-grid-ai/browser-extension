@@ -1,4 +1,4 @@
-import type { GenerationMetrics } from '../gateway/sse'
+import type { GenerationMetrics } from '../chat/generation-metrics'
 
 export function doneEvent(raw: unknown): { type: 'done'; metrics?: GenerationMetrics } {
   const metrics =
