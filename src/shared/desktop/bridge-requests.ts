@@ -56,6 +56,10 @@ export function bridgeRequests(
           : { id: request.id, type: 'error', message }
       }
     },
+    conversationPage: (params) =>
+      rpc(params.query === undefined ? 'conversations.list' : 'conversations.search', {
+        ...params
+      }),
     listConversations: () =>
       guard([] as DesktopConversation[], async () => {
         const list = await rpc('conversations.list')

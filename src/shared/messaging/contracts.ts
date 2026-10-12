@@ -1,3 +1,4 @@
+import { parseHistoryParams, type HistoryParams } from '../chat/history'
 // The typed runtime-message contract between the three MV3 contexts.
 //
 // This exists because `runtime.sendMessage` is untyped `any` on both ends, and the content
@@ -98,6 +99,8 @@ export type Request =
     }
   /** Pull the desktop's conversations and merge them into the local library. */
   | { readonly type: 'chats.pull' }
+  | { readonly type: 'chats.page'; readonly params: HistoryParams }
+  | { readonly type: 'chats.read'; readonly id: string }
   /** One change to the chat library, applied by the worker to the latest stored library. */
   | { readonly type: 'chats.change'; readonly change: LibraryChange }
   // Vault: any vault protocol request, answered by the desktop link.
@@ -236,6 +239,14 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     const parsed = parseToolCall(action.tool, action)
     return parsed.ok ? { type: 'agent.act', action: parsed.action } : null
   },
+  'chats.page': (p) => {
+    const params =
+      typeof p.params === 'object' && p.params !== null
+        ? parseHistoryParams(p.params as Fields)
+        : null
+    return params ? { type: 'chats.page', params } : null
+  },
+  'chats.read': (p) => (isId(p.id) ? { type: 'chats.read', id: p.id } : null),
   'chats.change': (p) => {
     const change = parseLibraryChange(p.change)
     return change ? { type: 'chats.change', change } : null

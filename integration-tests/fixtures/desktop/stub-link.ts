@@ -130,6 +130,10 @@ export function createStubLink(
     }),
     pair: async () => ({ code: await pair() }),
     vault,
+    conversationPage: async (params) => {
+      await requirePaired()
+      return chats.page(params)
+    },
     listConversations: async (): Promise<DesktopConversation[]> =>
       (await isPaired()) ? chats.list() : [],
     putConversation: async (c) => {

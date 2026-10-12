@@ -1,3 +1,4 @@
+import type { HistoryParams } from '../chat/history'
 import type { BridgeFeatures } from '../bridge/protocol'
 import type { ChatStart, ChatRead } from '../bridge/chat'
 import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
@@ -90,6 +91,7 @@ export interface DesktopLink {
   /** One vault request, answered exactly as src/shared/vault/protocol.ts specifies. */
   vault(request: VaultRequest): Promise<VaultResponse>
   /** Newest first. Empty when not paired. */
+  conversationPage(params: HistoryParams): Promise<unknown>
   listConversations(): Promise<DesktopConversation[]>
   /** Rejects with DesktopLinkError when not paired, the conversation is malformed, or the
    *  desktop refuses an edit to history it has moved on from ('conflict'). */

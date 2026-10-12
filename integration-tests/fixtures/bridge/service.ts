@@ -1,3 +1,5 @@
+import { conversationPage } from '../desktop/conversation-pages'
+import type { DesktopConversation } from '../../../src/shared/desktop/link'
 import { chatHandlers } from './chat-handlers'
 import { type ChatRequest } from '../../../src/shared/bridge/chat'
 // The extension bridge, as pure logic: pairing and the sealed RPC loop. Everything it touches
@@ -161,7 +163,14 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
       deviceName: browser.name,
       features: deps.data.features()
     }),
-    'conversations.list': async () => deps.data.listConversations(),
+    'conversations.list': async (p) => {
+      const rows = (await deps.data.listConversations()) as DesktopConversation[]
+      return Object.keys(p).length ? conversationPage(rows, p) : rows
+    },
+    'conversations.search': async (p) => {
+      if (typeof p.query !== 'string') throw new Error('invalid')
+      return conversationPage((await deps.data.listConversations()) as DesktopConversation[], p)
+    },
     'conversations.put': async (p, browser) => {
       await deps.data.putConversation(p.conversation, browser)
       return true

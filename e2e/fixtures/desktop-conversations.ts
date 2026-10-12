@@ -1,3 +1,4 @@
+import { conversationPage } from '../../integration-tests/fixtures/desktop/conversation-pages'
 // Desktop keeps its transcript independently of the browser's bounded display cache.
 import { parseConversation } from '../../src/shared/desktop/merge'
 import { fromPersisted } from '../../src/shared/chat/persisted'
@@ -14,6 +15,7 @@ export function createDesktopConversations(seed: readonly DesktopConversation[])
           ...row,
           turns: row.turns.map((turn, desktopTurnIndex) => ({ ...turn, desktopTurnIndex }))
         })),
+    page: async (params) => conversationPage([...rows.values()], params),
     put: async (row) => {
       rows.set(row.id, structuredClone(row))
     },

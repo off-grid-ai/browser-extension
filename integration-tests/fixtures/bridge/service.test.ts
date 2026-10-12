@@ -31,7 +31,12 @@ const FREE: BridgeFeatures = {
 const PRO: BridgeFeatures = { pro: true, chats: true, tools: true, connectors: true, vault: true }
 
 async function setup(
-  opts: { approve?: boolean; features?: BridgeFeatures; chat?: BridgeData['chat'] } = {}
+  opts: {
+    approve?: boolean
+    features?: BridgeFeatures
+    chat?: BridgeData['chat']
+    conversations?: unknown[]
+  } = {}
 ) {
   const desk = await generateKeyPair()
   let saved: PairedBrowser[] = []
@@ -43,7 +48,7 @@ async function setup(
     ...(opts.chat ? { chat: opts.chat } : {}),
     features: () => opts.features ?? PRO,
     desktopName: () => 'Off Grid AI Desktop',
-    listConversations: async () => [{ id: 'c1' }],
+    listConversations: async () => opts.conversations ?? [{ id: 'c1' }],
     putConversation: async () => {
       calls.push('put')
     },
@@ -404,5 +409,68 @@ describe('live socket support', () => {
     expect(s.bridge.acceptNonce('device000001', 'n1')).toBe(true)
     expect(s.bridge.acceptNonce('device000001', 'n1')).toBe(false)
     expect(s.bridge.acceptNonce('device000002', 'n1')).toBe(true)
+  })
+})
+
+describe('conversation RPC pages', () => {
+  it('keeps bare lists and returns paged lists and search summaries over sealed RPC', async () => {
+    const conversations = [1, 2, 3].map((n) => ({
+      id: `chat-${n}`,
+      title: `Chat ${n}`,
+      createdAt: 1,
+      updatedAt: n,
+      origin: 'desktop',
+      turns: [{ role: 'user', content: 'Lisbon notes' }]
+    }))
+    const s = await setup({ conversations })
+    await s.pair()
+    expect((await s.call('device000001', 'conversations.list')).body).toMatchObject({
+      ok: true,
+      result: conversations
+    })
+    const first = (await s.call('device000001', 'conversations.list', { limit: 2 })).body as {
+      result: { conversations: unknown[]; nextCursor: string }
+    }
+    expect(first.result.conversations).toEqual([conversations[2], conversations[1]])
+    expect(first.result.nextCursor).toBeTypeOf('string')
+    expect(
+      (
+        await s.call('device000001', 'conversations.list', {
+          limit: 2,
+          cursor: first.result.nextCursor
+        })
+      ).body
+    ).toMatchObject({ ok: true, result: { conversations: [conversations[0]] } })
+    const search = (
+      await s.call('device000001', 'conversations.search', { query: '  LISBON  ', limit: 2 })
+    ).body as { result: { conversations: unknown[]; nextCursor: string } }
+    expect(search.result.conversations[0]).toEqual({
+      id: 'chat-3',
+      title: 'Chat 3',
+      createdAt: 1,
+      updatedAt: 3,
+      origin: 'desktop',
+      snippet: 'Lisbon notes',
+      turnCount: 1
+    })
+    const last = (
+      await s.call('device000001', 'conversations.search', {
+        query: 'LISBON',
+        cursor: search.result.nextCursor
+      })
+    ).body as { result: { conversations: unknown[]; nextCursor?: string } }
+    expect(last.result.conversations).toHaveLength(1)
+    expect(last.result.nextCursor).toBeUndefined()
+    for (const params of [
+      { query: '' },
+      { query: 'x', limit: 51 },
+      { query: 'x'.repeat(501) },
+      {}
+    ]) {
+      expect((await s.call('device000001', 'conversations.search', params)).body).toMatchObject({
+        ok: false,
+        error: 'invalid'
+      })
+    }
   })
 })

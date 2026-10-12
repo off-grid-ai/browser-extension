@@ -187,11 +187,11 @@ export function recencyGroup(updatedAt: number, now: number): RecencyGroup {
 }
 
 /** Chats bucketed the way ChatGPT's sidebar lists them. Empty groups are omitted. */
-export function groupByRecency(
-  chats: readonly StoredChat[],
+export function groupByRecency<T extends { readonly updatedAt: number }>(
+  chats: readonly T[],
   now: number
-): { group: RecencyGroup; chats: StoredChat[] }[] {
-  const out: { group: RecencyGroup; chats: StoredChat[] }[] = []
+): { group: RecencyGroup; chats: T[] }[] {
+  const out: { group: RecencyGroup; chats: T[] }[] = []
   for (const chat of chats) {
     const group = recencyGroup(chat.updatedAt, now)
     const last = out.at(-1)
@@ -202,85 +202,4 @@ export function groupByRecency(
     }
   }
   return out
-}
-
-export interface ChatMatch {
-  readonly id: string
-  readonly title: string
-  readonly updatedAt: number
-  readonly snippet: string
-}
-
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1)
-}
-
-const SNIPPET_CHARS = 240
-
-function snippetAround(content: string, words: readonly string[]): string {
-  const lower = content.toLowerCase()
-  const at = words.map((w) => lower.indexOf(w)).find((i) => i >= 0) ?? 0
-  const start = Math.max(0, at - 60)
-  const text = content
-    .slice(start, start + SNIPPET_CHARS)
-    .replace(/\s+/g, ' ')
-    .trim()
-  return start > 0 ? `...${text}` : text
-}
-
-/**
- * Keyword search across saved chats.
- *
- * Powers both the history filter and the model's `search_chats` tool. Scored by how many
- * distinct query words a chat contains (title hits count double), newest first on ties.
- * Deliberately simple: no embeddings call, so it works with only a chat model loaded.
- */
-export function searchChats(
-  library: ChatLibrary,
-  query: string,
-  options: { limit?: number; excludeId?: string } = {}
-): ChatMatch[] {
-  const words = [...new Set(tokenize(query))]
-  if (words.length === 0) {
-    return []
-  }
-  const scored: { chat: StoredChat; score: number; best: string }[] = []
-  for (const chat of library.chats) {
-    if (chat.id === options.excludeId) {
-      continue
-    }
-    const title = chat.title.toLowerCase()
-    let best = ''
-    let bestHits = 0
-    let score = 0
-    for (const w of words) {
-      if (title.includes(w)) {
-        score += 2
-      }
-    }
-    for (const turn of chat.turns) {
-      const lower = turn.content.toLowerCase()
-      const hits = words.filter((w) => lower.includes(w)).length
-      if (hits > bestHits) {
-        bestHits = hits
-        best = turn.content
-      }
-    }
-    score += bestHits
-    if (score > 0) {
-      scored.push({ chat, score, best })
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || b.chat.updatedAt - a.chat.updatedAt)
-    .slice(0, options.limit ?? 5)
-    .map(({ chat, best }) => ({
-      id: chat.id,
-      title: chat.title,
-      updatedAt: chat.updatedAt,
-      snippet: snippetAround(best || chat.title, words)
-    }))
 }

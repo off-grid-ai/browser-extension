@@ -1,9 +1,9 @@
+import { conversationPage } from './conversation-pages'
+import type { HistoryParams } from '../../../src/shared/chat/history'
 // The stub desktop's conversation list, persisted through the injected KeyValueStore.
 //
-// Same rules as the extension's library: validated on load (a bad conversation is dropped on
-// its own, a bad record is an empty list), newest first, MAX_CHATS and MAX_LIBRARY_CHARS
-// enforced on every write. First run seeds one desktop-origin demo conversation so the panel
-// can show desktop chats merging in before real sync exists.
+// Desktop owns this store. It validates records and keeps all conversations, independent
+// of the browser display cache cap. First run seeds one desktop-origin demo conversation.
 
 import { createSerialQueue } from './kv'
 import {
@@ -11,7 +11,7 @@ import {
   type DesktopConversation,
   type KeyValueStore
 } from '../../../src/shared/desktop/link'
-import { capChats, parseConversation } from '../../../src/shared/desktop/merge'
+import { parseConversation } from '../../../src/shared/desktop/merge'
 
 export const STUB_CHATS_KEY = 'offgrid.desktop-stub.chats.v1'
 
@@ -64,11 +64,12 @@ export function parseStoredChats(raw: unknown): DesktopConversation[] {
       out.push(c)
     }
   }
-  return capChats(newestFirst(out))
+  return newestFirst(out)
 }
 
 export interface StubChats {
   list(): Promise<DesktopConversation[]>
+  page(params: HistoryParams): Promise<ReturnType<typeof conversationPage>>
   put(c: DesktopConversation): Promise<void>
   remove(id: string): Promise<void>
 }
@@ -93,6 +94,7 @@ export function createStubChats(store: KeyValueStore, now: () => number): StubCh
 
   return {
     list: () => serial(load),
+    page: (params) => serial(async () => conversationPage(await load(), params)),
     put: (c) =>
       serial(async () => {
         const clean = parseConversation(c)
@@ -100,7 +102,7 @@ export function createStubChats(store: KeyValueStore, now: () => number): StubCh
           throw new DesktopLinkError('invalid', 'Conversation failed validation.')
         }
         const rest = (await load()).filter((x) => x.id !== clean.id)
-        await save(capChats(newestFirst([clean, ...rest])))
+        await save(newestFirst([clean, ...rest]))
       }),
     remove: (id) =>
       serial(async () => {

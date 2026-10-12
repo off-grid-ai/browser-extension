@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_CHATS } from '../../../src/shared/chat/library'
 import { createMemoryStore } from './kv'
 import { DesktopLinkError, type DesktopConversation } from '../../../src/shared/desktop/link'
 import {
@@ -79,14 +78,18 @@ describe('stub chats', () => {
     expect((await chats.list()).map((c) => c.id)).toEqual([DEMO_CONVERSATION_ID])
   })
 
-  it('holds at most MAX_CHATS, dropping the oldest', async () => {
+  it('keeps Desktop chats beyond the browser display cache and pages to the oldest', async () => {
     const { chats } = setup({ [STUB_CHATS_KEY]: { version: 1, conversations: [] } })
-    for (let i = 0; i < MAX_CHATS + 2; i += 1) {
+    for (let i = 0; i < 102; i += 1) {
       await chats.put(conv(`c${i}`, i + 1))
     }
     const list = await chats.list()
-    expect(list).toHaveLength(MAX_CHATS)
-    expect(list.at(-1)?.id).toBe('c2')
+    expect(list).toHaveLength(102)
+    expect(list.at(-1)?.id).toBe('c0')
+    const first = await chats.page({ limit: 100 })
+    const last = await chats.page({ limit: 100, cursor: first.nextCursor! })
+    expect(last.conversations.map((c) => c.id)).toEqual(['c1', 'c0'])
+    expect(last.nextCursor).toBeUndefined()
   })
 
   it('serialises overlapping puts', async () => {

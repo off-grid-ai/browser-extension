@@ -1,3 +1,5 @@
+import { openSavedChat } from '@shared/chat/history'
+import { rpc } from './rpc'
 // The chat hook: one chat per browser tab (chat-sessions.ts) and the library around them.
 //
 // A SHELL — it wires runtime ports and the tab the panel is beside to the session store, and
@@ -269,10 +271,9 @@ export function useChat(report: (message: string) => void): UseChat {
 
   const openChat = useCallback(
     (id: string) => {
-      const chat = library.chats.find((c) => c.id === id)
-      if (chat) {
-        sessions.open(tab, chat)
-      }
+      const request = () =>
+        rpc<import('@shared/chat/library').StoredChat>({ type: 'chats.read', id })
+      openSavedChat({ library, id }, request, (row) => sessions.open(tab, row))
     },
     [library, sessions, tab]
   )

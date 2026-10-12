@@ -9,7 +9,6 @@ import {
   parseLibrary,
   recencyGroup,
   renameChat,
-  searchChats,
   upsertChat,
   type ChatLibrary
 } from './library'
@@ -203,57 +202,6 @@ describe('recencyGroup / groupByRecency', () => {
       ['Today', ['a', 'b']],
       ['Older', ['c']]
     ])
-  })
-})
-
-describe('searchChats', () => {
-  let lib: ChatLibrary = EMPTY_LIBRARY
-  lib = upsertChat(
-    lib,
-    { id: 'trip', turns: [u('Plan a trip to Lisbon'), a('Day one: Alfama.')] },
-    1
-  )
-  lib = upsertChat(lib, { id: 'code', turns: [u('Fix my regex'), a('Use a lookahead.')] }, 2)
-  lib = upsertChat(
-    lib,
-    { id: 'trip2', turns: [u('Packing list'), a('For Lisbon bring sandals.')] },
-    3
-  )
-
-  it('finds chats by content and ranks Desktop title hits higher', () => {
-    lib = renameChat(lib, { id: 'trip', title: 'Lisbon plan' }, 4)
-    const hits = searchChats(lib, 'lisbon')
-    expect(hits.map((h) => h.id)).toEqual(['trip', 'trip2'])
-  })
-
-  it('returns a snippet around the match', () => {
-    expect(searchChats(lib, 'sandals')[0]?.snippet).toContain('sandals')
-  })
-
-  it('breaks score ties by recency', () => {
-    let tied = upsertChat(EMPTY_LIBRARY, { id: 'old', turns: [u('x'), a('apple')] }, 1)
-    tied = upsertChat(tied, { id: 'new', turns: [u('y'), a('apple')] }, 2)
-    expect(searchChats(tied, 'apple').map((h) => h.id)).toEqual(['new', 'old'])
-  })
-
-  it('excludes the current chat and honours the limit', () => {
-    expect(searchChats(lib, 'lisbon', { excludeId: 'trip' }).map((h) => h.id)).toEqual(['trip2'])
-    expect(searchChats(lib, 'lisbon', { limit: 1 })).toHaveLength(1)
-  })
-
-  it('returns nothing for an empty or one-letter query, or no match', () => {
-    expect(searchChats(lib, '  ')).toEqual([])
-    expect(searchChats(lib, 'a')).toEqual([])
-    expect(searchChats(lib, 'kubernetes')).toEqual([])
-  })
-
-  it('prefixes a snippet that starts mid-turn', () => {
-    const long = upsertChat(
-      EMPTY_LIBRARY,
-      { id: 'l', turns: [u('q'), a(`${'pad '.repeat(50)}needle`)] },
-      1
-    )
-    expect(searchChats(long, 'needle')[0]?.snippet.startsWith('...')).toBe(true)
   })
 })
 

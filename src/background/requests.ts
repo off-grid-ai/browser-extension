@@ -1,3 +1,4 @@
+import { findHistoryConversation } from '@shared/chat/history'
 // One-shot request routing for the worker: each validated Request maps to exactly one
 // client call. A shell — no decisions, excluded from coverage. The validation is
 // shared/messaging/contracts.ts and the behaviour is the shared/gateway clients, both tested.
@@ -70,6 +71,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
       (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : 'failed' })
     ),
   'chats.pull': () => pullChats(),
+  'chats.page': (r) => desktop.conversationPage(r.params),
+  'chats.read': (r) => findHistoryConversation((params) => desktop.conversationPage(params), r.id),
   'chats.change': (r) => changeChats(r.change),
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),

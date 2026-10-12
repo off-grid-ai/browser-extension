@@ -534,7 +534,7 @@ test.describe('side panel chat', () => {
     await expect(page.getByLabel('You')).toHaveText('first topic')
   })
 
-  test('searches and deletes saved chats', async () => {
+  test('searches Desktop and deletes saved chats', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
@@ -545,10 +545,23 @@ test.describe('side panel chat', () => {
     await send(page, 'regex help')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
 
+    // Desktop search must work after the browser display cache is cleared.
+    await expect
+      .poll(async () =>
+        (await gateway!.desktop.conversations()).some((chat) => chat.title === 'regex help')
+      )
+      .toBe(true)
+    await page.evaluate(async () => {
+      await chrome.runtime.sendMessage({
+        source: 'offgrid',
+        payload: { type: 'chats.change', change: { kind: 'clear' } }
+      })
+    })
+
     await page.getByRole('button', { name: 'Chat history' }).click()
     const drawer = page.getByRole('dialog', { name: 'Chat history' })
-    await drawer.getByLabel('Search chats').fill('lisbon')
-    // A search hit's name is its title plus the matching snippet.
+    await drawer.getByLabel('Search chats').fill('  lisbon  ')
+    // Desktop returns a title and a plain text snippet for the trimmed query.
     await expect(drawer.getByRole('button', { name: /^lisbon itinerary/ })).toBeVisible()
     await expect(drawer.getByRole('button', { name: /^regex help/ })).toHaveCount(0)
 
