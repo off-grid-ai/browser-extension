@@ -176,6 +176,8 @@ export function subtitleFor(item: VaultItem): string {
       return 'Secure note'
     case 'card':
       return `${item.brand ?? 'Card'} ending ${item.number.slice(-4)}`
+    case 'authenticator':
+      return [item.issuer, item.account].filter(Boolean).join(' · ')
     default:
       return item.email
   }

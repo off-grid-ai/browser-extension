@@ -50,14 +50,17 @@ export async function itemFor(
   if (got.type !== 'item') {
     return denied(got)
   }
-  if (got.item.kind !== 'login') {
+  if (got.item.kind !== 'login' && got.item.kind !== 'authenticator') {
     return { item: got.item }
   }
   const revealed = await desktop.vault({ id: newRequestId(), type: 'reveal', uuid, origin })
   if (revealed.type !== 'credential') {
     return denied(revealed)
   }
-  const item: VaultItem = { ...got.item, username: revealed.username, password: revealed.password }
+  const item: VaultItem =
+    got.item.kind === 'authenticator'
+      ? got.item
+      : { ...got.item, username: revealed.username, password: revealed.password }
   return revealed.totp ? { item, totp: revealed.totp } : { item }
 }
 

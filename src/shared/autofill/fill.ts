@@ -175,7 +175,7 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
   }
 }
 
-/** Fill a saved item (login, card, identity) into the best matching form. */
+/** Fill a saved item (login, card, identity, authenticator code) into the best matching form. */
 export function fillItem(doc: Document, item: VaultItem, options: FillOptions): FillOutcome {
   const extras = options.totp ? { totp: options.totp } : {}
   const how = { snap: options.snapshot ?? snapshotField, within: options.within }

@@ -109,6 +109,9 @@ export function valueForRole(
       return cardValue(item, role, extras)
     case 'identity':
       return identityValue(item, role)
+    case 'authenticator':
+      // An authenticator account fills only the one-time-code field, with Desktop's code.
+      return role === 'one-time-code' ? (extras.totp ?? null) : null
     default:
       return null
   }

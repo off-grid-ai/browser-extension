@@ -323,9 +323,9 @@ function ItemBody(props: {
           <ViewField key={spec.key} spec={spec} value={fieldText(props.item, spec.key)} />
         )
       )}
-      {!props.editing && props.item.kind === 'login' && props.item.totpSecret && (
-        <TotpCode secret={props.item.totpSecret} />
-      )}
+      {!props.editing &&
+        (props.item.kind === 'login' || props.item.kind === 'authenticator') &&
+        props.item.totpSecret && <TotpCode secret={props.item.totpSecret} />}
       {props.editing && (
         <div className="mt-3 flex items-center gap-2">
           <button

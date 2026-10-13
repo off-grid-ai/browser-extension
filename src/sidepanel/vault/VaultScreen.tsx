@@ -35,14 +35,16 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'login', label: 'Passwords' },
   { id: 'note', label: 'Notes' },
   { id: 'card', label: 'Cards' },
-  { id: 'identity', label: 'Addresses' }
+  { id: 'identity', label: 'Addresses' },
+  { id: 'authenticator', label: 'Authenticator' }
 ]
 
 export const KIND_ICON: Record<EntryKind, typeof Key> = {
   login: Key,
   note: Note,
   card: CreditCard,
-  identity: UserList
+  identity: UserList,
+  authenticator: ShieldCheck
 }
 
 type Sub =

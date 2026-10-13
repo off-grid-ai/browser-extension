@@ -212,6 +212,15 @@ function rowFor(item: VaultItem): Record<Column, string> {
       return { ...note, extra: cardToNote(item) }
     case 'identity':
       return { ...note, extra: identityToNote(item) }
+    case 'authenticator':
+      return {
+        url: item.urls[0] ?? '',
+        username: item.account,
+        password: '',
+        totp: item.totpSecret,
+        extra: '',
+        ...common
+      }
     default:
       return { ...note, extra: item.body }
   }
