@@ -1,11 +1,18 @@
 // The model picker: every text model the desktop has, on this device and remote, the way
 // OGAD's Models screen lists them. Choosing one makes it the desktop's active model.
 
+//
+// The menu opens from its anchor with the models arriving in sequence; the picked one is lit and
+// a switch shimmers on the button until the desktop has it.
+
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { CaretDown, Check, Cloud, Cube, Eye } from '@phosphor-icons/react'
+import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import type { ModelCard, TextModelChoices } from '@shared/gateway/model-cards'
 import { formatBytes } from '@shared/gateway/models'
 import { Spinner } from './ui'
+import { EASE, SHIMMER, staggered } from './chat-motion'
 
 export interface ModelMenuProps {
   /** Shown on the button: the active model's name, or the runtime's id before choices load. */
@@ -31,28 +38,41 @@ export function ModelMenu(props: ModelMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="og-press flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-h3 text-text hover:bg-surface-light"
+        className={`og-press group flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-h3 text-text hover:bg-surface-light ${open ? 'bg-surface-light' : ''}`}
       >
         {props.switching && <Spinner />}
-        <span className="truncate">{shown}</span>
+        {props.switching ? (
+          <TextShimmer as="span" duration={1.4} className={`truncate ${SHIMMER}`}>
+            {shown}
+          </TextShimmer>
+        ) : (
+          <span className="truncate">{shown}</span>
+        )}
         <CaretDown
           size={12}
-          className={`shrink-0 text-text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          className={`shrink-0 text-text-muted transition-[rotate,translate] duration-[460ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-y-px ${open ? 'rotate-180' : ''}`}
         />
       </button>
       {open && (
-        <>
-          <button
-            type="button"
-            aria-label="Close model menu"
-            tabIndex={-1}
-            className="fixed inset-0 z-20 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div
+        <button
+          type="button"
+          aria-label="Close model menu"
+          tabIndex={-1}
+          className="fixed inset-0 z-20 cursor-default"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="menu"
             role="menu"
             aria-label="Models"
-            className="og-pop absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-md border border-border-light bg-surface p-1"
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.15 } }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-md border border-border-light bg-surface p-1"
             style={{ transformOrigin: 'top left' }}
           >
             {!props.choices && (
@@ -89,9 +109,9 @@ export function ModelMenu(props: ModelMenuProps) {
                 Manage models
               </button>
             </div>
-          </div>
-        </>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -113,7 +133,7 @@ function Group(
         {props.icon}
         {props.title}
       </h3>
-      {props.cards.map((card) => {
+      {props.cards.map((card, i) => {
         const active = card.state === 'active'
         const meta = [
           card.org,
@@ -123,8 +143,11 @@ function Group(
           .filter(Boolean)
           .join(' · ')
         return (
-          <button
+          <motion.button
             key={card.id}
+            initial={{ opacity: 0, x: -4 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3, ease: EASE, delay: staggered(i) }}
             type="button"
             role="menuitemradio"
             aria-checked={active}
@@ -136,13 +159,17 @@ function Group(
                 props.onPick(card.id)
               }
             }}
-            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
-              active ? 'bg-primary/[0.07]' : 'hover:bg-surface-light'
+            className={`group flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
+              active
+                ? 'bg-primary/[0.07] shadow-[inset_1px_0_0_rgb(var(--og-rgb-primary)/0.9)]'
+                : 'hover:bg-surface-light'
             }`}
           >
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className={`truncate text-meta ${active ? 'text-primary' : 'text-text'}`}>
+                <span
+                  className={`truncate text-meta transition-[translate] duration-300 ${active ? 'text-primary' : 'text-text group-enabled:group-hover:translate-x-0.5'}`}
+                >
                   {card.name}
                 </span>
                 {card.vision && <Eye size={11} className="shrink-0 text-text-muted" />}
@@ -157,7 +184,7 @@ function Group(
             ) : (
               active && <Check size={13} weight="bold" className="og-check text-primary" />
             )}
-          </button>
+          </motion.button>
         )
       })}
     </section>

@@ -1,18 +1,23 @@
 // Chat history: every saved conversation, grouped by recency, searchable, renamable, deletable (with a confirm).
 //
 // Desktop supplies pages. Shared history logic owns request state; this renders it.
+//
+// The drawer springs in from the left over a dimming, blurring scrim and springs back out; its
+// chats cascade in, the search field lights while focused, and a fetch marks the list busy.
 
 import { useEffect, useMemo, useState } from 'react'
+import { motion, useIsPresent } from 'motion/react'
 import {
+  ChatsCircle,
   Cube,
   GearSix,
   Key,
   MagnifyingGlass,
   NotePencil,
-  PencilSimple,
-  Trash,
   X
 } from '@phosphor-icons/react'
+import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
+import { Highlight, LiveStatus } from '@offgrid/operator-ui/operator/presence'
 import type { ReactNode } from 'react'
 import { groupByRecency, type ChatLibrary } from '@shared/chat/library'
 import {
@@ -25,6 +30,8 @@ import {
 } from '@shared/chat/history'
 import { rpc } from './rpc'
 import { IconButton } from './IconButton'
+import { HistoryRow } from './HistoryRow'
+import { EASE, PRESS, RISE, SHIMMER, SPRING, staggered } from './chat-motion'
 
 export interface HistoryDrawerProps {
   readonly requestPage?: HistoryRequest
@@ -39,12 +46,6 @@ export interface HistoryDrawerProps {
   readonly onClose: () => void
   /** Footer destinations (Models, Settings, Vault), ChatGPT's sidebar footer. */
   readonly onNavigate: (view: 'models' | 'settings' | 'vault') => void
-}
-
-interface Row {
-  readonly id: string
-  readonly title: string
-  readonly snippet?: string
 }
 
 export function HistoryDrawer(props: HistoryDrawerProps) {
@@ -65,6 +66,15 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
   }, [controller, query, props.library])
   useEffect(() => () => controller.dispose(), [controller])
   const rows: readonly DesktopHistoryRow[] = history.page?.conversations ?? props.library.chats
+  // Rows cascade in only as the drawer opens; later pages and results arrive at once.
+  const [opened, setOpened] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setOpened(true), 600)
+    return () => clearTimeout(timer)
+  }, [])
+  const [hovered, setHovered] = useState<string | null>(null)
+  // Leaving: the drawer no longer takes clicks or reads as open while it slides away.
+  const present = useIsPresent()
   const sections = useMemo(() => {
     if (history.query && history.page) {
       return [{ heading: rows.length ? 'Results' : 'No matches', rows }]
@@ -73,8 +83,19 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
   }, [rows, history.query, history.page])
 
   return (
-    <div className="absolute inset-0 z-20 flex" role="dialog" aria-label="Chat history">
-      <nav className="flex w-[85%] max-w-[320px] flex-col border-r border-border bg-surface">
+    <div
+      className={`absolute inset-0 z-20 flex ${present ? '' : 'pointer-events-none'}`}
+      role="dialog"
+      aria-label="Chat history"
+      aria-hidden={present ? undefined : true}
+    >
+      <motion.nav
+        initial={{ x: '-100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '-100%', transition: { duration: 0.25, ease: EASE } }}
+        transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+        className="flex w-[85%] max-w-[320px] flex-col border-r border-border bg-surface/85 shadow-[18px_0_40px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl"
+      >
         <div className="flex items-center gap-1 px-2 py-2">
           <IconButton label="Close history" onClick={props.onClose}>
             <X size={18} />
@@ -85,8 +106,11 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           </IconButton>
         </div>
 
-        <label className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-border-light bg-background px-2 py-1.5 text-text-muted focus-within:border-primary">
-          <MagnifyingGlass size={14} />
+        <label className="group mx-2 mb-2 flex items-center gap-2 rounded-md border border-border-light bg-background/60 px-2 py-1.5 text-text-muted transition-[border-color,background-color] duration-300 focus-within:border-primary/60 focus-within:bg-background/80">
+          <MagnifyingGlass
+            size={14}
+            className="transition-[color,scale] duration-300 group-focus-within:scale-110 group-focus-within:text-primary"
+          />
           <input
             aria-label="Search chats"
             value={query}
@@ -97,31 +121,48 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           />
         </label>
 
-        <div className="flex-1 overflow-y-auto px-1 pb-3">
+        <div
+          aria-busy={history.loading}
+          onPointerLeave={() => setHovered(null)}
+          className="flex-1 overflow-y-auto px-1 pb-3"
+        >
           {history.offline && history.query && (
-            <p role="status" className="px-2 py-3 text-meta text-text-muted">
+            <LiveStatus className="px-2 py-3 text-meta text-text-muted">
               {SEARCH_OFFLINE}
-            </p>
+            </LiveStatus>
           )}
           {rows.length === 0 && !history.query && (
-            <p className="px-2 py-3 text-meta text-text-muted">
+            <motion.p
+              {...RISE}
+              className="flex flex-col items-start gap-2 px-2 py-6 text-meta text-text-muted"
+            >
+              <ChatsCircle size={22} aria-hidden="true" className="text-text-disabled" />
               {history.page
                 ? 'No saved chats in Off Grid AI Desktop.'
                 : 'No cached chats. Your saved chats stay in Off Grid AI Desktop.'}
-            </p>
+            </motion.p>
           )}
-          {sections.map((section) => (
+          {sections.map((section, s) => (
             <section key={section.heading} className="mb-2">
-              <h2 className="px-2 pb-1 pt-2 text-label uppercase tracking-wider text-text-muted">
+              <motion.h2
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.3, ease: EASE, delay: opened ? 0 : staggered(s * 3) }}
+                className="px-2 pb-1 pt-2 text-label uppercase tracking-wider text-text-muted"
+              >
                 {section.heading}
-              </h2>
+              </motion.h2>
               <ul>
-                {section.rows.map((row) => (
+                {section.rows.map((row, i) => (
                   <HistoryRow
                     key={row.id}
                     row={row}
+                    title={<Highlight text={row.title} query={history.query} />}
                     active={row.id === props.activeId}
                     origin={row.origin ?? props.origins?.[row.id]}
+                    hovered={hovered === row.id}
+                    onHover={setHovered}
+                    delay={opened ? 0 : 0.08 + staggered(s * 3 + i, 10)}
                     onOpen={props.onOpen}
                     onDelete={props.onDelete}
                     onRename={props.onRename}
@@ -131,14 +172,21 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
             </section>
           ))}
           {history.page?.nextCursor && (
-            <button
+            <motion.button
               type="button"
               disabled={history.loading}
+              whileTap={PRESS}
               onClick={() => controller.more()}
-              className="rounded-md px-2 py-2 text-meta text-text-secondary hover:text-text"
+              className="rounded-md px-2 py-2 text-meta text-text-secondary hover:bg-surface-light hover:text-text"
             >
-              Load more
-            </button>
+              {history.loading ? (
+                <TextShimmer as="span" duration={1.4} className={SHIMMER}>
+                  Load more
+                </TextShimmer>
+              ) : (
+                'Load more'
+              )}
+            </motion.button>
           )}
         </div>
         <div className="border-t border-border p-1">
@@ -158,141 +206,37 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
             onClick={() => props.onNavigate('settings')}
           />
         </div>
-      </nav>
+      </motion.nav>
       {/* The scrim closes the drawer, the same as tapping outside ChatGPT's. */}
-      <button
+      <motion.button
         type="button"
         aria-label="Close history"
         tabIndex={-1}
         onClick={props.onClose}
-        className="flex-1 bg-black/30"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0, transition: { duration: 0.25 } }}
+        transition={{ duration: 0.35, ease: EASE }}
+        className="flex-1 bg-black/30 backdrop-blur-[2px]"
       />
     </div>
   )
 }
 
-function HistoryRow(props: {
-  row: Row
-  active: boolean
-  origin?: string | undefined
-  onOpen: (id: string) => void
-  onDelete: (id: string) => void
-  onRename: (id: string, title: string) => void
-}) {
-  const { row } = props
-  const [mode, setMode] = useState<'view' | 'rename' | 'confirm'>('view')
-  if (mode === 'rename') {
-    return (
-      <li className="rounded-md bg-surface-light px-2 py-1">
-        <input
-          aria-label={`Rename ${row.title}`}
-          defaultValue={row.title}
-          autoFocus
-          maxLength={120}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              props.onRename(row.id, e.currentTarget.value)
-              setMode('view')
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              setMode('view')
-            }
-          }}
-          onBlur={(e) => {
-            props.onRename(row.id, e.currentTarget.value)
-            setMode('view')
-          }}
-          className="w-full bg-transparent text-h3 text-text focus:outline-none"
-        />
-      </li>
-    )
-  }
-  if (mode === 'confirm') {
-    return (
-      <li
-        role="alertdialog"
-        aria-label={`Delete ${row.title}?`}
-        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-light px-2 py-1.5"
-      >
-        <span className="min-w-0 truncate text-meta text-text-secondary">
-          Delete &quot;{row.title}&quot;? It goes from Off Grid AI Desktop too.
-        </span>
-        <span className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => setMode('view')}
-            className="rounded-md px-2 py-0.5 text-meta text-text-secondary hover:text-text"
-          >
-            Keep
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('view')
-              props.onDelete(row.id)
-            }}
-            className="rounded-md bg-primary px-2 py-0.5 text-meta text-background"
-          >
-            Delete
-          </button>
-        </span>
-      </li>
-    )
-  }
-  return (
-    <li
-      className={`group flex items-center gap-1 rounded-md pr-1 ${props.active ? 'bg-surface-hover' : 'hover:bg-surface-light'}`}
-    >
-      <button
-        type="button"
-        onClick={() => props.onOpen(row.id)}
-        className="min-w-0 flex-1 px-2 py-1.5 text-left"
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-h3 text-text-secondary">{row.title}</span>
-          {props.origin && props.origin !== 'browser' && (
-            <span className="shrink-0 rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted">
-              {props.origin === 'desktop' ? 'Desktop' : 'Phone'}
-            </span>
-          )}
-        </span>
-        {row.snippet && (
-          <span className="block truncate text-meta text-text-muted">{row.snippet}</span>
-        )}
-      </button>
-      <button
-        type="button"
-        aria-label={`Rename ${row.title}`}
-        title="Rename"
-        onClick={() => setMode('rename')}
-        className="grid h-6 w-6 place-items-center rounded text-text-disabled opacity-0 hover:text-text focus:opacity-100 group-hover:opacity-100"
-      >
-        <PencilSimple size={14} />
-      </button>
-      <button
-        type="button"
-        aria-label={`Delete ${row.title}`}
-        title="Delete"
-        onClick={() => setMode('confirm')}
-        className="grid h-6 w-6 place-items-center rounded text-text-disabled opacity-0 hover:text-error focus:opacity-100 group-hover:opacity-100"
-      >
-        <Trash size={14} />
-      </button>
-    </li>
-  )
-}
-
 function FooterLink(props: { icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={PRESS}
+      transition={SPRING}
       onClick={props.onClick}
-      className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
+      className="group flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
     >
-      <span className="text-text-muted">{props.icon}</span>
+      <span className="text-text-muted transition-[color,translate] duration-300 group-hover:translate-x-0.5 group-hover:text-primary">
+        {props.icon}
+      </span>
       {props.label}
-    </button>
+    </motion.button>
   )
 }
 

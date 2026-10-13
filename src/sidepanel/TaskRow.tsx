@@ -2,8 +2,12 @@
 // is in hand (running, paused, or waiting for the user), with its status, the tab's live screen
 // and every saved one, what it needs, Desktop's controls, the plan and each step; "Web Use" once
 // it settles, with a replay of each step's screen.
+//
+// While it runs its mark breathes and its status line cross-fades; the card springs to its new
+// height as screens, the plan and steps arrive.
 
 import { Desktop, Globe } from '@phosphor-icons/react'
+import { AutoHeight, LiveStatus } from '@offgrid/operator-ui/operator/presence'
 import {
   isTaskActive,
   taskTitle,
@@ -36,9 +40,10 @@ export function TaskRow(props: {
   const { task } = props
   // Waiting for the user or paused is the task in hand, not a finished one: it stays open.
   const running = props.live && isTaskActive(task.status)
+  const ToolIcon = props.toolName === 'computer_use' ? Desktop : Globe
   const took = !running && props.ms !== undefined ? ` (${Math.round(props.ms / 1000)}s)` : ''
   return (
-    <div data-testid="task-chat-card">
+    <div data-testid="task-chat-card" aria-busy={running}>
       <LiveDisclosure
         live={running}
         testId={`tool-result-accordion-${props.toolName ?? 'web_use'}`}
@@ -48,11 +53,7 @@ export function TaskRow(props: {
             title={task.goal}
             className={`inline-flex min-w-0 items-start gap-1.5 text-left ${running ? 'text-primary' : ''}`}
           >
-            {props.toolName === 'computer_use' ? (
-              <Desktop size={12} aria-hidden="true" />
-            ) : (
-              <Globe size={12} aria-hidden="true" />
-            )}
+            <ToolIcon size={12} aria-hidden="true" className={running ? 'animate-pulse' : ''} />
             <span className="line-clamp-2 min-w-0">
               {taskTitle(running ? task : { ...task, status: 'done' }, props.toolName)}
               {took}
@@ -60,10 +61,12 @@ export function TaskRow(props: {
           </span>
         }
       >
-        <div className="flex flex-col gap-2">
+        <AutoHeight className="flex flex-col gap-2">
           {running && task.statusLabel && (
             <span data-testid="task-status-label" className="text-meta text-primary">
-              {task.statusLabel}
+              <LiveStatus as="span" className="block min-h-0 text-meta text-primary">
+                {task.statusLabel}
+              </LiveStatus>
             </span>
           )}
           <SessionPlayback frames={props.frames} live={running} />
@@ -83,7 +86,7 @@ export function TaskRow(props: {
           )}
           <Plan task={task} />
           <Activity steps={task.steps} />
-        </div>
+        </AutoHeight>
       </LiveDisclosure>
     </div>
   )

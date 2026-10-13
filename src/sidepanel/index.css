@@ -11,7 +11,7 @@
 @import '@offgrid/operator-ui/extension/skin.css';
 
 /* The side-panel components now live in the library; Tailwind must see their classes. */
-@source '../../node_modules/@offgrid/operator-ui/dist/hosts/extension';
+@source '../../node_modules/@offgrid/operator-ui/dist';
 
 /*
  * theme.css limits control transitions to colours, outside any layer, so alive's press give

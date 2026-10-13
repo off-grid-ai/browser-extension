@@ -1,7 +1,7 @@
 // Composes the panel surfaces; pure helpers own the decisions.
 
-import { ArrowDown } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, MotionConfig } from 'motion/react'
 import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
@@ -16,6 +16,7 @@ import { PanelNav, PanelNavContext } from './PanelNav'
 import { Mark } from '@/ui/Mark'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
+import { JumpToLatest } from './JumpToLatest'
 import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
@@ -36,6 +37,11 @@ import type { ChatMode } from '@shared/messaging/port'
 
 const pickerLabel = (m: Model) => `${modelLabel(m.id)}${advertisesVision(m) ? ' · vision' : ''}`
 
+/** One motion setting for every panel surface: the reader's reduced-motion choice wins. */
+function Motion({ children }: { children: ReactNode }) {
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>
+}
+
 export function Panel() {
   const { gate, refresh } = usePairing()
   const [prefs, setPrefs] = usePrefs()
@@ -46,31 +52,44 @@ export function Panel() {
   switch (panelView(gate)) {
     case 'shell':
       return (
-        <main className="relative flex h-full flex-col bg-background font-mono text-text">
-          <header className="flex items-center gap-1 border-b border-border px-2 py-2">
+        // Transparent: the panel's living background shows through; surfaces are the layers.
+        <main aria-busy="true" className="relative flex h-full flex-col font-mono text-text">
+          <header className="relative z-10 flex items-center gap-1 border-b border-border bg-background/55 px-2 py-2 backdrop-blur-md">
             <Mark size={18} />
             <span className="flex-1 px-1.5 text-h3 font-light text-text">Off Grid AI</span>
             <PanelNav />
           </header>
+          {/* The composer's place, held while the desktop link is checked: no blank panel. */}
+          <div aria-hidden="true" className="og-fade mt-auto px-2.5 pb-2.5">
+            <div className="h-[76px] animate-pulse rounded-md border border-border-light bg-surface/50" />
+          </div>
         </main>
       )
     case 'setup':
       return (
-        <SettingsScreen
-          setupOnly
-          onBack={closePanel}
-          prefs={prefs}
-          onPrefs={setPrefs}
-          chatCount={0}
-        />
+        <Motion>
+          <SettingsScreen
+            setupOnly
+            onBack={closePanel}
+            prefs={prefs}
+            onPrefs={setPrefs}
+            chatCount={0}
+          />
+        </Motion>
       )
     case 'chat':
-      return <ChatPanel />
+      return (
+        <Motion>
+          <ChatPanel />
+        </Motion>
+      )
   }
 }
 
 function ChatPanel() {
   const [historyOpen, setHistoryOpen] = useState(false)
+  // The header lifts off the transcript once it scrolls under it.
+  const [scrolled, setScrolled] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
   const [view, setView] = useState<View>('chat')
@@ -154,6 +173,8 @@ function ChatPanel() {
       onOpenHistory={() => setHistoryOpen(true)}
       onNewChat={startNew}
       canStartNew={chat.messages.length > 0}
+      raised={scrolled}
+      connection={gateway.state}
     />
   )
 
@@ -169,7 +190,7 @@ function ChatPanel() {
         openSettings: () => setView('settings')
       }}
     >
-      <main className="relative flex h-full flex-col bg-background font-mono text-text">
+      <main className="relative flex h-full flex-col font-mono text-text">
         {/* A secondary screen covers the chat and carries its own nav (PanelNav). */}
         {view === 'chat' && chatHeader()}
         <Overlay
@@ -183,32 +204,39 @@ function ChatPanel() {
           chat={chat}
         />
 
-        {historyOpen && (
-          <HistoryDrawer
-            library={chat.library}
-            activeId={chat.chatId}
-            origins={chat.origins}
-            onOpen={(id) => {
-              chat.openChat(id)
-              speech.stop()
-              setNotice(null)
-              setHistoryOpen(false)
-            }}
-            onDelete={chat.deleteChat}
-            onRename={chat.renameChat}
-            onNewChat={startNew}
-            onClose={() => setHistoryOpen(false)}
-            onNavigate={(next) => {
-              setHistoryOpen(false)
-              setView(next)
-            }}
-          />
-        )}
+        <AnimatePresence>
+          {historyOpen && (
+            <HistoryDrawer
+              key="history"
+              library={chat.library}
+              activeId={chat.chatId}
+              origins={chat.origins}
+              onOpen={(id) => {
+                chat.openChat(id)
+                speech.stop()
+                setNotice(null)
+                setHistoryOpen(false)
+              }}
+              onDelete={chat.deleteChat}
+              onRename={chat.renameChat}
+              onNewChat={startNew}
+              onClose={() => setHistoryOpen(false)}
+              onNavigate={(next) => {
+                setHistoryOpen(false)
+                setView(next)
+              }}
+            />
+          )}
+        </AnimatePresence>
 
         <div
           data-scroll-area
           ref={follow.area}
-          onScroll={follow.onScroll}
+          onScroll={(e) => {
+            follow.onScroll()
+            setScrolled(e.currentTarget.scrollTop > 4)
+          }}
+          aria-busy={chat.busy}
           className="flex-1 overflow-y-auto px-3 py-3"
         >
           {chat.messages.length === 0 ? (
@@ -245,19 +273,7 @@ function ChatPanel() {
             />
           )}
           <div ref={follow.end} />
-          {follow.away && chat.messages.length > 0 && (
-            <div className="pointer-events-none sticky bottom-1 flex justify-center">
-              <button
-                type="button"
-                aria-label="Scroll to latest message"
-                title="Scroll to latest message"
-                onClick={follow.toLatest}
-                className="pointer-events-auto rounded-full border border-border-light bg-surface p-1.5 text-text-muted hover:text-text"
-              >
-                <ArrowDown size={14} aria-hidden="true" />
-              </button>
-            </div>
-          )}
+          <JumpToLatest show={follow.away && chat.messages.length > 0} onJump={follow.toLatest} />
         </div>
 
         {/* Rendered whenever there is a notice, including before the first message. */}
