@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  A Chrome extension that connects your browser to Off Grid AI Desktop Pro.
+  A browser extension for Chrome, Firefox, Edge, Brave, Arc, and compatible Chromium browsers.
+  Connect to Off Grid AI Desktop Pro.
   Ask questions in a side panel, use browser automation, and fill saved passwords from your
   desktop vault. Models run through the desktop app; no model download is needed in the extension.
 </p>
@@ -23,8 +24,8 @@
 </p>
 
 <p align="center">
-  <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest_V3-black" />
-  <img alt="Firefox development build" src="https://img.shields.io/badge/Firefox-development_build-black" />
+  <img alt="Chrome, Edge, Brave, and Arc" src="https://img.shields.io/badge/Chrome_·_Edge_·_Brave_·_Arc-Manifest_V3-black" />
+  <img alt="Firefox" src="https://img.shields.io/badge/Firefox-Manifest_V3-black" />
   <img alt="Requires Desktop Pro" src="https://img.shields.io/badge/requires-Desktop_Pro-34D399" />
   <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" /></a>
 </p>
@@ -39,8 +40,9 @@ For local processing, run Desktop and its model on the same computer as your bro
 also connect to a desktop on your LAN or Tailscale network. Page content goes to that desktop;
 its selected model determines where inference runs. See [Privacy](#privacy) for the data path.
 
-**The current extension requires a paired, compatible Off Grid AI Desktop Pro app.** Chrome is
-the release target. A Firefox development build is available, but its release checks are pending.
+**The current extension requires a paired, compatible Off Grid AI Desktop Pro app.** Chrome,
+Edge, Brave, Arc, and compatible Chromium browsers use the Chromium build. Firefox uses a
+separate build. Browser task capabilities differ between the two builds.
 
 ## Features
 
@@ -66,7 +68,7 @@ state. See [autofill support and limits](docs/AUTOFILL_CORNER_CASES.md).
 
 ### Requirements
 
-- Chrome for the release target. Other Chromium browsers need their own compatibility check.
+- Chrome, Firefox, Edge, Brave, Arc, or another compatible Chromium browser.
 - [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest), running with
   Pro active and support for browser pairing and browser chat protocol v2 or later.
 - An active text model in Desktop. Other features need the matching models listed above.
@@ -79,12 +81,17 @@ it from a local folder:
 git clone https://github.com/off-grid-ai/browser-extension.git
 cd browser-extension
 npm ci
+```
+
+### Load in Chrome, Edge, Brave, or Arc
+
+Build the Chromium extension:
+
+```bash
 npm run build:chrome
 ```
 
-### Load in Chrome and pair with Desktop
-
-1. Open `chrome://extensions`.
+1. Open your browser's extensions page (`chrome://extensions` in Chrome).
 2. Enable **Developer mode**.
 3. Select **Load unpacked**, then select `dist/chrome`.
 4. Start Off Grid AI Desktop, activate Pro, and load a text model.
@@ -112,15 +119,15 @@ Open **Settings > Desktop** and pair. Confirm the matching words on that desktop
 must support private network peers. Text settings can be read remotely, but must be changed
 in the desktop app.
 
-### Firefox development build
+### Load in Firefox
 
 ```bash
 npm run build:firefox
 ```
 
 Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, then select
-`dist/firefox/manifest.json`. Firefox has no Chrome debugger API, so browser task capabilities
-differ. The build is for development; Firefox release verification is pending.
+`dist/firefox/manifest.json`. Open the Off Grid AI toolbar icon, then pair with Desktop as
+described above. Firefox has no Chrome debugger API, so browser task capabilities differ.
 
 ## How it works
 
@@ -183,7 +190,7 @@ local model run on the same computer. The page content must already be available
 websites, using remote models, and tools that contact online services need connectivity.
 Access through Tailscale has separate network requirements.
 
-### Does the model run inside Chrome?
+### Does the model run inside the browser?
 
 No. Off Grid AI Desktop runs or connects to the model. The extension supplies the browser
 interface and page tools. It does not use WebGPU to run a model inside the browser.
