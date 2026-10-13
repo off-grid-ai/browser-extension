@@ -109,7 +109,7 @@ const place = (node: HTMLElement, r: Rect) => {
   node.style.height = `${Math.round(r.height)}px`
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
+export function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
   const node = document.createElement(tag)
   node.className = cls
   node.textContent = text
@@ -119,7 +119,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text =
 /** What each of our buttons does, so a press caught at the window can run it (see guard). */
 const ACTIONS = new WeakMap<Element, (e: MouseEvent) => void>()
 
-function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
+export function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
   ACTIONS.set(el, act)
   el.addEventListener('mousedown', (e) => e.preventDefault())
   el.addEventListener('click', act)

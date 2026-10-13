@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CardItem, LoginItem } from '../vault/types'
+import type { AuthenticatorItem, CardItem, LoginItem } from '../vault/types'
 import type { FillableElement } from './fields'
 import { fillItem, fillNewPassword, scanForms } from './fill'
 import type { FieldSnapshot } from './safety'
@@ -70,6 +70,23 @@ describe('fillItem', () => {
     page(`<form><input autocomplete="one-time-code" name="otp"></form>`)
     expect(fillItem(document, login, { ...user, totp: '123456' }).ok).toBe(true)
     expect(value('[name=otp]')).toBe('123456')
+  })
+
+  it('fills only the one-time code from an authenticator account', () => {
+    page(
+      `<form><input name="email" autocomplete="username"><input autocomplete="one-time-code" name="otp"></form>`
+    )
+    const authenticator: AuthenticatorItem = {
+      kind: 'authenticator',
+      title: 'Shop',
+      issuer: 'Shop',
+      account: 'demo@offgrid.test',
+      totpSecret: 'JBSWY3DPEHPK3PXP',
+      urls: ['https://shop.test']
+    }
+    expect(fillItem(document, authenticator, { ...user, totp: '654321' }).ok).toBe(true)
+    expect(value('[name=otp]')).toBe('654321')
+    expect(value('[name=email]')).toBe('')
   })
 
   it('fills a card form and picks it over an unrelated form', () => {
