@@ -2,7 +2,9 @@
 // desktop's refusal, so each tab only lays out its own rows.
 
 import type { ReactNode } from 'react'
-import { Spinner } from './ui'
+import { motion } from 'motion/react'
+import { StatusLine, useArrive } from './alive-controls'
+import { RowsSkeleton, Working } from './alive-states'
 
 export function DesktopSection<T>(props: {
   readonly value: T | null | undefined
@@ -11,29 +13,28 @@ export function DesktopSection<T>(props: {
   readonly what: string
   readonly children: (value: T) => ReactNode
 }) {
+  const arrive = useArrive()
   if (props.value === undefined) {
+    // Shaped like the rows on their way, so the tab settles rather than jumps when they land.
     return (
-      <p className="flex items-center gap-2 pt-4 text-meta text-text-muted">
-        <Spinner /> Reading Off Grid AI Desktop
-      </p>
+      <div>
+        <Working>Reading Off Grid AI Desktop</Working>
+        <RowsSkeleton />
+      </div>
     )
   }
   if (props.value === null) {
     return (
-      <p className="pt-4 text-meta leading-relaxed text-text-muted">
+      <motion.p {...arrive()} className="pt-4 text-meta leading-relaxed text-text-muted">
         Pair with Off Grid AI Desktop in Settings &gt; Desktop to change its {props.what} here. They
         are the desktop&apos;s own settings, so a change here shows there too.
-      </p>
+      </motion.p>
     )
   }
   return (
     <>
       {props.children(props.value)}
-      {props.error && (
-        <p role="status" className="pt-2 text-meta text-text-secondary">
-          {props.error}
-        </p>
-      )}
+      <StatusLine text={props.error} />
     </>
   )
 }

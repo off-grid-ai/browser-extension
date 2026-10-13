@@ -2,7 +2,8 @@
 // "Use on this page" to fill a sign-up form's new-password boxes.
 
 import { useEffect, useId, useState, type MouseEvent } from 'react'
-import { ArrowClockwise, Copy } from '@phosphor-icons/react'
+import { ArrowClockwise } from '@phosphor-icons/react'
+import { motion, useReducedMotion } from 'motion/react'
 import type { FillResult } from '@shared/messaging/contracts'
 import {
   DEFAULT_RANDOM,
@@ -16,9 +17,10 @@ import { IconButton } from '../IconButton'
 import { rpc } from '../rpc'
 import { besideTab } from '../useActiveTab'
 import { originForRequest } from '@shared/autofill/origin'
-import { PillTabs, Row, Screen, Slider, TabPanel, Toggle } from '../ui'
+import { PillTabs, Screen, TabPanel } from '../ui'
+import { EASE, Row, Slider, StatusLine, TAP, Toggle } from '../alive-controls'
 import { vaultCall } from './useVault'
-import { StrengthBar } from './VaultItemView'
+import { CopyButton, StrengthBar } from './VaultBits'
 
 type Mode = GeneratorSpec['mode']
 const MODES: readonly { id: Mode; label: string }[] = [
@@ -28,6 +30,7 @@ const MODES: readonly { id: Mode; label: string }[] = [
 ]
 
 export function VaultGenerator(props: { readonly onBack: () => void }) {
+  const reduced = useReducedMotion()
   const [mode, setMode] = useState<Mode>('random')
   const tabsId = useId()
   const [length, setLength] = useState(DEFAULT_RANDOM.length)
@@ -87,37 +90,52 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
   return (
     <Screen title="Password generator" onBack={props.onBack}>
       <div className="flex flex-col gap-3 p-3">
-        <div className="flex items-center gap-1 rounded-md border border-border-light bg-surface p-2">
+        <div className="flex items-center gap-1 rounded-md border border-border-light bg-surface/70 p-2 shadow-[0_0_30px_-18px_rgb(var(--og-rgb-primary)/0.8)] backdrop-blur-sm">
           <output
             aria-label="Generated password"
             className="min-w-0 flex-1 break-all text-h3 text-text"
           >
-            {password}
+            {/* Each new password resolves in place, out of a blur. */}
+            <motion.span
+              key={password}
+              className="inline-block"
+              {...(reduced
+                ? {}
+                : {
+                    initial: { opacity: 0, filter: 'blur(6px)' },
+                    animate: { opacity: 1, filter: 'blur(0px)' },
+                    transition: { duration: 0.35, ease: EASE }
+                  })}
+            >
+              {password}
+            </motion.span>
           </output>
           <IconButton label="Regenerate" onClick={() => setRevision((n) => n + 1)}>
-            <ArrowClockwise size={15} />
+            <motion.span
+              className="flex"
+              animate={reduced ? {} : { rotate: revision * 360 }}
+              transition={{ type: 'spring', stiffness: 160, damping: 18 }}
+            >
+              <ArrowClockwise size={15} />
+            </motion.span>
           </IconButton>
-          <IconButton
+          <CopyButton
             label="Copy password"
-            onClick={() => void navigator.clipboard.writeText(password)}
-          >
-            <Copy size={15} />
-          </IconButton>
+            size={15}
+            onCopy={() => void navigator.clipboard.writeText(password)}
+          />
         </div>
         <StrengthBar password={password} />
-        <button
+        <motion.button
           type="button"
           disabled={!password}
+          {...(password ? { whileTap: TAP } : {})}
           onClick={(e) => void fillHere(e)}
-          className="self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background active:scale-95"
+          className="self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-50"
         >
           Use on this page
-        </button>
-        {notice && (
-          <p role="status" className="text-meta text-text-secondary">
-            {notice}
-          </p>
-        )}
+        </motion.button>
+        <StatusLine text={notice} className="text-meta text-text-secondary" />
         <PillTabs
           label="Generator mode"
           idBase={tabsId}

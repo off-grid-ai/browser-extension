@@ -4,76 +4,103 @@
 
 import { UPDATE_DESKTOP } from '@shared/desktop/settings-options'
 import { CheckCircle } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
 import type { RemoteSettings as Remote } from '@shared/bridge/settings'
 import { DesktopSection } from './DesktopSection'
 import { useDesktopSettings } from './useDesktopSettings'
-import { Row, SectionLabel, Toggle } from './ui'
+import { SectionLabel } from './ui'
+import { Group, Row, TAP, Toggle, useArrive } from './alive-controls'
+
+const CHECK_SPRING = { type: 'spring', stiffness: 480, damping: 26 } as const
 
 export function RemoteSettings() {
   const settings = useDesktopSettings('remote')
+  const arrive = useArrive()
   return (
     <DesktopSection value={settings.value} error={settings.error} what="remote servers">
       {(remote: Remote) =>
         remote.servers.length === 0 ? (
-          <p className="pt-4 text-meta leading-relaxed text-text-muted">
+          <motion.p {...arrive()} className="pt-4 text-meta leading-relaxed text-text-muted">
             No remote servers yet. Add one in Off Grid AI Desktop, Settings &gt; Remote.
-          </p>
+          </motion.p>
         ) : (
           <>
-            <Row label="Use remote server" hint="Chat runs on the server instead of this machine">
-              <Toggle
-                label="Use remote server"
-                checked={remote.active}
-                disabled={
-                  !remote.active && !remote.servers.some((server) => server.available === true)
-                }
-                onChange={(on) =>
-                  settings.change(
-                    on
-                      ? {
-                          use:
-                            remote.activeServerId ??
-                            remote.servers.find((server) => server.available === true)?.id
-                        }
-                      : { off: true }
-                  )
-                }
-              />
-            </Row>
-            <SectionLabel>Saved servers</SectionLabel>
-            <ul>
-              {remote.servers.map((server) => {
-                const current = remote.active && remote.activeServerId === server.id
-                return (
-                  <li key={server.id} className="border-b border-border">
-                    <button
-                      type="button"
-                      aria-pressed={current}
-                      disabled={server.available !== true}
-                      title={
-                        server.reasonIfNot ??
-                        (server.available === undefined ? UPDATE_DESKTOP : undefined)
-                      }
-                      onClick={() => settings.change({ use: server.id })}
-                      className="flex w-full items-center gap-2 py-2.5 text-left disabled:opacity-50"
+            <Group index={0}>
+              <Row label="Use remote server" hint="Chat runs on the server instead of this machine">
+                <Toggle
+                  label="Use remote server"
+                  checked={remote.active}
+                  disabled={
+                    !remote.active && !remote.servers.some((server) => server.available === true)
+                  }
+                  onChange={(on) =>
+                    settings.change(
+                      on
+                        ? {
+                            use:
+                              remote.activeServerId ??
+                              remote.servers.find((server) => server.available === true)?.id
+                          }
+                        : { off: true }
+                    )
+                  }
+                />
+              </Row>
+            </Group>
+            <Group index={1}>
+              <SectionLabel>Saved servers</SectionLabel>
+              <ul>
+                {remote.servers.map((server, index) => {
+                  const current = remote.active && remote.activeServerId === server.id
+                  return (
+                    <motion.li
+                      key={server.id}
+                      {...arrive(index)}
+                      className="border-b border-border/70"
                     >
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-h3 text-text-secondary">{server.name}</span>
-                        <span className="block truncate text-meta text-text-muted">
-                          {server.host}
-                          {server.model ? ` · ${server.model}` : ''}
-                          {server.reasonIfNot ??
-                            (server.available === undefined ? UPDATE_DESKTOP : '')}
+                      <motion.button
+                        type="button"
+                        aria-pressed={current}
+                        disabled={server.available !== true}
+                        title={
+                          server.reasonIfNot ??
+                          (server.available === undefined ? UPDATE_DESKTOP : undefined)
+                        }
+                        onClick={() => settings.change({ use: server.id })}
+                        {...(server.available === true ? { whileTap: TAP } : {})}
+                        className="group flex w-full items-center gap-2 rounded-md px-1 py-3 text-left transition-colors duration-300 enabled:hover:bg-surface-light disabled:opacity-50"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-h3 text-text-secondary transition-colors duration-300 group-enabled:group-hover:text-text">
+                            {server.name}
+                          </span>
+                          <span className="block truncate text-meta text-text-muted">
+                            {server.host}
+                            {server.model ? ` · ${server.model}` : ''}
+                            {server.reasonIfNot ??
+                              (server.available === undefined ? UPDATE_DESKTOP : '')}
+                          </span>
                         </span>
-                      </span>
-                      {current && (
-                        <CheckCircle size={16} weight="fill" className="shrink-0 text-primary" />
-                      )}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+                        <AnimatePresence initial={false}>
+                          {current && (
+                            <motion.span
+                              key="current"
+                              initial={{ opacity: 0, scale: 0.4, rotate: -45 }}
+                              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                              exit={{ opacity: 0, scale: 0.4 }}
+                              transition={CHECK_SPRING}
+                              className="flex shrink-0 drop-shadow-[0_0_8px_rgb(var(--og-rgb-primary)/0.6)]"
+                            >
+                              <CheckCircle size={16} weight="fill" className="text-primary" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
+                      </motion.button>
+                    </motion.li>
+                  )
+                })}
+              </ul>
+            </Group>
           </>
         )
       }

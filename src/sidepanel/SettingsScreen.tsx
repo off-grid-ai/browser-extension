@@ -10,6 +10,7 @@
 //
 
 import { Trash } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
 import { IconButton } from './IconButton'
 import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
@@ -23,7 +24,9 @@ import { TasksSettings } from './TasksSettings'
 import { RemoteSettings } from './RemoteSettings'
 import { ConnectorsSettings, ToolsSettings } from './ToolsSettings'
 import { DesktopVoiceSettings, ImageSettings, TranscriptionSettings } from './MediaSettings'
-import { PillTabs, Row, Screen, SectionLabel, Select, TabPanel, Toggle } from './ui'
+import { PillTabs, Screen, SectionLabel, Select, TabPanel } from './ui'
+import { Group, Row, StatusLine, TAP, Toggle } from './alive-controls'
+import { StickyBar } from './alive-states'
 
 // The desktop's tabs, in its order, then this panel's own.
 type Tab =
@@ -70,7 +73,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
   const tabsId = useId()
   return (
     <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
-      <div className="og-settings-tabs px-3 pt-3">
+      <StickyBar className="og-settings-tabs px-3 py-2">
         <PillTabs
           label="Settings section"
           idBase={tabsId}
@@ -80,7 +83,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
           value={tab}
           onChange={setTab}
         />
-      </div>
+      </StickyBar>
       <TabPanel idBase={tabsId} value={tab} className="px-3 pb-6">
         {tab === 'text' && <TextSettings />}
         {tab === 'voice' && <VoiceSettings />}
@@ -136,72 +139,82 @@ function GeneralSettings(props: SettingsScreenProps) {
   }
   return (
     <>
-      <SectionLabel>Appearance</SectionLabel>
-      <Row label="Theme" hint="System follows your computer's light or dark setting">
-        <Select
-          label="Theme"
-          value={props.prefs.theme}
-          options={THEME_OPTIONS}
-          onChange={(theme) => props.onPrefs({ theme })}
-        />
-      </Row>
-      <SectionLabel>Answers</SectionLabel>
-      <Row label="Show generation details" hint="Model, speed and tokens under each answer">
-        <Toggle
-          label="Show generation details"
-          checked={props.prefs.showGenerationDetails}
-          onChange={(v) => props.onPrefs({ showGenerationDetails: v })}
-        />
-      </Row>
-      <SectionLabel>Composer</SectionLabel>
-      <Row label="Enter sends" hint="Off: Ctrl or Cmd + Enter sends">
-        <Toggle
-          label="Enter sends"
-          checked={props.prefs.enterToSend}
-          onChange={(v) => props.onPrefs({ enterToSend: v })}
-        />
-      </Row>
-      <SectionLabel>Data</SectionLabel>
-      <Row
-        label="Browser chat cache"
-        hint={`${props.chatCount} cached in this browser. Clear this browser's copy. Your chats stay in Off Grid AI Desktop.`}
-      >
-        {props.onClearCache && (
-          <IconButton label="Clear" onClick={props.onClearCache} disabled={props.chatCount === 0}>
-            <Trash size={16} />
-          </IconButton>
-        )}
-      </Row>
-      <SectionLabel>Connection</SectionLabel>
-      <label className="flex flex-col gap-2">
-        <span className="text-h3 text-text-secondary">Desktop address</span>
-        <input
-          aria-label="Desktop address"
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          placeholder="100.100.12.42:7878"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className="min-w-0 w-full rounded-md border border-border-light bg-background px-3 py-2 text-h3 text-text focus:border-primary focus:outline-none"
-        />
-      </label>
-      <p className="mt-2 text-h3 leading-relaxed text-text-secondary">
-        Use this computer, a LAN IP address, or the desktop's Tailscale address. Connect both
-        devices to the same private network. The default port is 7878.
-      </p>
-      <button
-        type="button"
-        onClick={() => void saveAddress()}
-        className="og-press mt-3 rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10"
-      >
-        Save address
-      </button>
-      {connectionNotice && (
-        <p role="status" className="mt-2 text-h3 leading-relaxed text-text-secondary">
-          {connectionNotice}
+      <Group index={0}>
+        <SectionLabel>Appearance</SectionLabel>
+        <Row label="Theme" hint="System follows your computer's light or dark setting">
+          <Select
+            label="Theme"
+            value={props.prefs.theme}
+            options={THEME_OPTIONS}
+            onChange={(theme) => props.onPrefs({ theme })}
+          />
+        </Row>
+      </Group>
+      <Group index={1}>
+        <SectionLabel>Answers</SectionLabel>
+        <Row label="Show generation details" hint="Model, speed and tokens under each answer">
+          <Toggle
+            label="Show generation details"
+            checked={props.prefs.showGenerationDetails}
+            onChange={(v) => props.onPrefs({ showGenerationDetails: v })}
+          />
+        </Row>
+      </Group>
+      <Group index={2}>
+        <SectionLabel>Composer</SectionLabel>
+        <Row label="Enter sends" hint="Off: Ctrl or Cmd + Enter sends">
+          <Toggle
+            label="Enter sends"
+            checked={props.prefs.enterToSend}
+            onChange={(v) => props.onPrefs({ enterToSend: v })}
+          />
+        </Row>
+      </Group>
+      <Group index={3}>
+        <SectionLabel>Data</SectionLabel>
+        <Row
+          label="Browser chat cache"
+          hint={`${props.chatCount} cached in this browser. Clear this browser's copy. Your chats stay in Off Grid AI Desktop.`}
+        >
+          {props.onClearCache && (
+            <IconButton label="Clear" onClick={props.onClearCache} disabled={props.chatCount === 0}>
+              <Trash size={16} />
+            </IconButton>
+          )}
+        </Row>
+      </Group>
+      <Group index={4}>
+        <SectionLabel>Connection</SectionLabel>
+        <label className="flex flex-col gap-2">
+          <span className="text-h3 text-text-secondary">Desktop address</span>
+          <input
+            aria-label="Desktop address"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder="100.100.12.42:7878"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="min-w-0 w-full rounded-md border border-border-light bg-surface/60 px-3 py-2 text-h3 text-text backdrop-blur-sm hover:border-text-disabled focus:border-primary focus:outline-none"
+          />
+        </label>
+        <p className="mt-2 text-h3 leading-relaxed text-text-secondary">
+          Use this computer, a LAN IP address, or the desktop's Tailscale address. Connect both
+          devices to the same private network. The default port is 7878.
         </p>
-      )}
+        <motion.button
+          type="button"
+          whileTap={TAP}
+          onClick={() => void saveAddress()}
+          className="mt-3 rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10 hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)]"
+        >
+          Save address
+        </motion.button>
+        <StatusLine
+          text={connectionNotice}
+          className="mt-2 text-h3 leading-relaxed text-text-secondary"
+        />
+      </Group>
     </>
   )
 }

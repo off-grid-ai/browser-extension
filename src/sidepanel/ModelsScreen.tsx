@@ -7,7 +7,9 @@
 // (tested). This file renders them.
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { CheckCircle, MagnifyingGlass } from '@phosphor-icons/react'
+import { Cube } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import type {
   ActionResult,
   TaskRoleResult,
@@ -19,7 +21,9 @@ import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
 import { formatBytes } from '@shared/gateway/models'
 import { modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
-import { PillTabs, Screen, Spinner, TabPanel } from './ui'
+import { PillTabs, Screen, TabPanel } from './ui'
+import { BASE, EASE, Pill, StatusLine, TAP, useArrive } from './alive-controls'
+import { CardsSkeleton, EmptyNote, SearchField, StickyBar, Working } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { TaskLineups } from './TaskLineups'
 import type { TaskLineup, TaskRoleSlot } from '@shared/gateway/task-roles'
@@ -109,24 +113,11 @@ export function ModelsScreen(props: {
 
   return (
     <Screen title="Models" onBack={props.onBack}>
-      <div className="flex flex-col gap-2 px-3 pt-3">
+      <StickyBar className="flex flex-col gap-2 px-3 py-2">
         <PillTabs label="Model kind" idBase={tabsId} tabs={TABS} value={tab} onChange={setTab} />
-        <label className="flex items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
-          <MagnifyingGlass size={14} />
-          <input
-            aria-label="Search models"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search models"
-            className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
-          />
-        </label>
-        {error && (
-          <p role="status" className="text-meta text-text-secondary">
-            {error}
-          </p>
-        )}
-      </div>
+        <SearchField label="Search models" value={query} onChange={setQuery} />
+        <StatusLine text={error} className="text-meta text-text-secondary" />
+      </StickyBar>
       <TabPanel idBase={tabsId} value={tab}>
         {tab === 'computer_use' && inventory?.taskRoles && (
           <TaskLineups
@@ -138,40 +129,51 @@ export function ModelsScreen(props: {
         )}
         <ul className="flex flex-col gap-2 p-3">
           {inventory === null && !error && (
-            <li className="flex items-center gap-2 text-meta text-text-muted">
-              <Spinner /> Loading models
+            <li aria-busy="true" className="flex flex-col gap-2">
+              <Working className="">Loading models</Working>
+              <CardsSkeleton />
             </li>
           )}
           {inventory && cards.length === 0 && (
-            <li className="text-meta text-text-muted">
-              {query
-                ? `No ${KIND_LABEL[tab]} models match.`
-                : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+            <li>
+              <EmptyNote icon={<Cube size={16} />}>
+                {query
+                  ? `No ${KIND_LABEL[tab]} models match.`
+                  : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+              </EmptyNote>
             </li>
           )}
-          {cards.map((card) => (
-            <Card
-              key={card.id}
-              card={card}
-              role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
-              busy={busy === card.id}
-              onUse={() => void use(card)}
-            />
-          ))}
+          <AnimatePresence initial={false}>
+            {cards.map((card, index) => (
+              <Card
+                key={card.id}
+                index={index}
+                card={card}
+                role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
+                busy={busy === card.id}
+                onUse={() => void use(card)}
+              />
+            ))}
+          </AnimatePresence>
         </ul>
       </TabPanel>
     </Screen>
   )
 }
 
+const ACTIVE_SPRING = { type: 'spring', stiffness: 420, damping: 28 } as const
+
 function Card(props: {
   card: ModelCard
+  /** Its place in the list, for the staggered arrival. */
+  index: number
   /** The role this task model plays, from the desktop: several are active at once. */
   role?: string | undefined
   busy: boolean
   onUse: () => void
 }) {
   const { card } = props
+  const arrive = useArrive()
   const meta = [
     card.remote ? 'Remote' : card.org,
     card.params,
@@ -181,10 +183,20 @@ function Card(props: {
     .join(' · ')
   const active = card.state === 'active'
   return (
-    <li
+    <motion.li
+      layout="position"
       aria-label={card.name}
-      className={`rounded-md border p-3 ${
-        active ? 'border-primary/50 bg-primary/5' : 'border-border bg-surface/40'
+      {...arrive(props.index)}
+      exit={{
+        opacity: 0,
+        scale: 0.98,
+        filter: 'blur(4px)',
+        transition: { duration: 0.2, ease: EASE }
+      }}
+      className={`group rounded-md border p-3 backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-500 ${
+        active
+          ? 'border-primary/50 bg-primary/5 shadow-[0_0_28px_-14px_rgb(var(--og-rgb-primary)/0.9)]'
+          : 'border-border bg-surface/40 hover:border-border-light hover:bg-surface/60 hover:shadow-[0_12px_30px_-22px_rgb(var(--og-rgb-primary)/0.7)]'
       }`}
     >
       <div className="truncate text-h3 text-text">{card.name}</div>
@@ -194,7 +206,7 @@ function Card(props: {
           {card.tags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted"
+              className="rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted transition-colors duration-300 group-hover:border-text-disabled group-hover:text-text-secondary"
             >
               {tag}
             </span>
@@ -203,21 +215,33 @@ function Card(props: {
       )}
       {card.reason && <p className="text-meta text-text-muted">{card.reason}</p>}
       <div className="mt-2.5 text-meta">
-        {active ? (
-          <span className="flex items-center gap-1 uppercase tracking-wider text-primary">
-            <CheckCircle size={13} weight="fill" /> {props.role ?? 'Active'}
-          </span>
-        ) : (
-          <button
-            type="button"
-            disabled={props.busy || card.disabled}
-            onClick={props.onUse}
-            className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
-          >
-            {props.busy ? 'Switching' : 'Use'}
-          </button>
-        )}
+        <AnimatePresence mode="popLayout" initial={false}>
+          {active ? (
+            <motion.span
+              key="active"
+              initial={{ opacity: 0, scale: 0.8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+              transition={ACTIVE_SPRING}
+              className="inline-flex origin-left"
+            >
+              <Pill tone="on" label={props.role ?? 'Active'} />
+            </motion.span>
+          ) : (
+            <motion.button
+              key="use"
+              type="button"
+              disabled={props.busy || card.disabled}
+              onClick={props.onUse}
+              {...(props.busy || card.disabled ? {} : { whileTap: TAP })}
+              exit={{ opacity: 0, transition: { duration: BASE / 2 } }}
+              aria-busy={props.busy || undefined}
+              className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary transition-[border-color,color,box-shadow] duration-300 enabled:hover:border-primary enabled:hover:text-primary enabled:hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.8)] disabled:opacity-60"
+            >
+              <TextMorph as="span">{props.busy ? 'Switching' : 'Use'}</TextMorph>
+            </motion.button>
+          )}
+        </AnimatePresence>
       </div>
-    </li>
+    </motion.li>
   )
 }

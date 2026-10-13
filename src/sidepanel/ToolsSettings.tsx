@@ -4,6 +4,8 @@
 
 import { useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
 import type {
   ConnectorsSettings as Connectors,
   ToolsSettings as Tools
@@ -11,7 +13,8 @@ import type {
 import { DesktopSection } from './DesktopSection'
 import { IconButton } from './IconButton'
 import { useDesktopSettings } from './useDesktopSettings'
-import { Row, SectionLabel, Toggle } from './ui'
+import { SectionLabel } from './ui'
+import { BASE, EASE, Group, Row, TAP, Toggle, useArrive } from './alive-controls'
 import {
   accountMissing,
   accountsAttention,
@@ -22,27 +25,38 @@ import {
 
 export function ToolsSettings() {
   const settings = useDesktopSettings('tools')
+  const arrive = useArrive()
   return (
     <DesktopSection value={settings.value} error={settings.error} what="tools">
       {(tools: Tools) => (
         <>
-          <Row label="Enable tools" hint="Let the model call the desktop's tools in chat">
-            <Toggle
-              label="Enable tools"
-              checked={tools.enabled}
-              onChange={(enabled) => settings.change({ enabled })}
-            />
-          </Row>
-          <SectionLabel>Tools</SectionLabel>
-          {tools.tools.map((tool) => (
-            <Row key={tool.name} label={tool.name} hint={tool.description}>
+          <Group index={0}>
+            <Row label="Enable tools" hint="Let the model call the desktop's tools in chat">
               <Toggle
-                label={tool.name}
-                checked={tool.enabled}
-                onChange={(enabled) => settings.change({ tool: { name: tool.name, enabled } })}
+                label="Enable tools"
+                checked={tools.enabled}
+                onChange={(enabled) => settings.change({ enabled })}
               />
             </Row>
-          ))}
+          </Group>
+          {/* Each switch wakes only while tools are on, so the list visibly follows the master. */}
+          <Group
+            index={1}
+            className={`transition-opacity duration-500 ${tools.enabled ? '' : 'opacity-55'}`}
+          >
+            <SectionLabel>Tools</SectionLabel>
+            {tools.tools.map((tool, index) => (
+              <motion.div key={tool.name} {...arrive(index)}>
+                <Row label={tool.name} hint={tool.description}>
+                  <Toggle
+                    label={tool.name}
+                    checked={tool.enabled}
+                    onChange={(enabled) => settings.change({ tool: { name: tool.name, enabled } })}
+                  />
+                </Row>
+              </motion.div>
+            ))}
+          </Group>
         </>
       )}
     </DesktopSection>
@@ -50,7 +64,15 @@ export function ToolsSettings() {
 }
 
 const input =
-  'w-full rounded-md border border-border-light bg-background px-2 py-1.5 text-h3 text-text placeholder:text-text-disabled focus:border-primary focus:outline-none'
+  'w-full rounded-md border border-border-light bg-surface/60 px-2 py-1.5 text-h3 text-text backdrop-blur-sm placeholder:text-text-disabled hover:border-text-disabled focus:border-primary focus:outline-none'
+
+// The confirm rises out of the row; the rows below follow with layout (transforms only).
+const REVEAL = {
+  initial: { opacity: 0, y: -6, filter: 'blur(4px)' },
+  animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
+  exit: { opacity: 0, y: -6, filter: 'blur(4px)' },
+  transition: { duration: BASE, ease: EASE }
+} as const
 
 function AddConnector(props: { readonly onAdd: (name: string, url: string) => void }) {
   const [name, setName] = useState('')
@@ -72,18 +94,24 @@ function AddConnector(props: { readonly onAdd: (name: string, url: string) => vo
         onChange={(e) => setUrl(e.target.value)}
         className={input}
       />
-      <button
+      <motion.button
         type="button"
         disabled={!ready}
+        {...(ready ? { whileTap: TAP } : {})}
         onClick={() => {
           props.onAdd(name.trim(), url.trim())
           setName('')
           setUrl('')
         }}
-        className="flex items-center gap-1.5 self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background disabled:opacity-40"
+        className="group flex items-center gap-1.5 self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_20px_-6px_rgb(var(--og-rgb-primary)/0.9)] disabled:opacity-40"
       >
-        <Plus size={12} weight="bold" /> Add connector
-      </button>
+        <Plus
+          size={12}
+          weight="bold"
+          className="transition-transform duration-300 group-enabled:group-hover:rotate-90"
+        />{' '}
+        Add connector
+      </motion.button>
     </div>
   )
 }
@@ -98,10 +126,12 @@ function AccountRow(props: {
   const [confirming, setConfirming] = useState(false)
   const missing = accountMissing(account)
   return (
-    <div role="group" aria-label={account.name} className="border-b border-border-light py-2">
+    <div role="group" aria-label={account.name} className="group border-b border-border/70 py-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-h3 text-text">{account.name}</p>
+          <p className="truncate text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">
+            {account.name}
+          </p>
           <p
             className={`text-meta ${account.health === 'needs-sign-in' ? 'text-warning' : 'text-text-muted'}`}
           >
@@ -116,42 +146,54 @@ function AccountRow(props: {
           </IconButton>
         </span>
       </div>
-      {confirming && (
-        <div
-          role="alertdialog"
-          aria-label={`Remove ${account.name}?`}
-          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-light p-2"
-        >
-          <p className="text-meta text-text-secondary">
-            Remove it from Off Grid AI Desktop? It forgets the sign-in.
-          </p>
-          <span className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="rounded-md px-2 py-1 text-meta text-text-secondary hover:text-text"
-            >
-              Keep
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirming(false)
-                props.onRemove()
-              }}
-              className="rounded-md bg-primary px-2 py-1 text-meta text-background"
-            >
-              Remove
-            </button>
-          </span>
-        </div>
-      )}
+      <AutoHeight>
+        <AnimatePresence initial={false}>
+          {confirming && (
+            <motion.div key="confirm" {...REVEAL}>
+              <div
+                role="alertdialog"
+                aria-label={`Remove ${account.name}?`}
+                className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-light bg-surface/60 p-2 backdrop-blur-sm"
+              >
+                <p className="text-meta text-text-secondary">
+                  Remove it from Off Grid AI Desktop? It forgets the sign-in.
+                </p>
+                <span className="flex gap-1">
+                  <motion.button
+                    type="button"
+                    whileTap={TAP}
+                    onClick={() => setConfirming(false)}
+                    className="rounded-md px-2 py-1 text-meta text-text-secondary hover:bg-surface-light hover:text-text"
+                  >
+                    Keep
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={TAP}
+                    onClick={() => {
+                      setConfirming(false)
+                      props.onRemove()
+                    }}
+                    className="rounded-md bg-primary px-2 py-1 text-meta text-background hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.9)]"
+                  >
+                    Remove
+                  </motion.button>
+                </span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </AutoHeight>
     </div>
   )
 }
 
+/** A removed row leaves sideways and its neighbours close the gap together. */
+const GONE = { opacity: 0, x: -12, filter: 'blur(4px)', transition: { duration: 0.25, ease: EASE } }
+
 export function ConnectorsSettings() {
   const settings = useDesktopSettings('connectors')
+  const arrive = useArrive()
   return (
     <DesktopSection value={settings.value} error={settings.error} what="connectors">
       {(value: Connectors) => {
@@ -159,44 +201,61 @@ export function ConnectorsSettings() {
         const attention = accountsAttention(accounts)
         return (
           <>
-            <SectionLabel>Accounts</SectionLabel>
-            {attention && <p className="py-1 text-meta text-warning">{attention}</p>}
-            {accounts.map((a) => (
-              <AccountRow
-                key={a.id}
-                account={a}
-                onEnabled={(enabled) => settings.change({ setEnabled: { id: a.id, enabled } })}
-                onRemove={() => settings.change({ remove: a.id })}
-              />
-            ))}
-            <p className="py-2 text-meta text-text-muted">
-              {accounts.length ? '' : 'No accounts yet. '}Add Google, Microsoft and Obsidian
-              accounts in Off Grid AI Desktop, Integrations. Accounts are read live when asked and
-              nothing from them is saved to memory.
-            </p>
-            <SectionLabel>Connectors</SectionLabel>
-            {connectors.length === 0 && (
-              <p className="pt-2 text-meta text-text-muted">No connectors yet.</p>
-            )}
-            {connectors.map((c) => (
-              <Row key={c.id} label={c.name} hint={c.url}>
-                <span className="flex items-center gap-1">
-                  <Toggle
-                    label={c.name}
-                    checked={c.enabled}
-                    onChange={(enabled) => settings.change({ setEnabled: { id: c.id, enabled } })}
-                  />
-                  <IconButton
-                    label={`Remove ${c.name}`}
-                    onClick={() => settings.change({ remove: c.id })}
-                  >
-                    <Trash size={14} />
-                  </IconButton>
-                </span>
-              </Row>
-            ))}
-            <SectionLabel>Add an HTTP connector</SectionLabel>
-            <AddConnector onAdd={(name, url) => settings.change({ add: { name, url } })} />
+            <Group index={0}>
+              <SectionLabel>Accounts</SectionLabel>
+              {attention && <p className="py-1 text-meta text-warning">{attention}</p>}
+              <AnimatePresence>
+                {accounts.map((a, index) => (
+                  <motion.div key={a.id} layout {...arrive(index)} exit={GONE}>
+                    <AccountRow
+                      account={a}
+                      onEnabled={(enabled) =>
+                        settings.change({ setEnabled: { id: a.id, enabled } })
+                      }
+                      onRemove={() => settings.change({ remove: a.id })}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+              <p className="py-2 text-meta leading-relaxed text-text-muted">
+                {accounts.length ? '' : 'No accounts yet. '}Add Google, Microsoft and Obsidian
+                accounts in Off Grid AI Desktop, Integrations. Accounts are read live when asked and
+                nothing from them is saved to memory.
+              </p>
+            </Group>
+            <Group index={1}>
+              <SectionLabel>Connectors</SectionLabel>
+              {connectors.length === 0 && (
+                <p className="pt-2 text-meta text-text-muted">No connectors yet.</p>
+              )}
+              <AnimatePresence>
+                {connectors.map((c, index) => (
+                  <motion.div key={c.id} layout {...arrive(index)} exit={GONE}>
+                    <Row label={c.name} hint={c.url}>
+                      <span className="flex items-center gap-1">
+                        <Toggle
+                          label={c.name}
+                          checked={c.enabled}
+                          onChange={(enabled) =>
+                            settings.change({ setEnabled: { id: c.id, enabled } })
+                          }
+                        />
+                        <IconButton
+                          label={`Remove ${c.name}`}
+                          onClick={() => settings.change({ remove: c.id })}
+                        >
+                          <Trash size={14} />
+                        </IconButton>
+                      </span>
+                    </Row>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </Group>
+            <Group index={2}>
+              <SectionLabel>Add an HTTP connector</SectionLabel>
+              <AddConnector onAdd={(name, url) => settings.change({ add: { name, url } })} />
+            </Group>
           </>
         )
       }}

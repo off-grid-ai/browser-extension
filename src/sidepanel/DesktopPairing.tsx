@@ -11,9 +11,12 @@ import { Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkState } from '@shared/desktop/link'
 import { featureRows } from '@shared/desktop/summary'
 import type { Prefs } from '@shared/prefs/prefs'
+import { motion, useReducedMotion } from 'motion/react'
+import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { rpc } from './rpc'
-import { Spinner } from './ui'
 import { panelGate } from './panel-gate'
+import { EASE, Pill, TAP, useArrive } from './alive-controls'
+import { Working } from './alive-states'
 
 const POLL_MS = 1500
 
@@ -67,74 +70,107 @@ export function usePairing(onPaired?: () => void) {
 
 function PrimaryButton(props: { onClick: () => void; children: string }) {
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={TAP}
       onClick={props.onClick}
-      className="og-press rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background"
+      className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
     >
       {props.children}
-    </button>
+    </motion.button>
+  )
+}
+
+/** The six words, one after another, in a box that breathes while the desktop decides. */
+function PairingWords(props: { readonly code: string }) {
+  const reduced = useReducedMotion()
+  const words = props.code.split('-')
+  return (
+    <p className="relative rounded-md border border-border-light bg-surface/70 px-3 py-2 text-h3 tracking-wide text-text backdrop-blur-sm">
+      {!reduced && (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-md shadow-[inset_0_0_0_1px_rgb(var(--og-rgb-primary)/0.45),0_0_26px_-8px_rgb(var(--og-rgb-primary)/0.8)]"
+          animate={{ opacity: [0.25, 1, 0.25] }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      )}
+      {words.map((word, index) => (
+        <span key={`${index}-${word}`}>
+          {index > 0 && ' '}
+          <motion.span
+            className="inline-block"
+            {...(reduced
+              ? {}
+              : {
+                  initial: { opacity: 0, y: 6, filter: 'blur(6px)' },
+                  animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
+                  transition: { duration: 0.5, ease: EASE, delay: 0.1 + index * 0.09 }
+                })}
+          >
+            {word}
+          </motion.span>
+        </span>
+      ))}
+    </p>
   )
 }
 
 /** The pairing flow, whatever state the link is in. */
 export function PairingCard(props: { onPaired?: () => void }) {
   const { state, code, error, pair, refresh } = usePairing(props.onPaired)
+  const arrive = useArrive()
   if (!state) {
-    return (
-      <p className="flex items-center gap-2 text-meta text-text-muted">
-        <Spinner /> Checking for Off Grid AI Desktop
-      </p>
-    )
+    return <Working className="">Checking for Off Grid AI Desktop</Working>
   }
   if (state.mode === 'unavailable') {
     return (
-      <div className="flex flex-col items-start gap-3">
+      <motion.div key="unavailable" {...arrive()} className="flex flex-col items-start gap-3">
         <p className="text-h3 leading-relaxed text-text-secondary">
           Check the desktop address in General settings. Start Off Grid AI Desktop at that address,
           connect the private network, then try again. If it is running, update it to the latest
           version.
         </p>
         <PrimaryButton onClick={() => void refresh()}>Retry</PrimaryButton>
-      </div>
+      </motion.div>
     )
   }
   if (state.paired && !state.features?.pro) {
     return (
-      <div className="flex flex-col items-start gap-3" role="status">
+      <motion.div key="pro" {...arrive()} className="flex flex-col items-start gap-3" role="status">
         <p className="text-h3 leading-relaxed text-text-secondary">
           The browser extension is part of Off Grid AI Pro. Activate Pro in Off Grid AI Desktop,
           then check again.
         </p>
         <PrimaryButton onClick={() => void refresh()}>Check again</PrimaryButton>
-      </div>
+      </motion.div>
     )
   }
   if (state.pairing === 'waiting' && code) {
     return (
-      <div className="og-rise flex flex-col gap-2" role="status">
+      <motion.div key="waiting" {...arrive()} className="flex flex-col gap-2" role="status">
         <p className="text-meta text-text-secondary">
           Check that Off Grid AI Desktop shows the same six words, then choose Pair there.
         </p>
-        <p className="rounded-md border border-border-light bg-surface px-3 py-2 text-h3 tracking-wide text-text">
-          {code.split('-').join(' ')}
-        </p>
-        <p className="flex items-center gap-2 text-meta text-text-muted">
-          <Spinner /> Waiting for the desktop
-        </p>
-      </div>
+        <PairingWords code={code} />
+        <Working className="">Waiting for the desktop</Working>
+      </motion.div>
     )
   }
   return (
-    <div className="flex flex-col items-start gap-2">
+    <motion.div key="pair" {...arrive()} className="flex flex-col items-start gap-2">
       {state.pairing === 'declined' && (
-        <p className="text-meta text-text-muted">Pairing was declined in the desktop.</p>
+        <motion.p {...arrive()} className="text-meta text-text-muted">
+          Pairing was declined in the desktop.
+        </motion.p>
       )}
       {(state.pairing === 'failed' || error) && (
-        <p className="text-meta text-text-muted">{error ?? 'Pairing did not finish. Try again.'}</p>
+        <motion.p {...arrive()} className="text-meta text-text-muted">
+          {error ?? 'Pairing did not finish. Try again.'}
+        </motion.p>
       )}
       <PrimaryButton onClick={() => void pair()}>Pair with desktop</PrimaryButton>
-    </div>
+    </motion.div>
   )
 }
 
@@ -143,27 +179,34 @@ export function DesktopSettings(_props: {
   onPrefs: (change: Partial<Prefs>) => void
 }) {
   const { state, refresh } = usePairing()
+  const arrive = useArrive()
   if (!state) {
-    return (
-      <p className="flex items-center gap-2 pt-4 text-meta text-text-muted">
-        <Spinner /> Checking the desktop link
-      </p>
-    )
+    return <Working>Checking the desktop link</Working>
   }
   return (
     <>
-      <div className="flex items-center gap-2.5 border-b border-border py-3">
-        <Desktop size={18} className="shrink-0 text-text-muted" />
+      <motion.div
+        {...arrive()}
+        className="group flex items-center gap-2.5 border-b border-border/70 py-3"
+      >
+        <Desktop
+          size={18}
+          className={`shrink-0 transition-[color,filter,transform] duration-500 group-hover:-translate-y-px ${
+            state.paired
+              ? 'text-primary drop-shadow-[0_0_8px_rgb(var(--og-rgb-primary)/0.6)]'
+              : 'text-text-muted'
+          }`}
+        />
         <div className="min-w-0 flex-1">
           <div className="text-h3 text-text-secondary">{state.desktopName}</div>
-          <div className="text-meta text-text-muted">
+          <TextMorph as="div" className="text-meta text-text-muted">
             {state.paired ? `Paired as "${state.deviceName}"` : 'Not paired'}
-          </div>
+          </TextMorph>
         </div>
-        {state.paired && (
-          <span className="text-label uppercase tracking-wider text-primary">Paired</span>
+        {(state.paired || state.pairing === 'waiting') && (
+          <Pill tone={state.paired ? 'on' : 'busy'} label={state.paired ? 'Paired' : 'Waiting'} />
         )}
-      </div>
+      </motion.div>
       {(!state.paired || !state.features?.pro) && (
         <div className="py-3">
           <PairingCard onPaired={() => void refresh()} />
@@ -171,21 +214,26 @@ export function DesktopSettings(_props: {
       )}
       {state.paired && state.features && (
         <ul className="py-1">
-          {featureRows(state.features).map((row) => (
-            <li
+          {featureRows(state.features).map((row, index) => (
+            <motion.li
               key={row.label}
-              className="flex items-center justify-between gap-3 border-b border-border py-2"
+              {...arrive(index + 1)}
+              className="group flex items-center justify-between gap-3 border-b border-border/70 py-2"
             >
-              <span className="flex items-center gap-2 text-meta text-text-secondary">
+              <span className="flex items-center gap-2 text-meta text-text-secondary transition-colors duration-300 group-hover:text-text">
                 {row.on ? (
-                  <Check size={12} weight="bold" className="text-primary" />
+                  <Check
+                    size={12}
+                    weight="bold"
+                    className="text-primary drop-shadow-[0_0_5px_rgb(var(--og-rgb-primary)/0.7)]"
+                  />
                 ) : (
                   <Minus size={12} className="text-text-muted" />
                 )}
                 {row.label}
               </span>
               {row.note && <span className="text-label text-text-muted">{row.note}</span>}
-            </li>
+            </motion.li>
           ))}
         </ul>
       )}

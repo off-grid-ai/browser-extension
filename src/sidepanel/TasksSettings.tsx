@@ -13,7 +13,8 @@ import {
 import { BrowserTasksRow } from './BrowserTasksRow'
 import { DesktopSection } from './DesktopSection'
 import { useDesktopSettings } from './useDesktopSettings'
-import { Row, SectionLabel, Select, Toggle } from './ui'
+import { SectionLabel, Select } from './ui'
+import { Group, Row, Toggle } from './alive-controls'
 
 function TaskRows(props: {
   readonly name: string
@@ -114,67 +115,75 @@ export function TasksSettings() {
     <DesktopSection value={settings.value} error={settings.error} what="task settings">
       {(tasks: Tasks) => (
         <>
-          <SectionLabel>This browser</SectionLabel>
-          <BrowserTasksRow desktopWants={tasks.web.browserTarget === 'default_browser'} />
-          <SectionLabel>Models</SectionLabel>
-          <Row
-            label="Grounding specialist"
-            hint={
-              tasks.groundingChoices.length
-                ? 'Web Use and Computer Use share this model'
-                : 'Install a Computer Use model in Models first'
-            }
-          >
-            <Select
-              label="Grounding specialist model"
-              value={tasks.grounding}
-              options={modelOptions(
-                tasks.strategies
-                  ?.flatMap((strategy) => strategy.grounding)
-                  .filter(
-                    (choice, index, all) => all.findIndex((c) => c.id === choice.id) === index
-                  ),
-                tasks.grounding
-              )}
-              onChange={(grounding) => settings.change({ grounding })}
-            />
-          </Row>
-          <SectionLabel>Web Use</SectionLabel>
-          <Row label="Browser" hint="Default browser runs web tasks in a tab of this browser">
-            <Select
-              label="Web Use browser"
-              value={tasks.web.browserTarget}
-              options={desktopOptions(tasks.options?.browserTargets, tasks.web.browserTarget)}
-              onChange={(browserTarget) => settings.change({ web: { browserTarget } })}
-            />
-          </Row>
-          <TaskRows
-            name="Web Use"
-            tasks={tasks}
-            value={tasks.web}
-            onChange={(web) => settings.change({ web })}
-          />
-          <SectionLabel>Computer Use</SectionLabel>
-          <Row label="Picture in Picture">
-            <Toggle
-              label="Picture in Picture"
-              checked={tasks.computer.showPictureInPicture}
-              onChange={(showPictureInPicture) =>
-                settings.change({ computer: { showPictureInPicture } })
+          <Group index={0}>
+            <SectionLabel>This browser</SectionLabel>
+            <BrowserTasksRow desktopWants={tasks.web.browserTarget === 'default_browser'} />
+          </Group>
+          <Group index={1}>
+            <SectionLabel>Models</SectionLabel>
+            <Row
+              label="Grounding specialist"
+              hint={
+                tasks.groundingChoices.length
+                  ? 'Web Use and Computer Use share this model'
+                  : 'Install a Computer Use model in Models first'
               }
+            >
+              <Select
+                label="Grounding specialist model"
+                value={tasks.grounding}
+                options={modelOptions(
+                  tasks.strategies
+                    ?.flatMap((strategy) => strategy.grounding)
+                    .filter(
+                      (choice, index, all) => all.findIndex((c) => c.id === choice.id) === index
+                    ),
+                  tasks.grounding
+                )}
+                onChange={(grounding) => settings.change({ grounding })}
+              />
+            </Row>
+          </Group>
+          <Group index={2}>
+            <SectionLabel>Web Use</SectionLabel>
+            <Row label="Browser" hint="Default browser runs web tasks in a tab of this browser">
+              <Select
+                label="Web Use browser"
+                value={tasks.web.browserTarget}
+                options={desktopOptions(tasks.options?.browserTargets, tasks.web.browserTarget)}
+                onChange={(browserTarget) => settings.change({ web: { browserTarget } })}
+              />
+            </Row>
+            <TaskRows
+              name="Web Use"
+              tasks={tasks}
+              value={tasks.web}
+              onChange={(web) => settings.change({ web })}
             />
-          </Row>
-          <RailToggles
-            rails={tasks.computer.enabledRails}
-            options={tasks.options?.rails}
-            onChange={(enabledRails) => settings.change({ computer: { enabledRails } })}
-          />
-          <TaskRows
-            name="Computer Use"
-            tasks={tasks}
-            value={tasks.computer}
-            onChange={(computer) => settings.change({ computer })}
-          />
+          </Group>
+          <Group index={3}>
+            <SectionLabel>Computer Use</SectionLabel>
+            <Row label="Picture in Picture">
+              <Toggle
+                label="Picture in Picture"
+                checked={tasks.computer.showPictureInPicture}
+                onChange={(showPictureInPicture) =>
+                  settings.change({ computer: { showPictureInPicture } })
+                }
+              />
+            </Row>
+            <RailToggles
+              rails={tasks.computer.enabledRails}
+              options={tasks.options?.rails}
+              onChange={(enabledRails) => settings.change({ computer: { enabledRails } })}
+            />
+            <TaskRows
+              name="Computer Use"
+              tasks={tasks}
+              value={tasks.computer}
+              onChange={(computer) => settings.change({ computer })}
+            />
+          </Group>
         </>
       )}
     </DesktopSection>

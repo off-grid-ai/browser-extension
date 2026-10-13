@@ -1,7 +1,9 @@
 // Why the vault is not open yet, and the one thing to do about it.
 
 import type { VaultGate } from '@shared/vault/gate'
+import { motion } from 'motion/react'
 import { PairingCard } from '../DesktopPairing'
+import { useArrive } from '../alive-controls'
 
 const COPY: Partial<Record<VaultGate, string>> = {
   not_paired:
@@ -18,15 +20,16 @@ const COPY: Partial<Record<VaultGate, string>> = {
 }
 
 export function VaultGateNotice(props: { gate: VaultGate; onPaired: () => void }) {
+  const arrive = useArrive()
   const copy = COPY[props.gate]
   if (!copy) {
     return null
   }
   const canPair = props.gate === 'not_paired' || props.gate === 'unreachable'
   return (
-    <div className="og-rise flex flex-col items-start gap-3 p-4">
+    <motion.div key={props.gate} {...arrive()} className="flex flex-col items-start gap-3 p-4">
       <p className="text-h3 text-text-secondary">{copy}</p>
       {canPair && <PairingCard onPaired={props.onPaired} />}
-    </div>
+    </motion.div>
   )
 }

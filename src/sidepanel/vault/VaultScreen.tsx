@@ -5,24 +5,16 @@
 // stored by the extension.
 
 import { useEffect, useId, useState, type MouseEvent } from 'react'
-import {
-  CreditCard,
-  DotsThreeVertical,
-  Key,
-  LockSimple,
-  LockSimpleOpen,
-  MagnifyingGlass,
-  Note,
-  Password,
-  Plus,
-  ShieldCheck,
-  Star,
-  UserList
-} from '@phosphor-icons/react'
-import type { EntryKind, ItemSummary } from '@shared/vault/protocol'
+import { AnimatePresence, motion } from 'motion/react'
+import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
+import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/react'
+import type { EntryKind } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
-import { PillTabs, Screen, SectionLabel, Spinner, TabPanel } from '../ui'
+import { ItemRow, KIND_ICON, Locked, ToolsMenu } from './VaultParts'
+import { PillTabs, Screen, SectionLabel, TabPanel } from '../ui'
+import { StatusLine, TAP, useArrive } from '../alive-controls'
+import { EmptyNote, SearchField, Working } from '../alive-states'
 import { useVault } from './useVault'
 import { VaultItemView } from './VaultItemView'
 import { VaultGenerator } from './VaultGenerator'
@@ -37,13 +29,6 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'card', label: 'Cards' },
   { id: 'identity', label: 'Addresses' }
 ]
-
-export const KIND_ICON: Record<EntryKind, typeof Key> = {
-  login: Key,
-  note: Note,
-  card: CreditCard,
-  identity: UserList
-}
 
 type Sub =
   | { view: 'list' }
@@ -134,37 +119,25 @@ export function VaultScreen(props: {
         </>
       }
     >
-      {menu && (
-        <ToolsMenu
-          onPick={(view) => {
-            setMenu(false)
-            setSub({ view })
-          }}
-        />
-      )}
+      <AutoHeight>
+        <AnimatePresence initial={false}>
+          {menu && (
+            <ToolsMenu
+              onPick={(view) => {
+                setMenu(false)
+                setSub({ view })
+              }}
+            />
+          )}
+        </AnimatePresence>
+      </AutoHeight>
       {vault.state === 'checking' && (
-        <p className="flex items-center gap-2 p-4 text-meta text-text-muted">
-          <Spinner /> Connecting to Off Grid AI Desktop
-        </p>
+        <Working className="p-4">Connecting to Off Grid AI Desktop</Working>
       )}
       {vault.state !== 'checking' && (
         <VaultGateNotice gate={vault.state} onPaired={() => void vault.refresh()} />
       )}
-      {locked && (
-        <div className="flex flex-col items-start gap-3 p-4">
-          <p className="text-h3 text-text-secondary">
-            The vault is locked. It unlocks in Off Grid AI Desktop, in its own window, so a web page
-            can never fake the prompt.
-          </p>
-          <button
-            type="button"
-            onClick={() => void vault.unlock()}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background"
-          >
-            <LockSimple size={12} /> Unlock
-          </button>
-        </div>
-      )}
+      {locked && <Locked onUnlock={() => void vault.unlock()} />}
       {vault.state === 'unlocked' && (
         <Unlocked
           vault={vault}
@@ -180,31 +153,6 @@ export function VaultScreen(props: {
   )
 }
 
-function ToolsMenu(props: { onPick: (view: 'generator' | 'security' | 'transfer') => void }) {
-  const items = [
-    { view: 'generator' as const, label: 'Password generator', icon: <Password size={16} /> },
-    { view: 'security' as const, label: 'Security check', icon: <ShieldCheck size={16} /> },
-    { view: 'transfer' as const, label: 'Import and export', icon: <Note size={16} /> }
-  ]
-  return (
-    <ul role="menu" className="mx-3 mt-2 rounded-md border border-border-light bg-surface p-1">
-      {items.map((item) => (
-        <li key={item.view}>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => props.onPick(item.view)}
-            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-h3 text-text-secondary hover:bg-surface-light hover:text-text"
-          >
-            <span className="text-text-muted">{item.icon}</span>
-            {item.label}
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function Unlocked(props: {
   vault: ReturnType<typeof useVault>
   tab: Tab
@@ -217,18 +165,27 @@ function Unlocked(props: {
   const { vault } = props
   const addKind: EntryKind = props.tab === 'all' ? 'login' : props.tab
   const tabsId = useId()
+  const arrive = useArrive()
   return (
     <div className="flex flex-col gap-2 p-3">
       {vault.matches.length > 0 && (
-        <section
+        <motion.section
           aria-label="On this site"
-          className="rounded-md border border-primary/40 bg-primary/5 p-2"
+          {...arrive()}
+          className="rounded-md border border-primary/40 bg-primary/5 p-2 shadow-[0_0_30px_-18px_rgb(var(--og-rgb-primary)/0.9)] backdrop-blur-sm"
         >
           <SectionLabel>On this site</SectionLabel>
           <ul>
-            {vault.matches.map((m) => (
-              <li key={m.uuid} className="flex items-center gap-2 py-1">
-                <Key size={14} className="text-text-muted" />
+            {vault.matches.map((m, index) => (
+              <motion.li
+                key={m.uuid}
+                {...arrive(index + 1)}
+                className="group flex items-center gap-2 rounded-md py-1"
+              >
+                <Key
+                  size={14}
+                  className="text-text-muted transition-colors duration-300 group-hover:text-primary"
+                />
                 <button
                   type="button"
                   onClick={() => props.open(m.uuid)}
@@ -237,24 +194,21 @@ function Unlocked(props: {
                   {m.title}
                   <span className="ml-2 text-meta text-text-muted">{m.username}</span>
                 </button>
-                <button
+                <motion.button
                   type="button"
                   aria-label={`Fill ${m.title}`}
+                  whileTap={TAP}
                   onClick={(e: MouseEvent) => void vault.fill(m.uuid, e.isTrusted)}
-                  className="rounded-md bg-primary px-2.5 py-1 text-label uppercase tracking-wider text-background active:scale-95"
+                  className="rounded-md bg-primary px-2.5 py-1 text-label uppercase tracking-wider text-background transition-shadow duration-300 hover:shadow-[0_0_18px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
                 >
                   Fill
-                </button>
-              </li>
+                </motion.button>
+              </motion.li>
             ))}
           </ul>
-        </section>
+        </motion.section>
       )}
-      {vault.notice && (
-        <p role="status" className="text-meta text-text-secondary">
-          {vault.notice}
-        </p>
-      )}
+      <StatusLine text={vault.notice} className="text-meta text-text-secondary" />
       <PillTabs
         label="Item type"
         idBase={tabsId}
@@ -262,17 +216,13 @@ function Unlocked(props: {
         value={props.tab}
         onChange={props.setTab}
       />
-      <div className="flex gap-2">
-        <label className="flex flex-1 items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
-          <MagnifyingGlass size={14} />
-          <input
-            aria-label="Search vault"
-            value={props.query}
-            onChange={(e) => props.setQuery(e.target.value)}
-            placeholder="Search vault"
-            className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
-          />
-        </label>
+      <div className="flex items-center gap-2">
+        <SearchField
+          label="Search vault"
+          value={props.query}
+          onChange={props.setQuery}
+          className="flex-1"
+        />
         <IconButton
           label={`Add ${addKind === 'identity' ? 'address' : addKind}`}
           variant="solid"
@@ -284,33 +234,25 @@ function Unlocked(props: {
       <TabPanel idBase={tabsId} value={props.tab}>
         <ul aria-label="Vault items" className="flex flex-col">
           {vault.items.length === 0 && (
-            <li className="py-3 text-meta text-text-muted">Nothing here yet.</li>
+            <li>
+              <EmptyNote icon={<Key size={16} />}>Nothing here yet.</EmptyNote>
+            </li>
           )}
-          {vault.items.map((item) => (
-            <ItemRow key={item.uuid} item={item} onOpen={props.open} />
-          ))}
+          <AnimatePresence initial={false}>
+            {vault.items.map((item, index) => (
+              <ItemRow
+                key={item.uuid}
+                index={index}
+                item={item}
+                query={props.query}
+                onOpen={props.open}
+              />
+            ))}
+          </AnimatePresence>
         </ul>
       </TabPanel>
     </div>
   )
 }
 
-function ItemRow(props: { item: ItemSummary; onOpen: (uuid: string) => void }) {
-  const Icon = KIND_ICON[props.item.kind]
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => props.onOpen(props.item.uuid)}
-        className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left hover:bg-surface-light"
-      >
-        <Icon size={16} className="shrink-0 text-text-muted" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-h3 text-text">{props.item.title}</span>
-          <span className="block truncate text-meta text-text-muted">{props.item.subtitle}</span>
-        </span>
-        {props.item.favorite && <Star size={12} weight="fill" className="text-primary" />}
-      </button>
-    </li>
-  )
-}
+export { KIND_ICON }
