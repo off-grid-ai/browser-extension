@@ -38,19 +38,34 @@ Vitest for unit/integration, Playwright for e2e against the built extension. Man
 generated per target from one source of truth in `scripts/build-manifest.mjs` — never hand-edit a
 `dist/*/manifest.json`.
 
-## Design — Off Grid brand, but EXTENSION-first
+## Design — Off Grid brand, EXTENSION-first
 
-The panel is not a desktop window. It is a ~400px-wide surface someone opens for fifteen seconds.
+The panel is not a desktop window. It is a ~400px surface someone opens for fifteen seconds.
+It should feel calm, precise and alive in that time.
 
-- **Density serves speed, not volume.** One primary action visible without scrolling. The desktop
-  repo's "use the screen real estate" rule inverts here — you do not have any.
-- **Never block on the gateway.** Render the shell immediately; the reachability check and the
-  model list stream in. A panel that shows a spinner before anything is a broken panel.
-- **Brand tokens from `@offgrid/design`** where they apply. Icons are `@phosphor-icons/react`
-  only, never lucide. No emojis in UI.
+- **Density serves speed.** One primary action visible without scrolling. No boxes inside boxes.
+- **Never block on the gateway.** Render the shell immediately; reachability and the model list
+  stream in. A panel that shows only a spinner is a broken panel.
+- **The new direction, from `@offgrid/operator-ui`** (wired in `src/sidepanel/index.css` and the
+  panel root):
+  - `extension/skin.css` re-renders the theme tokens: hairline layered borders, top-lit raised
+    surfaces, a faint emerald light at the top of the panel, glowing primary actions, focus glow,
+    softer radii, Geist for text and Geist Mono for labels, numbers and code.
+  - `alive-semantic.css` (layer `base`, under `[data-og-alive]` on the panel root) gives every
+    button, field, menu, dialog, tab panel, log and progress bar its motion. Extension classes
+    and `ui/motion.css` still win.
+  - `AliveProvider` drives settle pulses on `role="status"` lines and the busy signal from
+    `aria-busy`.
+  - Shared controls (`ui.tsx`, `PillTabs`, `Menu`, `IconButton`, `Banner`, `LiveDisclosure`)
+    re-export `@offgrid/operator-ui/extension/*` with identical APIs.
+- **Brand:** emerald is the only accent and the light source. Icons are
+  `@phosphor-icons/react` only. No emojis in the UI.
+- **Motion:** nothing pops. Screens push in opaque from the right; the active tab highlight
+  glides; toggles spring and glow; menus open from their anchor with items in sequence; results
+  settle. Always honour `prefers-reduced-motion`.
 - **Content-script UI must not fight the host page.** Shadow DOM with adopted stylesheets, a
-  `z-index` ceiling, and no global CSS. A page's styles leaking into our overlay (or ours into
-  theirs) is a bug.
+  `z-index` ceiling, no global CSS. The skin, alive layers and `AliveProvider` are for the side
+  panel only and must never load in a content script.
 
 ## Conventions
 
