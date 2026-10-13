@@ -156,12 +156,22 @@ export function createSuggester(deps: {
 
   const showOffer = (offer: SaveOffer) => {
     deps.view()?.showOffer(saveOfferText(offer), {
-      onSave: (e) => {
+      login: {
+        username: offer.username,
+        password: offer.password,
+        ...(offer.update ? { update: true } : {})
+      },
+      onSave: (e, login) => {
         if (!e.isTrusted) {
           return
         }
         void deps
-          .ask<{ ok: boolean; reason?: string }>({ type: 'inline.save', isTrusted: true })
+          .ask<{ ok: boolean; reason?: string }>({
+            type: 'inline.save',
+            isTrusted: true,
+            username: login.username,
+            password: login.password
+          })
           .then((r) => {
             deps.view()?.showOffer(r?.ok ? SAVE_COPY.saved : (r?.reason ?? 'Not saved.'), null)
             window.setTimeout(() => deps.view()?.hideOffer(), 4000)

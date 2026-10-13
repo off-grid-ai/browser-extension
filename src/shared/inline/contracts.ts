@@ -22,8 +22,13 @@ export type InlineRequest =
   | { readonly type: 'inline.offerSave'; readonly username: string; readonly password: string }
   /** Is there a held login to offer on this page? Answers the site and username only. */
   | { readonly type: 'inline.pendingSave' }
-  /** Save the held login to the vault. `isTrusted` is the click's. */
-  | { readonly type: 'inline.save'; readonly isTrusted: boolean }
+  /** Save the held login to the vault, with the user's edits. `isTrusted` is the click's. */
+  | {
+      readonly type: 'inline.save'
+      readonly isTrusted: boolean
+      readonly username?: string
+      readonly password?: string
+    }
   /** Not now: forget the held login. */
   | { readonly type: 'inline.discardSave' }
   /** Open the panel's vault searched for this site. `isTrusted` is the click's. */
@@ -52,7 +57,30 @@ const BARE = new Set([
   'inline.pendingSave',
   'inline.discardSave'
 ])
-const TRUSTED_CLICK = new Set(['inline.save', 'inline.openVault'])
+const TRUSTED_CLICK = new Set(['inline.openVault'])
+
+/** Save may carry the username and password as the user edited them in the offer. */
+function parseSave(p: Record<string, unknown>): InlineRequest | null {
+  const { isTrusted, username, password } = p
+  if (typeof isTrusted !== 'boolean') {
+    return null
+  }
+  if (username !== undefined && (typeof username !== 'string' || username.length > MAX_FIELD)) {
+    return null
+  }
+  if (
+    password !== undefined &&
+    (typeof password !== 'string' || password.length === 0 || password.length > MAX_FIELD)
+  ) {
+    return null
+  }
+  return {
+    type: 'inline.save',
+    isTrusted,
+    ...(username === undefined ? {} : { username }),
+    ...(password === undefined ? {} : { password })
+  }
+}
 
 function parseOfferSave(p: Record<string, unknown>): InlineRequest | null {
   const { username, password } = p
@@ -84,6 +112,9 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
   }
   if (p.type === 'inline.offerSave') {
     return parseOfferSave(p)
+  }
+  if (p.type === 'inline.save') {
+    return parseSave(p)
   }
   if (p.type === 'inline.fill' && typeof p.uuid === 'string' && UUID.test(p.uuid)) {
     return typeof p.isTrusted === 'boolean'

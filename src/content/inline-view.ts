@@ -8,6 +8,7 @@ import type { Notice, Rect } from '@shared/inline/view-model'
 import { headingFor, SUGGEST_COPY } from '@shared/inline/view-model'
 import {
   offerBody,
+  type OfferChoices,
   SUGGEST_CSS,
   suggestBody,
   type SuggestAction,
@@ -95,7 +96,7 @@ export interface InlineView {
   /** Move keyboard focus into the open menu (ArrowDown from the field). */
   focusFirst(): void
   /** The save offer card at the top right; `choices` null shows a plain line. */
-  showOffer(text: string, choices: { onSave(e: MouseEvent): void; onDismiss(): void } | null): void
+  showOffer(text: string, choices: OfferChoices | null): void
   hideOffer(): void
   /** True when an event happened inside our UI (the page sees only the host element). */
   owns(target: EventTarget | null): boolean

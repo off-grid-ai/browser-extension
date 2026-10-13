@@ -50,7 +50,11 @@ function frameOf(sender: browser.Runtime.MessageSender): Frame | null {
 /** Generated logins submitted in a tab, held in memory only until saved, refused or stale. */
 const offers = new SaveOffers()
 
-async function save(frame: Frame, isTrusted: boolean): Promise<FillResult> {
+async function save(
+  frame: Frame,
+  isTrusted: boolean,
+  edits: { readonly username?: string; readonly password?: string } = {}
+): Promise<FillResult> {
   if (!isTrusted) {
     return { ok: false, reason: 'Not saved.' }
   }
@@ -62,8 +66,9 @@ async function save(frame: Frame, isTrusted: boolean): Promise<FillResult> {
     id: newRequestId(),
     type: 'saveLogin',
     origin: login.origin,
-    username: login.username,
-    password: login.password
+    // What the user corrected in the offer wins over what the page submitted.
+    username: edits.username ?? login.username,
+    password: edits.password ?? login.password
   })
   return res.type === 'saved'
     ? { ok: true, filled: 0 }
@@ -118,7 +123,7 @@ function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknow
     case 'inline.pendingSave':
       return frame.sameSiteAsTop ? offers.peek(frame.tabId, frame.origin, Date.now()) : null
     case 'inline.save':
-      return save(frame, req.isTrusted)
+      return save(frame, req.isTrusted, req)
     case 'inline.discardSave':
       offers.drop(frame.tabId)
       return null

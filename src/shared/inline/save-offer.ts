@@ -3,8 +3,9 @@
 //
 // The submit often navigates away, which ends the content script that saw it. So the worker
 // holds the login in memory for a short while, keyed by tab and site, and the next page in that
-// tab asks whether there is one to offer. The page only ever gets the username and site back,
-// never the password, and nothing reaches the vault until a real click on Save. Pure.
+// tab asks whether there is one to offer. The offer shows the username and password the user
+// typed on that same site, inside the extension's closed shadow root, so they can correct either
+// before saving, as LastPass does. Nothing reaches the vault until a real click on Save. Pure.
 
 import type { VaultResponse } from '../vault/protocol'
 
@@ -21,10 +22,11 @@ export interface HeldLogin {
   readonly update?: boolean
 }
 
-/** What the page is told: enough to word the offer, nothing secret. */
+/** What the offer card shows and lets the user edit before saving. */
 export interface SaveOffer {
   readonly site: string
   readonly username: string
+  readonly password: string
   readonly update?: boolean
 }
 
@@ -89,7 +91,12 @@ export class SaveOffers {
   peek(tabId: number, origin: string, now: number): SaveOffer | null {
     const h = this.live(tabId, origin, now)
     return h
-      ? { site: siteOf(h.origin), username: h.username, ...(h.update ? { update: true } : {}) }
+      ? {
+          site: siteOf(h.origin),
+          username: h.username,
+          password: h.password,
+          ...(h.update ? { update: true } : {})
+        }
       : null
   }
 
