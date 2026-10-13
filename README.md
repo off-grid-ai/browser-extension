@@ -2,254 +2,256 @@
   <img src="public/icons/icon-128.png" width="112" alt="Off Grid AI" />
 </p>
 
-<h1 align="center">Off Grid AI — Browser Extension</h1>
+<h1 align="center">Off Grid AI - Local AI Browser Extension</h1>
 
 <p align="center">
-  <strong>Your on-device models, in every tab. No cloud, no accounts, no API keys.</strong>
+  <strong>Chat with web pages. Summarize text. Run browser tasks with your local AI models.</strong>
 </p>
 
 <p align="center">
-  Summarize, rewrite, translate, and ask questions about the page you're on — answered by a
-  model running on your own machine, through the Off Grid AI Desktop gateway. The page never
-  leaves your device.
+  A Chrome extension that connects your browser to Off Grid AI Desktop Pro.
+  Ask questions in a side panel, use browser automation, and fill saved passwords from your
+  desktop vault. Models run through the desktop app; no model download is needed in the extension.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="https://github.com/off-grid-ai/desktop">Desktop</a> ·
-  <a href="https://getoffgridai.co">getoffgridai.co</a>
+  <a href="#features">Features</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-from-source">Development</a> ·
+  <a href="https://getoffgridai.co">Off Grid AI</a>
 </p>
 
 <p align="center">
-  <img alt="browser" src="https://img.shields.io/badge/Chrome-MV3-black" />
-  <img alt="browser" src="https://img.shields.io/badge/Firefox-MV3-black" />
-  <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue" />
-  <img alt="local" src="https://img.shields.io/badge/100%25-on--device-34D399" />
+  <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest_V3-black" />
+  <img alt="Firefox development build" src="https://img.shields.io/badge/Firefox-development_build-black" />
+  <img alt="Requires Desktop Pro" src="https://img.shields.io/badge/requires-Desktop_Pro-34D399" />
+  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" /></a>
 </p>
 
-<p align="center">
-  <img alt="coverage statements 98%" src="https://img.shields.io/badge/coverage%3A%20statements-98%25-34D399" />
-  <img alt="coverage branches 94%" src="https://img.shields.io/badge/branches-94%25-34D399" />
-  <img alt="coverage functions 100%" src="https://img.shields.io/badge/functions-100%25-34D399" />
-  <img alt="coverage lines 98%" src="https://img.shields.io/badge/lines-98%25-34D399" />
-</p>
+## Local AI for your browser
 
-<!-- Coverage measured by `npm run test:coverage` over the testable surface (242 tests).
-     The floor (85/85/85/85) is enforced on pre-push AND in CI (.github/workflows/ci.yml).
-     Refresh these when the number moves — coverage only ever climbs. -->
+Use a local large language model (LLM) to summarize a web page, explain a passage, rewrite text,
+or translate selected text. Off Grid AI adds these tasks to a browser side panel and connects
+it to [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop).
 
-<p align="center">
-  <strong><a href="https://github.com/off-grid-ai/desktop">Off Grid AI Desktop</a></strong> — the runtime this extension talks to &nbsp;·&nbsp;
-  <strong><a href="https://github.com/off-grid-ai/mobile">Off Grid AI Mobile</a></strong> — the same on-device AI, on your phone
-</p>
+For local processing, run Desktop and its model on the same computer as your browser. You can
+also connect to a desktop on your LAN or Tailscale network. Page content goes to that desktop;
+its selected model determines where inference runs. See [Privacy](#privacy) for the data path.
 
----
-
-## What it is
-
-A browser extension that puts your **local** models one keystroke away from whatever you're
-reading. It runs no inference itself — it is a thin, privacy-preserving client for the
-OpenAI-compatible gateway that [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop)
-already serves at `http://127.0.0.1:7878/v1`.
-
-That split is the point. The desktop app owns the models, the weights, and the hardware
-acceleration; the extension owns the page. Nothing routes through a server we own, there is no
-account. The default desktop address is loopback. You can select a desktop on your LAN or
-Tailscale network in Settings > General > Connection.
-
-- **No model weights in the extension.** The desktop supplies the models.
-- **Every modality the desktop has** — text, vision, and speech arrive for free as the gateway
-  gains them.
-- **Local access by default.** Required gateway permissions cover loopback. Saving another
-  desktop address requests optional browser access to that host.
-
-For a remote desktop, enter its IP address or machine name, with an optional port, and select
-Save address. For example, `100.100.12.42:7878`. Connect both computers to the same private
-network, then open Settings > Desktop and pair. Confirm the matching words on that desktop.
-The remote desktop needs the bridge update that accepts private peers. Changing the route to
-the same desktop keeps its existing pairing keys. Another desktop requires its own pairing.
-Text settings can be read remotely, but must be changed in the desktop app.
-
-## How it works
-
-```
-┌──────────────┐    page text     ┌──────────────┐   POST /v1/chat/completions
-│  content     │ ───────────────► │  background  │ ─────────────────────────────►
-│  script      │  (injected on    │  service     │      127.0.0.1:7878
-│  (per tab)   │   demand only)   │  worker      │ ◄─────────────────────────────
-└──────────────┘                  └──────────────┘         SSE stream
-                                    ▲        ▲
-                     runtime port    │        │  captureVisibleTab
-                    (streamed) ──────┘        └────── (activeTab only)
-                          │
-                 ┌──────────────┐
-                 │ side panel   │  <- opened by the toolbar icon
-                 │   (chat)     │
-                 └──────────────┘
-```
-
-The **background service worker** is the only component that touches the network. The panel
-and content scripts reach it over runtime messaging, so page context never gets a
-direct handle on the gateway.
-
-Chat uses a **long-lived port** rather than request/response, for two reasons: `sendMessage`
-cannot deliver tokens as they arrive, and a port tells the worker when the panel closes — so
-closing the panel aborts the generation instead of streaming into nothing.
-
-**The desktop app must be running.** If the gateway isn't reachable the extension says so and
-links to the download — it does not silently fall back to a hosted model, because there isn't
-one.
+**The current extension requires a paired, compatible Off Grid AI Desktop Pro app.** Chrome is
+the release target. A Firefox development build is available, but its release checks are pending.
 
 ## Features
 
-- **Chat in a side panel** — persists across navigation, streams token by token, with Stop to
-  cancel mid-generation. The release target is Chrome. Firefox builds are available for development; release verification is pending.
-- **Ask about this page** - readable text from the current tab goes with your question when
-  site access permits it. Navigation, headers, footers and forms are stripped first.
-- **Ask about a screenshot** — attach a capture of the visible tab and ask a vision model about
-  it. Downscaled and re-encoded to fit the request.
-- **Model picker** — lists whatever you have installed via `GET /v1/models` and lets you switch
-  per-request without leaving the browser.
-- **Conversations persist** — the transcript survives closing the panel and restarting the
-  browser, and **New chat** starts a fresh one. Stored locally; see the note below.
-- **Honest failure states** — desktop not running, no model activated, something else on the
-  port, stream cut mid-reply. Each says what happened and what to do, and a cut stream keeps
-  the text that already arrived.
+| Task                              | What you can do                                                                   | Requirement                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Chat with web pages               | Ask questions about readable page text in the side panel.                         | Site access and an active text model in Desktop.                            |
+| Summarize, rewrite, and translate | Use selected text or ask about the current page.                                  | A text model suited to the task.                                            |
+| Ask about screenshots             | Attach the visible tab and ask questions about its content.                       | An active model that accepts images.                                        |
+| Run browser tasks                 | Use Agent mode and let Desktop act in a separate task tab.                        | A model that supports tools, browser task access, and a compatible Desktop. |
+| Continue conversations            | Return to each tab's chat, open Desktop chats, and stop or resume supported runs. | The paired Desktop remains available.                                       |
+| Use images and speech             | Create images, dictate a message, or read a reply aloud.                          | Matching image, transcription, or speech models in Desktop.                 |
+| Autofill passwords                | Find saved logins, fill sign-in fields, and generate passwords for sign-up forms. | An unlocked Desktop vault and access to the page.                           |
 
-Screenshot attachment appears **only when the active model can read images** — the gateway
-advertises this via the `kind` field on `/v1/models`, so a text-only model never offers a
-control that would fail.
+The desktop controls model availability. Features that need an image, speech, or tool-capable
+model depend on what Desktop reports. Choosing a model in the extension changes Desktop's
+active model.
 
-Chats are stored locally in the extension. Pair with a compatible desktop to sync chats in
-both directions over the encrypted link. Each browser tab has its own chat. See
-[docs/SYNC_BRIDGE.md](docs/SYNC_BRIDGE.md) for pairing and the desktop requirements.
-
-**Agent mode** can use the paired desktop's tools and run browser tasks in the chat's tab.
-Without a paired Pro desktop, the extension uses its own page tools.
-
-**Vault support** uses the paired Pro desktop's vault. You can search saved logins, fill them
-from the panel or the key icon in a sign-in field, and generate passwords for sign-up forms.
-The desktop must be unlocked before it releases a login. See
-[docs/AUTOFILL_CORNER_CASES.md](docs/AUTOFILL_CORNER_CASES.md) for supported cases and limits.
+The extension acts as a client for the desktop password manager. Vault operations run in
+Desktop. The extension can receive a login to fill after Desktop checks the request and vault
+state. See [autofill support and limits](docs/AUTOFILL_CORNER_CASES.md).
 
 ## Install
 
-The extension is not yet on the Chrome Web Store or AMO. Load it unpacked:
+### Requirements
 
-**Chrome / Edge / Brave / Arc**
+- Chrome for the release target. Other Chromium browsers need their own compatibility check.
+- [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest), running with
+  Pro active and support for browser pairing and browser chat protocol v2 or later.
+- An active text model in Desktop. Other features need the matching models listed above.
+- Git and Node.js to build the extension. Use Node 20.19+, Node 22.13+, or Node 24+.
 
-```bash
-npm run build:chrome        # → dist/chrome
-```
-
-Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select
-`dist/chrome`.
-
-**Firefox (development only; not release verified)**
+The extension is not yet listed on the Chrome Web Store or Firefox Add-ons. Build it and load
+it from a local folder:
 
 ```bash
-npm run build:firefox       # → dist/firefox
+git clone https://github.com/off-grid-ai/browser-extension.git
+cd browser-extension
+npm ci
+npm run build:chrome
 ```
 
-Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select
-`dist/firefox/manifest.json`.
+### Load in Chrome and pair with Desktop
 
-You also need [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest)
-running with at least one model activated. Confirm the gateway is up:
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Select **Load unpacked**, then select `dist/chrome`.
+4. Start Off Grid AI Desktop, activate Pro, and load a text model.
+5. Select the Off Grid AI toolbar icon to open the side panel.
+6. Select **Pair with desktop**. Check that both apps show the same six words, then confirm in Desktop.
+7. Open a web page, allow access when requested, and ask: "Summarize this page in five points."
+
+The default desktop address is `http://127.0.0.1:7878/v1`. If Desktop cannot be reached, check
+that its gateway is running:
 
 ```bash
 curl http://127.0.0.1:7878/v1/models
 ```
 
-For package preparation and manual release checks, see [docs/RELEASE.md](docs/RELEASE.md).
+A reply confirms that the gateway is reachable. Pairing, Pro, and browser chat support are
+still required. See [release preparation](docs/RELEASE.md) for package and release checks.
 
-## Build from source
+### Connect to another computer
+
+Open **Settings > General > Connection**. Enter the desktop's private IP address or machine
+name, with an optional port, and select **Save address**. Grant browser access to that host.
+Both computers must be connected through your LAN or Tailscale network.
+
+Open **Settings > Desktop** and pair. Confirm the matching words on that desktop. The desktop
+must support private network peers. Text settings can be read remotely, but must be changed
+in the desktop app.
+
+### Firefox development build
 
 ```bash
-git clone https://github.com/off-grid-ai/browser-extension.git
-cd browser-extension
-npm install
-
-npm run dev              # watch build against dist/chrome
-npm run build            # both targets
-npm run typecheck        # tsc --noEmit
-npm test                 # vitest
-npm run test:coverage    # vitest + the 85% floor
-npm run test:e2e         # Playwright, loads the built extension in a real browser
-npm run depcruise        # import-graph boundaries
+npm run build:firefox
 ```
 
-The e2e needs a browser: `npx playwright install chromium`. It uses the full Chromium build,
-not `chrome-headless-shell`, which does not support MV3 extensions.
+Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on**, then select
+`dist/firefox/manifest.json`. Firefox has no Chrome debugger API, so browser task capabilities
+differ. The build is for development; Firefox release verification is pending.
 
-Requires Node 20+. `npm install` wires the repo's git hooks (`scripts/hooks`), so pushes run
-typecheck + the coverage gate locally — see [CLAUDE.md](CLAUDE.md).
+## How it works
 
-Stack: TypeScript + React 19 + Tailwind v4 on Vite, MV3 for both targets via
-`webextension-polyfill`. Manifests are generated per target by
-`scripts/build-manifest.mjs` from one source of truth.
-
-## Architecture
-
-```
-src/
-  background/     service worker — the ONLY network caller
-    transport.ts    the one real Transport: fetch to the selected desktop, streamed
-    tab-access.ts   page text + screenshot capture under activeTab
-  content/        per-tab script, injected on demand — page text extraction
-  sidepanel/      the chat surface
-    chat-state.ts   pure transcript reducer (unit tested)
-    useChat.ts      port wiring (a shell)
-  ui/             shared components, plus the design tokens
-  shared/
-    gateway/      OpenAI-compatible client: transport seam, SSE parsing, error classification
-    messaging/    validated contracts — one-shot requests and the streaming port protocol
-    chat/         prompt shaping, history bounding, untrusted-content delimiting, persistence
-    extract/      page → text, pure over a Document
-    screenshot/   image validation and downscale policy
+```text
+Browser side panel and page tools
+               |
+       Extension messaging
+               |
+    Background service worker
+               |
+       Paired encrypted link
+               |
+       Off Grid AI Desktop
+               |
+    Models, chats, tools, vault
 ```
 
-Design tokens are **vendored** from `@offgrid/design` into `src/ui/tokens.css`, because this
-repo cannot resolve the desktop workspace package. That file is a copy, not the source of
-truth — re-copy it when the tokens change rather than editing values here. The Tailwind v4
-`@theme` mapping in `src/ui/theme.css` reads the same `--og-rgb-*` channels the desktop v3
-preset does, so the two stay visually identical.
+The extension is a thin client. Desktop owns chat execution, model selection, tools, and vault
+operations. The background worker handles desktop requests. Content scripts extract page
+text or fill fields under browser permissions and communicate through extension messaging.
 
-The rule that keeps this testable: **pure logic never imports `browser`/`chrome`.**
-`webextension-polyfill` throws on load outside an extension, so a module that imports it
-cannot be unit tested at all. SSE parsing, page extraction, prompt shaping, image policy,
-error classification, and the chat reducer are therefore plain functions with no extension
-APIs. The thin shells that do touch `browser.*` are excluded from coverage and covered by the
-Playwright e2e instead. See [CLAUDE.md](CLAUDE.md#testing).
+The paired link encrypts requests between the browser and Desktop. Desktop confirms pairing
+in its own window. See the [bridge protocol documentation](docs/SYNC_BRIDGE.md) for details.
 
-Two boundaries are enforced mechanically rather than by review: nothing outside the worker may
-import the gateway client (eslint `no-restricted-imports` plus a dependency-cruiser rule), and
-the generated manifests are asserted loopback-only on every push
-(`scripts/verify-manifest-permissions.mjs`).
+Desktop stores conversations. The browser keeps local preferences, pairing state, and a chat
+cache for display. Closing the panel can detach it from a Desktop run; use the run controls
+to stop work. If Desktop is unavailable, the extension reports the connection failure.
 
 ## Privacy
 
-Page content goes to the desktop address selected in Settings. That desktop's selected model
-determines whether inference runs there or on a remote model server. There is no telemetry,
-analytics, or account. Required `host_permissions` remain loopback-only; optional access to a
-custom desktop is requested when you save its address.
+**Where data goes depends on your setup.** With Desktop and a local model on this computer,
+inference runs on this computer. With a LAN or Tailscale desktop, page context travels to
+that computer. A remote model configured in Desktop can send prompts and context to its
+model server. The extension has no telemetry or analytics and requires no separate extension
+account.
 
-The extension requests `activeTab` (page text from the tab you act on) and `storage` (your
-settings, locally). All-sites access is optional for browser tasks and automatic vault fills. In
-Chrome it also requests `debugger`: when Off Grid AI Desktop runs a web task in your browser, it
-drives that task's tab through Chrome's debugger, for real clicks and typing, screenshots of a tab
-in the background, cross-origin frames and file uploads. Chrome shows "started debugging this
-browser" while a task tab is attached, and Cancel on that bar stops it. Firefox has no debugger
-API, so tasks there use the page itself. History, cookies, and downloads access are not requested.
+Browser permissions have specific uses:
+
+- **Page access:** `activeTab` and `scripting` let the extension read or act on a permitted tab.
+  All-sites access is optional for browser tasks and in-field vault features.
+- **Desktop access:** required host permissions cover loopback addresses. A custom desktop
+  address needs an optional host permission when you save it.
+- **Local storage:** `storage` keeps preferences, pairing state, and cached chat data.
+- **Browser tasks in Chrome:** `debugger` enables clicks, typing, screenshots, frame access,
+  and file uploads in task tabs. `tabGroups` identifies the task's tabs. Chrome shows a
+  debugging bar while attached; Cancel on that bar stops the attachment.
+- **Other controls:** `contextMenus` adds selection actions, `alarms` supports reconnection,
+  and Chrome's `sidePanel` permission opens the chat surface.
+
+The extension does not request browser history, cookies, or downloads permissions. Site
+access can be changed in Settings. Review the generated permission list in
+[`scripts/manifest.shared.mjs`](scripts/manifest.shared.mjs).
+
+## Common questions
+
+### Can I use this local AI extension offline?
+
+After the app and models are downloaded, chat can run without internet when Desktop and a
+local model run on the same computer. The page content must already be available. Loading
+websites, using remote models, and tools that contact online services need connectivity.
+Access through Tailscale has separate network requirements.
+
+### Does the model run inside Chrome?
+
+No. Off Grid AI Desktop runs or connects to the model. The extension supplies the browser
+interface and page tools. It does not use WebGPU to run a model inside the browser.
+
+### Do I need an API key?
+
+Local models in Off Grid AI Desktop do not need a cloud AI API key. If you select a remote
+model or service in Desktop, that service's connection and authentication requirements apply.
+
+### Does it work without Desktop Pro?
+
+The current extension requires pairing with a compatible Desktop Pro app. Source availability
+under AGPL-3.0-only does not change the running app's Pro requirement.
+
+## Build from source
+
+After the installation steps above:
+
+```bash
+npm run dev              # watch build for Chrome
+npm run build            # build Chrome and Firefox
+npm run typecheck        # TypeScript checks
+npm test                 # unit and integration tests
+npm run test:coverage    # enforce the coverage floor
+npm run depcruise        # check import boundaries
+```
+
+For browser tests, install Chromium with `npx playwright install chromium`, then run
+`npm run test:e2e`. These tests use a synthetic desktop gateway and synthetic page data.
+
+`npm ci` installs the Git hooks in `scripts/hooks`. The push hook checks types, lint, coverage,
+import boundaries, and manifest permissions. See [CLAUDE.md](CLAUDE.md).
+
+Stack: TypeScript, React 19, Tailwind v4, Vite, and Manifest V3 with `webextension-polyfill`.
+Both browser manifests come from `scripts/build-manifest.mjs`.
+
+## Architecture
+
+```text
+src/
+  background/     desktop requests, task tabs, and browser permissions
+  content/        page text, field controls, and autofill
+  sidepanel/      chat, models, settings, and vault interface
+  shared/
+    bridge/       encrypted bridge and chat protocols
+    desktop/      desktop link, chat state, and settings
+    agent/        browser task access and page inspection
+    autofill/     field detection and fill safety
+    vault/        vault request and response contracts
+    messaging/    extension message contracts
+  ui/             shared components and design tokens
+integration-tests/fixtures/
+                  synthetic desktop services used by tests
+```
+
+Browser-independent logic lives in `shared/`. The background worker owns network access;
+ESLint and dependency-cruiser enforce that boundary. Manifest tests check that required host
+permissions stay limited to loopback and that broader site access stays optional.
+
+Design tokens are copied from `@offgrid/design` into `src/ui/tokens.css`. Update them from
+that source. The extension's Tailwind theme uses the same token values as Desktop.
 
 ## Contributing
 
-Read [CLAUDE.md](CLAUDE.md) first — it is the working standard for this repo (commit
-granularity, the coverage floor, the reuse rule, the abstraction questions). PRs need
-screenshots and test output in the body; the checklist is in
-[.github/pull_request_template.md](.github/pull_request_template.md).
+Read [CLAUDE.md](CLAUDE.md) before a change. It defines the repository's code, test, and review
+requirements. Use the [pull request checklist](.github/pull_request_template.md) and include
+the evidence relevant to your change.
 
 ## License
 
-[AGPL-3.0-only](LICENSE). © Off Grid AI / Wednesday Solutions, Inc.
+[AGPL-3.0-only](LICENSE). Copyright Off Grid AI / Wednesday Solutions, Inc.
