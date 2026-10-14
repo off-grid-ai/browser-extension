@@ -6,6 +6,7 @@ import type { Model } from '@shared/messaging/contracts'
 import { advertisesVision, modelLabel } from '@shared/gateway/client'
 import type { CatalogKind } from '@shared/capabilities'
 import { usePairing } from './DesktopPairing'
+import { OfflinePanel } from './OfflinePanel'
 import { panelView } from './panel-gate'
 import { SettingsScreen } from './SettingsScreen'
 import { closePanel } from './closePanel'
@@ -64,6 +65,12 @@ export function Panel() {
             <div className="h-[76px] animate-pulse rounded-md border border-border-light bg-surface/50" />
           </div>
         </main>
+      )
+    case 'offline':
+      return (
+        <Motion>
+          <OfflinePanel prefs={prefs} onPrefs={setPrefs} onRetry={() => void refresh()} />
+        </Motion>
       )
     case 'setup':
       return (

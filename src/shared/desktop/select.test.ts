@@ -147,7 +147,7 @@ describe('createSelectingLink', () => {
         deviceName: 'Chrome',
         desktopName: 'Off Grid AI Desktop'
       })
-      expect(panelGate('pending', state)).toBe(hasKeys ? 'pending' : 'setup')
+      expect(panelGate('pending', state)).toBe(hasKeys ? 'offline' : 'setup')
       expect(panelGate('chat', state)).toBe(hasKeys ? 'chat' : 'setup')
       expect(bridgeUp).toHaveBeenCalledOnce()
       expect(request).not.toHaveBeenCalled()
