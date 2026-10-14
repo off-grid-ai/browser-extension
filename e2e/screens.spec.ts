@@ -118,9 +118,13 @@ test.describe('models and settings', () => {
     await page.getByRole('button', { name: 'Settings' }).click()
     const screen = page.getByRole('region', { name: 'Settings' })
 
-    await expect(screen.getByLabel('Temperature')).toHaveValue('0.7')
+    const temperature = screen.getByRole('slider', { name: 'Temperature' })
+    await expect(temperature).toHaveAttribute('aria-valuenow', '0.7')
     await expect(screen.getByLabel('Context window')).toHaveValue('16384')
-    await expect(screen.getByLabel('Maximum tool calls')).toHaveValue('25')
+    await expect(screen.getByRole('slider', { name: 'Maximum tool calls' })).toHaveAttribute(
+      'aria-valuenow',
+      '25'
+    )
     await expect(screen.getByLabel('Thinking budget')).toHaveValue('0')
     await expect(screen.getByLabel('Speculative decoding')).toHaveValue('off')
     // A change reaches the desktop, not just the screen.
@@ -131,14 +135,23 @@ test.describe('models and settings', () => {
       .toMatchObject({ reasoningBudget: 512, speculativeDecoding: 'ngram' })
     await page.screenshot({ path: 'e2e/screenshots/settings-text.png', fullPage: true })
 
-    await screen.getByLabel('Temperature').fill('1.2')
+    await temperature.focus()
+    await temperature.press('Home')
+    await expect(temperature).toHaveAttribute('aria-valuenow', '0')
+    for (let step = 1; step <= 24; step++) {
+      await temperature.press('ArrowRight')
+      await expect(temperature).toHaveAttribute(
+        'aria-valuenow',
+        String(Number((step * 0.05).toFixed(2)))
+      )
+    }
     await expect.poll(() => gateway?.management.settings.temperature).toBe(1.2)
-    await expect(screen.getByLabel('Temperature')).toHaveValue('1.2')
+    await expect(temperature).toHaveAttribute('aria-valuenow', '1.2')
 
     // A launch-time setting says it restarts the model.
-    await screen.getByRole('button', { name: 'q8_0' }).click()
-    await expect(screen.getByRole('button', { name: 'q8_0' })).toHaveAttribute(
-      'aria-pressed',
+    await screen.getByRole('radio', { name: 'q8_0' }).click()
+    await expect(screen.getByRole('radio', { name: 'q8_0' })).toHaveAttribute(
+      'aria-checked',
       'true'
     )
     await expect.poll(() => gateway?.management.settings.kvCacheType).toBe('q8_0')
@@ -149,7 +162,10 @@ test.describe('models and settings', () => {
     const page = await openPanel(context)
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: 'Voice' }).click()
-    await expect(page.getByRole('slider', { name: 'Playback speed' })).toHaveValue('1')
+    await expect(page.getByRole('slider', { name: 'Playback speed' })).toHaveAttribute(
+      'aria-valuenow',
+      '1'
+    )
     await page.getByRole('combobox', { name: 'Desktop voice' }).selectOption('bm_george')
     await page.screenshot({ path: 'e2e/screenshots/settings-voice.png' })
 
@@ -231,6 +247,7 @@ test.describe('models and settings', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.screenshot({ path: 'e2e/screenshots/settings-light.png', animations: 'disabled' })
     await page.getByRole('button', { name: 'Back' }).click()
+    await expect(page.getByRole('region', { name: 'Settings' })).toBeHidden()
     await page.screenshot({ path: 'e2e/screenshots/panel-light.png', animations: 'disabled' })
 
     await page.getByRole('button', { name: 'Settings' }).click()
