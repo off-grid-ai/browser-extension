@@ -109,6 +109,8 @@ export interface BridgeDeps {
   readonly data: BridgeData
   now(): number
   newId(): string
+  /** How long settings.watch holds before answering unchanged. The desktop uses 25 s. */
+  readonly settingsWatchMs?: number
 }
 
 export type BridgeReply = { status: number; body: unknown }
@@ -130,8 +132,38 @@ export interface BridgeService {
   acceptNonce(deviceId: string, nonce: string): boolean
 }
 
+/** The desktop's settings version (src/main/settings-version.ts there), for this fixture. */
+function createSettingsVersion(timeoutMs: number): {
+  changed(): void
+  next(since: number | undefined): Promise<number>
+} {
+  let version = 1
+  const waiters = new Set<() => void>()
+  return {
+    changed() {
+      version += 1
+      const ready = [...waiters]
+      waiters.clear()
+      for (const wake of ready) wake()
+    },
+    next(since) {
+      if (since !== version) return Promise.resolve(version)
+      return new Promise((resolve) => {
+        const wake = (): void => {
+          clearTimeout(timer)
+          waiters.delete(wake)
+          resolve(version)
+        }
+        const timer = setTimeout(wake, timeoutMs)
+        waiters.add(wake)
+      })
+    }
+  }
+}
+
 export function createBridgeService(deps: BridgeDeps): BridgeService {
   const replay = new ReplayGuard()
+  const settingsVersion = createSettingsVersion(deps.settingsWatchMs ?? 25_000)
   const sessionKeys = new Map<string, Promise<CryptoKey>>()
   let pairing = false
 
@@ -262,8 +294,13 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
         throw new Error('invalid')
       }
       await deps.data.writeSettings(p.section, patch)
+      settingsVersion.changed()
       return deps.data.readSettings(p.section)
     },
+    // As the desktop: answered at once when stale, else held until a change or the timeout.
+    'settings.watch': async (p) => ({
+      version: await settingsVersion.next(typeof p.since === 'number' ? p.since : undefined)
+    }),
     unpair: async (_p, browser) => {
       await deps.data.chat?.({ action: 'disconnect' }, browser).catch(() => undefined)
       const all = await deps.store.list()

@@ -117,6 +117,8 @@ export function createStubLink(
       throw new Error('The demo desktop has no media models.')
     }),
     chats,
+    // The demo desktop never changes its settings on its own, so there is nothing to watch.
+    watchSettings: async () => null,
     startChat: async () => {
       throw new Error('Connect Desktop to run a chat.')
     },

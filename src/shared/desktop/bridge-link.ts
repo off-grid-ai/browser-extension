@@ -183,6 +183,7 @@ export function createBridgeLink(
     return { code }
   }
 
+  const requests = bridgeRequests(rpc, pair)
   return {
     ...chatLink(rpc),
     async hasPairing() {
@@ -206,6 +207,18 @@ export function createBridgeLink(
       }
     },
     pair,
-    ...bridgeRequests(rpc, pair)
+    ...requests,
+    // Only a desktop that announces it: an older one answers the unknown method as unauthorized.
+    async watchSettings(since) {
+      try {
+        const state = (await rpc('state')) as { features?: unknown }
+        if (parseFeatures(state.features)?.settingsWatch !== true) {
+          return null
+        }
+      } catch {
+        return null
+      }
+      return requests.watchSettings(since)
+    }
   }
 }

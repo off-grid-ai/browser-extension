@@ -137,6 +137,14 @@ export function bridgeRequests(
     settings: <S extends SettingsSection>(section: S) =>
       guard(null, async () => (await rpc('settings.get', { section })) as SettingsBySection[S]),
 
+    watchSettings: (since?: number) =>
+      guard(null, async () => {
+        const reply = (await rpc('settings.watch', since === undefined ? {} : { since })) as {
+          version?: unknown
+        } | null
+        return typeof reply?.version === 'number' ? reply.version : null
+      }),
+
     async setSettings<S extends SettingsSection>(section: S, patch: Record<string, unknown>) {
       try {
         return (await rpc('settings.set', { section, patch })) as SettingsBySection[S]

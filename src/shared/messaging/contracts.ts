@@ -80,6 +80,8 @@ export type Request =
   | { readonly type: 'desktop.pair' }
   /** One section of the desktop's settings (shared/bridge/settings.ts), over the paired link. */
   | { readonly type: 'desktop.settings.get'; readonly section: SettingsSection }
+  /** The desktop's settings version once it differs from `since` (held open until a change). */
+  | { readonly type: 'desktop.settings.watch'; readonly since?: number }
   | {
       readonly type: 'desktop.settings.set'
       readonly section: SettingsSection
@@ -188,6 +190,12 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       : null,
   'desktop.settings.get': (p) =>
     isSettingsSection(p.section) ? { type: 'desktop.settings.get', section: p.section } : null,
+  'desktop.settings.watch': (p) =>
+    p.since === undefined
+      ? { type: 'desktop.settings.watch' }
+      : Number.isSafeInteger(p.since)
+        ? { type: 'desktop.settings.watch', since: p.since as number }
+        : null,
   'desktop.settings.set': (p) => {
     const patch = isSettingsSection(p.section) ? parseSettingsPatch(p.section, p.patch) : null
     return patch && isSettingsSection(p.section)
