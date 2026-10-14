@@ -15,6 +15,7 @@ import {
   TAB_ICON_ID,
   type Point
 } from '@shared/agent/pointer'
+import { makesHtmlElements } from '@shared/dom/html-document'
 import { LOGO_TAB_ICON } from './logo-mark'
 
 /** A run that never says it ended (a desktop task left open) still clears its pointer. */
@@ -60,9 +61,13 @@ let idle = 0
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-function mount(): Layer {
+/** Null on an SVG or XML page: it cannot host the shadow root, so the pointer stays away. */
+function mount(): Layer | null {
   if (layer?.host.isConnected) {
     return layer
+  }
+  if (!makesHtmlElements(document)) {
+    return null
   }
   const host = document.createElement('offgrid-agent-pointer')
   const root = host.attachShadow({ mode: 'closed' })
@@ -125,7 +130,11 @@ function pulse(l: Layer, p: Point) {
  * step on a page rather than the first click.
  */
 export function showPointer(): void {
-  mount().cursor.classList.remove('hidden')
+  const l = mount()
+  if (!l) {
+    return
+  }
+  l.cursor.classList.remove('hidden')
   window.clearTimeout(idle)
   idle = window.setTimeout(hidePointer, IDLE_HIDE_MS)
 }
@@ -133,6 +142,9 @@ export function showPointer(): void {
 /** Glides to `to` and, for a press, pulses there and marks it; resolves once it has arrived. */
 export async function pointTo(to: Point, press: boolean): Promise<void> {
   const l = mount()
+  if (!l) {
+    return
+  }
   l.cursor.classList.remove('hidden')
   const ms = reduceMotion() ? 0 : glideMs(at, to)
   place(l.cursor, to, ms)
