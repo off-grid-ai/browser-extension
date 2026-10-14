@@ -139,8 +139,8 @@ function GeneralSettings(props: SettingsScreenProps) {
   }
   return (
     <>
+      {/* One row each: a heading above every row only repeated the row's own title. */}
       <Group index={0}>
-        <SectionLabel>Appearance</SectionLabel>
         <Row label="Theme" hint="System follows your computer's light or dark setting">
           <Select
             label="Theme"
@@ -149,9 +149,6 @@ function GeneralSettings(props: SettingsScreenProps) {
             onChange={(theme) => props.onPrefs({ theme })}
           />
         </Row>
-      </Group>
-      <Group index={1}>
-        <SectionLabel>Answers</SectionLabel>
         <Row label="Show generation details" hint="Model, speed and tokens under each answer">
           <Toggle
             label="Show generation details"
@@ -159,9 +156,6 @@ function GeneralSettings(props: SettingsScreenProps) {
             onChange={(v) => props.onPrefs({ showGenerationDetails: v })}
           />
         </Row>
-      </Group>
-      <Group index={2}>
-        <SectionLabel>Composer</SectionLabel>
         <Row label="Enter sends" hint="Off: Ctrl or Cmd + Enter sends">
           <Toggle
             label="Enter sends"
@@ -169,9 +163,6 @@ function GeneralSettings(props: SettingsScreenProps) {
             onChange={(v) => props.onPrefs({ enterToSend: v })}
           />
         </Row>
-      </Group>
-      <Group index={3}>
-        <SectionLabel>Data</SectionLabel>
         <Row
           label="Browser chat cache"
           hint={`${props.chatCount} cached in this browser. Clear this browser's copy. Your chats stay in Off Grid AI Desktop.`}
@@ -183,36 +174,39 @@ function GeneralSettings(props: SettingsScreenProps) {
           )}
         </Row>
       </Group>
-      <Group index={4}>
+      <Group index={1} className="mt-2">
         <SectionLabel>Connection</SectionLabel>
-        <label className="flex flex-col gap-2">
+        <label className="flex flex-col gap-1.5">
           <span className="text-h3 text-text-secondary">Desktop address</span>
-          <input
-            aria-label="Desktop address"
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            placeholder="100.100.12.42:7878"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            className="min-w-0 w-full rounded-md border border-border-light bg-surface/60 px-3 py-2 text-h3 text-text backdrop-blur-sm hover:border-text-disabled focus:border-primary focus:outline-none"
-          />
+          <span className="flex items-center gap-2">
+            <input
+              aria-label="Desktop address"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="100.100.12.42:7878"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 rounded-md border border-border-light bg-surface/60 px-2.5 py-1.5 text-h3 text-text backdrop-blur-sm hover:border-text-disabled focus:border-primary focus:outline-none"
+            />
+            <motion.button
+              type="button"
+              whileTap={TAP}
+              onClick={() => void saveAddress()}
+              aria-label="Save address"
+              className="shrink-0 rounded-md border border-primary px-2.5 py-1.5 text-h3 text-primary hover:bg-primary/10 hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)]"
+            >
+              Save
+            </motion.button>
+          </span>
         </label>
-        <p className="mt-2 text-h3 leading-relaxed text-text-secondary">
+        <p className="mt-1.5 text-meta text-text-muted">
           Use this computer, a LAN IP address, or the desktop's Tailscale address. Connect both
           devices to the same private network. The default port is 7878.
         </p>
-        <motion.button
-          type="button"
-          whileTap={TAP}
-          onClick={() => void saveAddress()}
-          className="mt-3 rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10 hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)]"
-        >
-          Save address
-        </motion.button>
         <StatusLine
           text={connectionNotice}
-          className="mt-2 text-h3 leading-relaxed text-text-secondary"
+          className="mt-1.5 text-meta text-text-secondary"
         />
       </Group>
     </>

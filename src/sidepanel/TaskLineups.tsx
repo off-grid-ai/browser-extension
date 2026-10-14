@@ -39,50 +39,61 @@ export function TaskLineups(props: {
           {lineup.slots.length === 0 && (
             <p className="text-meta text-text-muted">{lineup.taskLabel} uses the Chat model.</p>
           )}
-          {lineup.slots.map((slot, slotIndex) => (
-            <motion.div
-              key={slot.role}
-              {...arrive(taskIndex * 2 + slotIndex + 1)}
-              className="group rounded-md border border-border bg-surface/40 p-2.5 backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-300 hover:border-border-light hover:bg-surface/60 hover:shadow-[0_10px_30px_-20px_rgb(var(--og-rgb-primary)/0.6)]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-label uppercase tracking-wider text-text-muted">
-                  {slot.label}
-                </span>
-                <span className="flex items-center gap-1.5 text-label uppercase tracking-wider text-text-muted">
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 rounded-full ${slot.remote ? 'bg-text-muted' : 'bg-primary shadow-[0_0_8px_rgb(var(--og-rgb-primary)/0.8)]'}`}
-                  />
-                  {slot.remote ? 'Remote' : 'On device'}
-                </span>
-              </div>
-              <p className="text-meta text-text-muted">{slot.does}</p>
-              <div className="mt-1">
-                {slot.role === 'reasoner' || props.busy ? (
-                  <span className="text-h3 text-text">{slot.modelName}</span>
-                ) : (
-                  <Select<string>
-                    label={`${lineup.taskLabel} ${slot.label}`}
-                    value={slot.modelId}
-                    options={roleOptions(
-                      props.settings?.strategies?.find(
-                        (strategy) =>
-                          strategy.value ===
-                          props.settings?.[lineup.task === 'web_use' ? 'web' : 'computer']
-                            .modelStrategy
-                      ),
-                      {
-                        role: slot.role === 'grounding_specialist' ? 'grounding' : slot.role,
-                        current: slot.modelId
-                      }
+          {lineup.slots.length > 0 && (
+            // One surface per task, a hairline between its roles: a thin row each.
+            <div className="divide-y divide-border/70 overflow-hidden rounded-md border border-border bg-surface/40 backdrop-blur-sm">
+              {lineup.slots.map((slot, slotIndex) => (
+                <motion.div
+                  key={slot.role}
+                  {...arrive(taskIndex * 2 + slotIndex + 1)}
+                  className="group flex items-center gap-2 px-3 py-2 transition-colors duration-300 hover:bg-surface/60"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">
+                        {slot.label}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 rounded-full border border-border-light px-1.5 text-label text-text-muted">
+                        <span
+                          aria-hidden="true"
+                          className={`size-1.5 rounded-full ${slot.remote ? 'bg-text-muted' : 'bg-primary shadow-[0_0_8px_rgb(var(--og-rgb-primary)/0.8)]'}`}
+                        />
+                        {slot.remote ? 'Remote' : 'On device'}
+                      </span>
+                    </div>
+                    <p title={slot.does} className="truncate text-meta text-text-muted">
+                      {slot.does}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    {slot.role === 'reasoner' || props.busy ? (
+                      <span className="block max-w-[180px] truncate text-meta text-text">
+                        {slot.modelName}
+                      </span>
+                    ) : (
+                      <Select<string>
+                        label={`${lineup.taskLabel} ${slot.label}`}
+                        value={slot.modelId}
+                        options={roleOptions(
+                          props.settings?.strategies?.find(
+                            (strategy) =>
+                              strategy.value ===
+                              props.settings?.[lineup.task === 'web_use' ? 'web' : 'computer']
+                                .modelStrategy
+                          ),
+                          {
+                            role: slot.role === 'grounding_specialist' ? 'grounding' : slot.role,
+                            current: slot.modelId
+                          }
+                        )}
+                        onChange={(modelId) => props.onChoose(lineup, slot, modelId)}
+                      />
                     )}
-                    onChange={(modelId) => props.onChoose(lineup, slot, modelId)}
-                  />
-                )}
-              </div>
-            </motion.div>
-          ))}
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </motion.section>
       ))}
     </div>

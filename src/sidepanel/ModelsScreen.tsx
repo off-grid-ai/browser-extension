@@ -7,9 +7,8 @@
 // (tested). This file renders them.
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { Cube } from '@phosphor-icons/react'
+import { CheckCircle, Cube } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import type {
   ActionResult,
   TaskRoleResult,
@@ -21,8 +20,9 @@ import { KIND_LABEL, MODEL_TABS } from '@shared/capabilities'
 import { formatBytes } from '@shared/gateway/models'
 import { modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
-import { PillTabs, Screen, TabPanel } from './ui'
+import { PillTabs, Screen, Spinner, TabPanel } from './ui'
 import { BASE, EASE, Pill, StatusLine, TAP, useArrive } from './alive-controls'
+import { ICON_ACTION, SWAP } from './chat-motion'
 import { CardsSkeleton, EmptyNote, SearchField, StickyBar, Working } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { TaskLineups } from './TaskLineups'
@@ -127,7 +127,14 @@ export function ModelsScreen(props: {
             onChoose={(lineup, slot, id) => void chooseRole(lineup, slot, id)}
           />
         )}
-        <ul className="flex flex-col gap-2 p-3">
+        {/* One surface, one hairline between models: a thin row each. */}
+        <ul
+          className={
+            cards.length > 0
+              ? 'm-3 divide-y divide-border/70 overflow-hidden rounded-md border border-border bg-surface/40 backdrop-blur-sm'
+              : 'flex flex-col gap-2 p-3'
+          }
+        >
           {inventory === null && !error && (
             <li aria-busy="true" className="flex flex-col gap-2">
               <Working className="">Loading models</Working>
@@ -177,11 +184,16 @@ function Card(props: {
   const meta = [
     card.remote ? 'Remote' : card.org,
     card.params,
-    card.sizeBytes ? formatBytes(card.sizeBytes) : null
+    card.sizeBytes ? formatBytes(card.sizeBytes) : null,
+    card.reason
   ]
     .filter(Boolean)
     .join(' · ')
   const active = card.state === 'active'
+  // Two badges beside the name; the rest are counted, and named on hover.
+  const shownTags = card.tags.slice(0, 2)
+  const moreTags = card.tags.slice(2)
+  const useLabel = props.busy ? 'Switching' : 'Use'
   return (
     <motion.li
       layout="position"
@@ -193,28 +205,36 @@ function Card(props: {
         filter: 'blur(4px)',
         transition: { duration: 0.2, ease: EASE }
       }}
-      className={`group rounded-md border p-3 backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-500 ${
+      className={`group flex items-center gap-2 px-3 py-2 transition-[background-color,box-shadow] duration-500 ${
         active
-          ? 'border-primary/50 bg-primary/5 shadow-[0_0_28px_-14px_rgb(var(--og-rgb-primary)/0.9)]'
-          : 'border-border bg-surface/40 hover:border-border-light hover:bg-surface/60 hover:shadow-[0_12px_30px_-22px_rgb(var(--og-rgb-primary)/0.7)]'
+          ? 'bg-primary/[0.06] shadow-[inset_2px_0_0_rgb(var(--og-rgb-primary)/0.9)]'
+          : 'hover:bg-surface/60'
       }`}
     >
-      <div className="truncate text-h3 text-text">{card.name}</div>
-      {meta && <div className="text-meta text-text-muted">{meta}</div>}
-      {card.tags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {card.tags.map((tag) => (
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-h3 text-text">{card.name}</span>
+          {shownTags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted transition-colors duration-300 group-hover:border-text-disabled group-hover:text-text-secondary"
+              className="shrink-0 rounded-full border border-border-light px-1.5 text-label text-text-muted transition-colors duration-300 group-hover:border-text-disabled group-hover:text-text-secondary"
             >
               {tag}
             </span>
           ))}
+          {moreTags.length > 0 && (
+            <span title={moreTags.join(', ')} className="shrink-0 text-label text-text-muted">
+              +{moreTags.length}
+            </span>
+          )}
         </div>
-      )}
-      {card.reason && <p className="text-meta text-text-muted">{card.reason}</p>}
-      <div className="mt-2.5 text-meta">
+        {meta && (
+          <div title={meta} className="truncate text-meta text-text-muted">
+            {meta}
+          </div>
+        )}
+      </div>
+      <div className="shrink-0 text-meta">
         <AnimatePresence mode="popLayout" initial={false}>
           {active ? (
             <motion.span
@@ -222,7 +242,7 @@ function Card(props: {
               initial={{ opacity: 0, scale: 0.8, filter: 'blur(4px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               transition={ACTIVE_SPRING}
-              className="inline-flex origin-left"
+              className="inline-flex origin-right"
             >
               <Pill tone="on" label={props.role ?? 'Active'} />
             </motion.span>
@@ -230,14 +250,22 @@ function Card(props: {
             <motion.button
               key="use"
               type="button"
+              aria-label={useLabel}
+              title={useLabel}
               disabled={props.busy || card.disabled}
               onClick={props.onUse}
               {...(props.busy || card.disabled ? {} : { whileTap: TAP })}
               exit={{ opacity: 0, transition: { duration: BASE / 2 } }}
               aria-busy={props.busy || undefined}
-              className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary transition-[border-color,color,box-shadow] duration-300 enabled:hover:border-primary enabled:hover:text-primary enabled:hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.8)] disabled:opacity-60"
+              className={`${ICON_ACTION} enabled:hover:text-primary enabled:hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.8)]`}
             >
-              <TextMorph as="span">{props.busy ? 'Switching' : 'Use'}</TextMorph>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span key={props.busy ? 'busy' : 'use'} className="grid" {...SWAP}>
+                  {props.busy ? <Spinner /> : <CheckCircle size={16} aria-hidden="true" />}
+                </motion.span>
+              </AnimatePresence>
+              {/* The word stays in the row's text for anyone reading it as text. */}
+              <span className="sr-only">{useLabel}</span>
             </motion.button>
           )}
         </AnimatePresence>

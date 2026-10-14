@@ -179,7 +179,7 @@ export function Chip(props: { label: string; icon: ReactNode; onRemove: () => vo
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: 'spring', bounce: 0.25, duration: 0.45 }}
-      className="flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2 pr-1 text-label uppercase tracking-wider text-primary"
+      className="flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2 pr-1 text-label text-primary"
     >
       {props.icon}
       {props.label}

@@ -103,7 +103,7 @@ function AddConnector(props: { readonly onAdd: (name: string, url: string) => vo
           setName('')
           setUrl('')
         }}
-        className="group flex items-center gap-1.5 self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_20px_-6px_rgb(var(--og-rgb-primary)/0.9)] disabled:opacity-40"
+        className="group flex items-center gap-1.5 self-start rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_20px_-6px_rgb(var(--og-rgb-primary)/0.9)] disabled:opacity-40"
       >
         <Plus
           size={12}
@@ -126,7 +126,7 @@ function AccountRow(props: {
   const [confirming, setConfirming] = useState(false)
   const missing = accountMissing(account)
   return (
-    <div role="group" aria-label={account.name} className="group border-b border-border/70 py-3">
+    <div role="group" aria-label={account.name} className="group border-b border-border/70 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">

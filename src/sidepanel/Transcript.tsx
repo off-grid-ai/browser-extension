@@ -19,8 +19,9 @@ import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
 import type { TaskControlIntent } from '@shared/agent/task-view'
 import { MessageActions, type MessageActionHandlers } from './MessageActions'
-import { arrive, EASE, PRESS, STAGGER } from './chat-motion'
+import { arrive, EASE, STAGGER } from './chat-motion'
 import { UserTurn } from './UserTurn'
+import { IconButton } from './IconButton'
 
 export interface TranscriptProps {
   readonly messages: readonly Message[]
@@ -166,19 +167,9 @@ function AssistantTurn(props: {
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
           {message.error}
           {props.handlers.onRegenerate && !props.handlers.waiting && (
-            <motion.button
-              type="button"
-              whileTap={PRESS}
-              onClick={props.handlers.onRegenerate}
-              className="group inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-0.5 text-text-secondary hover:border-text-disabled hover:text-text"
-            >
-              <ArrowClockwise
-                size={12}
-                aria-hidden="true"
-                className="transition-[rotate] duration-500 group-hover:-rotate-90"
-              />{' '}
-              Retry
-            </motion.button>
+            <IconButton label="Retry" onClick={props.handlers.onRegenerate}>
+              <ArrowClockwise size={14} />
+            </IconButton>
           )}
         </span>
       )}

@@ -132,7 +132,7 @@ export function HistoryRow(props: HistoryRowProps) {
             {props.title ?? row.title}
           </span>
           {props.origin && props.origin !== 'browser' && (
-            <span className="shrink-0 rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted">
+            <span className="shrink-0 rounded-full border border-border-light px-1.5 text-label text-text-muted">
               {props.origin === 'desktop' ? 'Desktop' : 'Phone'}
             </span>
           )}

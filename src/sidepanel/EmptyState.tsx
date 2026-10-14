@@ -197,7 +197,7 @@ function AccessCard({ access }: { access: SiteAccess }) {
           onClick={() => void access.grant()}
           whileHover={{ y: -1 }}
           whileTap={PRESS}
-          className="rounded-md bg-primary px-3.5 py-1.5 text-label uppercase tracking-wider text-background hover:bg-primary-light"
+          className="rounded-md bg-primary px-3.5 py-1.5 text-meta text-background hover:bg-primary-light"
         >
           Allow on all sites
         </motion.button>

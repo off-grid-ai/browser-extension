@@ -199,7 +199,7 @@ function Unlocked(props: {
                   aria-label={`Fill ${m.title}`}
                   whileTap={TAP}
                   onClick={(e: MouseEvent) => void vault.fill(m.uuid, e.isTrusted)}
-                  className="rounded-md bg-primary px-2.5 py-1 text-label uppercase tracking-wider text-background transition-shadow duration-300 hover:shadow-[0_0_18px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
+                  className="rounded-md bg-primary px-2.5 py-1 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_18px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
                 >
                   Fill
                 </motion.button>

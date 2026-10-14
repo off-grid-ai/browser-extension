@@ -131,7 +131,7 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
           disabled={!password}
           {...(password ? { whileTap: TAP } : {})}
           onClick={(e) => void fillHere(e)}
-          className="self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-50"
+          className="self-start rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-50"
         >
           Use on this page
         </motion.button>

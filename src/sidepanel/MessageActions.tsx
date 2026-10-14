@@ -8,6 +8,8 @@ import { motion } from 'motion/react'
 import {
   ArrowClockwise,
   CaretDown,
+  CaretLeft,
+  CaretRight,
   Check,
   Copy,
   DotsThree,
@@ -208,7 +210,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
   }
   const go = props.onVersion
   const step =
-    'rounded-full px-0.5 transition-[color,scale] duration-300 hover:text-primary active:scale-75 disabled:opacity-30'
+    'grid place-items-center rounded-full p-0.5 transition-[color,scale] duration-300 hover:text-primary active:scale-75 disabled:opacity-30'
   return (
     <span className="flex items-center gap-1 text-[11px] tabular-nums text-text-muted">
       <button
@@ -216,9 +218,10 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         aria-label="Previous answer"
         disabled={!go || variantIndex <= 0}
         onClick={() => go?.(variantIndex - 1)}
+        title="Previous answer"
         className={step}
       >
-        ‹
+        <CaretLeft size={12} weight="bold" aria-hidden="true" />
       </button>
       {/* The count slides the way the versions step. */}
       <motion.span
@@ -235,9 +238,10 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         aria-label="Next answer"
         disabled={!go || variantIndex >= variants.length - 1}
         onClick={() => go?.(variantIndex + 1)}
+        title="Next answer"
         className={step}
       >
-        ›
+        <CaretRight size={12} weight="bold" aria-hidden="true" />
       </button>
     </span>
   )

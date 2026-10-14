@@ -20,7 +20,7 @@ import {
   type PlaybackView,
   type TaskFrame
 } from '@shared/agent/task-view'
-import { EASE, SHIMMER, SWAP } from '../chat-motion'
+import { EASE, ICON_ACTION, SHIMMER, SWAP } from '../chat-motion'
 
 /** How long each step's screen shows while the replay plays. */
 const REPLAY_STEP_MS = 1200
@@ -126,19 +126,20 @@ function PlaybackBar(props: {
         <button
           type="button"
           data-testid="task-session-toggle"
+          aria-label={props.playing ? 'Pause' : 'Play'}
+          title={props.playing ? 'Pause' : 'Play'}
           onClick={props.onPlay}
-          className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-0.5 text-meta text-text-secondary transition-[color,border-color,scale] duration-300 hover:border-text-disabled hover:text-text active:scale-95"
+          className={`${ICON_ACTION} border border-border-light hover:border-text-disabled`}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span key={props.playing ? 'pause' : 'play'} className="grid" {...SWAP}>
               {props.playing ? (
-                <Pause size={12} aria-hidden="true" />
+                <Pause size={14} weight="fill" aria-hidden="true" />
               ) : (
-                <Play size={12} aria-hidden="true" />
+                <Play size={14} weight="fill" aria-hidden="true" />
               )}
             </motion.span>
           </AnimatePresence>
-          {props.playing ? 'Pause' : 'Play'}
         </button>
       )}
       {!props.full && (

@@ -4,9 +4,11 @@ import { KV_CACHE_TYPES, NUMERIC_SETTINGS } from '@shared/gateway/settings'
 import { reasoningBudgetLabel } from '@shared/gateway/text-settings'
 import { currentOnly, desktopOptions, modelOptions } from '@shared/desktop/settings-options'
 import { motion } from 'motion/react'
+import { ArrowClockwise } from '@phosphor-icons/react'
+import { IconButton } from './IconButton'
 import { useDesktopSettings } from './useDesktopSettings'
 import { SectionLabel, Select } from './ui'
-import { Choice, Group, Row, Slider, StatusLine, TAP, Toggle, useArrive } from './alive-controls'
+import { Choice, Group, Row, Slider, StatusLine, Toggle, useArrive } from './alive-controls'
 import { RowsSkeleton, Working } from './alive-states'
 
 const KV_OPTIONS = KV_CACHE_TYPES.map((t) => ({ id: t, label: t }))
@@ -155,14 +157,9 @@ function NotReady(props: { readonly settings: null | undefined; readonly status:
         text={props.status}
         className="flex items-center gap-2 text-h3 leading-relaxed text-text-secondary"
       />
-      <motion.button
-        type="button"
-        whileTap={TAP}
-        onClick={() => window.dispatchEvent(new Event('focus'))}
-        className="rounded-md border border-primary px-3 py-2 text-h3 text-primary hover:bg-primary/10 hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)]"
-      >
-        Retry
-      </motion.button>
+      <IconButton label="Retry" onClick={() => window.dispatchEvent(new Event('focus'))}>
+        <ArrowClockwise size={16} />
+      </IconButton>
     </div>
   )
 }

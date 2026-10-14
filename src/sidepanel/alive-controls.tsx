@@ -71,7 +71,7 @@ export function Row(props: {
 }) {
   return (
     <SettingRow
-      className="border-b border-border/70 py-3 [&>span:first-child]:text-text-muted [&>span:first-child]:group-hover:text-text"
+      className="border-b border-border/70 py-2.5 [&>span:first-child]:text-text-muted [&>span:first-child]:group-hover:text-text"
       {...(props.icon ? { icon: props.icon } : {})}
       title={
         <span className="text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">

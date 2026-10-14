@@ -33,7 +33,7 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
   }
 
   const button =
-    'group flex items-center gap-1.5 rounded-md border border-border-light bg-surface/60 px-3 py-1.5 text-label uppercase tracking-wider text-text-secondary backdrop-blur-sm transition-[border-color,color,box-shadow,scale] duration-300 hover:border-primary hover:text-primary hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)] active:scale-[0.97] focus-within:border-primary'
+    'group flex items-center gap-1.5 rounded-md border border-border-light bg-surface/60 px-3 py-1.5 text-meta text-text-secondary backdrop-blur-sm transition-[border-color,color,box-shadow,scale] duration-300 hover:border-primary hover:text-primary hover:shadow-[0_0_18px_-8px_rgb(var(--og-rgb-primary)/0.8)] active:scale-[0.97] focus-within:border-primary'
   return (
     <Screen title="Import and export" onBack={props.onBack}>
       <div className="flex flex-col gap-2 p-3">

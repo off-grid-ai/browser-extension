@@ -47,3 +47,12 @@ export function arrive(from: 'user' | 'assistant', delay: number) {
 /** TextShimmer in the panel's own ink, in both themes. */
 export const SHIMMER =
   '[--base-color:rgb(var(--og-rgb-text-muted))] [--base-gradient-color:rgb(var(--og-rgb-text))] dark:[--base-color:rgb(var(--og-rgb-text-muted))] dark:[--base-gradient-color:rgb(var(--og-rgb-text))]'
+
+/**
+ * The library IconButton's shape and press, for icon-only buttons that must keep a data-testid or
+ * aria-busy (IconButton takes neither). Name it with aria-label and title, as IconButton does.
+ * ICON_SHAPE carries no colour, for a button that sets its own; ICON_ACTION is the quiet default.
+ */
+export const ICON_SHAPE =
+  'grid h-8 w-8 shrink-0 place-items-center rounded-full transition-[color,background-color,border-color,box-shadow,scale] duration-300 focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary active:scale-[0.92] disabled:active:scale-100'
+export const ICON_ACTION = `${ICON_SHAPE} text-text-muted hover:bg-surface-light hover:text-text disabled:text-text-disabled disabled:hover:bg-transparent`

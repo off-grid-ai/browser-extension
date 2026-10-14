@@ -3,10 +3,11 @@
 
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Browser, Camera } from '@phosphor-icons/react'
+import { Browser, Camera, X } from '@phosphor-icons/react'
 import type { Message } from './useChat'
 import { MessageActions, type MessageActionHandlers } from './MessageActions'
 import { arrive, EASE, PRESS, RISE } from './chat-motion'
+import { IconButton } from './IconButton'
 
 export function UserTurn(props: {
   message: Message
@@ -29,7 +30,7 @@ export function UserTurn(props: {
       className="group/turn flex flex-col items-end gap-1"
     >
       {message.context && (message.context.page || message.context.image) && (
-        <div className="flex gap-1.5 text-label uppercase tracking-wider text-text-muted">
+        <div className="flex gap-1.5 text-label text-text-muted">
           {message.context.page && (
             <span className="flex items-center gap-1 rounded-full border border-border-light px-2 py-0.5">
               <Browser size={11} /> Page
@@ -104,15 +105,10 @@ function EditMessage(props: {
         }}
         className="field-sizing-content min-h-12 w-full resize-none bg-transparent text-h3 leading-relaxed text-text focus:outline-none"
       />
-      <div className="flex justify-end gap-2">
-        <motion.button
-          type="button"
-          whileTap={PRESS}
-          onClick={props.onCancel}
-          className="rounded-md px-2.5 py-1 text-meta text-text-secondary hover:bg-surface-light hover:text-text"
-        >
-          Cancel
-        </motion.button>
+      <div className="flex items-center justify-end gap-2">
+        <IconButton label="Cancel" onClick={props.onCancel}>
+          <X size={14} />
+        </IconButton>
         <motion.button
           type="button"
           disabled={!draft.trim()}

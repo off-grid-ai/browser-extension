@@ -7,13 +7,14 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { PREFS_KEY } from '@shared/prefs/prefs'
-import { Check, Desktop, Minus } from '@phosphor-icons/react'
+import { ArrowClockwise, Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkState } from '@shared/desktop/link'
 import { featureRows } from '@shared/desktop/summary'
 import type { Prefs } from '@shared/prefs/prefs'
 import { motion, useReducedMotion } from 'motion/react'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { rpc } from './rpc'
+import { IconButton } from './IconButton'
 import { panelGate } from './panel-gate'
 import { EASE, Pill, TAP, useArrive } from './alive-controls'
 import { Working } from './alive-states'
@@ -74,7 +75,7 @@ function PrimaryButton(props: { onClick: () => void; children: string }) {
       type="button"
       whileTap={TAP}
       onClick={props.onClick}
-      className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
+      className="rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]"
     >
       {props.children}
     </motion.button>
@@ -131,7 +132,9 @@ export function PairingCard(props: { onPaired?: () => void }) {
           connect the private network, then try again. If it is running, update it to the latest
           version.
         </p>
-        <PrimaryButton onClick={() => void refresh()}>Retry</PrimaryButton>
+        <IconButton label="Retry" variant="solid" onClick={() => void refresh()}>
+          <ArrowClockwise size={16} />
+        </IconButton>
       </motion.div>
     )
   }
@@ -142,7 +145,9 @@ export function PairingCard(props: { onPaired?: () => void }) {
           The browser extension is part of Off Grid AI Pro. Activate Pro in Off Grid AI Desktop,
           then check again.
         </p>
-        <PrimaryButton onClick={() => void refresh()}>Check again</PrimaryButton>
+        <IconButton label="Check again" variant="solid" onClick={() => void refresh()}>
+          <ArrowClockwise size={16} />
+        </IconButton>
       </motion.div>
     )
   }

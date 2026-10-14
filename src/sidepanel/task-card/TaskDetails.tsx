@@ -27,7 +27,7 @@ import {
 } from '@shared/agent/task-view'
 import { LoadingDots } from '@/ui/LoadingDots'
 import { VaultFillOffer } from '../vault/VaultFillOffer'
-import { EASE, PRESS, SPRING, SWAP, staggered } from '../chat-motion'
+import { EASE, ICON_SHAPE, PRESS, SPRING, SWAP, staggered } from '../chat-motion'
 
 const CONTROL_ICONS: Record<TaskControlIntent, Icon> = {
   pause: Pause,
@@ -55,7 +55,7 @@ function TaskInHand(props: { task: TaskView; onControl: (intent: TaskControlInte
         </LiveStatus>
       </p>
       {needsYou && <VaultFillOffer />}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {taskRowControls(props.task).map(({ intent, label }) => {
           const ControlIcon = CONTROL_ICONS[intent]
           // Continue after a step the user did is the one thing to press next.
@@ -70,19 +70,21 @@ function TaskInHand(props: { task: TaskView; onControl: (intent: TaskControlInte
               transition={SPRING}
               type="button"
               data-testid={`task-control-${intent}`}
+              aria-label={label}
+              title={label}
               onClick={() => props.onControl(intent)}
-              className={`group inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-meta ${
+              className={`group ${ICON_SHAPE} ${
                 primary
-                  ? 'border-primary bg-primary text-background hover:bg-primary-light'
-                  : 'border-border-light text-text-secondary hover:border-text-disabled hover:text-text'
+                  ? 'bg-primary text-background shadow-[0_0_18px_-6px_rgb(var(--og-rgb-primary)/0.9)] hover:bg-primary-light'
+                  : 'border border-border-light text-text-secondary hover:border-text-disabled hover:bg-surface-light hover:text-text'
               }`}
             >
               <ControlIcon
-                size={12}
+                size={14}
+                weight={intent === 'stop' || primary ? 'fill' : 'regular'}
                 aria-hidden="true"
                 className="transition-[scale] duration-300 group-hover:scale-110"
-              />{' '}
-              {label}
+              />
             </motion.button>
           )
         })}

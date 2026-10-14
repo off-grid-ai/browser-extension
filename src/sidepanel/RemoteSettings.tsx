@@ -68,10 +68,10 @@ export function RemoteSettings() {
                         }
                         onClick={() => settings.change({ use: server.id })}
                         {...(server.available === true ? { whileTap: TAP } : {})}
-                        className="group flex w-full items-center gap-2 rounded-md px-1 py-3 text-left transition-colors duration-300 enabled:hover:bg-surface-light disabled:opacity-50"
+                        className={`group flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-left transition-[background-color,box-shadow] duration-300 enabled:hover:bg-surface-light disabled:opacity-50 ${current ? 'shadow-[inset_2px_0_0_rgb(var(--og-rgb-primary)/0.9)]' : ''}`}
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block text-h3 text-text-secondary transition-colors duration-300 group-enabled:group-hover:text-text">
+                          <span className="block truncate text-h3 text-text-secondary transition-colors duration-300 group-enabled:group-hover:text-text">
                             {server.name}
                           </span>
                           <span className="block truncate text-meta text-text-muted">

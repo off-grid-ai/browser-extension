@@ -48,7 +48,7 @@ export function Locked(props: { onUnlock: () => void }) {
 }
 
 const FILL =
-  'rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]'
+  'rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]'
 
 export function ToolsMenu(props: {
   onPick: (view: 'generator' | 'security' | 'transfer') => void
