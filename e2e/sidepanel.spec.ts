@@ -459,7 +459,7 @@ test.describe('side panel chat', () => {
     await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('later')
     await page.getByRole('button', { name: 'Stop' }).click()
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
-    await page.waitForTimeout(500)
+    await expect(page.getByText('Work stopped', { exact: true })).toBeVisible()
     expect(gateway?.chatBodies()).toHaveLength(1)
     await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('later')
   })
