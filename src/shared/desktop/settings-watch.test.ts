@@ -90,6 +90,23 @@ describe('one settings watch for the whole panel', () => {
     expect(reads).toEqual(['changed', 'changed'])
   })
 
+  it('treats an answer that is not a version as a desktop it cannot watch', async () => {
+    const waits: number[] = []
+    const reads: string[] = []
+    const watch = createSettingsWatch({
+      watch: async () => ({ temperature: 0.7 }) as unknown as number,
+      wait: (ms) => {
+        waits.push(ms)
+        return new Promise(() => undefined)
+      },
+      fallbackMs: 30_000
+    })
+    watch.subscribe(() => reads.push('changed'))
+    await settle()
+    expect(waits).toEqual([30_000])
+    expect(reads).toEqual([])
+  })
+
   it('stops watching once no section is open', async () => {
     const desktop = fakeDesktop()
     const watch = createSettingsWatch({
