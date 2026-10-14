@@ -20,6 +20,7 @@ import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
 import type { ContentPointerRequest } from '@shared/messaging/contracts'
 import { hidePointer, pointTo, showPointer } from './agent-pointer'
+import { makesHtmlElements } from '@shared/dom/html-document'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -110,7 +111,8 @@ function frameEnv(): FrameEnv {
     origin: window.origin,
     sandboxed,
     htmlOpacity: opacityOf(document.documentElement),
-    bodyOpacity: opacityOf(document.body)
+    bodyOpacity: opacityOf(document.body),
+    html: makesHtmlElements(document)
   }
 }
 
