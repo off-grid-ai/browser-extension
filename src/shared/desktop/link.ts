@@ -127,6 +127,12 @@ export interface DesktopLink {
     section: S,
     patch: Record<string, unknown>
   ): Promise<SettingsBySection[S]>
+  /**
+   * The desktop's settings version once it differs from `since`: held open until something a
+   * Settings screen shows changes. Null when not paired, the desktop is away, or it does not
+   * announce `settingsWatch` (an older desktop refuses the method as unauthorized).
+   */
+  watchSettings(since?: number): Promise<number | null>
 }
 
 /** Persistence the link is given. The shell wraps browser.storage.local; tests use memory. */

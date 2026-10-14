@@ -16,6 +16,10 @@ vi.mock('webextension-polyfill', () => ({
         if (payload.type === 'desktop.settings.get' && payload.section === 'text') {
           return new Promise((resolve) => boundary.reads.push(resolve))
         }
+        // A desktop with nothing changed holds the settings watch open.
+        if (payload.type === 'desktop.settings.watch') {
+          return new Promise(() => undefined)
+        }
         boundary.writes.push(payload)
         return Promise.resolve({ payload: { ok: false } })
       }

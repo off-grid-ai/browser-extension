@@ -58,6 +58,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
       error: e instanceof Error ? e.message : 'Could not reach Off Grid AI Desktop.'
     })),
   'desktop.settings.get': (r) => desktop.settings(r.section),
+  'desktop.settings.watch': (r) => desktop.watchSettings(r.since),
   // Changing Tasks may turn web tasks in this browser on or off: re-check the live link now.
   'desktop.settings.set': (r) =>
     desktop.setSettings(r.section, r.patch).then(

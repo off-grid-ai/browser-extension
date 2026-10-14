@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { SettingsBySection, SettingsSection } from '@shared/bridge/settings'
+import { createSettingsWatch } from '@shared/desktop/settings-watch'
 import { rpc } from './rpc'
 
 export interface DesktopSettingsHandle<S extends SettingsSection> {
@@ -13,8 +14,16 @@ export interface DesktopSettingsHandle<S extends SettingsSection> {
   change(patch: Record<string, unknown>): void
 }
 
-/** How often an open settings screen re-reads the desktop's values. */
-const REREAD_MS = 5_000
+/** How often open sections re-read when the desktop cannot be watched (older desktop, away). */
+const FALLBACK_REREAD_MS = 30_000
+
+/** One watch for the whole panel, however many sections are open. */
+const desktopSettings = createSettingsWatch({
+  watch: (since) =>
+    rpc<number>({ type: 'desktop.settings.watch', ...(since === undefined ? {} : { since }) }),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  fallbackMs: FALLBACK_REREAD_MS
+})
 
 export function useDesktopSettings<S extends SettingsSection>(
   section: S
@@ -22,8 +31,8 @@ export function useDesktopSettings<S extends SettingsSection>(
   const [value, setValue] = useState<SettingsBySection[S] | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
-  // The desktop owns these settings; this screen shows them. A change made in the desktop shows
-  // here when the panel is looked at again, and within a few seconds while it is open.
+  // The desktop owns these settings; this screen shows them. It re-reads when the desktop says
+  // something changed, and when the panel is looked at again.
   useEffect(() => {
     let live = true
     const read = (): void => {
@@ -31,17 +40,20 @@ export function useDesktopSettings<S extends SettingsSection>(
         (v) => live && setValue(v ?? null)
       )
     }
-    read()
-    const timer = setInterval(() => {
+    const readWhenShown = (): void => {
       if (document.visibilityState === 'visible') {
         read()
       }
-    }, REREAD_MS)
+    }
+    read()
+    const unsubscribe = desktopSettings.subscribe(readWhenShown)
     window.addEventListener('focus', read)
+    document.addEventListener('visibilitychange', readWhenShown)
     return () => {
       live = false
-      clearInterval(timer)
+      unsubscribe()
       window.removeEventListener('focus', read)
+      document.removeEventListener('visibilitychange', readWhenShown)
     }
   }, [section])
 

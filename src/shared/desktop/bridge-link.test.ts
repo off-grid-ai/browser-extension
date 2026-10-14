@@ -484,6 +484,31 @@ describe('BridgeLink against the real bridge service', () => {
     await expect(w.link.setSettings('voice', { voice: 'not a voice' })).rejects.toThrow()
   })
 
+  it('watches the desktop settings and hears a change, not a timer', async () => {
+    const w = await paired({ ...PRO, settingsWatch: true })
+    const version = await w.link.watchSettings()
+    expect(typeof version).toBe('number')
+
+    let answered: number | null | undefined
+    const waiting = w.link.watchSettings(version!).then((v) => (answered = v))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(answered).toBeUndefined()
+
+    await w.link.setSettings('voice', { voice: 'bm_george' })
+    await waiting
+    expect(answered).toBeGreaterThan(version!)
+  })
+
+  it('never sends a settings watch to a desktop that does not announce it', async () => {
+    // An older desktop answers an unknown method as unauthorized, which reads as a rejected pairing.
+    const w = await paired(PRO)
+    const before = w.urls.length
+    expect(await w.link.watchSettings()).toBeNull()
+    // Only the state read crossed the wire, and the browser is still paired.
+    expect(w.urls.length - before).toBe(1)
+    expect((await w.link.state()).paired).toBe(true)
+  })
+
   it('before pairing: unpaired state, empty lists, vault says not paired', async () => {
     const w = await world()
     expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })

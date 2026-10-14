@@ -19,7 +19,8 @@ export function parseFeatures(raw: unknown): BridgeFeatures | null {
         tools: f.tools,
         connectors: f.connectors,
         vault: f.vault,
-        ...(f.browserTasks === true ? { browserTasks: true } : {})
+        ...(f.browserTasks === true ? { browserTasks: true } : {}),
+        ...(f.settingsWatch === true ? { settingsWatch: true } : {})
       } as BridgeFeatures)
     : null
 }

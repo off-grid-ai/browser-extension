@@ -45,6 +45,16 @@ describe('parseRequest — requests with fields', () => {
   })
 
   it('accepts desktop settings requests only for a known section and a valid patch', () => {
+    expect(parseRequest(envelope({ type: 'desktop.settings.watch' }))).toEqual({
+      type: 'desktop.settings.watch'
+    })
+    expect(
+      parseRequest(envelope({ type: 'desktop.settings.watch', since: 1_760_000_000_001 }))
+    ).toEqual({
+      type: 'desktop.settings.watch',
+      since: 1_760_000_000_001
+    })
+    expect(parseRequest(envelope({ type: 'desktop.settings.watch', since: 'later' }))).toBeNull()
     expect(parseRequest(envelope({ type: 'desktop.settings.get', section: 'tools' }))).toEqual({
       type: 'desktop.settings.get',
       section: 'tools'
