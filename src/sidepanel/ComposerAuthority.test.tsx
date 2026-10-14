@@ -48,8 +48,8 @@ describe('Desktop composer availability', () => {
   it('hides screenshot control and disables Agent with Desktop reason', async () => {
     await render({ ...NO_FEATURES, chat: true, reasonIfNot: 'Desktop says no tool model.' })
     await menu()
-    expect(host.textContent).not.toContain('Attach screenshot')
-    const agent = [...host.querySelectorAll('button')].find((button) =>
+    expect(document.body.textContent).not.toContain('Attach screenshot')
+    const agent = [...document.body.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Agent')
     )!
     expect(agent.disabled).toBe(true)
@@ -58,15 +58,15 @@ describe('Desktop composer availability', () => {
   it('shows screenshots only for vision and enables Agent only for agent availability', async () => {
     await render({ ...NO_FEATURES, chat: true, vision: 'yes' })
     await menu()
-    expect(host.textContent).toContain('Attach screenshot')
+    expect(document.body.textContent).toContain('Attach screenshot')
     await render({ ...NO_FEATURES, chat: true, vision: 'no', tools: 'yes' })
-    const agent = [...host.querySelectorAll('button')].find((button) =>
+    const agent = [...document.body.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Agent')
     )!
     expect(agent.disabled).toBe(false)
-    expect(host.textContent).not.toContain('Attach screenshot')
+    expect(document.body.textContent).not.toContain('Attach screenshot')
     await render({ ...NO_FEATURES, chat: true, tools: 'no', reasonIfNot: 'Active model changed.' })
-    expect(host.textContent).toContain('Active model changed.')
+    expect(document.body.textContent).toContain('Active model changed.')
     expect(host.querySelector('[aria-label="Remove Agent"]')).toBeNull()
   })
 })
