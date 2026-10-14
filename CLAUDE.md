@@ -44,6 +44,8 @@ The panel is not a desktop window. It is a ~400px surface someone opens for fift
 It should feel calm, precise and alive in that time.
 
 - **Density serves speed.** One primary action visible without scrolling. No boxes inside boxes.
+- **Thin rows, not tall cards.** Lists (models, history, vault, servers) are compact rows: name + meta
+  inline, badges inline, a trailing icon action. Never one fact per line with a button under each item.
 - **Never block on the gateway.** Render the shell immediately; reachability and the model list
   stream in. A panel that shows only a spinner is a broken panel.
 - **The new direction, from `@offgrid/operator-ui`** (wired in `src/sidepanel/index.css` and the
