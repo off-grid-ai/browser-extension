@@ -58,6 +58,10 @@ It should feel calm, precise and alive in that time.
     `aria-busy`.
   - Shared controls (`ui.tsx`, `PillTabs`, `Menu`, `IconButton`, `Banner`, `LiveDisclosure`)
     re-export `@offgrid/operator-ui/extension/*` with identical APIs.
+- **Icons over labels:** any action with a clear glyph (stop, pause, continue, retry, copy, delete,
+  edit, close, send, refresh, settings, add, more) is an `IconButton` with its label as
+  `aria-label` and a tooltip. Words only when an icon would be ambiguous or for the one primary
+  call to action.
 - **Brand:** emerald is the only accent and the light source. Icons are
   `@phosphor-icons/react` only. No emojis in the UI.
 - **Motion:** nothing pops. Screens push in opaque from the right; the active tab highlight
