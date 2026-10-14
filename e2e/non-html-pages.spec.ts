@@ -48,7 +48,10 @@ for (const [name, contentType, body] of FILES) {
       await page.goto(url)
       // The content script did run here, so no error means it handled the page.
       await expect.poll(() => worlds.length).toBeGreaterThan(0)
-      await page.waitForTimeout(500)
+      // The vault starts at DOMContentLoaded. After load, one CDP round trip: messages arrive
+      // in order, so an exception thrown before it is already in `errors`.
+      await page.waitForLoadState('load')
+      await cdp.send('Runtime.evaluate', { expression: '0' })
       expect(errors).toEqual([])
     } finally {
       await context.close()
