@@ -20,7 +20,7 @@ export function RemoteSettings() {
     <DesktopSection value={settings.value} error={settings.error} what="remote servers">
       {(remote: Remote) =>
         remote.servers.length === 0 ? (
-          <motion.p {...arrive()} className="pt-4 text-meta leading-relaxed text-text-muted">
+          <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
             No remote servers yet. Add one in Off Grid AI Desktop, Settings &gt; Remote.
           </motion.p>
         ) : (

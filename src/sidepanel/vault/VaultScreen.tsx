@@ -132,7 +132,7 @@ export function VaultScreen(props: {
         </AnimatePresence>
       </AutoHeight>
       {vault.state === 'checking' && (
-        <Working className="p-4">Connecting to Off Grid AI Desktop</Working>
+        <Working className="p-3">Connecting to Off Grid AI Desktop</Working>
       )}
       {vault.state !== 'checking' && (
         <VaultGateNotice gate={vault.state} onPaired={() => void vault.refresh()} />

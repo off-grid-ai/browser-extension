@@ -27,8 +27,8 @@ export function VaultGateNotice(props: { gate: VaultGate; onPaired: () => void }
   }
   const canPair = props.gate === 'not_paired' || props.gate === 'unreachable'
   return (
-    <motion.div key={props.gate} {...arrive()} className="flex flex-col items-start gap-3 p-4">
-      <p className="text-h3 text-text-secondary">{copy}</p>
+    <motion.div key={props.gate} {...arrive()} className="flex flex-col items-start gap-2 p-3">
+      <p className="text-meta text-text-secondary">{copy}</p>
       {canPair && <PairingCard onPaired={props.onPaired} />}
     </motion.div>
   )

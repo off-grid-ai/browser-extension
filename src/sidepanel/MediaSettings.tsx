@@ -53,7 +53,7 @@ export function ImageSettings() {
     <DesktopSection value={settings.value} error={settings.error} what="image settings">
       {(image: Image) =>
         image.model === null ? (
-          <motion.p {...arrive()} className="pt-4 text-meta text-text-muted">
+          <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
             No image model in Off Grid AI Desktop yet. Download one in its Models screen.
           </motion.p>
         ) : (
@@ -141,7 +141,6 @@ export function DesktopVoiceSettings(props: { readonly voices: readonly string[]
   const settings = useDesktopSettings('voice')
   return (
     <>
-      <SectionLabel>Off Grid AI Desktop</SectionLabel>
       <DesktopSection value={settings.value} error={settings.error} what="voice settings">
         {(voice: Voice) => (
           <Group>

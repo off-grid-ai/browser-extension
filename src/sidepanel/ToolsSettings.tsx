@@ -79,38 +79,40 @@ function AddConnector(props: { readonly onAdd: (name: string, url: string) => vo
   const [url, setUrl] = useState('')
   const ready = name.trim() !== '' && /^https?:\/\/\S+$/.test(url.trim())
   return (
-    <div className="flex flex-col gap-2 py-2">
+    // Name, address and add on one line: three stacked rows for a two-field form was most of the tab.
+    <div className="flex items-center gap-2 py-2">
       <input
         aria-label="Connector name"
         placeholder="Name"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        className={input}
+        className={`${input} w-24! shrink-0`}
       />
       <input
         aria-label="MCP HTTP URL"
         placeholder="https://example.com/mcp"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        className={input}
+        className={`${input} min-w-0 flex-1`}
       />
       <motion.button
         type="button"
         disabled={!ready}
+        aria-label="Add connector"
+        title="Add connector"
         {...(ready ? { whileTap: TAP } : {})}
         onClick={() => {
           props.onAdd(name.trim(), url.trim())
           setName('')
           setUrl('')
         }}
-        className="group flex items-center gap-1.5 self-start rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_20px_-6px_rgb(var(--og-rgb-primary)/0.9)] disabled:opacity-40"
+        className="group grid size-8 shrink-0 place-items-center rounded-md bg-primary text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_20px_-6px_rgb(var(--og-rgb-primary)/0.9)] disabled:opacity-40"
       >
         <Plus
-          size={12}
+          size={14}
           weight="bold"
           className="transition-transform duration-300 group-enabled:group-hover:rotate-90"
-        />{' '}
-        Add connector
+        />
       </motion.button>
     </div>
   )

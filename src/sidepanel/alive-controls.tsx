@@ -71,7 +71,7 @@ export function Row(props: {
 }) {
   return (
     <SettingRow
-      className="border-b border-border/70 py-2.5 [&>span:first-child]:text-text-muted [&>span:first-child]:group-hover:text-text"
+      className="gap-3 border-b border-border/70 py-2.5 [&>span:first-child]:text-text-muted [&>span:first-child]:group-hover:text-text"
       {...(props.icon ? { icon: props.icon } : {})}
       title={
         <span className="text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">
@@ -79,7 +79,11 @@ export function Row(props: {
         </span>
       }
       {...(props.hint
-        ? { description: <span className="text-meta text-text-muted">{props.hint}</span> }
+        ? {
+            description: (
+              <span className="text-meta leading-snug text-text-muted">{props.hint}</span>
+            )
+          }
         : {})}
     >
       <div className="shrink-0">{props.children}</div>
@@ -119,7 +123,7 @@ export function Toggle(props: {
 const decimalsOf = (step: number) => (String(step).split('.')[1] ?? '').length
 
 const SLIDER =
-  'w-full! [&>p]:hidden [&_div:has(>[data-slot=elastic-slider-indicator])]:bg-surface-hover'
+  'w-full! [&>p]:hidden [&>div]:gap-3 [&_[data-slot=elastic-slider]]:py-2 [&_div:has(>[data-slot=elastic-slider-indicator])]:bg-surface-hover'
 
 /** A value you can feel: drag past either end and the track stretches, the number rolls. */
 export function Slider(props: {
@@ -137,7 +141,7 @@ export function Slider(props: {
     <span className="text-label tabular-nums text-text-disabled">{format(value)}</span>
   )
   return (
-    <div className="group border-b border-border/70 pt-3">
+    <div className="group border-b border-border/70 pt-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-h3 text-text-secondary transition-colors duration-300 group-hover:text-text">
           {props.label}
@@ -147,7 +151,7 @@ export function Slider(props: {
           {props.hint ? ` · ${props.hint}` : ''}
         </span>
       </div>
-      <div className="overflow-x-clip px-8">
+      <div className="overflow-x-clip px-6">
         <ElasticSlider
           aria-label={props.label}
           value={props.value}

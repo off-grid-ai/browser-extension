@@ -134,7 +134,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           {rows.length === 0 && !history.query && (
             <motion.p
               {...RISE}
-              className="flex flex-col items-start gap-2 px-2 py-6 text-meta text-text-muted"
+              className="flex flex-col items-start gap-2 px-2 py-4 text-meta text-text-muted"
             >
               <ChatsCircle size={22} aria-hidden="true" className="text-text-disabled" />
               {history.page

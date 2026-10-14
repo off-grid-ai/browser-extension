@@ -101,9 +101,9 @@ export function VaultItemView(props: VaultItemViewProps) {
     >
       {!item ? (
         error ? (
-          <p className="p-4 text-meta text-text-muted">{error}</p>
+          <p className="p-3 text-meta text-text-muted">{error}</p>
         ) : (
-          <Working className="p-4">Opening</Working>
+          <Working className="p-3">Opening</Working>
         )
       ) : (
         <ItemBody

@@ -116,11 +116,7 @@ export function TasksSettings() {
       {(tasks: Tasks) => (
         <>
           <Group index={0}>
-            <SectionLabel>This browser</SectionLabel>
             <BrowserTasksRow desktopWants={tasks.web.browserTarget === 'default_browser'} />
-          </Group>
-          <Group index={1}>
-            <SectionLabel>Models</SectionLabel>
             <Row
               label="Grounding specialist"
               hint={

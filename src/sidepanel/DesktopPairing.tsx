@@ -126,8 +126,12 @@ export function PairingCard(props: { onPaired?: () => void }) {
   }
   if (state.mode === 'unavailable') {
     return (
-      <motion.div key="unavailable" {...arrive()} className="flex flex-col items-start gap-3">
-        <p className="text-h3 leading-relaxed text-text-secondary">
+      <motion.div
+        key="unavailable"
+        {...arrive()}
+        className="flex items-start justify-between gap-2"
+      >
+        <p className="text-meta text-text-secondary">
           Check the desktop address in General settings. Start Off Grid AI Desktop at that address,
           connect the private network, then try again. If it is running, update it to the latest
           version.
@@ -140,8 +144,13 @@ export function PairingCard(props: { onPaired?: () => void }) {
   }
   if (state.paired && !state.features?.pro) {
     return (
-      <motion.div key="pro" {...arrive()} className="flex flex-col items-start gap-3" role="status">
-        <p className="text-h3 leading-relaxed text-text-secondary">
+      <motion.div
+        key="pro"
+        {...arrive()}
+        className="flex items-start justify-between gap-2"
+        role="status"
+      >
+        <p className="text-meta text-text-secondary">
           The browser extension is part of Off Grid AI Pro. Activate Pro in Off Grid AI Desktop,
           then check again.
         </p>
@@ -192,7 +201,7 @@ export function DesktopSettings(_props: {
     <>
       <motion.div
         {...arrive()}
-        className="group flex items-center gap-2.5 border-b border-border/70 py-3"
+        className="group flex items-center gap-2.5 border-b border-border/70 py-2.5"
       >
         <Desktop
           size={18}
@@ -242,7 +251,7 @@ export function DesktopSettings(_props: {
           ))}
         </ul>
       )}
-      <p className="pt-3 text-meta leading-relaxed text-text-muted">
+      <p className="pt-2 text-meta text-text-muted">
         Paired requests are encrypted between this browser and Off Grid AI Desktop. This browser
         does not count toward your synced device limit.
       </p>

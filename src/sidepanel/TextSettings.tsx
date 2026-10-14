@@ -138,7 +138,7 @@ function NotReady(props: { readonly settings: null | undefined; readonly status:
   const arrive = useArrive()
   if (props.settings === null) {
     return (
-      <motion.p {...arrive()} className="pt-4 text-meta text-text-muted">
+      <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
         Pair with Off Grid AI Desktop in Settings &gt; Desktop to change Text settings.
       </motion.p>
     )
@@ -152,10 +152,10 @@ function NotReady(props: { readonly settings: null | undefined; readonly status:
     )
   }
   return (
-    <div className="flex flex-col items-start gap-3 pt-4">
+    <div className="flex items-start justify-between gap-2 pt-3">
       <StatusLine
         text={props.status}
-        className="flex items-center gap-2 text-h3 leading-relaxed text-text-secondary"
+        className="flex min-w-0 items-center gap-2 text-meta text-text-secondary"
       />
       <IconButton label="Retry" onClick={() => window.dispatchEvent(new Event('focus'))}>
         <ArrowClockwise size={16} />

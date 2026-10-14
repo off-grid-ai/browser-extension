@@ -25,7 +25,7 @@ export function DesktopSection<T>(props: {
   }
   if (props.value === null) {
     return (
-      <motion.p {...arrive()} className="pt-4 text-meta leading-relaxed text-text-muted">
+      <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
         Pair with Off Grid AI Desktop in Settings &gt; Desktop to change its {props.what} here. They
         are the desktop&apos;s own settings, so a change here shows there too.
       </motion.p>

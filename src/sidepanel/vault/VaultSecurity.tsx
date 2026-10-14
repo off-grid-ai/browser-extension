@@ -62,9 +62,9 @@ export function VaultSecurity(props: {
     <Screen title="Security check" onBack={props.onBack}>
       {!audit ? (
         error ? (
-          <p className="p-4 text-meta text-text-muted">{error}</p>
+          <p className="p-3 text-meta text-text-muted">{error}</p>
         ) : (
-          <div className="p-4">
+          <div className="p-3">
             <Working className="pb-3">Checking</Working>
             <CardsSkeleton cards={2} />
           </div>

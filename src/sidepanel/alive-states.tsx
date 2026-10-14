@@ -38,7 +38,7 @@ export function RowsSkeleton(props: { readonly rows?: number }) {
       {Array.from({ length: props.rows ?? 4 }, (_, i) => (
         <div
           key={i}
-          className="flex items-center justify-between gap-4 border-b border-border/70 py-3"
+          className="flex items-center justify-between gap-3 border-b border-border/70 py-2.5"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Skeleton className={`${BONE} h-3 w-2/5`} />
@@ -125,14 +125,14 @@ export function EmptyNote(props: { readonly icon?: ReactNode; readonly children:
   const arrive = useArrive()
   return (
     <motion.div {...arrive()}>
-      <Empty className="gap-3 px-2 py-8 md:py-8">
+      <Empty className="gap-2 px-2 py-5 md:py-5">
         <EmptyHeader className="gap-2">
           {props.icon && (
-            <span className="mb-1 grid size-9 place-items-center rounded-full border border-border-light bg-surface/60 text-text-muted shadow-[0_0_24px_-10px_rgb(var(--og-rgb-primary)/0.7)]">
+            <span className="mb-1 grid size-7 place-items-center rounded-full border border-border-light bg-surface/60 text-text-muted shadow-[0_0_24px_-10px_rgb(var(--og-rgb-primary)/0.7)]">
               {props.icon}
             </span>
           )}
-          <EmptyDescription className="text-meta leading-relaxed text-text-muted">
+          <EmptyDescription className="text-meta leading-snug text-text-muted">
             {props.children}
           </EmptyDescription>
         </EmptyHeader>

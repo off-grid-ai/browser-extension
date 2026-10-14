@@ -26,8 +26,8 @@ export const KIND_ICON: Record<EntryKind, typeof Key> = {
 export function Locked(props: { onUnlock: () => void }) {
   const arrive = useArrive()
   return (
-    <motion.div {...arrive()} className="flex flex-col items-start gap-3 p-4">
-      <p className="text-h3 text-text-secondary">
+    <motion.div {...arrive()} className="flex items-start justify-between gap-3 p-3">
+      <p className="text-meta text-text-secondary">
         The vault is locked. It unlocks in Off Grid AI Desktop, in its own window, so a web page can
         never fake the prompt.
       </p>
@@ -35,7 +35,7 @@ export function Locked(props: { onUnlock: () => void }) {
         type="button"
         whileTap={TAP}
         onClick={props.onUnlock}
-        className={`group flex items-center gap-1.5 ${FILL}`}
+        className={`group flex shrink-0 items-center gap-1.5 ${FILL}`}
       >
         <LockSimple
           size={12}
