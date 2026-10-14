@@ -1,16 +1,19 @@
 import type { LinkState } from '../shared/desktop/link'
 
-export type PanelGate = 'chat' | 'setup' | 'pending'
-export type PanelView = 'shell' | 'setup' | 'chat'
+export type PanelGate = 'chat' | 'setup' | 'pending' | 'offline'
+export type PanelView = 'shell' | 'setup' | 'chat' | 'offline'
 
-/** Show a neutral shell until the first definitive Desktop answer. */
+/** Show a neutral shell while pending; unavailable Desktop opens the offline page. */
 export function panelView(gate: PanelGate): PanelView {
   return gate === 'pending' ? 'shell' : gate
 }
 
-/** Only a definitive pairing or Desktop answer can replace the last confirmed view. */
+/** An unavailable first probe opens offline. Only definitive answers replace other views. */
 export function panelGate(previous: PanelGate, result: LinkState | null): PanelGate {
   if (!result?.definitive) {
+    if (previous === 'pending' && result?.mode === 'unavailable') {
+      return 'offline'
+    }
     return previous
   }
   if (!result.paired) {

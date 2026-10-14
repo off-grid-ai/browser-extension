@@ -10,27 +10,57 @@ const pro: LinkState = {
   desktopName: 'Test desktop',
   features: { pro: true, chats: true, tools: true, connectors: true, vault: true }
 }
-const offline: LinkState = { ...pro, definitive: false, paired: false }
+const uncertain: LinkState = { ...pro, definitive: false, paired: false }
+const unavailable: LinkState = {
+  mode: 'unavailable',
+  definitive: false,
+  paired: false,
+  deviceName: pro.deviceName,
+  desktopName: pro.desktopName
+}
 
 describe('panel gate', () => {
+  it('opens offline when the first probe cannot reach Desktop', () => {
+    expect(panelGate('pending', unavailable)).toBe('offline')
+    expect(panelView(panelGate('pending', unavailable))).toBe('offline')
+  })
+
+  it.each<PanelGate>(['offline', 'chat', 'setup'])(
+    'keeps %s when Desktop is unavailable',
+    (gate) => {
+      expect(panelGate(gate, unavailable)).toBe(gate)
+      expect(panelGate(gate, null)).toBe(gate)
+    }
+  )
+
+  it('leaves offline on a definitive Desktop answer', () => {
+    expect(panelGate('offline', pro)).toBe('chat')
+    expect(panelGate('offline', { ...pro, paired: false })).toBe('setup')
+  })
+
+  it('keeps pending when the bridge answers but its state is uncertain', () => {
+    expect(panelGate('pending', uncertain)).toBe('pending')
+  })
+
   it.each<[PanelGate, PanelView]>([
     ['pending', 'shell'],
     ['setup', 'setup'],
-    ['chat', 'chat']
+    ['chat', 'chat'],
+    ['offline', 'offline']
   ])('renders %s as %s', (gate, expected) => {
     expect(panelView(gate)).toBe(expected)
   })
 
-  it('keeps the pending shell after an unreachable poll', () => {
+  it('keeps the pending shell after an uncertain state poll', () => {
     const gate: PanelGate = 'pending'
     expect(panelView(gate)).toBe('shell')
-    expect(panelView(panelGate(gate, offline))).toBe('shell')
+    expect(panelView(panelGate(gate, uncertain))).toBe('shell')
   })
 
   it('keeps chat mounted after failed polls', () => {
     let gate = panelGate('pending', pro)
     expect(panelView(gate)).toBe('chat')
-    for (const result of [null, offline]) {
+    for (const result of [null, uncertain]) {
       gate = panelGate(gate, result)
       expect(panelView(gate)).toBe('chat')
     }
@@ -44,7 +74,7 @@ describe('panel gate', () => {
           ? { ...pro, paired: false }
           : { ...pro, features: { ...pro.features!, pro: false } }
       let gate: PanelGate = 'pending'
-      const views = [null, offline, pro, null, offline, pro, setup, null, pro].map((result) => {
+      const views = [null, uncertain, pro, null, uncertain, pro, setup, null, pro].map((result) => {
         gate = panelGate(gate, result)
         return panelView(gate)
       })
@@ -84,7 +114,7 @@ describe('panel gate', () => {
 
   it.each<PanelGate>(['pending', 'chat', 'setup'])('keeps %s on failed polls', (previous) => {
     expect(panelGate(previous, null)).toBe(previous)
-    expect(panelGate(previous, offline)).toBe(previous)
+    expect(panelGate(previous, uncertain)).toBe(previous)
   })
 
   it('opens setup when a paired desktop cannot confirm its features', () => {
@@ -94,7 +124,16 @@ describe('panel gate', () => {
   })
 
   it('recovers after failures before and after a definitive answer', () => {
-    const results = [null, offline, pro, null, offline, { ...pro, paired: false }, offline, pro]
+    const results = [
+      null,
+      uncertain,
+      pro,
+      null,
+      uncertain,
+      { ...pro, paired: false },
+      uncertain,
+      pro
+    ]
     const decisions: PanelGate[] = []
     results.reduce<PanelGate>((previous, result) => {
       const next = panelGate(previous, result)
