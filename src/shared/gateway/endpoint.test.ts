@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_GATEWAY } from './client'
-import { configuredGateway, desktopEndpoint, gatewayRequestUrl } from './endpoint'
+import { configuredGateway, desktopEndpoint, gatewayHost, gatewayRequestUrl } from './endpoint'
 
 describe('desktop address routing', () => {
+  it.each([
+    [undefined, new URL(DEFAULT_GATEWAY).host],
+    ['100.100.12.42:7878', '100.100.12.42:7878'],
+    ['invalid/path', new URL(DEFAULT_GATEWAY).host]
+  ])('shows the configured host for %s', (address, expected) => {
+    expect(gatewayHost(address)).toBe(expected)
+  })
+
   it.each([
     ['100.100.12.42', 'http://100.100.12.42:7878/v1'],
     ['192.168.1.20:9000', 'http://192.168.1.20:9000/v1'],

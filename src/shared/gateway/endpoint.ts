@@ -32,6 +32,11 @@ export function configuredGateway(address?: string): string {
   return desktopEndpoint(address) ?? DEFAULT_GATEWAY
 }
 
+/** The host and port the panel looks for Desktop at, for display. */
+export function gatewayHost(address?: string): string {
+  return new URL(configuredGateway(address)).host
+}
+
 /** Rebase only gateway calls; a caller cannot use the transport to forward another URL. */
 export function gatewayRequestUrl(url: string, address?: string): string {
   if (!url.startsWith(`${DEFAULT_GATEWAY}/`)) {
