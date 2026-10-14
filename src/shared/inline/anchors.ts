@@ -19,15 +19,18 @@ export interface FrameEnv {
   /** Computed opacity of <html> and <body>. */
   readonly htmlOpacity: number
   readonly bodyOpacity: number
+  /** The document makes HTML elements (shared/dom/html-document.ts); not an SVG or XML file. */
+  readonly html: boolean
 }
 
 /**
- * Whether the in-field icon may appear in this frame at all (Bitwarden #50, #60): web pages
+ * Whether the in-field icon may appear in this frame at all (Bitwarden #50, #60): HTML web pages
  * only, never a sandboxed frame, never a page that has faded its root out.
  */
 export function inlineAllowed(env: FrameEnv): boolean {
   return (
     /^https?:$/.test(env.protocol) &&
+    env.html &&
     env.origin !== 'null' &&
     !env.sandboxed &&
     env.htmlOpacity > MIN_PAGE_OPACITY &&

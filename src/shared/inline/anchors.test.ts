@@ -77,7 +77,8 @@ describe('inlineAllowed', () => {
     origin: 'https://shop.test',
     sandboxed: false,
     htmlOpacity: 1,
-    bodyOpacity: 1
+    bodyOpacity: 1,
+    html: true
   }
 
   it('allows an ordinary web page', () => {
@@ -87,6 +88,7 @@ describe('inlineAllowed', () => {
 
   it.each([
     ['a browser page', { protocol: 'chrome:' }],
+    ['an SVG or XML file', { html: false }],
     ['an opaque sandboxed frame', { origin: 'null' }],
     ['a sandboxed frame the parent shows', { sandboxed: true }],
     ['a faded body', { bodyOpacity: 0.5 }],
