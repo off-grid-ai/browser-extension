@@ -1,6 +1,7 @@
 // Side panel entry — mounts React. No logic; excluded from coverage.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { AliveProvider, LivingField } from '@offgrid/operator-ui/operator/alive'
 import { Panel } from './Panel'
 import { applyTheme } from '@/ui/applyTheme'
 import './index.css'
@@ -11,7 +12,11 @@ const root = document.getElementById('root')
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <Panel />
+      <AliveProvider>
+        {/* The panel's breathing background; content scripts never mount this entry. */}
+        <LivingField />
+        <Panel />
+      </AliveProvider>
     </StrictMode>
   )
 }

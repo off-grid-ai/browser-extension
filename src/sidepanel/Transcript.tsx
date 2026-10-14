@@ -3,9 +3,13 @@
 //
 // Presentational. Markdown goes through react-markdown, which renders no raw HTML by
 // default: a model echoing a page's <script> must come out as text, never as markup.
+//
+// Each turn rises in once, when it arrives; a streaming answer only grows, it never re-animates.
+// Opening another chat cascades its latest turns in.
 
 import { useState } from 'react'
-import { ArrowClockwise, Browser, Camera, DownloadSimple } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
+import { ArrowClockwise, DownloadSimple } from '@phosphor-icons/react'
 import { ToolRows } from './ToolRows'
 import { TaskRow } from './TaskRow'
 import { workState } from './work-state'
@@ -15,6 +19,9 @@ import { LoadingDots } from '@/ui/LoadingDots'
 import type { Message } from './useChat'
 import type { TaskControlIntent } from '@shared/agent/task-view'
 import { MessageActions, type MessageActionHandlers } from './MessageActions'
+import { arrive, EASE, STAGGER } from './chat-motion'
+import { UserTurn } from './UserTurn'
+import { IconButton } from './IconButton'
 
 export interface TranscriptProps {
   readonly messages: readonly Message[]
@@ -47,12 +54,14 @@ export function Transcript(props: TranscriptProps) {
     ...(props.onTaskControl ? { onTaskControl: props.onTaskControl } : {}),
     ...(props.onTaskGuide ? { onTaskGuide: props.onTaskGuide } : {})
   }
+  const arrival = useArrival(props.chatKey ?? '', props.messages.length)
   return (
-    <ul className="flex flex-col gap-5">
+    <ul key={arrival.generation} className="flex flex-col gap-5">
       {props.messages.map((message, i) =>
         message.role === 'user' ? (
           <UserTurn
             key={i}
+            delay={arrival.delay(i)}
             message={message}
             waiting={props.busy}
             {...(props.onAskAgain
@@ -62,6 +71,7 @@ export function Transcript(props: TranscriptProps) {
         ) : (
           <AssistantTurn
             key={i}
+            delay={arrival.delay(i)}
             message={message}
             task={taskHandlers}
             handlers={{
@@ -78,6 +88,28 @@ export function Transcript(props: TranscriptProps) {
   )
 }
 
+/**
+ * Which turns arrive, and when. Another chat is a new list (its generation), whose latest turns
+ * cascade in; the first send naming a new chat ('' to an id) is the same list, so nothing replays.
+ * Turns added later arrive at once.
+ */
+function useArrival(chatKey: string, count: number) {
+  const [list, setList] = useState({ chatKey, generation: 0, base: count })
+  if (list.chatKey !== chatKey) {
+    const switched = list.chatKey !== ''
+    setList({
+      chatKey,
+      generation: switched ? list.generation + 1 : list.generation,
+      base: switched ? count : list.base
+    })
+  }
+  const first = Math.max(0, list.base - 6)
+  return {
+    generation: list.generation,
+    delay: (i: number) => (i < list.base ? Math.min(Math.max(i - first, 0), 5) * STAGGER : 0)
+  }
+}
+
 function versions(props: TranscriptProps, i: number) {
   const show = props.onVersion
   return show && !props.busy ? { onVersion: (v: number) => show(i, v) } : {}
@@ -88,110 +120,6 @@ function speech(props: TranscriptProps, message: Message, i: number) {
     ? props.speechFor?.(message, `${props.chatKey ?? ''}:${i}`)
     : undefined
   return control ? { speech: control } : {}
-}
-
-function UserTurn(props: {
-  message: Message
-  askAgain?: (text: string) => void
-  waiting: boolean
-}) {
-  const { message, askAgain } = props
-  const [editing, setEditing] = useState(false)
-  const handlers: MessageActionHandlers = askAgain
-    ? {
-        onResend: (text) => askAgain(text),
-        onEdit: () => setEditing(true),
-        waiting: props.waiting
-      }
-    : {}
-  return (
-    <li className="flex flex-col items-end gap-1">
-      {message.context && (message.context.page || message.context.image) && (
-        <div className="flex gap-1.5 text-label uppercase tracking-wider text-text-muted">
-          {message.context.page && (
-            <span className="flex items-center gap-1 rounded-full border border-border-light px-2 py-0.5">
-              <Browser size={11} /> Page
-            </span>
-          )}
-          {message.context.image && (
-            <span className="flex items-center gap-1 rounded-full border border-border-light px-2 py-0.5">
-              <Camera size={11} /> Screenshot
-            </span>
-          )}
-        </div>
-      )}
-      {editing && askAgain ? (
-        <EditMessage
-          initial={message.content}
-          onCancel={() => setEditing(false)}
-          onSave={(text) => {
-            setEditing(false)
-            askAgain(text)
-          }}
-        />
-      ) : (
-        <div
-          aria-label="You"
-          className="max-w-[85%] whitespace-pre-wrap py-1 text-h3 leading-relaxed text-text"
-        >
-          {message.content}
-        </div>
-      )}
-      {!editing && <MessageActions message={message} handlers={handlers} />}
-    </li>
-  )
-}
-
-/** Edit in place, as the desktop does: saving replaces the message and asks again from it. */
-function EditMessage(props: {
-  initial: string
-  onSave: (text: string) => void
-  onCancel: () => void
-}) {
-  const [draft, setDraft] = useState(props.initial)
-  return (
-    <div className="flex w-full flex-col gap-2 rounded-md border border-border-light p-2">
-      <textarea
-        aria-label="Edit message"
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          // As on the desktop: Enter saves and sends, Shift+Enter is a new line, Escape cancels.
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            props.onCancel()
-          } else if (
-            e.key === 'Enter' &&
-            !e.shiftKey &&
-            !e.nativeEvent.isComposing &&
-            draft.trim()
-          ) {
-            e.preventDefault()
-            props.onSave(draft)
-          }
-        }}
-        className="field-sizing-content min-h-12 w-full resize-none bg-transparent text-h3 leading-relaxed text-text focus:outline-none"
-      />
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={props.onCancel}
-          className="rounded-md px-2.5 py-1 text-meta text-text-secondary hover:text-text"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          disabled={!draft.trim()}
-          onClick={() => props.onSave(draft)}
-          className="rounded-md bg-primary px-2.5 py-1 text-meta text-background disabled:opacity-40"
-        >
-          Save &amp; submit
-        </button>
-      </div>
-    </div>
-  )
 }
 
 /** What the open turn's Desktop task row can do: Stop the turn, or control the task. */
@@ -205,6 +133,7 @@ function AssistantTurn(props: {
   message: Message
   handlers: MessageActionHandlers
   task: TaskHandlers
+  delay: number
 }) {
   const { message } = props
   // A failed answer keeps its actions too, so it can be regenerated, as in the desktop.
@@ -215,7 +144,11 @@ function AssistantTurn(props: {
       Boolean(message.error) ||
       Boolean(message.stopped))
   return (
-    <li className="flex flex-col gap-1" aria-label="Off Grid">
+    <motion.li
+      {...arrive('assistant', props.delay)}
+      className="group/turn flex flex-col gap-1"
+      aria-label="Off Grid"
+    >
       {message.reasoning && (
         <ThinkingBlock
           content={message.reasoning}
@@ -234,18 +167,14 @@ function AssistantTurn(props: {
         <span className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
           {message.error}
           {props.handlers.onRegenerate && !props.handlers.waiting && (
-            <button
-              type="button"
-              onClick={props.handlers.onRegenerate}
-              className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-0.5 text-text-secondary hover:text-text"
-            >
-              <ArrowClockwise size={12} aria-hidden="true" /> Retry
-            </button>
+            <IconButton label="Retry" onClick={props.handlers.onRegenerate}>
+              <ArrowClockwise size={14} />
+            </IconButton>
           )}
         </span>
       )}
       {settled && <MessageActions message={message} handlers={props.handlers} />}
-    </li>
+    </motion.li>
   )
 }
 
@@ -280,11 +209,18 @@ function WorkRows({ message, task }: { message: Message; task: TaskHandlers }) {
 /** The answer text, or OGAD's dots while nothing (not even reasoning) has arrived yet. */
 function AnswerBody({ message }: { message: Message }) {
   if (message.content) {
+    // Mounted when the first words arrive, so it fades in once; the stream then only grows.
     return (
-      <ChatMarkdown
-        content={message.content}
-        className="text-h3 leading-relaxed text-text-secondary"
-      />
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3, ease: EASE }}
+      >
+        <ChatMarkdown
+          content={message.content}
+          className="text-h3 leading-relaxed text-text-secondary"
+        />
+      </motion.div>
     )
   }
   const waiting = message.streaming && !message.image && !message.reasoning
@@ -293,17 +229,26 @@ function AnswerBody({ message }: { message: Message }) {
 
 function GeneratedImage({ src }: { src: string }) {
   return (
-    <figure className="group relative w-fit overflow-hidden rounded-md border border-border-light">
-      <img src={src} alt="Generated image" className="block max-h-80 max-w-full" />
+    <motion.figure
+      initial={{ opacity: 0, scale: 0.97, filter: 'blur(10px)' }}
+      animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+      transition={{ duration: 0.6, ease: EASE }}
+      className="group relative w-fit overflow-hidden rounded-md border border-border-light"
+    >
+      <img
+        src={src}
+        alt="Generated image"
+        className="block max-h-80 max-w-full transition-[scale] duration-500 group-hover:scale-[1.02]"
+      />
       <a
         href={src}
         download="off-grid-image.jpg"
         aria-label="Download image"
         title="Download image"
-        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-text opacity-0 group-hover:opacity-100 focus:opacity-100"
+        className="absolute right-2 top-2 grid h-7 w-7 -translate-y-1 place-items-center rounded-full bg-background/80 text-text opacity-0 backdrop-blur-sm transition-[opacity,translate,scale] duration-300 hover:scale-110 focus:translate-y-0 focus:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:opacity-100"
       >
         <DownloadSimple size={14} />
       </a>
-    </figure>
+    </motion.figure>
   )
 }

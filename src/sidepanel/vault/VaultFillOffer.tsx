@@ -6,15 +6,18 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Key, LockOpen } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { isNewLoginForm } from '@shared/autofill/fields'
 import { vaultGate, type VaultGate } from '@shared/vault/gate'
 import { waitForUnlock } from '@shared/vault/wait-unlock'
 import { rpc } from '../rpc'
 import { vaultCall } from './useVault'
+import { StatusLine, TAP, useArrive } from '../alive-controls'
 
 const BUTTON =
-  'inline-flex w-fit items-center gap-1 rounded-md border border-primary px-2 py-0.5 text-meta text-text hover:bg-primary/[0.06] disabled:opacity-60'
+  'group inline-flex w-fit items-center gap-1 rounded-md border border-primary px-2 py-0.5 text-meta text-text transition-[background-color,box-shadow,opacity] duration-300 enabled:hover:bg-primary/[0.06] enabled:hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.85)] disabled:opacity-60'
+const ICON = 'transition-transform duration-300 group-enabled:group-hover:-rotate-12'
 
 const gateNow = async (): Promise<VaultGate> => vaultGate(await vaultCall({ type: 'status' }))
 
@@ -24,6 +27,7 @@ export function VaultFillOffer() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const mounted = useRef(true)
+  const arrive = useArrive()
   useEffect(() => {
     mounted.current = true
     void rpc<SiteInfo>({ type: 'vault.site' }).then((site) => {
@@ -82,33 +86,31 @@ export function VaultFillOffer() {
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <motion.div {...arrive()} aria-busy={busy || undefined} className="flex flex-col gap-1">
       {gate === 'locked' ? (
-        <button
+        <motion.button
           type="button"
           data-testid="task-vault-unlock"
           disabled={busy}
+          {...(busy ? {} : { whileTap: TAP })}
           onClick={() => void unlock()}
           className={BUTTON}
         >
-          <LockOpen size={12} aria-hidden="true" /> Unlock vault
-        </button>
+          <LockOpen size={12} aria-hidden="true" className={ICON} /> Unlock vault
+        </motion.button>
       ) : (
-        <button
+        <motion.button
           type="button"
           data-testid="task-vault-fill"
           disabled={busy}
+          {...(busy ? {} : { whileTap: TAP })}
           onClick={(e) => void fill(e)}
           className={BUTTON}
         >
-          <Key size={12} aria-hidden="true" /> Fill password from vault
-        </button>
+          <Key size={12} aria-hidden="true" className={ICON} /> Fill password from vault
+        </motion.button>
       )}
-      {notice && (
-        <p role="status" className="text-meta text-text-secondary">
-          {notice}
-        </p>
-      )}
-    </div>
+      <StatusLine text={notice} className="text-meta text-text-secondary" />
+    </motion.div>
   )
 }

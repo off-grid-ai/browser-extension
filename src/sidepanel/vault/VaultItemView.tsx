@@ -2,7 +2,8 @@
 // or a blank form for a new item. Field rules are shared/vault/edit.ts.
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Copy, Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
+import { Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
 import {
   TOGGLE_ON,
   applyField,
@@ -13,12 +14,14 @@ import {
   type FieldSpec
 } from '@shared/vault/edit'
 import { DEFAULT_SPEC } from '@shared/vault/generator-options'
-import type { Strength } from '@shared/vault/types'
 import type { EntryKind, VaultItem } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
-import { Row, Screen, Spinner, Toggle } from '../ui'
+import { Screen } from '../ui'
+import { Row, StatusLine, TAP, Toggle, useArrive } from '../alive-controls'
+import { Working } from '../alive-states'
 import { refusalText } from '@shared/vault/copy'
 import { vaultCall } from './useVault'
+import { CopyButton, StrengthBar, SwapIcon, TotpCode } from './VaultBits'
 
 export interface VaultItemViewProps {
   readonly uuid?: string
@@ -97,13 +100,11 @@ export function VaultItemView(props: VaultItemViewProps) {
       }
     >
       {!item ? (
-        <p className="flex items-center gap-2 p-4 text-meta text-text-muted">
-          {error ?? (
-            <>
-              <Spinner /> Opening
-            </>
-          )}
-        </p>
+        error ? (
+          <p className="p-3 text-meta text-text-muted">{error}</p>
+        ) : (
+          <Working className="p-3">Opening</Working>
+        )
       ) : (
         <ItemBody
           item={item}
@@ -120,37 +121,48 @@ export function VaultItemView(props: VaultItemViewProps) {
   )
 }
 
-function ViewField(props: { spec: FieldSpec; value: string }) {
+function ViewField(props: {
+  spec: FieldSpec
+  value: string
+  arrive: ReturnType<ReturnType<typeof useArrive>>
+}) {
   const [shown, setShown] = useState(false)
   if (!props.value) {
     return null
   }
   const masked = props.spec.secret && !shown
   return (
-    <div className="group border-b border-border py-2">
-      <div className="text-label uppercase tracking-wider text-text-muted">{props.spec.label}</div>
+    <motion.div {...props.arrive} className="group border-b border-border/70 py-2">
+      <div className="text-label uppercase tracking-wider text-text-muted transition-colors duration-300 group-hover:text-text-secondary">
+        {props.spec.label}
+      </div>
       <div className="flex items-center gap-1">
-        <span
+        {/* Same span either way; the switch between mask and value resolves out of a blur. */}
+        <motion.span
+          key={masked ? 'masked' : 'shown'}
+          initial={props.spec.secret ? { opacity: 0, filter: 'blur(6px)' } : false}
+          animate={{ opacity: 1, filter: 'blur(0px)' }}
+          transition={{ duration: 0.3 }}
           className={`min-w-0 flex-1 break-words text-h3 text-text ${props.spec.multiline ? 'whitespace-pre-wrap' : ''}`}
         >
           {masked ? '•'.repeat(Math.min(12, props.value.length)) : props.value}
-        </span>
+        </motion.span>
         {props.spec.secret && (
           <IconButton
             label={shown ? `Hide ${props.spec.label}` : `Show ${props.spec.label}`}
             onClick={() => setShown((s) => !s)}
           >
-            {shown ? <EyeSlash size={14} /> : <Eye size={14} />}
+            <SwapIcon id={shown ? 'hide' : 'show'}>
+              {shown ? <EyeSlash size={14} /> : <Eye size={14} />}
+            </SwapIcon>
           </IconButton>
         )}
-        <IconButton
+        <CopyButton
           label={`Copy ${props.spec.label}`}
-          onClick={() => void navigator.clipboard.writeText(props.value)}
-        >
-          <Copy size={14} />
-        </IconButton>
+          onCopy={() => void navigator.clipboard.writeText(props.value)}
+        />
       </div>
-    </div>
+    </motion.div>
   )
 }
 
@@ -164,7 +176,7 @@ function EditField(props: {
   const [shown, setShown] = useState(false)
   const set = (text: string) => props.onChange(applyField(item, spec.key, text))
   const input =
-    'w-full rounded-md border border-border-light bg-background px-2 py-1.5 text-h3 text-text placeholder:text-text-disabled focus:border-primary focus:outline-none'
+    'w-full rounded-md border border-border-light bg-surface/60 px-2 py-1.5 text-h3 text-text backdrop-blur-sm transition-colors placeholder:text-text-disabled hover:border-text-disabled focus:border-primary focus:outline-none'
   if (spec.toggle) {
     const on = value === TOGGLE_ON
     return (
@@ -201,7 +213,9 @@ function EditField(props: {
               label={shown ? `Hide ${spec.label}` : `Show ${spec.label}`}
               onClick={() => setShown((v) => !v)}
             >
-              {shown ? <EyeSlash size={14} /> : <Eye size={14} />}
+              <SwapIcon id={shown ? 'hide' : 'show'}>
+                {shown ? <EyeSlash size={14} /> : <Eye size={14} />}
+              </SwapIcon>
             </IconButton>
           )}
           {spec.generate && (
@@ -226,74 +240,8 @@ function EditField(props: {
   )
 }
 
-export function StrengthBar({ password }: { password: string }) {
-  const [s, setStrength] = useState<Strength | null>(null)
-  useEffect(() => {
-    let current = true
-    setStrength(null)
-    const timer = setTimeout(() => {
-      void vaultCall({ type: 'strength', password }).then((r) => {
-        if (current) {
-          setStrength(r?.type === 'strength' ? r.value : null)
-        }
-      })
-    }, 200)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [password])
-  if (!s) {
-    return null
-  }
-  return (
-    <span className="flex items-center gap-2" aria-label={`Strength: ${s.label}`}>
-      <span className="flex h-1 flex-1 gap-0.5">
-        {[0, 1, 2, 3].map((i) => (
-          <span
-            key={i}
-            className={`flex-1 rounded-full ${i < s.score ? 'bg-primary' : 'bg-surface-hover'}`}
-          />
-        ))}
-      </span>
-      <span className="text-meta text-text-muted">{s.label}</span>
-    </span>
-  )
-}
-
-function TotpCode({ secret }: { secret: string }) {
-  const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null)
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const tick = () => {
-      const t = Date.now()
-      setNow(t)
-      void vaultCall({ type: 'previewTotp', secret }).then((r) =>
-        setCode(r?.type === 'totp' ? r : null)
-      )
-    }
-    tick()
-    const timer = setInterval(tick, 1000)
-    return () => clearInterval(timer)
-  }, [secret])
-  if (!code) {
-    return null
-  }
-  return (
-    <div className="border-b border-border py-2">
-      <div className="text-label uppercase tracking-wider text-text-muted">Authenticator code</div>
-      <div className="flex items-center gap-2">
-        <span className="text-h2 tracking-widest text-primary">{code.code}</span>
-        <span className="text-meta text-text-muted">
-          {Math.max(0, Math.ceil((code.expiresAt - now) / 1000))}s
-        </span>
-        <IconButton label="Copy code" onClick={() => void navigator.clipboard.writeText(code.code)}>
-          <Copy size={14} />
-        </IconButton>
-      </div>
-    </div>
-  )
-}
+const PRIMARY =
+  'rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]'
 
 function ItemBody(props: {
   item: VaultItem
@@ -305,22 +253,29 @@ function ItemBody(props: {
   onSave: () => void
   error: string | null
 }) {
+  const arrive = useArrive()
   return (
     <div className="flex flex-col gap-1 p-3">
       {!props.editing && props.uuid && props.canFill && (
-        <button
+        <motion.button
           type="button"
+          whileTap={TAP}
           onClick={(e) => props.onFill(props.uuid as string, e)}
-          className="mb-2 self-start rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background active:scale-95"
+          className={`mb-2 self-start ${PRIMARY}`}
         >
           Fill on this page
-        </button>
+        </motion.button>
       )}
-      {FIELDS[props.item.kind].map((spec) =>
+      {FIELDS[props.item.kind].map((spec, index) =>
         props.editing ? (
           <EditField key={spec.key} spec={spec} item={props.item} onChange={props.onChange} />
         ) : spec.toggle ? null : (
-          <ViewField key={spec.key} spec={spec} value={fieldText(props.item, spec.key)} />
+          <ViewField
+            key={spec.key}
+            spec={spec}
+            value={fieldText(props.item, spec.key)}
+            arrive={arrive(index)}
+          />
         )
       )}
       {!props.editing && props.item.kind === 'login' && props.item.totpSecret && (
@@ -328,20 +283,12 @@ function ItemBody(props: {
       )}
       {props.editing && (
         <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={props.onSave}
-            className="rounded-md bg-primary px-3 py-1.5 text-label uppercase tracking-wider text-background active:scale-95"
-          >
+          <motion.button type="button" whileTap={TAP} onClick={props.onSave} className={PRIMARY}>
             Save
-          </button>
+          </motion.button>
         </div>
       )}
-      {props.error && (
-        <p role="status" className="pt-2 text-meta text-text-secondary">
-          {props.error}
-        </p>
-      )}
+      <StatusLine text={props.error} />
     </div>
   )
 }

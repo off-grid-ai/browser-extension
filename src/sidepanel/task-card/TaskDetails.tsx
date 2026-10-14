@@ -1,8 +1,13 @@
 // The task card's details below its screen, as mobile's task card has them: what it is doing or
 // needs from the user (with the vault offer at a sign-up form) and Desktop's controls, then the
 // plan and every step it took.
+//
+// The status cross-fades as it changes, controls give under a press (Continue, when it is the next
+// thing to do, glows), the phase in hand breathes, and steps arrive in sequence.
 
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { LiveStatus } from '@offgrid/operator-ui/operator/presence'
 import {
   CaretDown,
   CaretUp,
@@ -22,6 +27,7 @@ import {
 } from '@shared/agent/task-view'
 import { LoadingDots } from '@/ui/LoadingDots'
 import { VaultFillOffer } from '../vault/VaultFillOffer'
+import { EASE, ICON_SHAPE, PRESS, SPRING, SWAP, staggered } from '../chat-motion'
 
 const CONTROL_ICONS: Record<TaskControlIntent, Icon> = {
   pause: Pause,
@@ -44,28 +50,42 @@ function TaskInHand(props: { task: TaskView; onControl: (intent: TaskControlInte
         }
       >
         {props.task.status === 'running' && <LoadingDots size="small" />}
-        {taskRowStatus(props.task)}
+        <LiveStatus as="span" travel="across" className="min-h-0 text-meta text-inherit">
+          {taskRowStatus(props.task)}
+        </LiveStatus>
       </p>
       {needsYou && <VaultFillOffer />}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {taskRowControls(props.task).map(({ intent, label }) => {
           const ControlIcon = CONTROL_ICONS[intent]
           // Continue after a step the user did is the one thing to press next.
           const primary = intent === 'resume' && needsYou
           return (
-            <button
+            <motion.button
               key={intent}
+              layout
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileTap={PRESS}
+              transition={SPRING}
               type="button"
               data-testid={`task-control-${intent}`}
+              aria-label={label}
+              title={label}
               onClick={() => props.onControl(intent)}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-meta ${
+              className={`group ${ICON_SHAPE} ${
                 primary
-                  ? 'border-primary bg-primary text-background hover:bg-primary-light'
-                  : 'border-border-light text-text-secondary hover:text-text'
+                  ? 'bg-primary text-background shadow-[0_0_18px_-6px_rgb(var(--og-rgb-primary)/0.9)] hover:bg-primary-light'
+                  : 'border border-border-light text-text-secondary hover:border-text-disabled hover:bg-surface-light hover:text-text'
               }`}
             >
-              <ControlIcon size={12} aria-hidden="true" /> {label}
-            </button>
+              <ControlIcon
+                size={14}
+                weight={intent === 'stop' || primary ? 'fill' : 'regular'}
+                aria-hidden="true"
+                className="transition-[scale] duration-300 group-hover:scale-110"
+              />
+            </motion.button>
           )
         })}
       </div>
@@ -86,8 +106,16 @@ export function Plan({ task }: { task: TaskView }) {
       <span className="text-[10px] font-medium tracking-wide text-text-muted">PLAN</span>
       <ol className="flex flex-col gap-0.5">
         {rows.map((row, i) => (
-          <li key={i} className="flex items-baseline gap-2 text-meta">
-            <span className={row.state === 'now' ? 'text-primary' : 'text-text-muted'}>
+          <motion.li
+            key={i}
+            initial={{ opacity: 0, x: -4 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3, ease: EASE, delay: staggered(i) }}
+            className="flex items-baseline gap-2 text-meta"
+          >
+            <span
+              className={row.state === 'now' ? 'animate-pulse text-primary' : 'text-text-muted'}
+            >
               {i + 1}
             </span>
             <span
@@ -100,7 +128,7 @@ export function Plan({ task }: { task: TaskView }) {
             >
               {PLAN_STATE_LABEL[row.state]}
             </span>
-          </li>
+          </motion.li>
         ))}
       </ol>
     </div>
@@ -122,11 +150,15 @@ export function Activity({ steps }: { steps: readonly string[] }) {
         onClick={() => setOpen((o) => !o)}
         className="flex min-w-0 items-center gap-1.5 text-left text-meta text-text-secondary hover:text-text"
       >
-        {open ? (
-          <CaretUp size={11} aria-hidden="true" />
-        ) : (
-          <CaretDown size={11} aria-hidden="true" />
-        )}
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span key={open ? 'up' : 'down'} className="grid" {...SWAP}>
+            {open ? (
+              <CaretUp size={11} aria-hidden="true" />
+            ) : (
+              <CaretDown size={11} aria-hidden="true" />
+            )}
+          </motion.span>
+        </AnimatePresence>
         <span>Activity</span>
         <span className="text-text-muted">{steps.length}</span>
         {!open && <span className="min-w-0 flex-1 truncate text-text-muted">{steps.at(-1)}</span>}
@@ -134,7 +166,14 @@ export function Activity({ steps }: { steps: readonly string[] }) {
       {open && (
         <ol aria-label="Steps" className="ml-4 list-decimal text-meta text-text-secondary">
           {steps.map((step, i) => (
-            <li key={i}>{step}</li>
+            <motion.li
+              key={i}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: EASE, delay: staggered(i) }}
+            >
+              {step}
+            </motion.li>
           ))}
         </ol>
       )}

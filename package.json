@@ -1,7 +1,7 @@
 {
   "name": "offgrid-browser-extension",
   "productName": "Off Grid AI",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Chat, use browser tools, and fill saved logins through Off Grid AI Desktop. Connect to a local or private-network desktop.",
   "license": "AGPL-3.0-only",
@@ -33,7 +33,9 @@
     "knip": "knip --no-gitignore"
   },
   "dependencies": {
+    "@offgrid/operator-ui": "github:wednesday-solutions/component-library-animations#0ad3265cde228123ab85e037111034795ea8b536",
     "@phosphor-icons/react": "^2.1.10",
+    "motion": "14.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",

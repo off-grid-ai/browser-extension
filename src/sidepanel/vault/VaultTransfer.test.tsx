@@ -67,22 +67,28 @@ describe('VaultTransfer', () => {
       type: 'vault',
       request: { id: expect.any(String), type: 'importCsv', text: 'synthetic csv' }
     })
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(
-      'Imported 2 items. Skipped 1: 1 already in your vault.'
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(
+        'Imported 2 items. Skipped 1: 1 already in your vault.'
+      )
     )
   })
 
   it('shows a singular imported count when no rows were skipped', async () => {
     vi.mocked(rpc).mockResolvedValue({ id: 'a', type: 'imported', saved: 1, skipped: 0, failed: 0 })
     await chooseCsv(20)
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Imported 1 item.')
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="status"]')?.textContent).toBe('Imported 1 item.')
+    )
   })
 
   it('keeps the import size limit without sending oversized data', async () => {
     await chooseCsv(500_001)
     expect(rpc).not.toHaveBeenCalled()
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(
-      'Choose a CSV smaller than 500 KB.'
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(
+        'Choose a CSV smaller than 500 KB.'
+      )
     )
   })
 
@@ -93,6 +99,8 @@ describe('VaultTransfer', () => {
       message: 'The CSV could not be read.'
     })
     await chooseCsv(20)
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('The CSV could not be read.')
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="status"]')?.textContent).toBe('The CSV could not be read.')
+    )
   })
 })

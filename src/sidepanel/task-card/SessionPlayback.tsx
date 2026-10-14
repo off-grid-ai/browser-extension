@@ -1,8 +1,15 @@
 // The task's screen, as mobile's session playback: the live screen while the task is in hand,
 // with Back into every saved screen and Forward to live again; a replay with Play, a scrubber and
 // full screen once it settles, or while looking back. The navigation rules are task-view.ts.
+//
+// Each new screen settles over the last, the pointer mark ripples where the task acts, the live
+// label breathes, and while the first screen is on its way its frame is held by a skeleton. The
+// scrubber stays a plain range input.
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Skeleton } from '@offgrid/operator-ui/operator/coss/skeleton'
+import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import { ArrowsOut, CaretLeft, CaretRight, Pause, Play, X } from '@phosphor-icons/react'
 import { LoadingDots } from '@/ui/LoadingDots'
 import {
@@ -13,10 +20,12 @@ import {
   type PlaybackView,
   type TaskFrame
 } from '@shared/agent/task-view'
+import { EASE, ICON_ACTION, SHIMMER, SWAP } from '../chat-motion'
 
 /** How long each step's screen shows while the replay plays. */
 const REPLAY_STEP_MS = 1200
-const NAV_BUTTON = 'text-text-muted hover:text-text disabled:opacity-30'
+const NAV_BUTTON =
+  'rounded-full text-text-muted transition-[color,scale] duration-300 hover:text-text enabled:active:scale-75 disabled:opacity-30'
 
 function Frame(props: { frame: TaskFrame; label: string }) {
   const { at } = props.frame
@@ -25,14 +34,29 @@ function Frame(props: { frame: TaskFrame; label: string }) {
       data-testid="task-session-frame"
       className="relative overflow-hidden rounded-md border border-border-light"
     >
-      <img src={props.frame.image} alt={props.label} className="block w-full" />
+      {/* A new screen settles in over the last one rather than cutting to it. */}
+      <motion.img
+        // The image's tail tells screens apart without keying on a whole data URL.
+        key={props.frame.image.slice(-48)}
+        src={props.frame.image}
+        alt={props.label}
+        initial={{ opacity: 0.4 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.35, ease: EASE }}
+        className="block w-full"
+      />
       {at && (
         <span
           data-testid="task-session-cursor"
           aria-hidden="true"
-          className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary"
+          className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary shadow-[0_0_10px_rgb(var(--og-rgb-primary)/0.8)] transition-[left,top] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
           style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
-        />
+        >
+          <span
+            key={`${at.x}:${at.y}`}
+            className="absolute -inset-1 animate-ping rounded-full border border-primary/60 [animation-iteration-count:2]"
+          />
+        </span>
       )}
     </div>
   )
@@ -48,7 +72,13 @@ function PlaybackHeader(props: {
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[10px] font-medium tracking-wide text-text-muted">
+      <span className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide text-text-muted">
+        {props.live && (
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary shadow-[0_0_8px_rgb(var(--og-rgb-primary)/0.9)]"
+          />
+        )}
         {props.live ? 'LIVE VIEW' : 'SESSION REPLAY'}
       </span>
       <span className="flex-1" />
@@ -96,15 +126,20 @@ function PlaybackBar(props: {
         <button
           type="button"
           data-testid="task-session-toggle"
+          aria-label={props.playing ? 'Pause' : 'Play'}
+          title={props.playing ? 'Pause' : 'Play'}
           onClick={props.onPlay}
-          className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-0.5 text-meta text-text-secondary hover:text-text"
+          className={`${ICON_ACTION} border border-border-light hover:border-text-disabled`}
         >
-          {props.playing ? (
-            <Pause size={12} aria-hidden="true" />
-          ) : (
-            <Play size={12} aria-hidden="true" />
-          )}
-          {props.playing ? 'Pause' : 'Play'}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span key={props.playing ? 'pause' : 'play'} className="grid" {...SWAP}>
+              {props.playing ? (
+                <Pause size={14} weight="fill" aria-hidden="true" />
+              ) : (
+                <Play size={14} weight="fill" aria-hidden="true" />
+              )}
+            </motion.span>
+          </AnimatePresence>
         </button>
       )}
       {!props.full && (
@@ -114,7 +149,7 @@ function PlaybackBar(props: {
           aria-label="Full screen"
           title="Full screen"
           onClick={props.onFull}
-          className="text-text-muted hover:text-text"
+          className="text-text-muted transition-[color,scale] duration-300 hover:scale-110 hover:text-text active:scale-90"
         >
           <ArrowsOut size={14} aria-hidden="true" />
         </button>
@@ -128,7 +163,7 @@ function FullScreen(props: { onClose: () => void; children: ReactNode }) {
     <div
       role="dialog"
       aria-label="Web Use replay"
-      className="fixed inset-0 z-50 flex flex-col gap-2 overflow-auto bg-background p-4"
+      className="og-fade fixed inset-0 z-50 flex flex-col gap-2 overflow-auto bg-background/90 p-4 backdrop-blur-xl"
     >
       <button
         type="button"
@@ -207,13 +242,18 @@ export function SessionPlayback(props: { frames: readonly TaskFrame[]; live: boo
         />
       ) : (
         // Planning and loading a local model can take a minute: show it is working, not done.
-        <p
-          data-testid="task-session-loading"
-          className="flex items-center gap-1 text-meta text-text-muted"
-        >
-          <LoadingDots size="small" />
-          Getting the first screen
-        </p>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="aspect-video w-full animate-pulse rounded-md [background:rgb(var(--og-rgb-text)/0.06)]" />
+          <p
+            data-testid="task-session-loading"
+            className="flex items-center gap-1 text-meta text-text-muted"
+          >
+            <LoadingDots size="small" />
+            <TextShimmer as="span" duration={1.6} className={SHIMMER}>
+              Getting the first screen
+            </TextShimmer>
+          </p>
+        </div>
       )}
       {frame && (
         <PlaybackBar

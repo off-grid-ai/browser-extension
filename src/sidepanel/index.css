@@ -1,5 +1,29 @@
 @import '../ui/theme.css';
 @import '../ui/motion.css';
+/*
+ * Off Grid "alive" motion from the component library, semantic dialect. theme.css's
+ * `@import 'tailwindcss'` declares `theme, base, components, utilities` first, so this joins
+ * `base`: every utility and unlayered rule here still wins. It only acts under the panel
+ * root's `data-og-alive`; content scripts never load this file.
+ */
+@import '@offgrid/operator-ui/alive-semantic.css' layer(base);
+/* The new direction for every panel screen: tokens, type and light. Unlayered, after theme.css. */
+@import '@offgrid/operator-ui/extension/skin.css';
+
+/* The side-panel components now live in the library; Tailwind must see their classes. */
+@source '../../node_modules/@offgrid/operator-ui/dist';
+
+/*
+ * theme.css limits control transitions to colours, outside any layer, so alive's press give
+ * (scale) and focus glow (box-shadow) would snap. Same timing, two more properties.
+ */
+button,
+select,
+input,
+textarea,
+a {
+  transition-property: color, background-color, border-color, opacity, box-shadow, scale;
+}
 
 /* Keep the Settings tabs scrollable without a scrollbar changing their visual balance. */
 .og-settings-tabs [role='tablist'] {

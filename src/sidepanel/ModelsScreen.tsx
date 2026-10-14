@@ -7,7 +7,8 @@
 // (tested). This file renders them.
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { CheckCircle, MagnifyingGlass } from '@phosphor-icons/react'
+import { CheckCircle, Cube } from '@phosphor-icons/react'
+import { AnimatePresence, motion } from 'motion/react'
 import type {
   ActionResult,
   TaskRoleResult,
@@ -20,6 +21,9 @@ import { formatBytes } from '@shared/gateway/models'
 import { modelCards, type ModelCard } from '@shared/gateway/model-cards'
 import { rpc } from './rpc'
 import { PillTabs, Screen, Spinner, TabPanel } from './ui'
+import { BASE, EASE, Pill, StatusLine, TAP, useArrive } from './alive-controls'
+import { ICON_ACTION, SWAP } from './chat-motion'
+import { CardsSkeleton, EmptyNote, SearchField, StickyBar, Working } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { TaskLineups } from './TaskLineups'
 import type { TaskLineup, TaskRoleSlot } from '@shared/gateway/task-roles'
@@ -109,24 +113,11 @@ export function ModelsScreen(props: {
 
   return (
     <Screen title="Models" onBack={props.onBack}>
-      <div className="flex flex-col gap-2 px-3 pt-3">
+      <StickyBar className="flex flex-col gap-2 px-3 py-2">
         <PillTabs label="Model kind" idBase={tabsId} tabs={TABS} value={tab} onChange={setTab} />
-        <label className="flex items-center gap-2 rounded-md border border-border-light px-2 py-1.5 text-text-muted focus-within:border-primary">
-          <MagnifyingGlass size={14} />
-          <input
-            aria-label="Search models"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search models"
-            className="min-w-0 flex-1 bg-transparent text-h3 text-text placeholder:text-text-disabled focus:outline-none"
-          />
-        </label>
-        {error && (
-          <p role="status" className="text-meta text-text-secondary">
-            {error}
-          </p>
-        )}
-      </div>
+        <SearchField label="Search models" value={query} onChange={setQuery} />
+        <StatusLine text={error} className="text-meta text-text-secondary" />
+      </StickyBar>
       <TabPanel idBase={tabsId} value={tab}>
         {tab === 'computer_use' && inventory?.taskRoles && (
           <TaskLineups
@@ -136,88 +127,149 @@ export function ModelsScreen(props: {
             onChoose={(lineup, slot, id) => void chooseRole(lineup, slot, id)}
           />
         )}
-        <ul className="flex flex-col gap-2 p-3">
+        {/* One surface, one hairline between models: a thin row each. */}
+        <ul
+          className={
+            cards.length > 0
+              ? 'm-3 divide-y divide-border/70 overflow-hidden rounded-md border border-border bg-surface/40 backdrop-blur-sm'
+              : 'flex flex-col gap-2 p-3'
+          }
+        >
           {inventory === null && !error && (
-            <li className="flex items-center gap-2 text-meta text-text-muted">
-              <Spinner /> Loading models
+            <li aria-busy="true" className="flex flex-col gap-2">
+              <Working className="">Loading models</Working>
+              <CardsSkeleton />
             </li>
           )}
           {inventory && cards.length === 0 && (
-            <li className="text-meta text-text-muted">
-              {query
-                ? `No ${KIND_LABEL[tab]} models match.`
-                : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+            <li>
+              <EmptyNote icon={<Cube size={16} />}>
+                {query
+                  ? `No ${KIND_LABEL[tab]} models match.`
+                  : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
+              </EmptyNote>
             </li>
           )}
-          {cards.map((card) => (
-            <Card
-              key={card.id}
-              card={card}
-              role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
-              busy={busy === card.id}
-              onUse={() => void use(card)}
-            />
-          ))}
+          <AnimatePresence initial={false}>
+            {cards.map((card, index) => (
+              <Card
+                key={card.id}
+                index={index}
+                card={card}
+                role={tab === 'computer_use' ? inventory?.taskRoles?.badges[card.id] : undefined}
+                busy={busy === card.id}
+                onUse={() => void use(card)}
+              />
+            ))}
+          </AnimatePresence>
         </ul>
       </TabPanel>
     </Screen>
   )
 }
 
+const ACTIVE_SPRING = { type: 'spring', stiffness: 420, damping: 28 } as const
+
 function Card(props: {
   card: ModelCard
+  /** Its place in the list, for the staggered arrival. */
+  index: number
   /** The role this task model plays, from the desktop: several are active at once. */
   role?: string | undefined
   busy: boolean
   onUse: () => void
 }) {
   const { card } = props
+  const arrive = useArrive()
   const meta = [
     card.remote ? 'Remote' : card.org,
     card.params,
-    card.sizeBytes ? formatBytes(card.sizeBytes) : null
+    card.sizeBytes ? formatBytes(card.sizeBytes) : null,
+    card.reason
   ]
     .filter(Boolean)
     .join(' · ')
   const active = card.state === 'active'
+  // Two badges beside the name; the rest are counted, and named on hover.
+  const shownTags = card.tags.slice(0, 2)
+  const moreTags = card.tags.slice(2)
+  const useLabel = props.busy ? 'Switching' : 'Use'
   return (
-    <li
+    <motion.li
+      layout="position"
       aria-label={card.name}
-      className={`rounded-md border p-3 ${
-        active ? 'border-primary/50 bg-primary/5' : 'border-border bg-surface/40'
+      {...arrive(props.index)}
+      exit={{
+        opacity: 0,
+        scale: 0.98,
+        filter: 'blur(4px)',
+        transition: { duration: 0.2, ease: EASE }
+      }}
+      className={`group flex items-center gap-2 px-3 py-2 transition-[background-color,box-shadow] duration-500 ${
+        active
+          ? 'bg-primary/[0.06] shadow-[inset_2px_0_0_rgb(var(--og-rgb-primary)/0.9)]'
+          : 'hover:bg-surface/60'
       }`}
     >
-      <div className="truncate text-h3 text-text">{card.name}</div>
-      {meta && <div className="text-meta text-text-muted">{meta}</div>}
-      {card.tags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {card.tags.map((tag) => (
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-h3 text-text">{card.name}</span>
+          {shownTags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-border-light px-1.5 text-label uppercase tracking-wider text-text-muted"
+              className="shrink-0 rounded-full border border-border-light px-1.5 text-label text-text-muted transition-colors duration-300 group-hover:border-text-disabled group-hover:text-text-secondary"
             >
               {tag}
             </span>
           ))}
+          {moreTags.length > 0 && (
+            <span title={moreTags.join(', ')} className="shrink-0 text-label text-text-muted">
+              +{moreTags.length}
+            </span>
+          )}
         </div>
-      )}
-      {card.reason && <p className="text-meta text-text-muted">{card.reason}</p>}
-      <div className="mt-2.5 text-meta">
-        {active ? (
-          <span className="flex items-center gap-1 uppercase tracking-wider text-primary">
-            <CheckCircle size={13} weight="fill" /> {props.role ?? 'Active'}
-          </span>
-        ) : (
-          <button
-            type="button"
-            disabled={props.busy || card.disabled}
-            onClick={props.onUse}
-            className="rounded-md border border-border-light px-2.5 py-1 uppercase tracking-wider text-text-secondary hover:border-primary hover:text-primary active:scale-95"
-          >
-            {props.busy ? 'Switching' : 'Use'}
-          </button>
+        {meta && (
+          <div title={meta} className="truncate text-meta text-text-muted">
+            {meta}
+          </div>
         )}
       </div>
-    </li>
+      <div className="shrink-0 text-meta">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {active ? (
+            <motion.span
+              key="active"
+              initial={{ opacity: 0, scale: 0.8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+              transition={ACTIVE_SPRING}
+              className="inline-flex origin-right"
+            >
+              <Pill tone="on" label={props.role ?? 'Active'} />
+            </motion.span>
+          ) : (
+            <motion.button
+              key="use"
+              type="button"
+              aria-label={useLabel}
+              title={useLabel}
+              disabled={props.busy || card.disabled}
+              onClick={props.onUse}
+              {...(props.busy || card.disabled ? {} : { whileTap: TAP })}
+              exit={{ opacity: 0, transition: { duration: BASE / 2 } }}
+              aria-busy={props.busy || undefined}
+              className={`${ICON_ACTION} enabled:hover:text-primary enabled:hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.8)]`}
+            >
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span key={props.busy ? 'busy' : 'use'} className="grid" {...SWAP}>
+                  {props.busy ? <Spinner /> : <CheckCircle size={16} aria-hidden="true" />}
+                </motion.span>
+              </AnimatePresence>
+              {/* The word stays in the row's text for anyone reading it as text. */}
+              <span className="sr-only">{useLabel}</span>
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.li>
   )
 }

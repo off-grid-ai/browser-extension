@@ -1,6 +1,6 @@
 # Release preparation
 
-The current release candidate is version 0.0.1. Chrome is the release target stated in
+The current release candidate is version 0.0.2. Version 0.0.1 is published on the Chrome Web Store. Chrome is the release target stated in
 PR #9. Firefox can be built, but its manual release verification is pending.
 
 ## Build and package Chrome

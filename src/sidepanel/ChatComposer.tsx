@@ -1,7 +1,8 @@
 // The composer with everything it can attach: page context, a screenshot, image mode, and
 // voice input. Owns the draft and those toggles; sending goes through the panel's submit.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { CursorClick, ImageSquare, Microphone, Stop as StopIcon } from '@phosphor-icons/react'
 import type { ChatMode } from '@shared/messaging/port'
 import type { CatalogKind } from '@shared/capabilities'
@@ -16,6 +17,7 @@ import { modeRequest, type SubmitRequest } from './useSubmit'
 import { useRecorder } from './useRecorder'
 import { Spinner } from './ui'
 import type { NoticeSink } from './Banner'
+import { SWAP } from './chat-motion'
 
 export interface ChatComposerProps {
   readonly busy: boolean
@@ -209,22 +211,43 @@ export function ChatComposer(props: ChatComposerProps) {
   )
 }
 
+/** Voice input: the mic turns into Stop while recording (with a listening ring), then works. */
 function MicButton(props: {
   state: ReturnType<typeof useRecorder>['state']
   onStart: () => void
   onStop: () => void
 }) {
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.span key={props.state} className="relative grid" {...SWAP}>
+        <MicState {...props} />
+      </motion.span>
+    </AnimatePresence>
+  )
+}
+
+function MicState(props: {
+  state: ReturnType<typeof useRecorder>['state']
+  onStart: () => void
+  onStop: () => void
+}): ReactNode {
   if (props.state === 'transcribing') {
     return (
-      <span className="grid h-8 w-8 place-items-center" title="Transcribing">
+      <span className="grid h-8 w-8 place-items-center" title="Transcribing" data-loading="true">
         <Spinner />
       </span>
     )
   }
   return props.state === 'recording' ? (
-    <IconButton label="Stop recording" active onClick={props.onStop}>
-      <StopIcon size={16} weight="fill" />
-    </IconButton>
+    <>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-primary/20 [animation-duration:1.6s]"
+      />
+      <IconButton label="Stop recording" active onClick={props.onStop}>
+        <StopIcon size={16} weight="fill" />
+      </IconButton>
+    </>
   ) : (
     <IconButton label="Voice input" onClick={props.onStart}>
       <Microphone size={18} />
