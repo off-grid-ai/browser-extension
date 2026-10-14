@@ -37,10 +37,12 @@ export function createSettingsWatch(opts: SettingsWatchOptions): SettingsWatch {
     let since: number | undefined
     try {
       while (listeners.size > 0) {
-        const version = await opts.watch(since).catch(() => null)
+        const answer: unknown = await opts.watch(since).catch(() => null)
         if (listeners.size === 0) {
           break
         }
+        // Only a version number is an answer; anything else means the desktop cannot be watched.
+        const version = typeof answer === 'number' && Number.isFinite(answer) ? answer : null
         if (version === null) {
           since = undefined
           await opts.wait(opts.fallbackMs)
