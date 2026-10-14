@@ -427,7 +427,11 @@ test.describe('side panel chat', () => {
     // A queued message's own send-now button does the same for it.
     await box.fill('one more')
     await box.press('Enter')
-    await queued.getByRole('button', { name: /^Send now/ }).click()
+    await queued
+      .getByRole('listitem')
+      .filter({ hasText: 'one more' })
+      .getByRole('button', { name: /^Send now/ })
+      .click()
     await expect.poll(() => gateway?.chatBodies().length, { timeout: 10_000 }).toBe(4)
     expect(lastAsked(3)).toBe('one more')
   })
