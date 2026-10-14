@@ -47,6 +47,28 @@ test.describe('Desktop-owned run lifetime', () => {
     await panel.screenshot({ path: 'e2e/screenshots/pro-pairing-gate.png' })
   })
 
+  test('a paired panel opens the offline page when Desktop stops', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const panel = await openPairedPanel(context)
+    await gateway!.close()
+    gateway = null
+    await panel.reload()
+    await expect(panel.getByRole('heading', { name: 'Start Off Grid AI Desktop' })).toBeVisible()
+    await expect(panel.getByText('127.0.0.1:7878', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+    // The page arrives in sequence; the address link is last, so its full opacity means settled.
+    await expect(panel.getByRole('button', { name: 'Change desktop address' })).toHaveCSS(
+      'opacity',
+      '1'
+    )
+    await panel.screenshot({ path: 'e2e/screenshots/desktop-offline.png', animations: 'disabled' })
+    await panel.getByRole('button', { name: 'Change desktop address' }).click()
+    await panel.getByRole('tab', { name: 'General' }).click()
+    await expect(panel.getByRole('textbox', { name: 'Desktop address' })).toBeVisible()
+    await panel.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(panel.getByRole('heading', { name: 'Start Off Grid AI Desktop' })).toBeVisible()
+  })
+
   test('reloading the panel resumes the same running answer without starting a second request', async () => {
     ;({ context, gateway } = await launch('ok'))
     gateway!.pace.chatDelayMs = 3500
