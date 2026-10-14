@@ -204,10 +204,7 @@ function GeneralSettings(props: SettingsScreenProps) {
           Use this computer, a LAN IP address, or the desktop's Tailscale address. Connect both
           devices to the same private network. The default port is 7878.
         </p>
-        <StatusLine
-          text={connectionNotice}
-          className="mt-1.5 text-meta text-text-secondary"
-        />
+        <StatusLine text={connectionNotice} className="mt-1.5 text-meta text-text-secondary" />
       </Group>
     </>
   )
