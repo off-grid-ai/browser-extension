@@ -55,6 +55,8 @@ function settledTurns(state: ChatState, keepImages: boolean): PersistedTurn[] {
 function details(m: Message): Partial<PersistedTurn> {
   return {
     ...(m.desktopTurnIndex === undefined ? {} : { desktopTurnIndex: m.desktopTurnIndex }),
+    ...(m.desktopId === undefined ? {} : { desktopId: m.desktopId }),
+    ...(m.desktopVersions === undefined ? {} : { desktopVersions: m.desktopVersions }),
     ...(m.reasoning ? { reasoning: m.reasoning } : {}),
     ...(m.steps?.length ? { steps: m.steps } : {}),
     ...(m.createdAt !== undefined ? { createdAt: m.createdAt } : {}),

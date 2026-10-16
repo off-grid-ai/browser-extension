@@ -349,3 +349,16 @@ it('passes oversized media fields to the shared boundary so callers receive a re
   ]
   for (const payload of payloads) expect(parseRequest(envelope(payload))).toEqual(payload)
 })
+
+it('admits a version choice only with a chat, a message and one step', () => {
+  expect(
+    parseRequest(envelope({ type: 'chats.selectVersion', id: 'c', messageId: 'm', direction: -1 }))
+  ).toEqual({ type: 'chats.selectVersion', id: 'c', messageId: 'm', direction: -1 })
+  for (const bad of [
+    { type: 'chats.selectVersion', id: 'c', messageId: 'm', direction: 2 },
+    { type: 'chats.selectVersion', id: '', messageId: 'm', direction: 1 },
+    { type: 'chats.selectVersion', id: 'c', direction: 1 }
+  ]) {
+    expect(parseRequest(envelope(bad))).toBeNull()
+  }
+})

@@ -106,6 +106,8 @@ export interface DesktopLink {
   putConversation(c: DesktopConversation): Promise<void>
   /** Rejects with DesktopLinkError when not paired. Deleting an unknown id is a no-op. */
   deleteConversation(id: string): Promise<void>
+  /** Show the version `direction` steps from shown turn `messageId`; the conversation after. */
+  selectConversationVersion(id: string, messageId: string, direction: 1 | -1): Promise<unknown>
   /** The desktop's native tools plus the user's connectors. Empty when not paired. */
   tools(task?: string): Promise<DesktopTool[]>
   /** `tabId`: for web_use, the chat's tab the task should work in (shared/bridge/start-tab.ts). */

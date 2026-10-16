@@ -151,6 +151,11 @@ export function createStubLink(
       await requirePaired()
       await chats.remove(id)
     },
+    // The stub keeps one version of each turn.
+    selectConversationVersion: async () => {
+      await requirePaired()
+      throw new Error('chats_unavailable')
+    },
     tools: async (): Promise<DesktopTool[]> => ((await isPaired()) ? [...STUB_TOOLS] : []),
     runTool: async (name, args): Promise<ToolRun> =>
       (await isPaired())

@@ -73,6 +73,8 @@ export interface BridgeData {
   listConversations(): Promise<unknown[]>
   putConversation(conversation: unknown, browser: PairedBrowser): Promise<void>
   deleteConversation(id: string): Promise<void>
+  /** Show the version `direction` steps from shown message `messageId`; the conversation after. */
+  selectConversationVersion?(id: string, messageId: string, direction: number): Promise<unknown>
   listTools(task?: string): Promise<unknown[]>
   /** `tabId`: the browser's tab a web task should start in (browser-start-tab.ts). */
   runTool(
@@ -215,6 +217,19 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     'conversations.put': async (p, browser) => {
       await deps.data.putConversation(p.conversation, browser)
       return true
+    },
+    'conversations.selectVersion': async (p) => {
+      if (
+        typeof p.id !== 'string' ||
+        !p.id ||
+        typeof p.messageId !== 'string' ||
+        !p.messageId ||
+        (p.direction !== 1 && p.direction !== -1)
+      ) {
+        throw new Error('invalid')
+      }
+      if (!deps.data.selectConversationVersion) throw new Error('chats_unavailable')
+      return deps.data.selectConversationVersion(p.id, p.messageId, p.direction)
     },
     'conversations.delete': async (p) => {
       if (typeof p.id !== 'string' || !p.id) {
