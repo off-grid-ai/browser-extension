@@ -88,7 +88,7 @@ test.describe('agent mode', () => {
     const groups = await worker!.evaluate(async () =>
       (await chrome.tabGroups.query({})).map((g) => g.title)
     )
-    expect(groups).not.toContain('Off Grid AI')
+    expect(groups.filter((title) => title?.startsWith('OGA'))).toEqual([])
     // The browser sends no model request for an agent task; Desktop owns execution.
     expect(gateway?.chatBodies()).toHaveLength(0)
     // That next step is the placeholder, and Tab takes it.

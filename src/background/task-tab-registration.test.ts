@@ -16,7 +16,7 @@ import {
   type WebSocketLike,
   type TabDriver
 } from '@shared/bridge/socket-client'
-import { registerTaskTab, registerTaskTabListeners } from './task-tab-registration'
+import { registerTaskTab, registerTaskTabListeners, taskGroupTitle } from './task-tab-registration'
 
 const api = vi.hoisted(() => ({
   stored: {} as Record<string, unknown>,
@@ -237,3 +237,11 @@ it.each(['created', 'adopted', 'child'] as const)(
     }
   }
 )
+
+it('titles a task group "OGA: <task>", or by the site when the desktop sends no label', () => {
+  expect(taskGroupTitle('Wikipedia featured article', 'https://en.wikipedia.org/')).toBe(
+    'OGA: Wikipedia featured article'
+  )
+  expect(taskGroupTitle(undefined, 'https://www.amazon.in/s?k=salt')).toBe('OGA: amazon.in')
+  expect(taskGroupTitle('  ', 'not a url')).toBe('OGA')
+})

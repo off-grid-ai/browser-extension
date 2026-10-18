@@ -105,6 +105,40 @@ test.describe('web tasks in this browser', () => {
     expect((await call('browser_drag')).isError).toBe(true)
   })
 
+  test("each task's tabs sit in a group named for the task, and a tab its page opens joins it", async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    gateway!.desktop.features = PRO
+    const panel = await openPanel(context)
+    await pairWithTasks(panel)
+    const desk = await gateway!.desktop.browser()
+    const [worker] = context.serviceWorkers()
+    const groupOf = (tabId: number) =>
+      worker!.evaluate(async (id) => {
+        const tab = await chrome.tabs.get(id)
+        return tab.groupId >= 0 ? (await chrome.tabGroups.get(tab.groupId)).title : null
+      }, tabId)
+    const tabsIn = (title: string) =>
+      worker!.evaluate(async (t) => {
+        const [group] = await chrome.tabGroups.query({ title: t })
+        return group ? (await chrome.tabs.query({ groupId: group.id })).length : 0
+      }, title)
+
+    const task = (await desk.request('tab.create', { url: SHOP, label: 'Find trail boots' })) as {
+      tabId: number
+    }
+    await expect.poll(() => groupOf(task.tabId)).toBe('OGA: Find trail boots')
+
+    // A tab the task's page opens is the same task: it joins that group, not a new one.
+    const shop = context.pages().find((p) => p.url().startsWith(SHOP))!
+    await shop.waitForLoadState()
+    await shop.evaluate((url) => window.open(url, '_blank'), `${SHOP}?child=1`)
+    await expect.poll(() => tabsIn('OGA: Find trail boots')).toBe(2)
+
+    // A desktop that sends no label: the site the task opened names the group.
+    const unlabelled = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
+    await expect.poll(() => groupOf(unlabelled.tabId)).toBe('OGA: 127.0.0.1')
+  })
+
   test('drives a tab at the desktop pace: no waiting for loads between calls', async () => {
     // OGAD calls the next tool as soon as the last returns. A tab it just opened, or a page a
     // click is navigating away from, is still loading then; the extension must wait for it
