@@ -46,7 +46,8 @@ export interface TabInfo {
 export interface TabDriver {
   /** True when attach/detach/send drive the debugger protocol; false means page() only. */
   readonly cdp: boolean
-  create(url: string): Promise<TabInfo>
+  /** `label`: a few words naming the task, shown on the tab's group. */
+  create(url: string, label?: string): Promise<TabInfo>
   /** The user's tab offered for this task (start-tab.ts), at `url` when the task names one. */
   adopt(tabId: number, url?: string): Promise<TabInfo>
   close(tabId: number): Promise<void>
@@ -125,7 +126,8 @@ export async function runCommand(
     if (!isWebPageUrl(url)) {
       throw new Error('Only web pages can be opened.')
     }
-    const tab = await driver.create(url)
+    const label = typeof cmd.args.label === 'string' ? cmd.args.label.slice(0, 60) : undefined
+    const tab = await driver.create(url, label)
     owned.add(tab.tabId)
     return tab
   }
