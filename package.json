@@ -24,6 +24,7 @@
     "package": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && npm run build && node scripts/package.mjs",
     "package:chrome": "node -e \"fs.rmSync('dist/chrome',{recursive:true,force:true})\" && npm run build:chrome && node scripts/package.mjs chrome",
     "release:chrome": "npm run package:chrome && node scripts/publish-chrome.mjs",
+    "release:chrome-token": "node scripts/chrome-store-token.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint --cache .",

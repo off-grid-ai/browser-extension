@@ -43,12 +43,13 @@ npm run release:chrome -- --mode upload
 
 1. `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID`: from the Chrome Web Store developer dashboard.
 2. In the Google Cloud project used for the store, enable the Chrome Web Store API and
-   create an OAuth client of type Desktop app: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`.
-3. Get `CWS_REFRESH_TOKEN` from the
-   [OAuth 2.0 Playground](https://developers.google.com/oauthplayground): use your own
-   client credentials (gear icon), scope `https://www.googleapis.com/auth/chromewebstore`,
-   sign in as an account with access to the item, exchange the code, copy the refresh token.
-   Publish the OAuth consent screen to production, or the token expires in seven days.
+   create an OAuth client of type Web application: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`.
+3. In that client, add `http://127.0.0.1:53219/callback` as an authorized redirect URI.
+4. Put the client ID and secret in `.env.local`, then run `npm run release:chrome-token`.
+   Open the link it prints as the store account owner and click Allow. The script trades
+   the code for `CWS_REFRESH_TOKEN` on loopback and writes it into `.env.local`, so the
+   secret never goes into a web page. Use an Internal consent screen, or publish an
+   External one to production, or the token expires in seven days.
 
 ### Chrome Web Store from CI
 

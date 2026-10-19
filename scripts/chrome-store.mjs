@@ -6,6 +6,45 @@
 
 export const CHROME_STORE_API = 'https://chromewebstore.googleapis.com'
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+export const GOOGLE_CONSENT_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
+export const CHROME_STORE_SCOPE = 'https://www.googleapis.com/auth/chromewebstore'
+
+// The consent page the store account owner approves once. offline + consent makes Google
+// return a refresh token every time, also when the account approved this client before.
+export function consentUrl({ clientId, redirectUri, state }) {
+  const url = new URL(GOOGLE_CONSENT_URL)
+  url.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: CHROME_STORE_SCOPE,
+    access_type: 'offline',
+    prompt: 'consent',
+    state
+  }).toString()
+  return url.toString()
+}
+
+// Trade the one-time code from the consent redirect for the long-lived refresh token.
+export async function exchangeCode({ settings, code, redirectUri }, transport = {}) {
+  const { tokenUrl = GOOGLE_TOKEN_URL, fetchImpl = fetch } = transport
+  const response = await fetchImpl(tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: settings.clientId,
+      client_secret: settings.clientSecret,
+      code,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code'
+    })
+  })
+  const body = await readJson(response, 'Code exchange')
+  if (!body.refresh_token) {
+    throw new Error('Code exchange failed: the response had no refresh_token')
+  }
+  return body.refresh_token
+}
 
 async function readJson(response, step) {
   const text = await response.text()

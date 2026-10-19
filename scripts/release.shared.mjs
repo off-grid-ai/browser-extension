@@ -54,6 +54,17 @@ export function readStoreSettings(env) {
   }
 }
 
+// Set KEY=value in .env-style text: replace the line if the key is there, else append it.
+export function setEnvValue(text, key, value) {
+  const line = `${key}=${value}`
+  const pattern = new RegExp(`^${key}=.*$`, 'm')
+  if (pattern.test(text)) {
+    return text.replace(pattern, () => line)
+  }
+  const base = text === '' || text.endsWith('\n') ? text : `${text}\n`
+  return `${base}${line}\n`
+}
+
 // Zip one built target with manifest.json at the root, as the stores require. Source maps
 // and OS files stay out. Returns the zip path and its SHA-256.
 export function packageTarget({ distDir, outDir, target, version }) {

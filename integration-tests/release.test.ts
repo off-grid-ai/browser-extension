@@ -12,10 +12,17 @@ import {
   packageFileName,
   packageTarget,
   readStoreSettings,
+  setEnvValue,
   tagVersionMismatch
 } from '../scripts/release.shared.mjs'
 // @ts-expect-error — .mjs release script, intentionally untyped and shared with node scripts
-import { createChromeStoreClient, releaseToChromeStore } from '../scripts/chrome-store.mjs'
+import {
+  CHROME_STORE_SCOPE,
+  consentUrl,
+  createChromeStoreClient,
+  exchangeCode,
+  releaseToChromeStore
+} from '../scripts/chrome-store.mjs'
 
 // The release scripts that zip the extension and send it to the Chrome Web Store. The store
 // client runs for real against a local stub that speaks the v2 API shapes we depend on.
@@ -56,6 +63,40 @@ describe('release naming and checks', () => {
     const settings = readStoreSettings({ ...SETTINGS_ENV, CWS_REFRESH_TOKEN: 'refresh-1\n' })
     expect(settings.refreshToken).toBe('refresh-1')
     expect(settings.extensionId).toBe('ext-1')
+  })
+})
+
+describe('setEnvValue', () => {
+  it('replaces an existing key, empty or set', () => {
+    expect(setEnvValue('A=1\nB=\nC=3\n', 'B', 'x')).toBe('A=1\nB=x\nC=3\n')
+    expect(setEnvValue('A=1\nB=old\n', 'B', 'new')).toBe('A=1\nB=new\n')
+  })
+
+  it('appends a missing key, adding a newline if the text lacks one', () => {
+    expect(setEnvValue('', 'B', 'x')).toBe('B=x\n')
+    expect(setEnvValue('A=1', 'B', 'x')).toBe('A=1\nB=x\n')
+  })
+
+  it('writes a value with $ characters as is', () => {
+    expect(setEnvValue('B=\n', 'B', 'a$&b$1')).toBe('B=a$&b$1\n')
+  })
+})
+
+describe('consentUrl', () => {
+  it('asks for offline store access with forced consent and the given state', () => {
+    const url = new URL(
+      consentUrl({ clientId: 'client-1', redirectUri: 'http://127.0.0.1:1/cb', state: 's1' })
+    )
+    expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'client-1',
+      redirect_uri: 'http://127.0.0.1:1/cb',
+      response_type: 'code',
+      scope: CHROME_STORE_SCOPE,
+      access_type: 'offline',
+      prompt: 'consent',
+      state: 's1'
+    })
   })
 })
 
@@ -264,5 +305,37 @@ describe('Chrome Web Store client', () => {
   it('reports a token response with no access token', async () => {
     replies = { '/token': [{ status: 200, body: {} }] }
     await expect(client().getAccessToken()).rejects.toThrow(/no access_token/)
+  })
+
+  const exchange = () =>
+    exchangeCode(
+      {
+        settings: readStoreSettings(SETTINGS_ENV),
+        code: 'code-1',
+        redirectUri: 'http://127.0.0.1:1/cb'
+      },
+      { tokenUrl: `${base}/token` }
+    )
+
+  it('trades a consent code for a refresh token', async () => {
+    replies = { '/token': [{ status: 200, body: { access_token: 'at', refresh_token: 'rt-1' } }] }
+    await expect(exchange()).resolves.toBe('rt-1')
+    expect(Object.fromEntries(new URLSearchParams(seen[0]?.body))).toEqual({
+      client_id: 'client-1',
+      client_secret: 'secret-1',
+      code: 'code-1',
+      redirect_uri: 'http://127.0.0.1:1/cb',
+      grant_type: 'authorization_code'
+    })
+  })
+
+  it('fails when Google returns no refresh token', async () => {
+    replies = { '/token': [{ status: 200, body: { access_token: 'at' } }] }
+    await expect(exchange()).rejects.toThrow(/no refresh_token/)
+  })
+
+  it('reports a rejected code', async () => {
+    replies = { '/token': [{ status: 400, body: { error: 'invalid_grant' } }] }
+    await expect(exchange()).rejects.toThrow('Code exchange failed: HTTP 400 invalid_grant')
   })
 })
