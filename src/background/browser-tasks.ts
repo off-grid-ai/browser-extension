@@ -18,7 +18,11 @@ import {
 import { ALL_SITES, taskLinkIdle } from '@shared/bridge/task-access'
 import { createTabOffer } from '@shared/bridge/start-tab'
 import { createDebuggerTabs, type DebuggerApi } from '@shared/bridge/debugger-tabs'
-import { registerTaskTab, registerTaskTabListeners } from './task-tab-registration'
+import {
+  registerCreatedTaskTab,
+  registerTaskTab,
+  registerTaskTabListeners
+} from './task-tab-registration'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { gatewayAddress } from './transport'
 
@@ -112,12 +116,12 @@ const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailab
 const DRIVER: TabDriver = {
   cdp: debuggerTabs !== null,
   page: pageTool,
-  async create(url) {
+  async create(url, label) {
     // In front: a tab in the background draws no frames, and the debugger's click then waits
     // forever for the element to be stable (found live: every click timed out at 45s).
     const tab = await browser.tabs.create({ url, active: true })
     if (tab.id !== undefined) {
-      await registerTaskTab(tab.id, tab.id, 'created')
+      await registerCreatedTaskTab(tab.id, label)
     }
     return { tabId: tab.id ?? -1, url: tab.pendingUrl ?? tab.url ?? url, title: tab.title ?? '' }
   },

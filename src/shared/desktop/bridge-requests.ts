@@ -83,6 +83,8 @@ export function bridgeRequests(
     async deleteConversation(id) {
       await rpc('conversations.delete', { id })
     },
+    selectConversationVersion: (id, messageId, direction) =>
+      rpc('conversations.selectVersion', { id, messageId, direction }),
     tools: (task) =>
       guard([] as DesktopTool[], async () => {
         const list = await rpc('tools.list', task === undefined ? {} : { task })

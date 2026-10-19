@@ -1,5 +1,6 @@
 import { openSavedChat } from '@shared/chat/history'
 import { rpc } from './rpc'
+import { showVersionOf } from './desktop-versions'
 // The chat hook: one chat per browser tab (chat-sessions.ts) and the library around them.
 //
 // A SHELL — it wires runtime ports and the tab the panel is beside to the session store, and
@@ -258,8 +259,9 @@ export function useChat(report: (message: string) => void): UseChat {
   )
 
   const showVersion = useCallback(
-    (index: number, version: number) => sessions.edit(tab, { type: 'show', index, version }),
-    [sessions, tab]
+    (index: number, version: number) =>
+      showVersionOf({ ...current.current, index, version, tab, sessions, report }),
+    [report, sessions, tab]
   )
   const cancel = useCallback(() => sessions.cancel(tab), [sessions, tab])
   const controlTask = useCallback(

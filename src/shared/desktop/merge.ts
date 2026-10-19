@@ -78,10 +78,15 @@ export function parseConversation(raw: unknown): DesktopConversation | null {
   const origin = (raw as { origin?: unknown }).origin
   const value = raw as { turns?: unknown; turnCount?: unknown }
   const indexed = Array.isArray(value.turns)
-    ? value.turns.map((turn, i) => ({
-        desktopTurnIndex: windowStart(value.turns as unknown[], value.turnCount) + i,
-        ...turn
-      }))
+    ? value.turns.map((turn, i) => {
+        const { id, versions, ...rest } = turn as { id?: unknown; versions?: unknown }
+        return {
+          desktopTurnIndex: windowStart(value.turns as unknown[], value.turnCount) + i,
+          ...(id === undefined ? {} : { desktopId: id }),
+          ...(versions === undefined ? {} : { desktopVersions: versions }),
+          ...rest
+        }
+      })
     : value.turns
   const chat = parseLibrary({ version: 2, chats: [{ ...raw, turns: indexed }] }).chats[0]
   if (chat === undefined || !isConversationOrigin(origin)) {

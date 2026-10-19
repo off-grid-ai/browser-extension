@@ -22,6 +22,10 @@ export interface PersistedTurn {
   readonly role: 'user' | 'assistant'
   readonly content: string
   readonly desktopTurnIndex?: number
+  /** Desktop's id for this turn, so a version of it can be chosen there. */
+  readonly desktopId?: string
+  /** Where this turn sits among its versions on Desktop (a retried answer, an edited question). */
+  readonly desktopVersions?: { readonly index: number; readonly count: number }
   /** A generated image on an assistant turn. Kept for display, never sent to the model. */
   readonly image?: string
   // Display only, never sent to the model: so a reopened chat looks as it did, as the
@@ -188,6 +192,32 @@ function storedDetails(t: Record<string, unknown>): Partial<PersistedTurn> {
     ...(Number.isSafeInteger(t.desktopTurnIndex) && Number(t.desktopTurnIndex) >= 0
       ? { desktopTurnIndex: Number(t.desktopTurnIndex) }
       : {}),
+    ...storedDesktopPlace(t),
     ...storedTask(t.task)
   }
+}
+
+/** Desktop's id for a turn, and its place among its versions there when it has others. */
+function storedDesktopPlace(t: {
+  desktopId?: unknown
+  desktopVersions?: unknown
+}): Pick<PersistedTurn, 'desktopId' | 'desktopVersions'> {
+  return {
+    ...(typeof t.desktopId === 'string' && /^[\w:-]{1,128}$/.test(t.desktopId)
+      ? { desktopId: t.desktopId }
+      : {}),
+    ...storedVersions(t.desktopVersions)
+  }
+}
+
+function storedVersions(value: unknown): Pick<PersistedTurn, 'desktopVersions'> {
+  const v = value as { index?: unknown; count?: unknown } | null | undefined
+  return v &&
+    Number.isSafeInteger(v.index) &&
+    Number.isSafeInteger(v.count) &&
+    Number(v.index) >= 0 &&
+    Number(v.count) > 1 &&
+    Number(v.index) < Number(v.count)
+    ? { desktopVersions: { index: Number(v.index), count: Number(v.count) } }
+    : {}
 }

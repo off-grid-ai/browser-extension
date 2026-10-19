@@ -204,8 +204,13 @@ export function MessageActions(props: {
 
 /** ‹ 2/3 ›: step through the versions of a regenerated answer, as the desktop does. */
 function Versions(props: { message: Message; onVersion: ((v: number) => void) | undefined }) {
-  const { variants, variantIndex = 0 } = props.message
-  if (!variants || variants.length <= 1) {
+  // This session's own regenerations, or the versions Desktop keeps for this turn.
+  const local = props.message.variants
+  const count = local ? local.length : (props.message.desktopVersions?.count ?? 0)
+  const variantIndex = local
+    ? (props.message.variantIndex ?? 0)
+    : (props.message.desktopVersions?.index ?? 0)
+  if (count <= 1) {
     return null
   }
   const go = props.onVersion
@@ -231,12 +236,12 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         transition={{ duration: 0.3, ease: EASE }}
         className="inline-block"
       >
-        {variantIndex + 1}/{variants.length}
+        {variantIndex + 1}/{count}
       </motion.span>
       <button
         type="button"
         aria-label="Next answer"
-        disabled={!go || variantIndex >= variants.length - 1}
+        disabled={!go || variantIndex >= count - 1}
         onClick={() => go?.(variantIndex + 1)}
         title="Next answer"
         className={step}

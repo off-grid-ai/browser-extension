@@ -172,6 +172,29 @@ describe('conversions', () => {
     })
   })
 
+  it("parseConversation keeps Desktop's turn ids and versions, and drops bad ones", () => {
+    const parsed = parseConversation({
+      ...chat('x', 3),
+      origin: 'desktop',
+      turns: [
+        { role: 'user', content: 'q', id: 'm-1' },
+        { role: 'assistant', content: 'a', id: 'm-2', versions: { index: 1, count: 2 } },
+        { role: 'user', content: 'q2', id: 'bad id!', versions: { index: 3, count: 2 } }
+      ]
+    })
+    expect(parsed?.turns).toEqual([
+      { role: 'user', content: 'q', desktopTurnIndex: 0, desktopId: 'm-1' },
+      {
+        role: 'assistant',
+        content: 'a',
+        desktopTurnIndex: 1,
+        desktopId: 'm-2',
+        desktopVersions: { index: 1, count: 2 }
+      },
+      { role: 'user', content: 'q2', desktopTurnIndex: 2 }
+    ])
+  })
+
   it('parseConversation rejects non-objects and bad origins', () => {
     expect(parseConversation(null)).toBeNull()
     expect(parseConversation('x')).toBeNull()

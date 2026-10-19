@@ -9,6 +9,10 @@ export interface Message {
   readonly role: 'user' | 'assistant'
   readonly content: string
   readonly desktopTurnIndex?: number
+  /** Desktop's id for this turn, so a version of it can be chosen there. */
+  readonly desktopId?: string
+  /** Where this turn sits among its versions on Desktop. */
+  readonly desktopVersions?: { readonly index: number; readonly count: number }
   /** Desktop's saved branch containing this answer. Display/navigation metadata only. */
   readonly desktopConversationId?: string
   /** Set when this assistant turn ended in a failure. */

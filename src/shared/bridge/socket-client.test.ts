@@ -125,6 +125,23 @@ describe('socketUrl', () => {
 })
 
 describe('connectBrowserSocket', () => {
+  it("passes the desktop's task label to the tab it opens, at most 60 characters", async () => {
+    const labels: Array<string | undefined> = []
+    const driver = recordingDriver()
+    const { command } = await linked({
+      ...driver,
+      create: async (url, label) => {
+        labels.push(label)
+        return driver.create(url)
+      }
+    })
+    await command(1, 'tab.create', { url: 'https://a.test/', label: 'Find trail boots' })
+    await command(2, 'tab.create', { url: 'https://b.test/', label: 'x'.repeat(80) })
+    await command(3, 'tab.create', { url: 'https://c.test/', label: 42 })
+    await command(4, 'tab.create', { url: 'https://d.test/' })
+    expect(labels).toEqual(['Find trail boots', 'x'.repeat(60), undefined, undefined])
+  })
+
   it('opens a task tab, attaches, and relays CDP for it', async () => {
     const { command, driver } = await linked()
     const [opened] = await command(1, 'tab.create', { url: 'https://shop.example.test/' })

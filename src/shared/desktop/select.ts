@@ -82,6 +82,7 @@ export function unavailableLink(deviceName: string): DesktopLink {
     listConversations: async () => [],
     putConversation: refuse,
     deleteConversation: refuse,
+    selectConversationVersion: refuse,
     tools: async () => [],
     settings: async () => null,
     setSettings: async () => {
@@ -126,6 +127,8 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     listConversations: async () => (await pick()).listConversations(),
     putConversation: async (c) => (await pick()).putConversation(c),
     deleteConversation: async (id) => (await pick()).deleteConversation(id),
+    selectConversationVersion: async (id, messageId, direction) =>
+      (await pick()).selectConversationVersion(id, messageId, direction),
     tools: async (task) => (await pick()).tools(task),
     runTool: async (name, args, tabId) => (await pick()).runTool(name, args, tabId),
     latestTask: async (since, taskId) => (await pick()).latestTask(since, taskId),

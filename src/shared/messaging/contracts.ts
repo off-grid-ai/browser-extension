@@ -91,6 +91,13 @@ export type Request =
   | { readonly type: 'chats.pull' }
   | { readonly type: 'chats.page'; readonly params: HistoryParams }
   | { readonly type: 'chats.read'; readonly id: string }
+  /** Show another version of a turn of a Desktop chat; the chat comes back as Desktop now has it. */
+  | {
+      readonly type: 'chats.selectVersion'
+      readonly id: string
+      readonly messageId: string
+      readonly direction: 1 | -1
+    }
   /** One change to the chat library, applied by the worker to the latest stored library. */
   | { readonly type: 'chats.change'; readonly change: LibraryChange }
   // Vault: any vault protocol request, answered by the desktop link.
@@ -219,6 +226,10 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
     return params ? { type: 'chats.page', params } : null
   },
   'chats.read': (p) => (isId(p.id) ? { type: 'chats.read', id: p.id } : null),
+  'chats.selectVersion': (p) =>
+    isId(p.id) && isId(p.messageId) && (p.direction === 1 || p.direction === -1)
+      ? { type: 'chats.selectVersion', id: p.id, messageId: p.messageId, direction: p.direction }
+      : null,
   'chats.change': (p) => {
     const change = parseLibraryChange(p.change)
     return change ? { type: 'chats.change', change } : null

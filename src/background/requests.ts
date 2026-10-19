@@ -75,6 +75,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
     const row = await findHistoryConversation((params) => desktop.conversationPage(params), r.id)
     return row && parseConversation(row)
   },
+  'chats.selectVersion': async (r) =>
+    parseConversation(await desktop.selectConversationVersion(r.id, r.messageId, r.direction)),
   'chats.change': (r) => changeChats(r.change),
   vault: (r) => vaultRequest(r.request),
   'vault.fill': (r) => fillFromVault(r.uuid, r.isTrusted),
