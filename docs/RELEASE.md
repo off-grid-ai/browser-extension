@@ -3,24 +3,74 @@
 The current release candidate is version 0.0.2. Version 0.0.1 is published on the Chrome Web Store. Chrome is the release target stated in
 PR #9. Firefox can be built, but its manual release verification is pending.
 
-## Build and package Chrome
+## Build and package
 
 Use Node 20.19 or later within Node 20, Node 22.13 or later within Node 22, or Node 24
-or later. Install the locked dependencies with `npm ci`.
-Build from a clean output directory so old development files cannot enter the package:
+or later. Install the locked dependencies with `npm ci`. Then:
 
 ```sh
-rm -rf dist/chrome
-npm run build:chrome
-mkdir -p dist/packages
-(cd dist/chrome && zip -X -r ../packages/offgrid-ai-0.0.1-chrome.zip .)
-shasum -a 256 dist/packages/offgrid-ai-0.0.1-chrome.zip
+npm run package          # clean dist/, build both targets, zip both
+npm run package:chrome   # Chrome only
 ```
 
-The ZIP must contain `manifest.json` at its root. Do not include dependencies, source maps,
-test files or browser profile data. The manifest takes its version and description from
-`package.json`. Set a new version there and in the lockfile before any subsequent release.
+The packages land in `dist/packages/offgrid-ai-<version>-<target>.zip`, with the SHA-256
+printed next to each. `scripts/package.mjs` puts `manifest.json` at the ZIP root, leaves out
+source maps, and refuses a build whose manifest version differs from `package.json`.
+The manifest takes its version and description from `package.json`. Set a new version
+there and in the lockfile (`npm version <x.y.z> --no-git-tag-version`) before each release:
+the store rejects an upload that does not raise the version.
 See [Chrome package preparation](https://developer.chrome.com/docs/webstore/prepare).
+
+## Send to the Chrome Web Store
+
+`scripts/publish-chrome.mjs` uses the
+[Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api): it trades a
+refresh token for an access token, uploads the ZIP, waits for processing, then submits it.
+
+| Mode      | Effect                                                              |
+| --------- | ------------------------------------------------------------------- |
+| `upload`  | Upload as a draft. Submit from the developer dashboard.             |
+| `publish` | Upload and submit for review. Goes live when approved. (default)    |
+| `staged`  | Upload and submit. The approved version waits for a manual publish. |
+
+Locally, put the five settings below in `.env.local` (git-ignored), then:
+
+```sh
+npm run release:chrome -- --mode upload
+```
+
+### One-time store setup
+
+1. `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID`: from the Chrome Web Store developer dashboard.
+2. In the Google Cloud project used for the store, enable the Chrome Web Store API and
+   create an OAuth client of type Desktop app: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`.
+3. Get `CWS_REFRESH_TOKEN` from the
+   [OAuth 2.0 Playground](https://developers.google.com/oauthplayground): use your own
+   client credentials (gear icon), scope `https://www.googleapis.com/auth/chromewebstore`,
+   sign in as an account with access to the item, exchange the code, copy the refresh token.
+   Publish the OAuth consent screen to production, or the token expires in seven days.
+
+### Chrome Web Store from CI
+
+`.github/workflows/release.yml` runs on a `vX.Y.Z` tag and by hand from the Actions tab.
+
+- `package`: tests, `npm run package`, the manifest privacy guard, then uploads the ZIPs
+  as the `extension-packages` workflow artifact. On a tag, the tag must equal the
+  `package.json` version.
+- `github-release`: tag only. Creates the GitHub Release with both ZIPs and `SHA256SUMS.txt`.
+- `chrome-web-store`: on a tag, uploads and submits for review. By hand, it runs the mode
+  you pick, or nothing for `none`.
+
+The store job runs in the `chrome-web-store` GitHub environment. Create that environment,
+add the five `CWS_*` values as its secrets, and add a required reviewer, so a person
+approves each store upload. To release:
+
+```sh
+npm version 0.0.3 --no-git-tag-version
+git commit -am "chore: release 0.0.3"
+git tag v0.0.3
+git push origin main v0.0.3
+```
 
 ## Desktop requirements
 

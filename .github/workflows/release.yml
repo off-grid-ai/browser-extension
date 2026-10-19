@@ -1,0 +1,122 @@
+# Release: build and zip both targets, attach them to a GitHub Release, and send the Chrome
+# build to the Chrome Web Store.
+#
+# Triggers:
+# - Push a tag vX.Y.Z (must equal package.json "version"): package, GitHub Release, then
+#   upload and submit to the Chrome Web Store for review.
+# - Run by hand (Actions > Release > Run workflow): package only, or package and send to
+#   the store with the chosen mode. No GitHub Release on a manual run.
+#
+# The store job runs in the `chrome-web-store` environment. Its secrets live there, and the
+# environment can require a reviewer, so nothing reaches the store without a person saying yes.
+# Setup: docs/RELEASE.md "Chrome Web Store from CI".
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      chrome_store:
+        description: 'Chrome Web Store: none, upload (draft), publish (submit for review), staged'
+        type: choice
+        options: [none, upload, publish, staged]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
+      # package installed from git. Without read access npm ci fails, so say so plainly first.
+      - name: Let npm read the private UI package
+        shell: bash
+        env:
+          UI_TOKEN: ${{ secrets.OPERATOR_UI_TOKEN || secrets.CI_CROSS_REPO_TOKEN }}
+        run: |
+          # A pasted secret can carry a newline or spaces, which break token authentication.
+          UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
+          if [ -n "$UI_TOKEN" ]; then
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/".insteadOf "ssh://git@github.com/wednesday-solutions/"
+            # actions/checkout saves this repo's login as a header for all of github.com, which would
+            # override the token above; clear it for wednesday-solutions only.
+            git config --local http.https://github.com/wednesday-solutions/.extraheader ""
+          fi
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/component-library-animations.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read wednesday-solutions/component-library-animations. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      # Cleans dist/, builds both targets (typecheck included), zips them. On a tag push the
+      # tag must equal package.json "version" or this step fails before anything is zipped.
+      - name: Build and package
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: npm run package
+      - name: Manifest privacy guard
+        run: node scripts/verify-manifest-permissions.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-packages
+          path: dist/packages/*.zip
+          if-no-files-found: error
+
+  github-release:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: packages
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd packages && sha256sum *.zip > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" packages/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  chrome-web-store:
+    if: github.ref_type == 'tag' || (inputs.chrome_store != '' && inputs.chrome_store != 'none')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: chrome-web-store
+    steps:
+      # Only the publish scripts are needed; they use Node built-ins, so no npm ci here.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: dist/packages
+      - name: Upload to the Chrome Web Store
+        env:
+          MODE: ${{ inputs.chrome_store || 'publish' }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node scripts/publish-chrome.mjs --mode "$MODE"

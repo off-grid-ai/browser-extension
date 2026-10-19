@@ -1,0 +1,268 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+// @ts-expect-error — .mjs release script, intentionally untyped and shared with node scripts
+import {
+  CHROME_STORE_SETTINGS,
+  missingStoreSettings,
+  packageFileName,
+  packageTarget,
+  readStoreSettings,
+  tagVersionMismatch
+} from '../scripts/release.shared.mjs'
+// @ts-expect-error — .mjs release script, intentionally untyped and shared with node scripts
+import { createChromeStoreClient, releaseToChromeStore } from '../scripts/chrome-store.mjs'
+
+// The release scripts that zip the extension and send it to the Chrome Web Store. The store
+// client runs for real against a local stub that speaks the v2 API shapes we depend on.
+
+const SETTINGS_ENV = {
+  CWS_PUBLISHER_ID: 'pub-1',
+  CWS_EXTENSION_ID: 'ext-1',
+  CWS_CLIENT_ID: 'client-1',
+  CWS_CLIENT_SECRET: 'secret-1',
+  CWS_REFRESH_TOKEN: 'refresh-1'
+}
+
+describe('release naming and checks', () => {
+  it('names packages by version and target', () => {
+    expect(packageFileName('chrome', '1.2.3')).toBe('offgrid-ai-1.2.3-chrome.zip')
+  })
+
+  it('accepts a tag that names the package version', () => {
+    expect(tagVersionMismatch('v1.2.3', '1.2.3')).toBeNull()
+    expect(tagVersionMismatch('refs/tags/v1.2.3', '1.2.3')).toBeNull()
+    expect(tagVersionMismatch('', '1.2.3')).toBeNull()
+    expect(tagVersionMismatch(undefined, '1.2.3')).toBeNull()
+  })
+
+  it('refuses a tag that names another version', () => {
+    expect(tagVersionMismatch('v1.2.4', '1.2.3')).toMatch(/does not match/)
+  })
+
+  it('lists every missing or blank store setting', () => {
+    expect(missingStoreSettings({})).toEqual(CHROME_STORE_SETTINGS)
+    expect(missingStoreSettings({ ...SETTINGS_ENV, CWS_REFRESH_TOKEN: '  ' })).toEqual([
+      'CWS_REFRESH_TOKEN'
+    ])
+    expect(() => readStoreSettings({ CWS_PUBLISHER_ID: 'x' })).toThrow(/CWS_EXTENSION_ID/)
+  })
+
+  it('trims pasted settings', () => {
+    const settings = readStoreSettings({ ...SETTINGS_ENV, CWS_REFRESH_TOKEN: 'refresh-1\n' })
+    expect(settings.refreshToken).toBe('refresh-1')
+    expect(settings.extensionId).toBe('ext-1')
+  })
+})
+
+describe('packageTarget', () => {
+  let dir: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'oga-package-'))
+    mkdirSync(join(dir, 'dist', 'chrome', 'assets'), { recursive: true })
+    writeFileSync(join(dir, 'dist', 'chrome', 'manifest.json'), '{"version":"1.2.3"}')
+    writeFileSync(join(dir, 'dist', 'chrome', 'assets', 'app.js'), 'export {}')
+    writeFileSync(join(dir, 'dist', 'chrome', 'assets', 'app.js.map'), '{}')
+  })
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  const run = (version: string) =>
+    packageTarget({
+      distDir: join(dir, 'dist'),
+      outDir: join(dir, 'out'),
+      target: 'chrome',
+      version
+    })
+
+  it('zips the build with manifest.json at the root and no source maps', () => {
+    const { zipPath, sha256 } = run('1.2.3')
+    expect(zipPath).toBe(join(dir, 'out', 'offgrid-ai-1.2.3-chrome.zip'))
+    expect(sha256).toMatch(/^[0-9a-f]{64}$/)
+    const entries = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' }).split('\n')
+    expect(entries).toContain('manifest.json')
+    expect(entries).toContain('assets/app.js')
+    expect(entries).not.toContain('assets/app.js.map')
+  })
+
+  it('refuses a build whose version differs from package.json', () => {
+    expect(() => run('1.2.4')).toThrow(/Rebuild/)
+  })
+
+  it('refuses a target that was not built', () => {
+    expect(() =>
+      packageTarget({ distDir: join(dir, 'dist'), outDir: dir, target: 'firefox', version: '1' })
+    ).toThrow(/npm run build:firefox/)
+  })
+})
+
+type Seen = { method: string; url: string; auth: string; type: string; body: string }
+type Reply = { status: number; body: unknown }
+
+async function readBody(req: IncomingMessage) {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) {
+    chunks.push(chunk as Buffer)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+describe('Chrome Web Store client', () => {
+  let server: Server
+  let base: string
+  let seen: Seen[]
+  let replies: Record<string, Reply[]>
+
+  beforeEach(async () => {
+    seen = []
+    replies = {}
+    server = createServer(async (req, res) => {
+      const body = await readBody(req)
+      const path = (req.url ?? '').split('?')[0] ?? ''
+      seen.push({
+        method: req.method ?? '',
+        url: path,
+        auth: req.headers.authorization ?? '',
+        type: req.headers['content-type'] ?? '',
+        body
+      })
+      const reply = replies[path]?.shift() ?? { status: 404, body: { error: { message: 'nope' } } }
+      res.writeHead(reply.status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(reply.body))
+    })
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+
+  afterEach(() => new Promise<void>((done) => server.close(() => done())))
+
+  const ITEM = '/v2/publishers/pub-1/items/ext-1'
+  const client = () =>
+    createChromeStoreClient({
+      settings: readStoreSettings(SETTINGS_ENV),
+      apiBase: base,
+      tokenUrl: `${base}/token`
+    })
+  const zip = Buffer.from('PK-fake-zip')
+
+  function storeReplies(extra: Record<string, Reply[]> = {}) {
+    replies = {
+      '/token': [{ status: 200, body: { access_token: 'at-1', expires_in: 3600 } }],
+      [`/upload${ITEM}:upload`]: [
+        { status: 200, body: { itemId: 'ext-1', crxVersion: '1.2.3', uploadState: 'SUCCEEDED' } }
+      ],
+      [`${ITEM}:publish`]: [{ status: 200, body: { itemId: 'ext-1', state: 'PENDING_REVIEW' } }],
+      ...extra
+    }
+  }
+
+  it('trades the refresh token, uploads the zip, and submits it for review', async () => {
+    storeReplies()
+    const result = await releaseToChromeStore(client(), { zip, mode: 'publish' })
+    expect(result).toEqual({ uploaded: '1.2.3', state: 'PENDING_REVIEW', warnings: [] })
+
+    const [token, upload, publish] = seen
+    expect(new URLSearchParams(token?.body)).toEqual(
+      new URLSearchParams({
+        client_id: 'client-1',
+        client_secret: 'secret-1',
+        refresh_token: 'refresh-1',
+        grant_type: 'refresh_token'
+      })
+    )
+    expect(upload).toMatchObject({ method: 'POST', auth: 'Bearer at-1', body: 'PK-fake-zip' })
+    expect(publish?.auth).toBe('Bearer at-1')
+    expect(JSON.parse(publish?.body ?? '')).toEqual({ publishType: 'DEFAULT_PUBLISH' })
+  })
+
+  it('stages the release when asked, and reports store warnings', async () => {
+    storeReplies({
+      [`${ITEM}:publish`]: [
+        {
+          status: 200,
+          body: { state: 'PENDING_REVIEW', warningInfo: { warnings: [{ description: 'w1' }] } }
+        }
+      ]
+    })
+    const result = await releaseToChromeStore(client(), { zip, mode: 'staged' })
+    expect(JSON.parse(seen.at(-1)?.body ?? '')).toEqual({ publishType: 'STAGED_PUBLISH' })
+    expect(result.warnings).toEqual(['w1'])
+  })
+
+  it('stops after the upload in upload mode', async () => {
+    storeReplies()
+    const result = await releaseToChromeStore(client(), { zip, mode: 'upload' })
+    expect(result.state).toBeNull()
+    expect(seen.map((s) => s.url)).not.toContain(`${ITEM}:publish`)
+  })
+
+  it('waits for an upload the store is still processing', async () => {
+    storeReplies({
+      [`/upload${ITEM}:upload`]: [{ status: 200, body: { uploadState: 'IN_PROGRESS' } }],
+      [`${ITEM}:fetchStatus`]: [
+        { status: 200, body: { lastAsyncUploadState: 'IN_PROGRESS' } },
+        { status: 200, body: { lastAsyncUploadState: 'SUCCEEDED' } }
+      ]
+    })
+    const result = await releaseToChromeStore(client(), {
+      zip,
+      mode: 'publish',
+      poll: { attempts: 5, delayMs: 1 }
+    })
+    expect(result.state).toBe('PENDING_REVIEW')
+    expect(seen.filter((s) => s.url.endsWith(':fetchStatus'))).toHaveLength(2)
+  })
+
+  it('fails without publishing when the upload fails', async () => {
+    storeReplies({
+      [`/upload${ITEM}:upload`]: [{ status: 200, body: { uploadState: 'FAILED' } }]
+    })
+    await expect(releaseToChromeStore(client(), { zip, mode: 'publish' })).rejects.toThrow(
+      /state FAILED/
+    )
+    expect(seen.map((s) => s.url)).not.toContain(`${ITEM}:publish`)
+  })
+
+  it('gives up when processing never settles', async () => {
+    storeReplies({
+      [`/upload${ITEM}:upload`]: [{ status: 200, body: { uploadState: 'IN_PROGRESS' } }],
+      [`${ITEM}:fetchStatus`]: [
+        { status: 200, body: { lastAsyncUploadState: 'IN_PROGRESS' } },
+        { status: 200, body: { lastAsyncUploadState: 'IN_PROGRESS' } }
+      ]
+    })
+    await expect(
+      releaseToChromeStore(client(), { zip, mode: 'publish', poll: { attempts: 2, delayMs: 1 } })
+    ).rejects.toThrow(/state IN_PROGRESS/)
+  })
+
+  it('surfaces the store error message, never the token', async () => {
+    storeReplies({
+      [`/upload${ITEM}:upload`]: [
+        { status: 400, body: { error: { message: 'Version must be greater' } } }
+      ]
+    })
+    const failure = releaseToChromeStore(client(), { zip, mode: 'publish' })
+    await expect(failure).rejects.toThrow('Upload failed: HTTP 400 Version must be greater')
+    await expect(failure).rejects.not.toThrow(/at-1/)
+  })
+
+  it('reports a rejected refresh token', async () => {
+    replies = {
+      '/token': [{ status: 400, body: { error: 'invalid_grant', error_description: 'Bad' } }]
+    }
+    await expect(releaseToChromeStore(client(), { zip, mode: 'publish' })).rejects.toThrow(
+      'Access token failed: HTTP 400 Bad'
+    )
+  })
+
+  it('reports a token response with no access token', async () => {
+    replies = { '/token': [{ status: 200, body: {} }] }
+    await expect(client().getAccessToken()).rejects.toThrow(/no access_token/)
+  })
+})
