@@ -16,9 +16,9 @@ npm run package:chrome   # Chrome only
 The packages land in `dist/packages/offgrid-ai-<version>-<target>.zip`, with the SHA-256
 printed next to each. `scripts/package.mjs` puts `manifest.json` at the ZIP root, leaves out
 source maps, and refuses a build whose manifest version differs from `package.json`.
-The manifest takes its version and description from `package.json`. Set a new version
-there and in the lockfile (`npm version <x.y.z> --no-git-tag-version`) before each release:
-the store rejects an upload that does not raise the version.
+The manifest takes its version and description from `package.json`. CI raises it on each
+release merge. For a local store upload, raise it first: the store rejects an upload that
+does not raise the version.
 See [Chrome package preparation](https://developer.chrome.com/docs/webstore/prepare).
 
 ## Send to the Chrome Web Store
@@ -53,25 +53,24 @@ npm run release:chrome -- --mode upload
 
 ### Chrome Web Store from CI
 
-`.github/workflows/release.yml` runs on a `vX.Y.Z` tag and by hand from the Actions tab.
+`.github/workflows/release.yml` ships every merge to `main` that changes the extension.
 
-- `package`: tests, `npm run package`, the manifest privacy guard, then uploads the ZIPs
-  as the `extension-packages` workflow artifact. On a tag, the tag must equal the
-  `package.json` version.
-- `github-release`: tag only. Creates the GitHub Release with both ZIPs and `SHA256SUMS.txt`.
-- `chrome-web-store`: on a tag, uploads and submits for review. By hand, it runs the mode
-  you pick, or nothing for `none`.
+1. `plan`: a merge that touches only `docs/`, `.github/`, `*.md` or `e2e/screenshots/`
+   does not release.
+2. `bump`: raises the patch version. Put a `release:minor` or `release:major` label on
+   the PR for a bigger bump. CI commits `chore(release): vX.Y.Z` to `main` and tags it.
+3. `package`: tests, `npm run package`, the manifest privacy guard.
+4. `github-release`: the GitHub Release with both ZIPs and `SHA256SUMS.txt`.
+5. `chrome-web-store`: uploads and submits for review. When a version is already in
+   review or staged, it skips. The store takes one submission at a time. The next merge
+   submits after that review ends.
 
-The store job runs in the `chrome-web-store` GitHub environment. Create that environment,
-add the five `CWS_*` values as its secrets, and add a required reviewer, so a person
-approves each store upload. To release:
+Run it by hand from the Actions tab to package `main` without a bump and pick a store
+action: `none`, `upload` (draft), `publish` or `staged`.
 
-```sh
-npm version 0.0.3 --no-git-tag-version
-git commit -am "chore: release 0.0.3"
-git tag v0.0.3
-git push origin main v0.0.3
-```
+The store job runs in the `chrome-web-store` GitHub environment. Create that environment
+and add the five `CWS_*` values as its secrets. Add a required reviewer to approve each
+submission by hand. Leave it empty for full automation.
 
 ## Desktop requirements
 

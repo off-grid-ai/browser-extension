@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 // @ts-expect-error — .mjs release script, intentionally untyped and shared with node scripts
 import {
+  bumpType,
+  changesExtension,
   CHROME_STORE_SETTINGS,
   missingStoreSettings,
   packageFileName,
@@ -21,6 +23,7 @@ import {
   consentUrl,
   createChromeStoreClient,
   exchangeCode,
+  pendingSubmission,
   releaseToChromeStore
 } from '../scripts/chrome-store.mjs'
 
@@ -63,6 +66,59 @@ describe('release naming and checks', () => {
     const settings = readStoreSettings({ ...SETTINGS_ENV, CWS_REFRESH_TOKEN: 'refresh-1\n' })
     expect(settings.refreshToken).toBe('refresh-1')
     expect(settings.extensionId).toBe('ext-1')
+  })
+})
+
+describe('release on merge', () => {
+  it('releases when a merge changes extension files', () => {
+    expect(changesExtension(['src/background/index.ts'])).toBe(true)
+    expect(changesExtension(['docs/RELEASE.md', 'package.json'])).toBe(true)
+    expect(changesExtension(['scripts/build-manifest.mjs'])).toBe(true)
+  })
+
+  it('does not release for docs, CI, markdown or screenshots only', () => {
+    expect(
+      changesExtension([
+        'docs/RELEASE.md',
+        '.github/workflows/ci.yml',
+        'README.md',
+        'e2e/screenshots/panel.png',
+        ''
+      ])
+    ).toBe(false)
+    expect(changesExtension([])).toBe(false)
+  })
+
+  it('bumps patch by default, minor or major by PR label', () => {
+    expect(bumpType([])).toBe('patch')
+    expect(bumpType(['bug', 'release:minor'])).toBe('minor')
+    expect(bumpType(['release:minor', 'release:major'])).toBe('major')
+  })
+})
+
+describe('pendingSubmission', () => {
+  const status = (state: string) => ({
+    submittedItemRevisionStatus: { state, distributionChannels: [{ crxVersion: '1.0.1' }] }
+  })
+
+  it('reports a submission in review or staged', () => {
+    expect(pendingSubmission(status('PENDING_REVIEW'))).toEqual({
+      state: 'PENDING_REVIEW',
+      version: '1.0.1'
+    })
+    expect(pendingSubmission(status('STAGED'))?.state).toBe('STAGED')
+  })
+
+  it('reports nothing when no submission blocks a new one', () => {
+    expect(pendingSubmission({})).toBeNull()
+    expect(pendingSubmission(undefined)).toBeNull()
+    expect(pendingSubmission(status('REJECTED'))).toBeNull()
+  })
+
+  it('names an unknown version when the store gives none', () => {
+    expect(
+      pendingSubmission({ submittedItemRevisionStatus: { state: 'PENDING_REVIEW' } })?.version
+    ).toBe('unknown')
   })
 })
 
@@ -205,7 +261,12 @@ describe('Chrome Web Store client', () => {
   it('trades the refresh token, uploads the zip, and submits it for review', async () => {
     storeReplies()
     const result = await releaseToChromeStore(client(), { zip, mode: 'publish' })
-    expect(result).toEqual({ uploaded: '1.2.3', state: 'PENDING_REVIEW', warnings: [] })
+    expect(result).toEqual({
+      skipped: null,
+      uploaded: '1.2.3',
+      state: 'PENDING_REVIEW',
+      warnings: []
+    })
 
     const [token, upload, publish] = seen
     expect(new URLSearchParams(token?.body)).toEqual(
@@ -219,6 +280,40 @@ describe('Chrome Web Store client', () => {
     expect(upload).toMatchObject({ method: 'POST', auth: 'Bearer at-1', body: 'PK-fake-zip' })
     expect(publish?.auth).toBe('Bearer at-1')
     expect(JSON.parse(publish?.body ?? '')).toEqual({ publishType: 'DEFAULT_PUBLISH' })
+  })
+
+  it('skips without uploading when a submission is already in review', async () => {
+    storeReplies({
+      [`${ITEM}:fetchStatus`]: [
+        {
+          status: 200,
+          body: {
+            submittedItemRevisionStatus: {
+              state: 'PENDING_REVIEW',
+              distributionChannels: [{ crxVersion: '1.2.2' }]
+            }
+          }
+        }
+      ]
+    })
+    const result = await releaseToChromeStore(client(), {
+      zip,
+      mode: 'publish',
+      skipIfPending: true
+    })
+    expect(result.skipped).toEqual({ state: 'PENDING_REVIEW', version: '1.2.2' })
+    expect(seen.map((s) => s.url)).toEqual(['/token', `${ITEM}:fetchStatus`])
+  })
+
+  it('submits when skipIfPending finds nothing in review', async () => {
+    storeReplies({ [`${ITEM}:fetchStatus`]: [{ status: 200, body: {} }] })
+    const result = await releaseToChromeStore(client(), {
+      zip,
+      mode: 'publish',
+      skipIfPending: true
+    })
+    expect(result.state).toBe('PENDING_REVIEW')
+    expect(seen.map((s) => s.url)).toContain(`${ITEM}:publish`)
   })
 
   it('stages the release when asked, and reports store warnings', async () => {

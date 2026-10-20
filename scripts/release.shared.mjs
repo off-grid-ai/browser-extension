@@ -19,6 +19,25 @@ export const CHROME_STORE_SETTINGS = [
   'CWS_REFRESH_TOKEN'
 ]
 
+// Paths that do not change the shipped extension. A merge that touches only these does not
+// make a release.
+const NON_RELEASE_PATHS = [/^docs\//, /^\.github\//, /\.md$/, /^e2e\/screenshots\//, /^\.claude\//]
+
+export function changesExtension(paths) {
+  return paths.some((path) => path && !NON_RELEASE_PATHS.some((pattern) => pattern.test(path)))
+}
+
+// A merged PR picks its bump with a release:minor or release:major label. Default: patch.
+export function bumpType(labels) {
+  if (labels.includes('release:major')) {
+    return 'major'
+  }
+  if (labels.includes('release:minor')) {
+    return 'minor'
+  }
+  return 'patch'
+}
+
 export function packageFileName(target, version) {
   return `offgrid-ai-${version}-${target}.zip`
 }

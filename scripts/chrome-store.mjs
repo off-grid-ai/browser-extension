@@ -116,6 +116,20 @@ export function createChromeStoreClient({
   }
 }
 
+// The store takes one submission at a time. While one waits for review (or waits, approved,
+// to be published by hand), a new submission is skipped, not forced: cancelling the
+// pending one would send the item to the back of the review queue.
+const BLOCKING_STATES = ['PENDING_REVIEW', 'STAGED']
+
+export function pendingSubmission(status) {
+  const submitted = status?.submittedItemRevisionStatus
+  if (!submitted || !BLOCKING_STATES.includes(submitted.state)) {
+    return null
+  }
+  const version = submitted.distributionChannels?.[0]?.crxVersion ?? 'unknown'
+  return { state: submitted.state, version }
+}
+
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 // The store processes some uploads asynchronously. Poll fetchStatus until it settles.
@@ -132,15 +146,23 @@ async function settleUpload(client, token, { first, attempts, delayMs }) {
 
 // mode: 'upload' (draft only), 'publish' (submit for review) or 'staged' (submit, and hold
 // the approved version until someone publishes it from the dashboard).
-export async function releaseToChromeStore(client, { zip, mode, poll = {} }) {
+// With skipIfPending, a submission already in review makes this return { skipped } and
+// upload nothing.
+export async function releaseToChromeStore(client, { zip, mode, poll = {}, skipIfPending }) {
   const token = await client.getAccessToken()
+  if (skipIfPending && mode !== 'upload') {
+    const pending = pendingSubmission(await client.fetchStatus(token))
+    if (pending) {
+      return { skipped: pending, uploaded: null, state: null, warnings: [] }
+    }
+  }
   const first = await client.upload(token, zip)
   await settleUpload(client, token, {
     first,
     attempts: poll.attempts ?? 30,
     delayMs: poll.delayMs ?? 10_000
   })
-  const result = { uploaded: first.crxVersion ?? null, state: null, warnings: [] }
+  const result = { skipped: null, uploaded: first.crxVersion ?? null, state: null, warnings: [] }
   if (mode === 'upload') {
     return result
   }

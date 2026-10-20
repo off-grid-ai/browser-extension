@@ -2,6 +2,7 @@
 // Upload the packaged Chrome build to the Chrome Web Store and submit it for review.
 //
 // Usage: node scripts/publish-chrome.mjs [--mode upload|publish|staged] [--zip <path>]
+//                                        [--skip-if-pending]
 //   upload   - upload as a draft only; submit from the dashboard
 //   publish  - upload and submit for review; goes live when approved (default)
 //   staged   - upload and submit; hold the approved version until published by hand
@@ -24,6 +25,7 @@ const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8
 const { values } = parseArgs({
   options: {
     mode: { type: 'string', default: 'publish' },
+    'skip-if-pending': { type: 'boolean', default: false },
     zip: { type: 'string', default: `dist/packages/${packageFileName('chrome', version)}` }
   }
 })
@@ -51,7 +53,18 @@ try {
   const client = createChromeStoreClient({ settings: readStoreSettings(process.env) })
   const zip = readFileSync(zipPath)
   console.warn(`[publish-chrome] uploading ${values.zip} (mode: ${values.mode})`)
-  const result = await releaseToChromeStore(client, { zip, mode: values.mode })
+  const result = await releaseToChromeStore(client, {
+    zip,
+    mode: values.mode,
+    skipIfPending: values['skip-if-pending']
+  })
+  if (result.skipped) {
+    console.warn(
+      `[publish-chrome] skipped: ${result.skipped.version} is ${result.skipped.state}. ` +
+        'The next release submits once that review ends.'
+    )
+    process.exit(0)
+  }
   console.warn(`[publish-chrome] uploaded version ${result.uploaded ?? version}`)
   if (result.state) {
     console.warn(`[publish-chrome] submission state: ${result.state}`)
