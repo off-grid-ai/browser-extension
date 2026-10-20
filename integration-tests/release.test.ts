@@ -12,6 +12,7 @@ import {
   CHROME_STORE_SETTINGS,
   isCommitSha,
   missingStoreSettings,
+  parseLabels,
   packageFileName,
   packageTarget,
   readStoreSettings,
@@ -97,6 +98,17 @@ describe('release on merge', () => {
     expect(isCommitSha('HEAD')).toBe(false)
     expect(isCommitSha('abc')).toBe(false)
     expect(isCommitSha(undefined)).toBe(false)
+  })
+
+  it('reads PR labels, and treats an API error body as no labels', () => {
+    expect(parseLabels('["release:minor","bug"]')).toEqual(['release:minor', 'bug'])
+    expect(parseLabels('[]')).toEqual([])
+    expect(
+      parseLabels('{"message":"Resource not accessible by integration","status":"403"}[]')
+    ).toEqual([])
+    expect(parseLabels('{"message":"x"}')).toEqual([])
+    expect(parseLabels('[1,"release:major"]')).toEqual(['release:major'])
+    expect(parseLabels('')).toEqual([])
   })
 
   it('bumps patch by default, minor or major by PR label', () => {

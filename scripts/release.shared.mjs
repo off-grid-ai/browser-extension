@@ -32,6 +32,17 @@ export function isCommitSha(value) {
   return typeof value === 'string' && /^[0-9a-f]{7,40}$/.test(value)
 }
 
+// Label names from the workflow, as a JSON array. Anything else counts as no labels, so a
+// failed label lookup gives a patch bump instead of a failed release.
+export function parseLabels(text) {
+  try {
+    const labels = JSON.parse(text)
+    return Array.isArray(labels) ? labels.filter((label) => typeof label === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 // A merged PR picks its bump with a release:minor or release:major label. Default: patch.
 export function bumpType(labels) {
   if (labels.includes('release:major')) {

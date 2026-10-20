@@ -7,7 +7,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { bumpType, changesExtension, isCommitSha } from './release.shared.mjs'
+import { bumpType, changesExtension, isCommitSha, parseLabels } from './release.shared.mjs'
 
 const { BASE_SHA = '', HEAD_SHA = '', PR_LABELS = '[]', GITHUB_OUTPUT } = process.env
 
@@ -23,7 +23,7 @@ function changedPaths() {
 
 const paths = changedPaths()
 const release = paths === null || changesExtension(paths)
-const bump = bumpType(JSON.parse(PR_LABELS))
+const bump = bumpType(parseLabels(PR_LABELS))
 const lines = `release=${release}\nbump=${bump}\n`
 
 if (GITHUB_OUTPUT) {

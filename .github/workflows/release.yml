@@ -42,6 +42,10 @@ jobs:
     if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release):')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # pull-requests: read lets the job read the merged PR's labels.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       release: ${{ steps.plan.outputs.release }}
       bump: ${{ steps.plan.outputs.bump }}
@@ -57,8 +61,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          labels="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[0].labels[]?.name]' 2>/dev/null || echo '[]')"
+          # On any API error, use no labels (a patch bump), not the error body.
+          if ! labels="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '[.[0].labels[]?.name]' 2>/dev/null)"; then
+            labels='[]'
+          fi
           echo "json=${labels:-[]}" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
