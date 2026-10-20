@@ -68,9 +68,15 @@ npm run release:chrome -- --mode upload
 Run it by hand from the Actions tab to package `main` without a bump and pick a store
 action: `none`, `upload` (draft), `publish` or `staged`.
 
-The store job runs in the `chrome-web-store` GitHub environment. Create that environment
-and add the five `CWS_*` values as its secrets. Add a required reviewer to approve each
-submission by hand. Leave it empty for full automation.
+Add the five `CWS_*` values as repository secrets. From a filled `.env.local`:
+
+```sh
+gh secret set -f .env.local --repo off-grid-ai/browser-extension
+```
+
+The store job runs in the `chrome-web-store` environment, and it reads repository secrets
+there too. On a paid GitHub plan, add a required reviewer to that environment to approve
+each submission by hand.
 
 ## Desktop requirements
 
