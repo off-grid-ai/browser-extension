@@ -3,24 +3,80 @@
 The current release candidate is version 0.0.2. Version 0.0.1 is published on the Chrome Web Store. Chrome is the release target stated in
 PR #9. Firefox can be built, but its manual release verification is pending.
 
-## Build and package Chrome
+## Build and package
 
 Use Node 20.19 or later within Node 20, Node 22.13 or later within Node 22, or Node 24
-or later. Install the locked dependencies with `npm ci`.
-Build from a clean output directory so old development files cannot enter the package:
+or later. Install the locked dependencies with `npm ci`. Then:
 
 ```sh
-rm -rf dist/chrome
-npm run build:chrome
-mkdir -p dist/packages
-(cd dist/chrome && zip -X -r ../packages/offgrid-ai-0.0.1-chrome.zip .)
-shasum -a 256 dist/packages/offgrid-ai-0.0.1-chrome.zip
+npm run package          # clean dist/, build both targets, zip both
+npm run package:chrome   # Chrome only
 ```
 
-The ZIP must contain `manifest.json` at its root. Do not include dependencies, source maps,
-test files or browser profile data. The manifest takes its version and description from
-`package.json`. Set a new version there and in the lockfile before any subsequent release.
+The packages land in `dist/packages/offgrid-ai-<version>-<target>.zip`, with the SHA-256
+printed next to each. `scripts/package.mjs` puts `manifest.json` at the ZIP root, leaves out
+source maps, and refuses a build whose manifest version differs from `package.json`.
+The manifest takes its version and description from `package.json`. CI raises it on each
+release merge. For a local store upload, raise it first: the store rejects an upload that
+does not raise the version.
 See [Chrome package preparation](https://developer.chrome.com/docs/webstore/prepare).
+
+## Send to the Chrome Web Store
+
+`scripts/publish-chrome.mjs` uses the
+[Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api): it trades a
+refresh token for an access token, uploads the ZIP, waits for processing, then submits it.
+
+| Mode      | Effect                                                              |
+| --------- | ------------------------------------------------------------------- |
+| `upload`  | Upload as a draft. Submit from the developer dashboard.             |
+| `publish` | Upload and submit for review. Goes live when approved. (default)    |
+| `staged`  | Upload and submit. The approved version waits for a manual publish. |
+
+Locally, put the five settings below in `.env.local` (git-ignored), then:
+
+```sh
+npm run release:chrome -- --mode upload
+```
+
+### One-time store setup
+
+1. `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID`: from the Chrome Web Store developer dashboard.
+2. In the Google Cloud project used for the store, enable the Chrome Web Store API and
+   create an OAuth client of type Web application: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`.
+3. In that client, add `http://127.0.0.1:53219/callback` as an authorized redirect URI.
+4. Put the client ID and secret in `.env.local`, then run `npm run release:chrome-token`.
+   Open the link it prints as the store account owner and click Allow. The script trades
+   the code for `CWS_REFRESH_TOKEN` on loopback and writes it into `.env.local`, so the
+   secret never goes into a web page. Use an Internal consent screen, or publish an
+   External one to production, or the token expires in seven days.
+
+### Chrome Web Store from CI
+
+`.github/workflows/release.yml` ships every merge to `main` that changes the extension.
+
+1. `plan`: a merge that touches only `docs/`, `.github/`, `*.md` or `e2e/screenshots/`
+   does not release.
+2. `bump`: raises the patch version. Put a `release:minor` or `release:major` label on
+   the PR for a bigger bump. CI commits `chore(release): vX.Y.Z` to `main` and tags it.
+3. `package`: tests, `npm run package`, the manifest privacy guard.
+4. `github-release`: the GitHub Release with both ZIPs and `SHA256SUMS.txt`.
+5. `chrome-web-store`: uploads and submits for review. When a version is already in
+   review or staged, it skips. The store takes one submission at a time. The next merge
+   submits after that review ends.
+
+Run it by hand from the Actions tab to package `main` without a bump and pick a store
+action: `none`, `upload` (draft), `publish` or `staged`.
+
+Add the five `CWS_*` values as repository secrets. From a filled `.env.local`:
+
+```sh
+gh secret set -f .env.local --repo off-grid-ai/browser-extension
+```
+
+The store job runs in the `chrome-web-store` environment, and it reads repository secrets
+there too. On a paid GitHub plan, add a required reviewer to that environment to approve
+each submission by hand.
 
 ## Desktop requirements
 

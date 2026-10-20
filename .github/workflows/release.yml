@@ -1,0 +1,198 @@
+# Release: every merge to main that changes the extension ships it.
+#
+# On push to main:
+# 1. plan     - skip when the merge touches only docs, CI, markdown or screenshots.
+# 2. bump     - raise the version (patch; minor or major with a release:minor or
+#               release:major label on the merged PR), commit "chore(release): vX.Y.Z"
+#               to main, and tag it. A push made with GITHUB_TOKEN does not start
+#               workflows, so the bump commit cannot loop.
+# 3. package  - test, build both targets, zip, run the manifest privacy guard.
+# 4. github-release - GitHub Release with both ZIPs and SHA256SUMS.txt.
+# 5. chrome-web-store - upload and submit for review. When a submission is already in
+#               review, skip: the store takes one at a time, and the next merge submits.
+#
+# Run by hand (Actions > Release > Run workflow): package the current main with no bump,
+# then do the chosen store action. No GitHub Release on a manual run.
+#
+# The store job runs in the `chrome-web-store` environment, which holds the CWS_* secrets.
+# Add a required reviewer there to approve each submission by hand.
+# Setup: docs/RELEASE.md "Chrome Web Store from CI".
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      chrome_store:
+        description: 'Chrome Web Store: none, upload (draft), publish (submit for review), staged'
+        type: choice
+        options: [none, upload, publish, staged]
+        default: none
+
+permissions:
+  contents: read
+
+# Merges queue up; each one bumps on top of the one before.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      bump: ${{ steps.plan.outputs.bump }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Labels of the merged PR
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '[.[0].labels[]?.name]' 2>/dev/null || echo '[]')"
+          echo "json=${labels:-[]}" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_LABELS: ${{ steps.labels.outputs.json }}
+        run: node scripts/release-plan.mjs
+
+  bump:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      # Latest main, not the pushed sha: an earlier queued run may have bumped already.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - id: bump
+        env:
+          BUMP: ${{ needs.plan.outputs.bump }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          version="$(npm version "$BUMP" --no-git-tag-version)"
+          git commit -am "chore(release): $version"
+          git tag "$version"
+          git push origin HEAD:main "$version"
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: [plan, bump]
+    # Runs after a bump, or alone on a manual run.
+    if: always() && (needs.bump.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
+      # package installed from git. Without read access npm ci fails, so say so plainly first.
+      - name: Let npm read the private UI package
+        shell: bash
+        env:
+          UI_TOKEN: ${{ secrets.OPERATOR_UI_TOKEN || secrets.CI_CROSS_REPO_TOKEN }}
+        run: |
+          # A pasted secret can carry a newline or spaces, which break token authentication.
+          UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
+          if [ -n "$UI_TOKEN" ]; then
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/".insteadOf "ssh://git@github.com/wednesday-solutions/"
+            # actions/checkout saves this repo's login as a header for all of github.com, which would
+            # override the token above; clear it for wednesday-solutions only.
+            git config --local http.https://github.com/wednesday-solutions/.extraheader ""
+          fi
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/component-library-animations.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read wednesday-solutions/component-library-animations. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      # Cleans dist/, builds both targets (typecheck included), zips them. After a bump the
+      # tag must equal package.json "version" or this step fails before anything is zipped.
+      - name: Build and package
+        env:
+          RELEASE_TAG: ${{ needs.bump.outputs.tag }}
+        run: npm run package
+      - name: Manifest privacy guard
+        run: node scripts/verify-manifest-permissions.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-packages
+          path: dist/packages/*.zip
+          if-no-files-found: error
+
+  github-release:
+    needs: [bump, package]
+    if: always() && needs.package.result == 'success' && needs.bump.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: packages
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bump.outputs.tag }}
+        run: |
+          (cd packages && sha256sum *.zip > SHA256SUMS.txt)
+          gh release create "$TAG" packages/* \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+
+  chrome-web-store:
+    needs: [bump, package]
+    if: >-
+      always() && needs.package.result == 'success' &&
+      (needs.bump.outputs.tag != '' || (inputs.chrome_store != '' && inputs.chrome_store != 'none'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: chrome-web-store
+    steps:
+      # Only the publish scripts are needed; they use Node built-ins, so no npm ci here.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: dist/packages
+      - name: Submit to the Chrome Web Store
+        env:
+          MODE: ${{ inputs.chrome_store || 'publish' }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node scripts/publish-chrome.mjs --mode "$MODE" --skip-if-pending
