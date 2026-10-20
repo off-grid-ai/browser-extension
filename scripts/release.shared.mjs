@@ -27,6 +27,11 @@ export function changesExtension(paths) {
   return paths.some((path) => path && !NON_RELEASE_PATHS.some((pattern) => pattern.test(path)))
 }
 
+// Only a full or short hex commit id reaches git, never an option such as --output=.
+export function isCommitSha(value) {
+  return typeof value === 'string' && /^[0-9a-f]{7,40}$/.test(value)
+}
+
 // A merged PR picks its bump with a release:minor or release:major label. Default: patch.
 export function bumpType(labels) {
   if (labels.includes('release:major')) {

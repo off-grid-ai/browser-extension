@@ -7,13 +7,13 @@
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { bumpType, changesExtension } from './release.shared.mjs'
+import { bumpType, changesExtension, isCommitSha } from './release.shared.mjs'
 
-const { BASE_SHA = '', HEAD_SHA = 'HEAD', PR_LABELS = '[]', GITHUB_OUTPUT } = process.env
+const { BASE_SHA = '', HEAD_SHA = '', PR_LABELS = '[]', GITHUB_OUTPUT } = process.env
 
 function changedPaths() {
-  // A new branch or a force push has no usable base: treat it as a change.
-  if (!BASE_SHA || /^0+$/.test(BASE_SHA)) {
+  // A new branch, a force push or a malformed id has no usable range: treat it as a change.
+  if (!isCommitSha(BASE_SHA) || !isCommitSha(HEAD_SHA) || /^0+$/.test(BASE_SHA)) {
     return null
   }
   return execFileSync('git', ['diff', '--name-only', BASE_SHA, HEAD_SHA], { encoding: 'utf8' })

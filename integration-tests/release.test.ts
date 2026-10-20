@@ -10,6 +10,7 @@ import {
   bumpType,
   changesExtension,
   CHROME_STORE_SETTINGS,
+  isCommitSha,
   missingStoreSettings,
   packageFileName,
   packageTarget,
@@ -87,6 +88,15 @@ describe('release on merge', () => {
       ])
     ).toBe(false)
     expect(changesExtension([])).toBe(false)
+  })
+
+  it('accepts only hex commit ids as the diff range', () => {
+    expect(isCommitSha('f0ca135')).toBe(true)
+    expect(isCommitSha('c778c149fce0e1701c265290c7dda479e341e294')).toBe(true)
+    expect(isCommitSha('--output=/tmp/x')).toBe(false)
+    expect(isCommitSha('HEAD')).toBe(false)
+    expect(isCommitSha('abc')).toBe(false)
+    expect(isCommitSha(undefined)).toBe(false)
   })
 
   it('bumps patch by default, minor or major by PR label', () => {

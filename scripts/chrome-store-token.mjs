@@ -52,8 +52,8 @@ async function handleCallback(url, res) {
   }
   const code = url.searchParams.get('code')
   if (!code) {
-    reply(res, 400, `Google returned: ${url.searchParams.get('error') ?? 'no code'}`)
-    fail(`Consent was not given: ${url.searchParams.get('error') ?? 'no code'}`)
+    reply(res, 400, 'Consent was not given. See the terminal.')
+    fail('Consent was not given. Run it again and click Allow.')
   }
   const refreshToken = await exchangeCode({
     settings: { clientId, clientSecret },
