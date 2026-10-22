@@ -31,13 +31,13 @@ jobs:
           # A pasted secret can carry a newline or spaces, which break token authentication.
           UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
           if [ -n "$UI_TOKEN" ]; then
-            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/".insteadOf "ssh://git@github.com/wednesday-solutions/"
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library".insteadOf "ssh://git@github.com/off-grid-ai/ui-library"
             # actions/checkout saves this repo's login as a header for all of github.com, which would
-            # override the token above; clear it for wednesday-solutions only.
-            git config --local http.https://github.com/wednesday-solutions/.extraheader ""
+            # override the token above; clear it for the library only.
+            git config --local http.https://github.com/off-grid-ai/ui-library.git.extraheader ""
           fi
-          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/component-library-animations.git" HEAD >/dev/null 2>&1; then
-            echo "::error::CI cannot read wednesday-solutions/component-library-animations. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
       - run: npm ci
@@ -92,13 +92,13 @@ jobs:
           # A pasted secret can carry a newline or spaces, which break token authentication.
           UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
           if [ -n "$UI_TOKEN" ]; then
-            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/".insteadOf "ssh://git@github.com/wednesday-solutions/"
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library".insteadOf "ssh://git@github.com/off-grid-ai/ui-library"
             # actions/checkout saves this repo's login as a header for all of github.com, which would
-            # override the token above; clear it for wednesday-solutions only.
-            git config --local http.https://github.com/wednesday-solutions/.extraheader ""
+            # override the token above; clear it for the library only.
+            git config --local http.https://github.com/off-grid-ai/ui-library.git.extraheader ""
           fi
-          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/component-library-animations.git" HEAD >/dev/null 2>&1; then
-            echo "::error::CI cannot read wednesday-solutions/component-library-animations. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
       - run: npm ci
@@ -142,13 +142,13 @@ jobs:
           # A pasted secret can carry a newline or spaces, which break token authentication.
           UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
           if [ -n "$UI_TOKEN" ]; then
-            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/".insteadOf "ssh://git@github.com/wednesday-solutions/"
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library".insteadOf "ssh://git@github.com/off-grid-ai/ui-library"
             # actions/checkout saves this repo's login as a header for all of github.com, which would
-            # override the token above; clear it for wednesday-solutions only.
-            git config --local http.https://github.com/wednesday-solutions/.extraheader ""
+            # override the token above; clear it for the library only.
+            git config --local http.https://github.com/off-grid-ai/ui-library.git.extraheader ""
           fi
-          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/wednesday-solutions/component-library-animations.git" HEAD >/dev/null 2>&1; then
-            echo "::error::CI cannot read wednesday-solutions/component-library-animations. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
       - run: npm ci
