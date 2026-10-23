@@ -1,7 +1,7 @@
 {
   "name": "offgrid-browser-extension",
   "productName": "Off Grid AI",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Chat, use browser tools, and fill saved logins through Off Grid AI Desktop. Connect to a local or private-network desktop.",
   "license": "AGPL-3.0-only",
