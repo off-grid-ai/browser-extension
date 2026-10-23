@@ -44,7 +44,7 @@ export default defineConfig({
       // aren't what the gate measures.
       include: ['src/**/*.ts'],
       // text-summary is the console line, json-summary powers the README badges.
-      reporter: ['text-summary', 'json-summary', 'json'],
+      reporter: ['text', 'text-summary', 'json-summary', 'json'],
       // Excludes: extension-API / DOM-mount shells that CANNOT be covered in-process.
       // Each is deliberately kept dumb (wire only, no branching logic) and is covered by
       // the Playwright e2e instead. If one of these grows a decision, that decision moves
