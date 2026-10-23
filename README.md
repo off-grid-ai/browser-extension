@@ -162,7 +162,7 @@ to stop work. If Desktop is unavailable, the extension reports the connection fa
 inference runs on this computer. With a LAN or Tailscale desktop, page context travels to
 that computer. A remote model configured in Desktop can send prompts and context to its
 model server. The extension has no telemetry or analytics and requires no separate extension
-account.
+account. Requests it sends to Desktop follow Desktop's own opt-in analytics setting.
 
 Browser permissions have specific uses:
 
