@@ -296,10 +296,10 @@ describe('parseResponse', () => {
   it('skips a kind a newer desktop added and keeps the rows it knows', () => {
     const login = { uuid: 'l', title: 'Shop', username: 'sam', kind: 'login' }
     const login2 = { uuid: 'l', kind: 'login', title: 'Shop', subtitle: 'sam', favorite: false }
-    const newer = { uuid: 'a', title: 'GitHub', username: 'sam', kind: 'authenticator' }
+    const newer = { uuid: 'a', title: 'GitHub', username: 'sam', kind: 'passkey' }
     const newer2 = {
       uuid: 'a',
-      kind: 'authenticator',
+      kind: 'passkey',
       title: 'GitHub',
       subtitle: '',
       favorite: false
