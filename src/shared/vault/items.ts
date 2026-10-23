@@ -48,6 +48,18 @@ export function parseKind(v: unknown): EntryKind | null {
   return ENTRY_KINDS.find((k) => k === v) ?? null
 }
 
+/**
+ * Validate a list of entries, skipping rows whose kind is a string this version does not know.
+ * A newer desktop can add a kind; the rows we know still show. Any other bad row fails the list.
+ */
+export function knownKindsOf<T>(v: unknown, item: (x: unknown) => T | null): T[] | null {
+  const newerKind = (x: unknown): boolean => {
+    const kind = asObject(x)?.kind
+    return typeof kind === 'string' && parseKind(kind) === null
+  }
+  return arrayOf(Array.isArray(v) ? v.filter((x) => !newerKind(x)) : v, item)
+}
+
 interface Base {
   readonly title: string
   readonly folder?: string

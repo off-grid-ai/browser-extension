@@ -6,7 +6,7 @@ import { parseGeneratorSpec } from './generator-spec'
 // and docs/VAULT_AUTOFILL.md §4 for the rules (match never returns secrets, reveal carries
 // the origin and the desktop re-checks it).
 
-import { parseItem, parseKind, parseMatchEntry, parseSummary } from './items'
+import { knownKindsOf, parseItem, parseKind, parseMatchEntry, parseSummary } from './items'
 import {
   VAULT_PROTOCOL_VERSION,
   type ImportSkipReason,
@@ -240,12 +240,12 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
     return state === undefined ? null : { id, type: 'status', state }
   },
   matches: (o, id) => {
-    const entries = arrayOf(o.entries, parseMatchEntry)
+    const entries = knownKindsOf(o.entries, parseMatchEntry)
     return entries === null ? null : { id, type: 'matches', entries }
   },
   credential: parseCredential,
   items: (o, id) => {
-    const entries = arrayOf(o.entries, parseSummary)
+    const entries = knownKindsOf(o.entries, parseSummary)
     return entries === null ? null : { id, type: 'items', entries }
   },
   item: (o, id) => {
