@@ -278,9 +278,9 @@ function ItemBody(props: {
           />
         )
       )}
-      {!props.editing && props.item.kind === 'login' && props.item.totpSecret && (
-        <TotpCode secret={props.item.totpSecret} />
-      )}
+      {!props.editing &&
+        (props.item.kind === 'login' || props.item.kind === 'authenticator') &&
+        props.item.totpSecret && <TotpCode secret={props.item.totpSecret} />}
       {props.editing && (
         <div className="mt-3 flex items-center gap-2">
           <motion.button type="button" whileTap={TAP} onClick={props.onSave} className={PRIMARY}>

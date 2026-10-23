@@ -65,6 +65,29 @@ describe('parseInlineRequest: the suggested password and its save offer', () => 
     ).toEqual({ type: 'inline.offerSave', username: 'sam', password: 'pw' })
   })
 
+  it('carries the username and password the user edited in the offer', () => {
+    expect(
+      parseInlineRequest(
+        envelope({
+          type: 'inline.save',
+          isTrusted: true,
+          username: 'sam@x.test',
+          password: 'New-pass'
+        })
+      )
+    ).toEqual({
+      type: 'inline.save',
+      isTrusted: true,
+      username: 'sam@x.test',
+      password: 'New-pass'
+    })
+    for (const edit of [{ password: '' }, { password: 'x'.repeat(1025) }, { username: 7 }]) {
+      expect(
+        parseInlineRequest(envelope({ type: 'inline.save', isTrusted: true, ...edit }))
+      ).toBeNull()
+    }
+  })
+
   it('refuses a save offer with no password, a bad shape or an oversized field', () => {
     for (const payload of [
       { type: 'inline.offerSave', username: 'sam', password: '' },

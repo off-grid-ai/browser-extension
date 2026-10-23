@@ -8,6 +8,7 @@ import type { Notice, Rect } from '@shared/inline/view-model'
 import { headingFor, SUGGEST_COPY } from '@shared/inline/view-model'
 import {
   offerBody,
+  type OfferChoices,
   SUGGEST_CSS,
   suggestBody,
   type SuggestAction,
@@ -95,7 +96,7 @@ export interface InlineView {
   /** Move keyboard focus into the open menu (ArrowDown from the field). */
   focusFirst(): void
   /** The save offer card at the top right; `choices` null shows a plain line. */
-  showOffer(text: string, choices: { onSave(e: MouseEvent): void; onDismiss(): void } | null): void
+  showOffer(text: string, choices: OfferChoices | null): void
   hideOffer(): void
   /** True when an event happened inside our UI (the page sees only the host element). */
   owns(target: EventTarget | null): boolean
@@ -108,7 +109,7 @@ const place = (node: HTMLElement, r: Rect) => {
   node.style.height = `${Math.round(r.height)}px`
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
+export function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') {
   const node = document.createElement(tag)
   node.className = cls
   node.textContent = text
@@ -118,7 +119,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text =
 /** What each of our buttons does, so a press caught at the window can run it (see guard). */
 const ACTIONS = new WeakMap<Element, (e: MouseEvent) => void>()
 
-function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
+export function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
   ACTIONS.set(el, act)
   el.addEventListener('mousedown', (e) => e.preventDefault())
   el.addEventListener('click', act)

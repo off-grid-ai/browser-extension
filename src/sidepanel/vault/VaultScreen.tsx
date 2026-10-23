@@ -27,7 +27,8 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'login', label: 'Passwords' },
   { id: 'note', label: 'Notes' },
   { id: 'card', label: 'Cards' },
-  { id: 'identity', label: 'Addresses' }
+  { id: 'identity', label: 'Addresses' },
+  { id: 'authenticator', label: 'Authenticator' }
 ]
 
 type Sub =

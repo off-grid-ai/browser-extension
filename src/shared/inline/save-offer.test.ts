@@ -58,12 +58,20 @@ describe('offerFor', () => {
 })
 
 describe('SaveOffers', () => {
-  it('tells the page the site and username, never the password', () => {
+  it('shows the site, username and password so the user can check them before saving', () => {
     const offers = new SaveOffers()
     offers.hold(1, login())
-    const offer = offers.peek(1, SITE, 2000)
-    expect(offer).toEqual({ site: 'shop.test', username: 'sam@offgrid.test' })
-    expect(JSON.stringify(offer)).not.toContain('Gen3rated')
+    expect(offers.peek(1, SITE, 2000)).toEqual({
+      site: 'shop.test',
+      username: 'sam@offgrid.test',
+      password: 'Gen3rated!pass'
+    })
+  })
+
+  it('shows the offer only on the site the login was submitted to', () => {
+    const offers = new SaveOffers()
+    offers.hold(1, login())
+    expect(offers.peek(1, 'https://other.test', 2000)).toBeNull()
   })
 
   it('tells the page when the offer updates a saved password', () => {

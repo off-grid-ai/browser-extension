@@ -90,8 +90,14 @@ export const SUGGEST_COPY = {
 
 export const SAVE_COPY = {
   save: 'Save',
+  update: 'Update',
   notNow: 'Not now',
-  saved: 'Saved to your Off Grid AI vault.'
+  saved: 'Saved to your Off Grid AI vault.',
+  username: 'Username',
+  password: 'Password',
+  show: 'Show',
+  hide: 'Hide',
+  emptyPassword: 'Enter the password to save.'
 } as const
 
 /** The save offer's question. */

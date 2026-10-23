@@ -19,7 +19,7 @@ export const VAULT_PROTOCOL_VERSION = 1
 /** Native messaging host name. Must match the host manifest the desktop installs. */
 export const NATIVE_HOST_NAME = 'co.getoffgridai.proxy'
 
-export const ENTRY_KINDS = ['login', 'note', 'card', 'identity'] as const
+export const ENTRY_KINDS = ['login', 'note', 'card', 'identity', 'authenticator'] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
 interface ItemBase {
@@ -74,7 +74,20 @@ export interface IdentityItem extends ItemBase {
   readonly company?: string
 }
 
-export type VaultItem = LoginItem | NoteItem | CardItem | IdentityItem
+/** A standalone one-time-code account, like an entry in Google Authenticator. */
+export interface AuthenticatorItem extends ItemBase {
+  readonly kind: 'authenticator'
+  /** The service the code is for, e.g. "GitHub". */
+  readonly issuer: string
+  /** The account name the service shows, e.g. an email address. */
+  readonly account: string
+  /** Base32 TOTP secret or otpauth:// URI. */
+  readonly totpSecret: string
+  /** Sites whose one-time-code fields this account fills. */
+  readonly urls: readonly string[]
+}
+
+export type VaultItem = LoginItem | NoteItem | CardItem | IdentityItem | AuthenticatorItem
 
 /** A list row. Carries NO secret: `subtitle` is a username, masked card, or email. */
 export interface ItemSummary {
