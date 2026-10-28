@@ -12,6 +12,7 @@ import { launch, openPanel, pairPanel } from './fixtures/extension'
 // gateway speaking the real protocol.
 
 const SHOP = 'http://127.0.0.1:7878/pages/shop.html'
+const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 
 async function pairWithTasks(panel: Page): Promise<void> {
   await pairPanel(panel)
@@ -275,6 +276,89 @@ test.describe('web tasks in this browser', () => {
 
     await desk.request('cdp.detach', { tabId: tab.tabId })
     await expect(cdp('Runtime.evaluate', { expression: '1' })).rejects.toThrow('not attached')
+  })
+
+  test("a task works in a background tab: the person's tab stays in front and clicks stay quick", async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true, realBackground: true }))
+    gateway!.desktop.features = PRO
+    const panel = await openPanel(context)
+    await pairWithTasks(panel)
+    const id = new URL(panel.url()).host
+    const worker = context.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`))!
+    const inFront = () =>
+      worker.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+        return tab?.url ?? ''
+      })
+
+    // The person is working in their own tab, typing.
+    const mine = await context.newPage()
+    await mine.goto(LOGIN)
+    await mine.bringToFront()
+    const typing = mine.getByLabel('Username')
+    await typing.click()
+    expect(await inFront()).toBe(LOGIN)
+
+    const desk = await gateway!.desktop.browser()
+    const tab = (await desk.request('tab.create', { url: SHOP })) as { tabId: number }
+    const cdp = (method: string, params: Record<string, unknown> = {}) =>
+      desk.request('cdp.send', { tabId: tab.tabId, method, params })
+    const value = async (expression: string): Promise<unknown> =>
+      (
+        (await cdp('Runtime.evaluate', {
+          expression,
+          returnByValue: true,
+          awaitPromise: true
+        })) as {
+          result: { value: unknown }
+        }
+      ).result.value
+    await desk.request('cdp.attach', { tabId: tab.tabId })
+    await expect.poll(() => value('document.readyState')).toBe('complete')
+
+    const timings: Record<string, number> = {}
+    /** A real click on the page's submit button, timed from the first event to the last. */
+    const click = async (name: string): Promise<void> => {
+      const box = (await value(
+        `(() => { const b = document.querySelector('button'); b.addEventListener('click',
+          (e) => { e.preventDefault(); window.__clicked = (window.__clicked || 0) + 1 });
+          const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`
+      )) as { x: number; y: number }
+      const started = Date.now()
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await cdp('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 })
+      }
+      timings[name] = Date.now() - started
+      expect(await value('window.__clicked')).toBe(1)
+    }
+    /** What the task's page believes: shown, focused, and drawing frames. */
+    const pageState = () =>
+      value(`new Promise((done) => requestAnimationFrame(() => done({
+        visibility: document.visibilityState, focused: document.hasFocus() })))`)
+
+    // While the person keeps typing in their own tab.
+    const typed = typing.pressSequentially('sam@offgrid.test', { delay: 40 })
+    expect(await pageState()).toEqual({ visibility: 'visible', focused: true })
+    await click('click on the first site')
+    // Across sites: 127.0.0.1 to localhost starts a new renderer.
+    await cdp('Page.navigate', { url: 'http://localhost:7878/pages/login.html' })
+    await expect
+      .poll(() => value('location.host + document.readyState'))
+      .toBe('localhost:7878complete')
+    expect(await pageState()).toEqual({ visibility: 'visible', focused: true })
+    await click('click after a cross-site navigation')
+    // A Desktop that asks for the tab in front is answered without it.
+    await cdp('Page.bringToFront')
+    await typed
+    await expect(typing).toHaveValue('sam@offgrid.test')
+    expect(await inFront()).toBe(LOGIN)
+    const shot = (await cdp('Page.captureScreenshot', { format: 'png' })) as { data: string }
+    expect(Buffer.from(shot.data, 'base64').subarray(1, 4).toString()).toBe('PNG')
+
+    console.warn(`[background task] ${JSON.stringify(timings)}`)
+    for (const ms of Object.values(timings)) {
+      expect(ms).toBeLessThan(1500)
+    }
   })
 
   test("the desktop can never reach the user's other tabs", async () => {

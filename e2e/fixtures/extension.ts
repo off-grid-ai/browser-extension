@@ -36,6 +36,11 @@ export async function launch(
     grantAllSites?: boolean
     /** A profile kept between runs (pairing included). Empty: a throwaway profile. */
     profileDir?: string
+    /**
+     * Background tabs throttled as in a person's browser. Playwright turns that off by default,
+     * which would hide how a task tab in the background behaves.
+     */
+    realBackground?: boolean
   } = {}
 ): Promise<{ context: BrowserContext; gateway: StubGateway | null }> {
   const gateway = scenario ? await startStubGateway(scenario) : null
@@ -43,6 +48,17 @@ export async function launch(
   const context = await chromium.launchPersistentContext(opts.profileDir ?? '', {
     // Full Chromium, not chrome-headless-shell, which does not support MV3 extensions.
     channel: 'chromium',
+    // Opt-in headed run, for behaviour that differs with a real window (background tabs).
+    headless: process.env.OFFGRID_E2E_HEADED !== '1',
+    ...(opts.realBackground
+      ? {
+          ignoreDefaultArgs: [
+            '--disable-background-timer-throttling',
+            '--disable-backgrounding-occluded-windows',
+            '--disable-renderer-backgrounding'
+          ]
+        }
+      : {}),
     // Dark, Off Grid's primary theme; the theme spec flips it to check light and system.
     colorScheme: 'dark',
     // Opt-in evidence for synthetic UI runs; no user browsing is recorded.

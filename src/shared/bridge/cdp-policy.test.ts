@@ -60,3 +60,16 @@ describe('CDP policy', () => {
     expect(() => assertCdpAllowed('Page.navigate', { url })).not.toThrow()
   })
 })
+
+describe('answeredHere', () => {
+  it('answers Page.bringToFront without Chrome, and sends everything else on', async () => {
+    const { answeredHere, CDP_ALLOWED_METHODS } = await import('./cdp-policy')
+    expect(answeredHere('Page.bringToFront')).toEqual({})
+    // Still allowed, so a Desktop that asks gets an answer rather than a refusal.
+    expect(CDP_ALLOWED_METHODS).toContain('Page.bringToFront')
+    expect(CDP_ALLOWED_METHODS).toContain('Emulation.setFocusEmulationEnabled')
+    for (const method of ['Page.captureScreenshot', 'Input.dispatchMouseEvent', 'toString']) {
+      expect(answeredHere(method)).toBeNull()
+    }
+  })
+})

@@ -70,6 +70,18 @@ export const CDP_ALLOWED_METHODS = [
 
 const allowedMethods: ReadonlySet<string> = new Set(CDP_ALLOWED_METHODS)
 
+/**
+ * Allowed, but answered by the extension instead of Chrome. Page.bringToFront would make the
+ * task tab the one the person is looking at; the task works in the background under focus
+ * emulation instead (debugger-tabs.ts), and only the person's Take Over brings it forward.
+ */
+const ANSWERED_HERE: Readonly<Record<string, object>> = { 'Page.bringToFront': {} }
+
+/** The answer for a command that must not reach Chrome, or null to send it on. */
+export function answeredHere(method: string): object | null {
+  return Object.hasOwn(ANSWERED_HERE, method) ? (ANSWERED_HERE[method] ?? null) : null
+}
+
 // The existing web-pages-only rule, shared by tab, page-tool and CDP navigation.
 const HTTP_URL = /^https?:\/\//
 

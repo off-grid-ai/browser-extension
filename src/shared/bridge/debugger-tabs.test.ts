@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SocketEvent } from './socket'
 import {
   createDebuggerTabs,
@@ -6,11 +6,15 @@ import {
   type DebuggerApi,
   type DebuggerTarget,
   FOREIGN_FRAME_REFUSAL,
-  ATTACH_TRIES
+  ATTACH_TRIES,
+  FRAME_QUALITY,
+  QUICK_COMMAND_MS
 } from './debugger-tabs'
 
 // chrome.debugger is the boundary replaced: a fake that records calls and can fire events.
-function fakeDebugger() {
+function fakeDebugger(
+  answer: (method: string) => Promise<unknown> = async () => ({ result: { value: 2 } })
+) {
   const calls: Array<[string, DebuggerTarget, ...unknown[]]> = []
   let onEvent: (source: DebuggerTarget, method: string, params?: object) => void = () => {}
   let onDetach: (source: DebuggerTarget, reason: string) => void = () => {}
@@ -19,7 +23,7 @@ function fakeDebugger() {
     detach: async (target) => void calls.push(['detach', target]),
     sendCommand: async (target, method, params) => {
       calls.push(['send', target, method, params])
-      return { result: { value: 2 } }
+      return answer(method)
     },
     onEvent: { addListener: (l) => void (onEvent = l) },
     onDetach: { addListener: (l) => void (onDetach = l) }
@@ -47,6 +51,8 @@ describe('debugger tabs', () => {
     await tabs.detach(7)
     expect(chrome.calls).toEqual([
       ['attach', { tabId: 7 }, DEBUGGER_PROTOCOL],
+      ['send', { tabId: 7 }, 'Emulation.setFocusEmulationEnabled', { enabled: false }],
+      ['send', { tabId: 7 }, 'Emulation.setFocusEmulationEnabled', { enabled: true }],
       ['send', { tabId: 7 }, 'Runtime.evaluate', { expression: '1 + 1' }],
       ['send', { tabId: 7, sessionId: 'frame-1' }, 'Page.enable', {}],
       ['detach', { tabId: 7 }]
@@ -231,5 +237,98 @@ describe('debugger tabs', () => {
     await expect(tabs.send(7, { method: 'Runtime.evaluate', params: {} })).rejects.toThrow(
       'not attached'
     )
+  })
+})
+
+describe('a task tab in the background', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const focusCalls = (calls: Array<[string, DebuggerTarget, ...unknown[]]>) =>
+    calls.filter((c) => c[2] === 'Emulation.setFocusEmulationEnabled').map((c) => c[3])
+
+  it('treats the tab as focused once attached, off then on so Chrome applies it', async () => {
+    const chrome = fakeDebugger()
+    await createDebuggerTabs(chrome.api, () => {}).attach(7)
+    expect(focusCalls(chrome.calls)).toEqual([{ enabled: false }, { enabled: true }])
+  })
+
+  it("applies it again when the tab's own page navigates, not for a frame or child session", async () => {
+    const chrome = fakeDebugger()
+    const events: SocketEvent[] = []
+    await createDebuggerTabs(chrome.api, (e) => events.push(e)).attach(7)
+    chrome.calls.length = 0
+    chrome.fire({ tabId: 7 }, 'Page.frameNavigated', { frame: { id: 'f1', parentId: 'top' } })
+    chrome.fire({ tabId: 7, sessionId: 's1' }, 'Page.frameNavigated', { frame: { id: 's' } })
+    await Promise.resolve()
+    expect(focusCalls(chrome.calls)).toEqual([])
+    chrome.fire({ tabId: 7 }, 'Page.frameNavigated', { frame: { id: 'top' } })
+    await vi.waitFor(() =>
+      expect(focusCalls(chrome.calls)).toEqual([{ enabled: false }, { enabled: true }])
+    )
+    // Desktop still gets every event.
+    expect(events).toHaveLength(3)
+  })
+
+  it('does not hang when a dialog on the page holds focus emulation', async () => {
+    vi.useFakeTimers()
+    const chrome = fakeDebugger((method) =>
+      method === 'Emulation.setFocusEmulationEnabled' ? new Promise(() => {}) : Promise.resolve({})
+    )
+    const tabs = createDebuggerTabs(chrome.api, () => {})
+    const attached = tabs.attach(7)
+    await vi.advanceTimersByTimeAsync(QUICK_COMMAND_MS)
+    await expect(attached).resolves.toBeUndefined()
+    // Attached all the same: the next command goes through.
+    await expect(tabs.send(7, { method: 'Runtime.evaluate', params: {} })).resolves.toEqual({})
+  })
+
+  it("answers Page.bringToFront itself: the person's tab never changes", async () => {
+    const chrome = fakeDebugger()
+    const tabs = createDebuggerTabs(chrome.api, () => {})
+    await tabs.attach(7)
+    chrome.calls.length = 0
+    expect(await tabs.send(7, { method: 'Page.bringToFront', params: {} })).toEqual({})
+    expect(chrome.calls).toEqual([])
+  })
+
+  it('takes the screen by tab over the debugger, as a JPEG data URL', async () => {
+    const chrome = fakeDebugger(async (method) =>
+      method === 'Page.captureScreenshot' ? { data: 'AAAA' } : {}
+    )
+    const tabs = createDebuggerTabs(chrome.api, () => {})
+    expect(await tabs.capture(7)).toBeNull()
+    await tabs.attach(7)
+    expect(await tabs.capture(7)).toBe('data:image/jpeg;base64,AAAA')
+    expect(chrome.calls.at(-1)).toEqual([
+      'send',
+      { tabId: 7 },
+      'Page.captureScreenshot',
+      { format: 'jpeg', quality: FRAME_QUALITY }
+    ])
+  })
+
+  it('has no screen when Chrome gives none, refuses, or takes too long', async () => {
+    for (const answer of [
+      async () => ({}),
+      async () => ({ data: '' }),
+      async () => {
+        throw new Error('Unable to capture screenshot')
+      }
+    ]) {
+      const tabs = createDebuggerTabs(fakeDebugger(answer).api, () => {})
+      await tabs.attach(7)
+      expect(await tabs.capture(7)).toBeNull()
+    }
+    vi.useFakeTimers()
+    const stuck = fakeDebugger((method) =>
+      method === 'Page.captureScreenshot' ? new Promise(() => {}) : Promise.resolve({})
+    )
+    const tabs = createDebuggerTabs(stuck.api, () => {})
+    await tabs.attach(7)
+    const shot = tabs.capture(7)
+    await vi.advanceTimersByTimeAsync(QUICK_COMMAND_MS)
+    await expect(shot).resolves.toBeNull()
   })
 })

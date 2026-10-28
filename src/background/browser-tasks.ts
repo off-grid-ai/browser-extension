@@ -35,6 +35,7 @@ import { actInTab, SETTLE_MS, waitForLoad } from './tab-access'
 import {
   hideTaskTab,
   afterDebuggerCommand,
+  captureInBackground,
   captureTaskFrame,
   clearForeignFrames,
   foreignFramesIn
@@ -111,15 +112,19 @@ const debuggerTabs = debuggerApi
     })
   : null
 
+if (debuggerTabs) {
+  captureInBackground((tabId) => debuggerTabs.capture(tabId))
+}
+
 const noDebugger = (): Promise<never> => Promise.reject(new Error('cdp_unavailable'))
 
 const DRIVER: TabDriver = {
   cdp: debuggerTabs !== null,
   page: pageTool,
   async create(url, label) {
-    // In front: a tab in the background draws no frames, and the debugger's click then waits
-    // forever for the element to be stable (found live: every click timed out at 45s).
-    const tab = await browser.tabs.create({ url, active: true })
+    // In the background: the person keeps working in their own tab. The debugger's focus
+    // emulation keeps this one drawing and taking input (debugger-tabs.ts).
+    const tab = await browser.tabs.create({ url, active: false })
     if (tab.id !== undefined) {
       await registerCreatedTaskTab(tab.id, label)
     }
@@ -129,8 +134,7 @@ const DRIVER: TabDriver = {
   async adopt(tabId, url) {
     const taskTab = tabId
     await registerTaskTab(taskTab, tabId, 'adopted')
-    // Debugger input to a background tab never settles (see create), so bring it to the front.
-    await browser.tabs.update(taskTab, { active: true })
+    // Left where it is: focus emulation drives it in the background too (see create).
     if (url) {
       const loaded = waitForLoad(taskTab, SETTLE_MS)
       await browser.tabs.update(taskTab, { url })

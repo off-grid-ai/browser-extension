@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatTabFor, withTaskTab, withoutTab, shouldGroupTaskTab } from './task-tabs'
+import { chatTabFor, withTaskTab, withoutTab, shouldGroupTaskTab, takeoverTab } from './task-tabs'
 
 describe('task tabs', () => {
   it('shows the chat a task tab belongs to, and any other tab as itself', () => {
@@ -23,4 +23,19 @@ it.each([
   ['child', true]
 ] as const)('groups %s task tabs: %s', (kind, grouped) => {
   expect(shouldGroupTaskTab(kind)).toBe(grouped)
+})
+
+describe('takeoverTab', () => {
+  it("brings forward the newest tab the chat's task opened", () => {
+    const tabs = withTaskTab(withTaskTab(withTaskTab({}, 41, 7), 52, 7), 60, 9)
+    expect(takeoverTab(tabs, 7)).toBe(52)
+    expect(takeoverTab(tabs, 9)).toBe(60)
+  })
+
+  it("is the chat's own tab when the task works there, or nothing is recorded", () => {
+    expect(takeoverTab(withTaskTab({}, 7, 7), 7)).toBe(7)
+    expect(takeoverTab({ '41': 3 }, 7)).toBe(7)
+    expect(takeoverTab(null, 7)).toBe(7)
+    expect(takeoverTab({ x: 7 }, 7)).toBe(7)
+  })
 })
