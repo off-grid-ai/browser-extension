@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { envelope } from '../messaging/contracts'
-import {
-  MAX_CARD_HEIGHT,
-  OFFER_CARD_PATH,
-  parseCardFrameMessage,
-  parseOfferCardRequest
-} from './offer-card'
+import { OFFER_CARD_PATH, parseOfferCardRequest } from './offer-card'
 import { MAX_SECRET_CHARS, SaveOffers, TICKET } from './save-offer'
 
 const TICKET_A = '0f8b6a2e-3c1d-4e5f-9a7b-1c2d3e4f5a6b'
@@ -71,38 +66,6 @@ describe('parseOfferCardRequest', () => {
     expect(parseOfferCardRequest(envelope(null))).toBeNull()
     expect(parseOfferCardRequest(null)).toBeNull()
     expect(parseOfferCardRequest('offerCard.get')).toBeNull()
-  })
-})
-
-describe('parseCardFrameMessage', () => {
-  it('reads the height and close messages, clamping the height', () => {
-    expect(parseCardFrameMessage({ offgridOffer: 'close' })).toEqual({ offgridOffer: 'close' })
-    expect(parseCardFrameMessage({ offgridOffer: 'size', height: 180.2 })).toEqual({
-      offgridOffer: 'size',
-      height: 181
-    })
-    expect(parseCardFrameMessage({ offgridOffer: 'size', height: 1e6 })).toEqual({
-      offgridOffer: 'size',
-      height: MAX_CARD_HEIGHT
-    })
-    expect(parseCardFrameMessage({ offgridOffer: 'size', height: -5 })).toEqual({
-      offgridOffer: 'size',
-      height: 0
-    })
-  })
-
-  it('ignores anything else a page might post', () => {
-    for (const data of [
-      null,
-      'close',
-      {},
-      { offgridOffer: 'size' },
-      { offgridOffer: 'size', height: Number.NaN },
-      { offgridOffer: 'size', height: '100' },
-      { offgridOffer: 'save' }
-    ]) {
-      expect(parseCardFrameMessage(data)).toBeNull()
-    }
   })
 })
 

@@ -3,10 +3,9 @@
 // not fight the host page"). Builds elements only; what to show is decided in
 // shared/inline/view-model.ts and when, in ./inline.ts.
 
-import type { InlineAccount } from '@shared/inline/contracts'
 import type { Notice, Rect } from '@shared/inline/view-model'
-import { headingFor, SUGGEST_COPY } from '@shared/inline/view-model'
-import { parseCardFrameMessage } from '@shared/inline/offer-card'
+import { SUGGEST_COPY } from '@shared/inline/view-model'
+import { parseFrameMessage } from '@shared/inline/frame-message'
 import {
   SUGGEST_CSS,
   suggestBody,
@@ -16,7 +15,8 @@ import {
 
 import { LOGO_PATH, LOGO_TRANSFORM, LOGO_VIEWBOX } from './logo-mark'
 
-const CSS = `
+/** The in-field UI's look. The picker frame (src/picker) draws with it too. */
+export const INLINE_CSS = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
   font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
@@ -34,6 +34,8 @@ const CSS = `
 .close { border: 0; background: none; cursor: pointer; font: inherit; font-size: 15px;
   color: #555; padding: 0 2px; }
 .rows { max-height: 240px; overflow-y: auto; }
+.pickerframe { display: block; width: 100%; height: 0; border: 0; background: transparent;
+  color-scheme: normal; }
 .row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none;
   padding: 9px 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .row:hover, .row:focus-visible { background: #ecfdf5; outline: none; }
@@ -74,7 +76,8 @@ function logoIcon(): SVGSVGElement {
 
 export interface ViewHandlers {
   onIcon(e: MouseEvent): void
-  onPick(account: InlineAccount, e: MouseEvent): void
+  /** The picker frame is done: a login was filled, Esc or its close button. */
+  onPickerClose(refocus: boolean): void
   onUnlock(e: MouseEvent): void
   onClose(): void
   onSuggest(action: SuggestAction, e: MouseEvent): void
@@ -85,14 +88,15 @@ export interface ViewHandlers {
 }
 
 export type ListContent =
-  { readonly accounts: readonly InlineAccount[] } | { readonly suggest: SuggestContent } | Notice
+  /** The saved-logins picker: our extension page in a frame at this URL, with its search box. */
+  { readonly picker: string } | { readonly suggest: SuggestContent } | Notice
 
 export interface InlineView {
   showIcon(at: Rect | null): void
   showList(at: Rect, content: ListContent): void
   hideList(): void
   listOpen(): boolean
-  /** Move keyboard focus into the open menu (ArrowDown from the field). */
+  /** Move keyboard focus into the open menu: the picker's search box, or its first button. */
   focusFirst(): void
   /**
    * The save offer card at the top right: our extension page in a frame at `url`, which
@@ -102,6 +106,8 @@ export interface InlineView {
   hideOffer(): void
   /** True when an event happened inside our UI (the page sees only the host element). */
   owns(target: EventTarget | null): boolean
+  /** True while keyboard focus is inside our UI, the picker frame included. */
+  hasFocus(): boolean
 }
 
 const place = (node: HTMLElement, r: Rect) => {
@@ -161,24 +167,9 @@ export function installPressGuard(): void {
   }
 }
 
-function accountRow(a: InlineAccount, h: ViewHandlers): HTMLButtonElement {
-  const row = make('button', 'row')
-  row.type = 'button'
-  const meta = make('span', 'meta')
-  meta.append(make('span', 'title', a.title), make('span', 'user', a.username || '(no username)'))
-  row.append(make('span', 'badge', (a.title || a.username || '?').charAt(0).toUpperCase()), meta)
-  onPress(row, (e) => h.onPick(a, e))
-  return row
-}
-
-function listBody(content: ListContent, h: ViewHandlers) {
+function listBody(content: Exclude<ListContent, { picker: string }>, h: ViewHandlers) {
   if ('suggest' in content) {
     return suggestBody({ make, onPress, act: (a, e) => h.onSuggest(a, e) }, content.suggest)
-  }
-  if ('accounts' in content) {
-    const rows = make('div', 'rows')
-    rows.append(...content.accounts.map((a) => accountRow(a, h)))
-    return [rows, make('div', 'foot', 'From your Off Grid AI vault')]
   }
   const notice = make('div', 'notice', content.text)
   if (content.action === 'unlock') {
@@ -194,7 +185,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   const host = document.createElement('offgrid-vault')
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(CSS + SUGGEST_CSS)
+  sheet.replaceSync(INLINE_CSS + SUGGEST_CSS)
   root.adoptedStyleSheets = [sheet]
   const layer = make('div', 'layer')
   const icon = make('button', 'icon')
@@ -207,15 +198,34 @@ export function createInlineView(h: ViewHandlers): InlineView {
   list.setAttribute('role', 'listbox')
   const offer = make('iframe', 'offerframe')
   offer.title = 'Off Grid AI vault'
-  // The card posts only its height and when it is done (shared/inline/offer-card.ts). Any
-  // other window, the page included, is ignored.
+  const picker = make('iframe', 'pickerframe')
+  picker.title = 'Saved logins from your Off Grid AI vault'
+  let pickerDrawn = false
+  let focusWhenDrawn = false
+  const closeFrame: Record<'offer' | 'picker', (refocus: boolean) => void> = {
+    offer: () => offer.remove(),
+    picker: (refocus) => h.onPickerClose(refocus)
+  }
+  // Our frames post only their height and when they are done (shared/inline/frame-message.ts).
+  // Any other window, the page included, is ignored.
   window.addEventListener('message', (e) => {
-    const m =
-      e.source !== null && e.source === offer.contentWindow ? parseCardFrameMessage(e.data) : null
-    if (m?.offgridOffer === 'size') {
-      offer.style.height = `${m.height}px`
-    } else if (m?.offgridOffer === 'close') {
-      offer.remove()
+    const frame = [offer, picker].find((f) => e.source !== null && e.source === f.contentWindow)
+    const m = frame ? parseFrameMessage(e.data) : null
+    if (!frame || !m) {
+      return
+    }
+    if (m.offgridFrame === 'size') {
+      frame.style.height = `${m.height}px`
+      // The picker has drawn: focus asked for before it loaded can land now.
+      if (frame === picker) {
+        pickerDrawn = true
+        if (focusWhenDrawn) {
+          focusWhenDrawn = false
+          picker.focus()
+        }
+      }
+    } else {
+      closeFrame[frame === offer ? 'offer' : 'picker'](m.refocus)
     }
   })
   // Replacing the menu's content drops focus from the button pressed; that is not leaving.
@@ -233,6 +243,23 @@ export function createInlineView(h: ViewHandlers): InlineView {
       h.onLeave(to)
     }
   })
+  /** The picker frame in the list box. Following the field moves it; it never reloads then. */
+  const showPicker = (at: Rect, url: string) => {
+    if (!(picker.isConnected && picker.src === url)) {
+      rendering = true
+      picker.style.height = '0px'
+      pickerDrawn = false
+      focusWhenDrawn = false
+      picker.src = url
+      list.removeAttribute('role')
+      list.removeAttribute('aria-label')
+      list.replaceChildren(picker)
+      rendering = false
+    }
+    place(list, { ...at, height: 0 })
+    list.style.height = 'auto'
+    layer.append(list)
+  }
   root.append(layer)
   document.documentElement.append(host)
   guarded = { host, root }
@@ -247,16 +274,14 @@ export function createInlineView(h: ViewHandlers): InlineView {
       layer.append(icon)
     },
     showList(at, content) {
+      if ('picker' in content) {
+        showPicker(at, content.picker)
+        return
+      }
       const head = make('div', 'head')
-      const count = 'accounts' in content ? content.accounts.length : 0
-      const title =
-        'suggest' in content
-          ? SUGGEST_COPY.heading
-          : 'accounts' in content
-            ? headingFor(count)
-            : 'Off Grid AI'
+      const title = 'suggest' in content ? SUGGEST_COPY.heading : 'Off Grid AI'
       head.append(make('span', '', title))
-      list.setAttribute('role', 'suggest' in content ? 'dialog' : 'listbox')
+      list.setAttribute('role', 'dialog')
       list.setAttribute('aria-label', title)
       const focused = (root.activeElement as HTMLElement | null)?.dataset.action
       const close = make('button', 'close', '×')
@@ -275,6 +300,16 @@ export function createInlineView(h: ViewHandlers): InlineView {
       rendering = false
     },
     focusFirst() {
+      if (picker.isConnected) {
+        // The frame puts focus in its search box as it gets focus (src/picker). Before it has
+        // drawn there is no box yet, so focus waits for its first height.
+        if (pickerDrawn) {
+          picker.focus()
+        } else {
+          focusWhenDrawn = true
+        }
+        return
+      }
       list.querySelector<HTMLElement>('button:not(.close)')?.focus()
     },
     showOffer(url) {
@@ -305,6 +340,9 @@ export function createInlineView(h: ViewHandlers): InlineView {
     },
     owns(target) {
       return target === host
+    },
+    hasFocus() {
+      return document.activeElement === host
     }
   }
 }

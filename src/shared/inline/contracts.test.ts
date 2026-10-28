@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { envelope } from '../messaging/contracts'
-import { filterAccounts, parseInlineRequest } from './contracts'
+import { parseInlineRequest } from './contracts'
 
 describe('parseInlineRequest', () => {
   it('accepts the account requests', () => {
@@ -97,22 +97,5 @@ describe("parseInlineRequest: the desktop vault's real ids", () => {
         isTrusted: true
       })
     }
-  })
-})
-
-describe('filterAccounts', () => {
-  const accounts = [
-    { uuid: '1', title: 'Google', username: 'mac@boringmarketing.test' },
-    { uuid: '2', title: 'Google', username: 'mac@allen.test' }
-  ]
-
-  it('narrows by what was typed, by username or title', () => {
-    expect(filterAccounts(accounts, 'allen').map((a) => a.uuid)).toEqual(['2'])
-    expect(filterAccounts(accounts, '  ')).toBe(accounts)
-    expect(filterAccounts(accounts, 'GOOGLE')).toHaveLength(2)
-  })
-
-  it('shows every account when the field holds an address none of them match', () => {
-    expect(filterAccounts(accounts, 'someone@else.test')).toBe(accounts)
   })
 })

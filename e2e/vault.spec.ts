@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
-import { locateInShadow, offerCard, pressInShadow } from './fixtures/closed-shadow'
+import { locateInShadow, offerCard, pickerFrame, pressInShadow } from './fixtures/closed-shadow'
 
 // The desktop link end to end, against the stub desktop (demo data only): pair, the vault,
 // filling a real page, the generator, synced chats. The fill goes through the real worker,
@@ -80,12 +80,7 @@ test.describe('vault and desktop link', () => {
     await expect(panel.getByRole('region', { name: 'On this site' })).toBeVisible()
     const password = page.getByLabel('Enter your password')
     await password.click()
-    const box = await password.boundingBox()
-    if (!box) {
-      throw new Error('no field box')
-    }
-    await page.waitForTimeout(400)
-    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await (await pickerFrame(page)).getByRole('option').first().click()
     await expect(password).not.toHaveValue('')
     expect(await page.locator('[name=hiddenPassword]').inputValue()).toBe('')
   })
@@ -115,18 +110,12 @@ test.describe('vault and desktop link', () => {
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
     await expect(panel.getByRole('region', { name: 'On this site' })).toBeVisible()
 
-    // Focusing the field opens the saved logins for this site under it. The UI is in a
-    // closed shadow root, so it is driven the way a person does: by where it is on screen.
+    // Focusing the field opens the saved logins for this site under it, in our picker frame.
     const user = page.getByLabel('Username')
     await user.click()
-    const box = await user.boundingBox()
-    if (!box) {
-      throw new Error('no field box')
-    }
-    await page.waitForTimeout(400)
+    const picker = await pickerFrame(page)
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-list.png' })
-    // First account row: list starts 4px under the field, under a ~38px heading.
-    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await picker.getByRole('option').first().click()
     await expect(user).not.toHaveValue('')
     await expect(page.getByLabel('Password')).not.toHaveValue('')
     await page.screenshot({ path: 'e2e/screenshots/inline-vault-filled.png' })
@@ -167,12 +156,7 @@ test.describe('vault and desktop link', () => {
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
     const user = page.getByLabel('Username')
     await user.click()
-    const box = await user.boundingBox()
-    if (!box) {
-      throw new Error('no field box')
-    }
-    await page.waitForTimeout(400)
-    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await (await pickerFrame(page)).getByRole('option').first().click()
     await expect(user).not.toHaveValue('')
     await expect(page.getByLabel('Password')).not.toHaveValue('')
   })
@@ -189,12 +173,7 @@ test.describe('vault and desktop link', () => {
     await page.reload()
     const user = page.getByLabel('Username')
     await user.click()
-    const box = await user.boundingBox()
-    if (!box) {
-      throw new Error('no field box')
-    }
-    await page.waitForTimeout(400)
-    await page.mouse.click(box.x + 60, box.y + box.height + 4 + 38 + 24)
+    await (await pickerFrame(page)).getByRole('option').first().click()
     await expect(user).not.toHaveValue('')
     await expect(page.getByLabel('Password')).not.toHaveValue('')
   })

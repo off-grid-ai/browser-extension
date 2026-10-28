@@ -75,3 +75,18 @@ export async function offerCard(page: Page): Promise<Frame> {
     .toBe(1)
   return card as Frame
 }
+
+/**
+ * The saved-logins picker: our extension page framed in the field's list. Resolves once it
+ * shows its search box.
+ */
+export async function pickerFrame(page: Page): Promise<Frame> {
+  let picker: Frame | undefined
+  await expect
+    .poll(async () => {
+      picker = page.frames().find((f) => f.url().includes('/src/picker/index.html'))
+      return picker ? picker.getByRole('combobox', { name: 'Search saved logins' }).count() : 0
+    })
+    .toBe(1)
+  return picker as Frame
+}

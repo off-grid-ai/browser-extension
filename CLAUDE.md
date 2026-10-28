@@ -20,10 +20,11 @@ Three contexts plus the toolbar icon, one rule each:
   Injected on demand, never declared; registered for every page only after the user grants
   all-sites access. Never calls the gateway directly. It may ask the worker only the seven
   `inline.*` requests (`shared/inline/contracts.ts`), and the worker takes the site from the
-  browser's record of the frame, never from the page. A secret the user may see or edit in
-  the page (the save-password card) is drawn by an extension page framed in the shadow root
-  (`src/offer`, its own contract in `shared/inline/offer-card.ts`), never by the content
-  script, so the page can neither read it nor hear the keys typed into it.
+  browser's record of the frame, never from the page. Anything the user reads or types in our
+  in-page UI that the page must not have (the save-password card, the saved-logins picker and
+  its search box) is drawn by an extension page framed in the shadow root (`src/offer`,
+  `src/picker`, each with its own contract in `shared/inline/`), never by the content script,
+  so the page can neither read it nor hear the keys typed into it.
 - **side panel** — the chat surface. Talks to the worker over a long-lived port, because
   `sendMessage` cannot stream and a port tells the worker when the panel closed.
 - **toolbar icon** — opens the panel directly, no popup in between. Chrome does it natively

@@ -37,8 +37,7 @@ export interface OfferCard {
   readonly update?: boolean
 }
 
-/** A ticket as SaveOffers issues them (crypto.randomUUID). */
-export const TICKET = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export { TICKET } from './frame-message'
 
 /** Any submitted login with a password may be offered; Desktop then rules out saved ones. */
 export function shouldOfferSave(submitted: { readonly password: string } | null): boolean {

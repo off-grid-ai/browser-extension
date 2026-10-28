@@ -14,7 +14,13 @@ import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
 import { newLoginUsername } from '@shared/autofill/fields'
-import { inlineTarget, openInlineMenu, startInlineVault } from './inline'
+import {
+  beforeInlineFill,
+  inlineFillRefused,
+  inlineTarget,
+  openInlineMenu,
+  startInlineVault
+} from './inline'
 import { installPressGuard } from './inline-view'
 import { inlineAllowed, type FrameEnv } from '@shared/inline/anchors'
 import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
@@ -61,13 +67,20 @@ const HANDLERS = {
   'autofill.choose': () => ({ ok: openInlineMenu() }),
   'autofill.fill': (req: Of<'autofill.fill'>) => {
     const within = req.inField ? inlineTarget() : null
-    return fillItem(document, req.item, {
+    if (req.inField) {
+      beforeInlineFill()
+    }
+    const outcome = fillItem(document, req.item, {
       trigger: 'user-action',
       isTrusted: req.isTrusted,
       revealedFor: req.origin,
       ...(req.totp ? { totp: req.totp } : {}),
       ...(within ? { within } : {})
     })
+    if (req.inField && !outcome.ok) {
+      inlineFillRefused(outcome.reason)
+    }
+    return outcome
   },
   'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
     const outcome = fillNewPassword(document, req.password, {

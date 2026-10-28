@@ -43,7 +43,7 @@ export interface Notice {
 export function noticeFor(m: InlineMatches): Notice | null {
   switch (m.state) {
     case 'ready':
-      return m.accounts.length
+      return m.count
         ? null
         : { text: `No saved logins for ${m.site || 'this site'} in your Off Grid AI vault.` }
     case 'locked':
@@ -62,10 +62,6 @@ export function noticeFor(m: InlineMatches): Notice | null {
 }
 
 /** The list heading, LastPass-style. */
-export function headingFor(count: number): string {
-  return count > 1 ? `${count} saved logins. Type to filter` : 'Saved login'
-}
-
 /** The in-field menu's words for a suggested password. One place, so the view stays dumb. */
 export const SUGGEST_COPY = {
   heading: 'Suggested strong password',

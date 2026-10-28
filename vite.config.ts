@@ -32,7 +32,9 @@ export default defineConfig(({ mode }) => ({
         sidepanel: resolve(__dirname, 'src/sidepanel/index.html'),
         permissions: resolve(__dirname, 'src/permissions/index.html'),
         // The save offer card, framed inside a page (shared/inline/offer-card.ts).
-        offer: resolve(__dirname, 'src/offer/index.html')
+        offer: resolve(__dirname, 'src/offer/index.html'),
+        // The saved-logins picker with its search box, framed the same way (shared/inline/picker.ts).
+        picker: resolve(__dirname, 'src/picker/index.html')
       },
       output: {
         entryFileNames: '[name].js',

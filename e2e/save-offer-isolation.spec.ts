@@ -62,12 +62,12 @@ test.describe('save offer isolation', () => {
     await expect(seen).toContainText(/^frames read: \[("blocked",?)*\]$/m)
     await expect(seen).toContainText('keys and input outside the form: []')
     await expect(seen).toContainText('text typed outside the form: ""')
-    await expect(seen).toContainText("edited password in this page's DOM: false")
-    await expect(seen).toContainText('edited password in anything heard: false')
+    await expect(seen).toContainText("looked-for text in this page's DOM: false")
+    await expect(seen).toContainText('looked-for text in anything heard: false')
     // The only messages the card ever posts: its height and that it is done.
     const messages = (await seen.textContent())?.match(/^messages: (.*)$/m)?.[1] ?? ''
     for (const m of JSON.parse(messages) as string[]) {
-      expect(Object.keys(JSON.parse(m) as object)).toEqual(expect.arrayContaining(['offgridOffer']))
+      expect(Object.keys(JSON.parse(m) as object)).toEqual(expect.arrayContaining(['offgridFrame']))
       expect(m).not.toContain(TYPED)
       expect(m).not.toContain(EDITED)
     }

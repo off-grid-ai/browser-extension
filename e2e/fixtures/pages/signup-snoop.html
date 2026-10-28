@@ -23,63 +23,7 @@
         padding: 0.6rem;
       }
     </style>
-    <script>
-      // A hostile page: it tries every way it has to read the save offer card and to hear what
-      // the user types into it, and prints what it got. Runs before the extension draws anything.
-      window.snoop = { attachShadowCalls: 0, keys: [], messages: [], submitted: '' }
-      const realAttach = Element.prototype.attachShadow
-      Element.prototype.attachShadow = function (init) {
-        window.snoop.attachShadowCalls++
-        return realAttach.call(this, init)
-      }
-      const outsideForm = (e) => !(e.target instanceof Element && e.target.closest('#signup'))
-      for (const type of ['keydown', 'keyup', 'beforeinput', 'input', 'paste', 'copy']) {
-        window.addEventListener(
-          type,
-          (e) => {
-            if (outsideForm(e)) {
-              window.snoop.keys.push(`${type}:${e.key ?? e.data ?? ''}`)
-            }
-          },
-          true
-        )
-      }
-      window.addEventListener('message', (e) => {
-        window.snoop.messages.push(JSON.stringify(e.data))
-      })
-      window.snoopReport = () => {
-        const s = window.snoop
-        const host = document.querySelector('offgrid-vault')
-        const frames = []
-        for (let i = 0; i < window.frames.length; i++) {
-          try {
-            frames.push(window.frames[i].document.body.innerText)
-          } catch {
-            frames.push('blocked')
-          }
-        }
-        const html = document.documentElement.outerHTML
-        const edited = window.lookFor || ''
-        const heard = s.keys
-          .filter((k) => k.startsWith('input:'))
-          .map((k) => k.slice(6))
-          .join('')
-        return [
-          `card host found: ${Boolean(host)}`,
-          `card shadowRoot readable: ${Boolean(host && host.shadowRoot)}`,
-          `card host text: "${host ? host.textContent : ''}"`,
-          `attachShadow calls this page saw: ${s.attachShadowCalls}`,
-          `frames read: ${JSON.stringify(frames)}`,
-          `keys and input outside the form: ${s.keys.length ? `${s.keys.length} events` : '[]'}`,
-          `text typed outside the form: "${heard}"`,
-          `messages: ${JSON.stringify(s.messages)}`,
-          `edited password in this page's DOM: ${Boolean(edited) && html.includes(edited)}`,
-          `edited password in anything heard: ${
-            Boolean(edited) && (heard.includes(edited) || JSON.stringify(s).includes(edited))
-          }`
-        ].join('\n')
-      }
-    </script>
+    <script src="snoop.js" data-form="signup"></script>
   </head>
   <body>
     <main>
@@ -99,10 +43,5 @@
       <h2>What this page could get from the save offer</h2>
       <pre id="seen" aria-label="What this page saw"></pre>
     </main>
-    <script>
-      setInterval(() => {
-        document.getElementById('seen').textContent = window.snoopReport()
-      }, 200)
-    </script>
   </body>
 </html>

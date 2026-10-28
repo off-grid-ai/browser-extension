@@ -83,12 +83,14 @@ export async function startStubGateway(
     }
     // Synthetic pages, served on loopback so the agent and autofill have a real tab to work in.
     // `?slow=ms` answers late, the way a real site does, for tests about load timing.
-    const pageMatch = /^\/pages\/([\w-]+\.html)(?:\?slow=(\d{1,4}))?$/.exec(req.url ?? '')
+    const pageMatch = /^\/pages\/([\w-]+\.(?:html|js))(?:\?slow=(\d{1,4}))?$/.exec(req.url ?? '')
     const page = pageMatch?.[1]
     if (page) {
       setTimeout(
         () => {
-          res.writeHead(200, { 'content-type': 'text/html' })
+          res.writeHead(200, {
+            'content-type': page.endsWith('.js') ? 'text/javascript' : 'text/html'
+          })
           res.end(readFileSync(resolve(PAGES, page)))
         },
         Number(pageMatch?.[2] ?? 0)

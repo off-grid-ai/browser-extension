@@ -29,19 +29,19 @@ export function isPageFrame(
 }
 
 /**
- * Our save offer card (shared/inline/offer-card.ts): an extension page framed inside a web
- * page's tab. It gets its own small contract, never the panel's, so it is told apart first.
- * Its URL may carry the ticket after `#`.
+ * One of our pages framed inside a web page's tab (the save offer card, the login picker). Each
+ * gets its own small contract, never the panel's, so it is told apart first. Its URL may carry
+ * the ticket after `#`.
  */
-export function isOfferCard(
+export function isFramedPage(
   sender: SenderLike & { readonly tab?: unknown },
   extensionId: string,
-  cardUrl: string
+  pageUrl: string
 ): boolean {
   return (
     sender.id === extensionId &&
     sender.tab !== undefined &&
     typeof sender.url === 'string' &&
-    (sender.url === cardUrl || sender.url.startsWith(`${cardUrl}#`))
+    (sender.url === pageUrl || sender.url.startsWith(`${pageUrl}#`))
   )
 }

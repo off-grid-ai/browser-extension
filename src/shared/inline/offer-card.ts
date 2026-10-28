@@ -4,11 +4,12 @@
 // that ticket for the login, save it or drop it. The worker checks the ticket against the tab
 // the card frame is in (sender.tab), never a tab the request names.
 //
-// The card tells the content script around it only its height and when it is done, by
-// postMessage, which the page can see too: so those messages carry nothing else.
+// The card tells the content script around it only its height and when it is done
+// (./frame-message.ts).
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
-import { MAX_SECRET_CHARS, TICKET } from './save-offer'
+import { TICKET } from './frame-message'
+import { MAX_SECRET_CHARS } from './save-offer'
 
 /** The card page, relative to the extension root. Web-accessible to http(s) pages only. */
 export const OFFER_CARD_PATH = 'src/offer/index.html'
@@ -54,28 +55,4 @@ export function parseOfferCardRequest(raw: unknown): OfferCardRequest | null {
     return { type: p.type, ticket }
   }
   return p.type === 'offerCard.save' ? parseSave(p, ticket) : null
-}
-
-/** What the card frame posts to the content script around it. Nothing secret, ever. */
-export type CardFrameMessage =
-  { readonly offgridOffer: 'size'; readonly height: number } | { readonly offgridOffer: 'close' }
-
-/** Taller than any card we draw; a frame asking for more is clamped, not obeyed. */
-export const MAX_CARD_HEIGHT = 480
-
-export function parseCardFrameMessage(data: unknown): CardFrameMessage | null {
-  if (typeof data !== 'object' || data === null) {
-    return null
-  }
-  const m = data as { offgridOffer?: unknown; height?: unknown }
-  if (m.offgridOffer === 'close') {
-    return { offgridOffer: 'close' }
-  }
-  if (m.offgridOffer === 'size' && typeof m.height === 'number' && Number.isFinite(m.height)) {
-    return {
-      offgridOffer: 'size',
-      height: Math.min(MAX_CARD_HEIGHT, Math.max(0, Math.ceil(m.height)))
-    }
-  }
-  return null
 }

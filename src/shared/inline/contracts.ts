@@ -13,7 +13,10 @@ import { MAX_SECRET_CHARS } from './save-offer'
 
 export type InlineRequest =
   | { readonly type: 'inline.generate' }
-  /** Saved logins for the sending frame's site. No secrets. */
+  /**
+   * How many saved logins the sending frame's site has, and a ticket for the picker frame
+   * (./picker.ts) to list them. Never the usernames: those go only to the picker.
+   */
   | { readonly type: 'inline.matches' }
   /** Fill one of them into the sending frame. `isTrusted` is the click's. */
   | { readonly type: 'inline.fill'; readonly uuid: string; readonly isTrusted: boolean }
@@ -38,11 +41,17 @@ export interface InlineAccount {
 }
 
 export type InlineMatches =
-  | { readonly state: 'ready'; readonly site: string; readonly accounts: readonly InlineAccount[] }
+  | {
+      readonly state: 'ready'
+      readonly site: string
+      readonly count: number
+      /** Opens the picker frame for this page frame; absent when there is nothing to list. */
+      readonly ticket?: string
+    }
   | { readonly state: Exclude<VaultGate, 'unlocked'> }
 
 /** A vault id: the desktop's KeePass ids are base64, so / + and = belong. Never a path (no dots). */
-const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
+export const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 
 const BARE = new Set(['inline.generate', 'inline.matches', 'inline.unlock', 'inline.pendingSave'])
 const TRUSTED_CLICK = new Set(['inline.openVault'])
@@ -84,22 +93,4 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
       : null
   }
   return null
-}
-
-/**
- * The accounts the in-field list shows: those matching what is in the field, or all of them
- * when nothing matches (a field prefilled with another address must not empty the list,
- * which is how LastPass behaves too).
- */
-export function filterAccounts(
-  accounts: readonly InlineAccount[],
-  typed: string
-): readonly InlineAccount[] {
-  const q = typed.trim().toLowerCase()
-  const hits = q
-    ? accounts.filter(
-        (a) => a.username.toLowerCase().includes(q) || a.title.toLowerCase().includes(q)
-      )
-    : accounts
-  return hits.length ? hits : accounts
 }

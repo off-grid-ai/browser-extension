@@ -7,6 +7,7 @@ import {
   PERMISSIONS
 } from '../scripts/manifest.shared.mjs'
 import { OFFER_CARD_PATH } from '../src/shared/inline/offer-card'
+import { PICKER_PATH } from '../src/shared/inline/picker'
 
 // The README's privacy claim, asserted. scripts/verify-manifest-permissions.mjs runs the
 // same checks as a standalone gate on pre-push and in CI; this file makes them part of the
@@ -77,9 +78,9 @@ describe.each(TARGETS)('%s manifest', (target) => {
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
   })
 
-  it('lets web pages frame only the save offer card, and only http(s) pages', () => {
+  it('lets web pages frame only the save offer card and the login picker, on http(s) pages', () => {
     expect(m.web_accessible_resources).toEqual([
-      { resources: [OFFER_CARD_PATH], matches: ['http://*/*', 'https://*/*'] }
+      { resources: [OFFER_CARD_PATH, PICKER_PATH], matches: ['http://*/*', 'https://*/*'] }
     ])
   })
 

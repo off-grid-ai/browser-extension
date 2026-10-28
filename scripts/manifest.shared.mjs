@@ -62,12 +62,16 @@ export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 // No optional API permissions. Chrome refuses some, `debugger` among them, as optional
 // ("cannot be listed as optional") and drops them, so `debugger` is required on Chrome above.
 
-// The one page a web page may frame: the save-password card (src/shared/inline/offer-card.ts).
-// It is an extension page so that the page it sits in can neither read the login it shows nor
-// hear the user edit it. Only http(s) pages, where the content script runs, may load it. Its
-// scripts load from the card page itself, so they need not be listed.
+// The pages a web page may frame: the save-password card (src/shared/inline/offer-card.ts) and
+// the saved-logins picker with its search box (src/shared/inline/picker.ts). They are extension
+// pages so that the page they sit in can neither read the logins they show nor hear what the
+// person types into them. Only http(s) pages, where the content script runs, may load them.
+// Their scripts load from the pages themselves, so they need not be listed.
 export const WEB_ACCESSIBLE_RESOURCES = [
-  { resources: ['src/offer/index.html'], matches: ['http://*/*', 'https://*/*'] }
+  {
+    resources: ['src/offer/index.html', 'src/picker/index.html'],
+    matches: ['http://*/*', 'https://*/*']
+  }
 ]
 
 // AMO's data-collection declaration (Firefox only; Chrome has no such key). Mozilla counts data
