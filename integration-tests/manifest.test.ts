@@ -104,6 +104,17 @@ describe('target differences', () => {
     expect(firefox.background.service_worker).toBeUndefined()
   })
 
+  it('declares to AMO what reaches Desktop: page content, the page address, and logins', () => {
+    // Data sent to a local app counts as transmitted for AMO. No usage data is declared: the
+    // extension sends none, and Desktop's analytics are Desktop's own opt-in.
+    expect(firefox.browser_specific_settings.gecko.data_collection_permissions).toEqual({
+      required: ['websiteContent', 'browsingActivity', 'authenticationInfo']
+    })
+    expect(
+      firefox.browser_specific_settings.gecko.data_collection_permissions.optional
+    ).toBeUndefined()
+  })
+
   it('gives only Firefox a gecko id', () => {
     expect(firefox.browser_specific_settings.gecko.id).toBeTruthy()
     expect(chrome.browser_specific_settings).toBeUndefined()

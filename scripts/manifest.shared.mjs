@@ -70,6 +70,25 @@ export const WEB_ACCESSIBLE_RESOURCES = [
   { resources: ['src/offer/index.html'], matches: ['http://*/*', 'https://*/*'] }
 ]
 
+// AMO's data-collection declaration (Firefox only; Chrome has no such key). Mozilla counts data
+// "handled outside of the add-on or the local browser" as transmitted, and that includes a
+// local app. The extension sends nothing to us or to any third party, but it does send these
+// to the user's own Off Grid AI Desktop, on this computer or a LAN/Tailscale one, for its
+// core features:
+//
+//   websiteContent     — page text and screenshots for chat and browser tasks
+//   browsingActivity   — the page's URL and title with that text, and the site the vault
+//                        matches logins for
+//   authenticationInfo — a submitted username and password, to check and save it in the vault
+//
+// Not declared: technicalAndInteraction. The extension sends no usage, settings or crash data.
+// Desktop's own opt-in analytics counts model runs the extension asked for, with model and
+// timing only; that is Desktop's data under Desktop's consent, which this extension cannot
+// switch on or off.
+export const DATA_COLLECTION = {
+  required: ['websiteContent', 'browsingActivity', 'authenticationInfo']
+}
+
 export const COMMANDS = {
   'open-panel': {
     suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
@@ -160,9 +179,7 @@ export function buildManifest(target) {
       gecko: {
         id: 'extension@getoffgridai.co',
         strict_min_version: '128.0',
-        // AMO's data-collection declaration. Nothing is collected or transmitted: the only
-        // gateway destination is the user's selected desktop.
-        data_collection_permissions: { required: ['none'] }
+        data_collection_permissions: DATA_COLLECTION
       }
     }
   }
