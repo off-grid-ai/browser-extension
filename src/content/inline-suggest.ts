@@ -7,7 +7,8 @@ import browser from 'webextension-polyfill'
 import type { InlineGeneration } from '@shared/inline/contracts'
 import { fillNewPassword } from '@shared/autofill/fill'
 import { captureSubmission } from '@shared/autofill/fields'
-import { shouldOfferSave, type SaveOffer } from '@shared/inline/save-offer'
+import { OFFER_CARD_PATH } from '@shared/inline/offer-card'
+import { shouldOfferSave, type SaveOfferTicket } from '@shared/inline/save-offer'
 import {
   DEFAULT_SUGGEST,
   parseSuggestPrefs,
@@ -16,7 +17,7 @@ import {
   toggleOption,
   type SuggestPrefs
 } from '@shared/inline/suggest'
-import { SAVE_COPY, saveOfferText, SUGGEST_COPY, suggestionFor } from '@shared/inline/view-model'
+import { SUGGEST_COPY, suggestionFor } from '@shared/inline/view-model'
 import { fillRefusalText } from '@shared/vault/copy'
 import type { SuggestAction, SuggestContent } from './inline-suggest-view'
 import type { InlineView } from './inline-view'
@@ -154,40 +155,12 @@ export function createSuggester(deps: {
     upper: () => change(toggleOption(prefs, 'upper'))
   }
 
-  const showOffer = (offer: SaveOffer) => {
-    deps.view()?.showOffer(saveOfferText(offer), {
-      login: {
-        username: offer.username,
-        password: offer.password,
-        ...(offer.update ? { update: true } : {})
-      },
-      onSave: (e, login) => {
-        if (!e.isTrusted) {
-          return
-        }
-        void deps
-          .ask<{ ok: boolean; reason?: string }>({
-            type: 'inline.save',
-            isTrusted: true,
-            username: login.username,
-            password: login.password
-          })
-          .then((r) => {
-            deps.view()?.showOffer(r?.ok ? SAVE_COPY.saved : (r?.reason ?? 'Not saved.'), null)
-            window.setTimeout(() => deps.view()?.hideOffer(), 4000)
-          })
-      },
-      onDismiss: () => {
-        void deps.ask({ type: 'inline.discardSave' })
-        deps.view()?.hideOffer()
-      }
-    })
-  }
-
+  // The page's frame learns only that there is an offer: the card is our own page in a frame,
+  // which trades the ticket for the login with the worker and saves it from there.
   const showPending = () => {
-    void deps.ask<SaveOffer>({ type: 'inline.pendingSave' }).then((offer) => {
+    void deps.ask<SaveOfferTicket>({ type: 'inline.pendingSave' }).then((offer) => {
       if (offer) {
-        showOffer(offer)
+        deps.view()?.showOffer(`${browser.runtime.getURL(OFFER_CARD_PATH)}#${offer.ticket}`)
       }
     })
   }

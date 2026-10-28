@@ -52,9 +52,12 @@ export const SUGGEST_CSS = `
 .fieldinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgba(0,0,0,.18);
   border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; background: transparent; }
 .fieldinput:focus-visible { outline: 2px solid #059669; outline-offset: -1px; }
-.offer { position: fixed; top: 12px; right: 12px; width: 320px; pointer-events: auto;
-  box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(0,0,0,.12);
-  background: #fff; color: #111; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 12px;
+.offerframe { position: fixed; top: 12px; right: 12px; width: 320px; height: 0; border: 0;
+  border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.18); pointer-events: auto;
+  background: transparent; color-scheme: normal; }
+/* The card itself, drawn inside its own frame (src/offer); the frame above places it. */
+.offer { box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(0,0,0,.12);
+  background: #fff; color: #111; padding: 12px;
   display: grid; gap: 10px; animation: rise 160ms cubic-bezier(.22,1,.36,1); }
 .btn:focus-visible, .link:focus-visible, .close:focus-visible, .row:focus-visible,
 .action:focus-visible { outline: 2px solid #059669; outline-offset: -2px; }

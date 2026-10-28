@@ -48,16 +48,14 @@ describe('parseInlineRequest: the suggested password and its save offer', () => 
   })
 
   it('accepts the save offer requests, and a trusted flag on the clicks', () => {
-    for (const type of ['inline.pendingSave', 'inline.discardSave']) {
-      expect(parseInlineRequest(envelope({ type, origin: 'https://evil.test' }))).toEqual({ type })
-    }
-    for (const type of ['inline.save', 'inline.openVault']) {
-      expect(parseInlineRequest(envelope({ type, isTrusted: true }))).toEqual({
-        type,
-        isTrusted: true
-      })
-      expect(parseInlineRequest(envelope({ type }))).toBeNull()
-    }
+    expect(
+      parseInlineRequest(envelope({ type: 'inline.pendingSave', origin: 'https://evil.test' }))
+    ).toEqual({ type: 'inline.pendingSave' })
+    expect(parseInlineRequest(envelope({ type: 'inline.openVault', isTrusted: true }))).toEqual({
+      type: 'inline.openVault',
+      isTrusted: true
+    })
+    expect(parseInlineRequest(envelope({ type: 'inline.openVault' }))).toBeNull()
     expect(
       parseInlineRequest(
         envelope({ type: 'inline.offerSave', username: 'sam', password: 'pw', origin: 'x' })
@@ -65,26 +63,13 @@ describe('parseInlineRequest: the suggested password and its save offer', () => 
     ).toEqual({ type: 'inline.offerSave', username: 'sam', password: 'pw' })
   })
 
-  it('carries the username and password the user edited in the offer', () => {
-    expect(
-      parseInlineRequest(
-        envelope({
-          type: 'inline.save',
-          isTrusted: true,
-          username: 'sam@x.test',
-          password: 'New-pass'
-        })
-      )
-    ).toEqual({
-      type: 'inline.save',
-      isTrusted: true,
-      username: 'sam@x.test',
-      password: 'New-pass'
-    })
-    for (const edit of [{ password: '' }, { password: 'x'.repeat(1025) }, { username: 7 }]) {
-      expect(
-        parseInlineRequest(envelope({ type: 'inline.save', isTrusted: true, ...edit }))
-      ).toBeNull()
+  it('refuses save and not now from the page: only the extension card frame may ask them', () => {
+    for (const payload of [
+      { type: 'inline.save', isTrusted: true },
+      { type: 'inline.save', isTrusted: true, username: 'sam@x.test', password: 'New-pass' },
+      { type: 'inline.discardSave' }
+    ]) {
+      expect(parseInlineRequest(envelope(payload))).toBeNull()
     }
   })
 

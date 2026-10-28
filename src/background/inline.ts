@@ -12,6 +12,7 @@ import browser from 'webextension-polyfill'
 import { isSameSite, originForRequest } from '@shared/autofill/origin'
 import { envelope, type FillResult } from '@shared/messaging/contracts'
 import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
+import type { OfferCardRequest } from '@shared/inline/offer-card'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
 import { offerForAnswer, SaveOffers } from '@shared/inline/save-offer'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
@@ -48,31 +49,53 @@ function frameOf(sender: browser.Runtime.MessageSender): Frame | null {
 }
 
 /** Generated logins submitted in a tab, held in memory only until saved, refused or stale. */
-const offers = new SaveOffers()
+const offers = new SaveOffers(() => crypto.randomUUID())
 
 async function save(
-  frame: Frame,
-  isTrusted: boolean,
-  edits: { readonly username?: string; readonly password?: string } = {}
+  tabId: number,
+  req: Extract<OfferCardRequest, { type: 'offerCard.save' }>
 ): Promise<FillResult> {
-  if (!isTrusted) {
+  if (!req.isTrusted) {
     return { ok: false, reason: 'Not saved.' }
   }
-  const login = offers.take(frame.tabId, frame.origin, Date.now())
+  const login = offers.take(tabId, req.ticket, Date.now())
   if (!login) {
     return { ok: false, reason: 'Nothing to save here any more.' }
   }
+  // What the user corrected in the card wins over what the page submitted.
   const res = await desktop.vault({
     id: newRequestId(),
     type: 'saveLogin',
     origin: login.origin,
-    // What the user corrected in the offer wins over what the page submitted.
-    username: edits.username ?? login.username,
-    password: edits.password ?? login.password
+    username: req.username,
+    password: req.password
   })
   return res.type === 'saved'
     ? { ok: true, filled: 0 }
     : { ok: false, reason: refusalText(res, 'Not saved.') }
+}
+
+/**
+ * The save offer card's requests. The tab is the one the card frame is in, as the browser
+ * reports it; the ticket must be the one handed to a page in that tab.
+ */
+export async function handleOfferCard(
+  req: OfferCardRequest,
+  sender: browser.Runtime.MessageSender
+): Promise<unknown> {
+  const tabId = sender.tab?.id
+  if (tabId === undefined) {
+    return null
+  }
+  switch (req.type) {
+    case 'offerCard.get':
+      return offers.card(tabId, req.ticket, Date.now())
+    case 'offerCard.save':
+      return save(tabId, req)
+    default:
+      offers.drop(tabId, req.ticket)
+      return null
+  }
 }
 
 async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> {
@@ -115,18 +138,13 @@ async function holdOffer(
   return null
 }
 
-/** The save offer's requests. Only a frame on the top page's site may offer or save. */
+/** The page's half of the save offer. Only a frame on the top page's site may offer. */
 function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
   switch (req.type) {
     case 'inline.offerSave':
       return frame.sameSiteAsTop ? holdOffer(req, frame) : null
     case 'inline.pendingSave':
-      return frame.sameSiteAsTop ? offers.peek(frame.tabId, frame.origin, Date.now()) : null
-    case 'inline.save':
-      return save(frame, req.isTrusted, req)
-    case 'inline.discardSave':
-      offers.drop(frame.tabId)
-      return null
+      return frame.sameSiteAsTop ? offers.ticketFor(frame.tabId, frame.origin, Date.now()) : null
     default:
       return undefined
   }

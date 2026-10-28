@@ -62,6 +62,8 @@ export default defineConfig({
         'src/content/inline-suggest.ts',
         'src/content/inline-suggest-view.ts',
         'src/content/agent-pointer.ts',
+        // The save offer card's frame page: renders offerBody and asks the worker.
+        'src/offer/main.ts',
         // browser.* shells. Their decisions live in shared/ and ARE measured:
         // transport satisfies the Transport seam (a second impl is in the tests),
         // tab-access defers to shared/extract + shared/screenshot,

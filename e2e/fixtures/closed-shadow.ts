@@ -3,7 +3,7 @@
 // by role and name over the DevTools protocol and clicks its centre with a real mouse, the
 // way a person does. Test-only.
 
-import type { Page } from '@playwright/test'
+import { expect, type Frame, type Page } from '@playwright/test'
 
 interface AXNode {
   readonly backendDOMNodeId?: number
@@ -59,4 +59,19 @@ export async function pressInShadow(page: Page, role: string, name: string): Pro
     throw new Error(`no ${role} "${name}" in the in-field vault`)
   }
   await page.mouse.click(at.x, at.y)
+}
+
+/**
+ * The save offer card: our extension page framed inside the closed shadow root. Playwright
+ * reaches into it as a frame, the way the browser draws it; the page itself cannot.
+ */
+export async function offerCard(page: Page): Promise<Frame> {
+  let card: Frame | undefined
+  await expect
+    .poll(async () => {
+      card = page.frames().find((f) => f.url().includes('/src/offer/index.html'))
+      return card ? card.getByRole('button', { name: /^(Save|Update)$/ }).count() : 0
+    })
+    .toBe(1)
+  return card as Frame
 }

@@ -62,6 +62,14 @@ export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 // No optional API permissions. Chrome refuses some, `debugger` among them, as optional
 // ("cannot be listed as optional") and drops them, so `debugger` is required on Chrome above.
 
+// The one page a web page may frame: the save-password card (src/shared/inline/offer-card.ts).
+// It is an extension page so that the page it sits in can neither read the login it shows nor
+// hear the user edit it. Only http(s) pages, where the content script runs, may load it. Its
+// scripts load from the card page itself, so they need not be listed.
+export const WEB_ACCESSIBLE_RESOURCES = [
+  { resources: ['src/offer/index.html'], matches: ['http://*/*', 'https://*/*'] }
+]
+
 export const COMMANDS = {
   'open-panel': {
     suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
@@ -108,6 +116,7 @@ export function buildManifest(target) {
     // Chrome allows four suggested keys; these are three. A shortcut press is a user gesture,
     // which is what lets the worker open the panel and treat a fill as user-initiated.
     commands: COMMANDS,
+    web_accessible_resources: WEB_ACCESSIBLE_RESOURCES,
     icons: {
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',

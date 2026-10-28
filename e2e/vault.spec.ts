@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import { startStubGateway, type StubGateway } from './fixtures/gateway'
 import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
-import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
+import { locateInShadow, offerCard, pressInShadow } from './fixtures/closed-shadow'
 
 // The desktop link end to end, against the stub desktop (demo data only): pair, the vault,
 // filling a real page, the generator, synced chats. The fill goes through the real worker,
@@ -392,12 +392,10 @@ test.describe('vault and desktop link', () => {
 
     // Submitting the generated password offers to save it; Save puts it in the vault.
     await page.getByRole('button', { name: 'Create account' }).click()
-    await expect.poll(() => locateInShadow(page, 'button', 'Save')).not.toBeNull()
+    const card = await offerCard(page)
     await page.screenshot({ path: 'e2e/screenshots/inline-save-offer.png' })
-    await pressInShadow(page, 'button', 'Save')
-    await expect
-      .poll(() => locateInShadow(page, 'StaticText', 'Saved to your Off Grid AI vault.'))
-      .not.toBeNull()
+    await card.getByRole('button', { name: 'Save' }).click()
+    await expect(card.getByText('Saved to your Off Grid AI vault.')).toBeVisible()
 
     // "View saved logins for this site" opens the vault searched for this site.
     await fresh.click()
@@ -424,16 +422,14 @@ test.describe('vault and desktop link', () => {
       await page.getByRole('button', { name: 'Create account' }).click()
     }
     await signUp()
-    await expect.poll(() => locateInShadow(page, 'button', 'Save')).not.toBeNull()
-    await pressInShadow(page, 'button', 'Save')
-    await expect
-      .poll(() => locateInShadow(page, 'StaticText', 'Saved to your Off Grid AI vault.'))
-      .not.toBeNull()
+    const card = await offerCard(page)
+    await card.getByRole('button', { name: 'Save' }).click()
+    await expect(card.getByText('Saved to your Off Grid AI vault.')).toBeVisible()
 
     // Desktop has it now: the same login submitted again is not offered.
     await signUp()
     await page.waitForTimeout(600)
-    expect(await locateInShadow(page, 'button', 'Save')).toBeNull()
+    expect(page.frames().some((f) => f.url().includes('/src/offer/'))).toBe(false)
   })
 
   test('security check flags the reused demo passwords', async () => {

@@ -6,9 +6,8 @@
 import type { InlineAccount } from '@shared/inline/contracts'
 import type { Notice, Rect } from '@shared/inline/view-model'
 import { headingFor, SUGGEST_COPY } from '@shared/inline/view-model'
+import { parseCardFrameMessage } from '@shared/inline/offer-card'
 import {
-  offerBody,
-  type OfferChoices,
   SUGGEST_CSS,
   suggestBody,
   type SuggestAction,
@@ -95,8 +94,11 @@ export interface InlineView {
   listOpen(): boolean
   /** Move keyboard focus into the open menu (ArrowDown from the field). */
   focusFirst(): void
-  /** The save offer card at the top right; `choices` null shows a plain line. */
-  showOffer(text: string, choices: OfferChoices | null): void
+  /**
+   * The save offer card at the top right: our extension page in a frame at `url`, which
+   * fetches and shows the login itself. The page sees an empty frame it cannot read into.
+   */
+  showOffer(url: string): void
   hideOffer(): void
   /** True when an event happened inside our UI (the page sees only the host element). */
   owns(target: EventTarget | null): boolean
@@ -203,9 +205,19 @@ export function createInlineView(h: ViewHandlers): InlineView {
   onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
-  const offer = make('div', 'offer')
-  offer.setAttribute('role', 'dialog')
-  offer.setAttribute('aria-label', 'Off Grid AI vault')
+  const offer = make('iframe', 'offerframe')
+  offer.title = 'Off Grid AI vault'
+  // The card posts only its height and when it is done (shared/inline/offer-card.ts). Any
+  // other window, the page included, is ignored.
+  window.addEventListener('message', (e) => {
+    const m =
+      e.source !== null && e.source === offer.contentWindow ? parseCardFrameMessage(e.data) : null
+    if (m?.offgridOffer === 'size') {
+      offer.style.height = `${m.height}px`
+    } else if (m?.offgridOffer === 'close') {
+      offer.remove()
+    }
+  })
   // Replacing the menu's content drops focus from the button pressed; that is not leaving.
   let rendering = false
   let hiding = false
@@ -265,8 +277,12 @@ export function createInlineView(h: ViewHandlers): InlineView {
     focusFirst() {
       list.querySelector<HTMLElement>('button:not(.close)')?.focus()
     },
-    showOffer(text, choices) {
-      offer.replaceChildren(...offerBody({ make, onPress }, text, choices))
+    showOffer(url) {
+      if (offer.isConnected && offer.src === url) {
+        return
+      }
+      offer.style.height = '0px'
+      offer.src = url
       layer.append(offer)
     },
     hideOffer() {

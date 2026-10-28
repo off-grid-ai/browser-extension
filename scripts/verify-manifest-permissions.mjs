@@ -14,7 +14,8 @@ import {
   CHROME_ONLY_PERMISSIONS,
   GATEWAY_ORIGINS,
   OPTIONAL_HOST_PERMISSIONS,
-  PERMISSIONS
+  PERMISSIONS,
+  WEB_ACCESSIBLE_RESOURCES
 } from './manifest.shared.mjs'
 
 const TARGETS = ['chrome', 'firefox']
@@ -116,6 +117,12 @@ function check(target) {
   const optionalApi = m.optional_permissions ?? []
   if (optionalApi.length > 0) {
     at(`optional_permissions must stay empty: ${JSON.stringify(optionalApi)}`)
+  }
+  // 6. A web-accessible resource can be loaded, and probed for, by any page it matches. Only
+  //    the documented save offer card, only for http(s) pages.
+  const exposed = JSON.stringify(m.web_accessible_resources ?? [])
+  if (exposed !== JSON.stringify(WEB_ACCESSIBLE_RESOURCES)) {
+    at(`web_accessible_resources drifted from the documented list: ${exposed}`)
   }
   const hosts = JSON.stringify(m.host_permissions)
   if (hosts !== JSON.stringify(GATEWAY_ORIGINS)) {

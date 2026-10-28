@@ -6,6 +6,7 @@ import {
   GATEWAY_ORIGINS,
   PERMISSIONS
 } from '../scripts/manifest.shared.mjs'
+import { OFFER_CARD_PATH } from '../src/shared/inline/offer-card'
 
 // The README's privacy claim, asserted. scripts/verify-manifest-permissions.mjs runs the
 // same checks as a standalone gate on pre-push and in CI; this file makes them part of the
@@ -74,6 +75,12 @@ describe.each(TARGETS)('%s manifest', (target) => {
       expect(allowed, `${perm} is undocumented for ${target}`).toContain(perm)
     }
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
+  })
+
+  it('lets web pages frame only the save offer card, and only http(s) pages', () => {
+    expect(m.web_accessible_resources).toEqual([
+      { resources: [OFFER_CARD_PATH], matches: ['http://*/*', 'https://*/*'] }
+    ])
   })
 
   it('has no popup: the toolbar icon opens the chat panel', () => {
