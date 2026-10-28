@@ -215,26 +215,22 @@ export function startInlineVault(): void {
   }
 
   // Open on focus when there is something useful to say; stay quiet otherwise.
-  document.addEventListener(
-    'focusin',
-    (e) => {
-      const target = e.target as HTMLInputElement
-      if (!fields.has(target)) {
-        return
-      }
-      active = target
-      lastField = target
-      if (newFields.has(target)) {
-        void render(!dismissed)
-        return
-      }
-      void matches().then((m) => {
-        const useful = m?.state === 'ready' ? m.count > 0 : m?.state === 'locked'
-        void render(Boolean(useful) && !dismissed)
-      })
-    },
-    true
-  )
+  const focused = (target: EventTarget | null) => {
+    if (!fields.has(target as HTMLInputElement)) {
+      return
+    }
+    active = target as HTMLInputElement
+    lastField = active
+    if (newFields.has(active)) {
+      void render(!dismissed)
+      return
+    }
+    void matches().then((m) => {
+      const useful = m?.state === 'ready' ? m.count > 0 : m?.state === 'locked'
+      void render(Boolean(useful) && !dismissed)
+    })
+  }
+  document.addEventListener('focusin', (e) => focused(e.target), true)
   document.addEventListener(
     'focusout',
     (e) => {
@@ -294,6 +290,8 @@ export function startInlineVault(): void {
   window.addEventListener('resize', follow, { passive: true })
 
   rescan()
+  // Injected after load (no all-sites access): the person may already be in the field.
+  focused(document.activeElement)
   suggester.showPending()
   let pending = 0
   new MutationObserver((changes) => {
