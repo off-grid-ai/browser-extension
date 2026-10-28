@@ -10,20 +10,34 @@ export interface ScriptedWebTask {
   start(tabId: number, goal: string): void
   latest(since: number, taskId?: string): BrowserTaskProgress | null
   stop(taskId: string): boolean
+  /** The person takes the task over (only while it is waiting for them). */
+  takeover(taskId: string): boolean
   /** How long each step takes, so a test can watch it run. */
   readonly pace: { stepMs: number }
+  /** Stop after adopting the tab and wait for the person, offering Take Over. */
+  readonly scenario: { needsUser: boolean }
 }
+
+const WAITING_CONTROLS = [
+  { intent: 'stop', label: 'Stop' },
+  { intent: 'takeover', label: 'Take over' }
+]
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function createScriptedWebTask(side: () => Promise<DesktopSide>): ScriptedWebTask {
   const pace = { stepMs: 400 }
-  type Task = BrowserTaskProgress & { startedAt: number }
+  const scenario = { needsUser: false }
+  type Task = BrowserTaskProgress & {
+    startedAt: number
+    controls?: ReadonlyArray<{ intent: string; label: string }>
+  }
+  const takenOver = new Set<string>()
   const tasks = new Map<string, Task>()
   let nextId = 0
   const run = async (offeredTabId: number, id: string) => {
     let task = tasks.get(id)!
-    const set = (change: Partial<BrowserTaskProgress>) => {
+    const set = (change: Partial<Task>) => {
       task = tasks.get(id)!
       if (task.status === 'running') {
         task = { ...task, ...change }
@@ -51,6 +65,15 @@ export function createScriptedWebTask(side: () => Promise<DesktopSide>): Scripte
         .tabId
       adopted = true
       step('working in your tab in Chrome')
+      if (scenario.needsUser) {
+        // As Desktop does at a sign-in wall: it waits for the person and offers Take Over.
+        set({ action: 'Sign in to continue', controls: WAITING_CONTROLS })
+        while (tasks.get(id)?.status === 'running' && !takenOver.has(id)) {
+          await sleep(100)
+        }
+        set({ status: 'done', action: '', controls: [], summary: 'You took over the task.' })
+        return
+      }
       set({ action: 'Finding the search box' })
       const ref = /textbox "Search products" \[ref=(e\d+)\]/.exec(
         (await call('browser_snapshot')).text
@@ -80,6 +103,14 @@ export function createScriptedWebTask(side: () => Promise<DesktopSide>): Scripte
 
   return {
     pace,
+    scenario,
+    takeover(taskId) {
+      if (tasks.get(taskId)?.controls?.some((c) => c.intent === 'takeover') !== true) {
+        return false
+      }
+      takenOver.add(taskId)
+      return true
+    },
     start(tabId) {
       const task: Task = {
         taskId: `web-${++nextId}`,
