@@ -5,6 +5,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MagnifyingGlass, X } from '@phosphor-icons/react'
 import type { InlineAccount } from '@shared/inline/contracts'
 import { moveHighlight, PICKER_COPY, searchAccounts } from '@shared/inline/picker'
+// The library icon button, as in the panel. Its module loads no stylesheet (the panel skin
+// stays out of this frame); main.tsx's sheet draws it with the in-page tokens.
+import { IconButton } from '@/sidepanel/IconButton'
 
 export interface PickerProps {
   readonly accounts: readonly InlineAccount[]
@@ -87,15 +90,9 @@ export function Picker({ accounts, onFill, onClose }: PickerProps) {
           }}
           onKeyDown={onKeyDown}
         />
-        <button
-          type="button"
-          className="close"
-          aria-label={PICKER_COPY.close}
-          title={PICKER_COPY.close}
-          onClick={onClose}
-        >
+        <IconButton label={PICKER_COPY.close} onClick={onClose}>
           <X aria-hidden />
-        </button>
+        </IconButton>
       </div>
       {shown.length ? (
         <ul id="logins" className="rows" role="listbox" aria-label={PICKER_COPY.list}>

@@ -25,8 +25,11 @@ body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, mo
   border-radius: 6px; padding: var(--og-space-xs) var(--og-space-sm); font: inherit; color: inherit; background: transparent; }
 .searchinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
 .searchinput::-webkit-search-cancel-button { display: none; }
-.close { display: grid; place-items: center; }
-.close svg { width: 14px; height: 14px; }
+.search > button { display: grid; place-items: center; flex: none; border: 0; border-radius: 999px;
+  padding: var(--og-space-xs); background: none; color: var(--og-text-secondary); cursor: pointer; }
+.search > button:hover { color: var(--og-text); }
+.search > button:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
+.search > button svg { width: 14px; height: 14px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row[aria-selected="true"] { background: rgb(var(--og-rgb-primary) / .1); }
 .empty { padding: var(--og-space-md); color: var(--og-text-secondary); }
