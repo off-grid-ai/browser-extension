@@ -128,5 +128,6 @@ export const PICKER_COPY = {
   foot: 'From your Off Grid AI vault',
   noMatch: 'No saved login matches.',
   list: 'Saved logins',
+  loading: 'Loading saved logins',
   placeholder: (count: number) => (count === 1 ? 'Search 1 login' : `Search ${count} logins`)
 } as const

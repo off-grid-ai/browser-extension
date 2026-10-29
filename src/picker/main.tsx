@@ -10,6 +10,7 @@ import type { FillResult } from '@shared/messaging/contracts'
 import type { PickerAccounts } from '@shared/inline/picker'
 import { noticeFor } from '@shared/inline/view-model'
 import { Picker } from './Picker'
+import { PICKER_LOADING_CSS, PickerLoading } from './PickerLoading'
 
 const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
 
@@ -39,11 +40,16 @@ body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: #1
   .empty { color: #aaa; }
 }
 `)
-document.adoptedStyleSheets = [sheet]
+const loadingSheet = new CSSStyleSheet()
+loadingSheet.replaceSync(PICKER_LOADING_CSS)
+document.adoptedStyleSheets = [sheet, loadingSheet]
 
 const mount = document.getElementById('root') as HTMLElement
 reportHeight(mount)
 const close = () => tell({ offgridFrame: 'close', refocus: true })
+const root = createRoot(mount)
+// The worker answers from the desktop's vault, which can take a moment: say so meanwhile.
+root.render(<PickerLoading />)
 
 void ask<PickerAccounts>({ type: 'picker.accounts' }).then((found) => {
   if (!found) {
@@ -52,16 +58,10 @@ void ask<PickerAccounts>({ type: 'picker.accounts' }).then((found) => {
   }
   if (found.state !== 'ready' || !found.accounts.length) {
     const notice = noticeFor(found.state === 'ready' ? { ...found, count: 0 } : found)
-    mount.textContent = ''
-    mount.append(
-      Object.assign(document.createElement('div'), {
-        className: 'notice',
-        textContent: notice?.text ?? NO_ANSWER
-      })
-    )
+    root.render(<div className="notice">{notice?.text ?? NO_ANSWER}</div>)
     return
   }
-  createRoot(mount).render(
+  root.render(
     <Picker
       accounts={found.accounts}
       onClose={close}
