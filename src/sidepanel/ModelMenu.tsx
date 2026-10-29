@@ -13,6 +13,7 @@ import type { ModelCard, TextModelChoices } from '@shared/gateway/model-cards'
 import { formatBytes } from '@shared/gateway/models'
 import { Spinner } from './ui'
 import { EASE, SHIMMER, staggered } from './chat-motion'
+import { ListSkeleton, Working } from './alive-states'
 
 export interface ModelMenuProps {
   /** Shown on the button: the active model's name, or the runtime's id before choices load. */
@@ -76,7 +77,10 @@ export function ModelMenu(props: ModelMenuProps) {
             style={{ transformOrigin: 'top left' }}
           >
             {!props.choices && (
-              <p className="px-2.5 py-2 text-meta text-text-muted">Loading models</p>
+              <div aria-busy="true">
+                <Working className="px-2.5 py-2">Loading models</Working>
+                <ListSkeleton rows={3} className="flex flex-col gap-1 pb-1" />
+              </div>
             )}
             {props.choices && (
               <>
