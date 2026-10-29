@@ -11,6 +11,7 @@ import { CaretDown, Check, Cloud, Cube, Eye } from '@phosphor-icons/react'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import type { ModelCard, TextModelChoices } from '@shared/gateway/model-cards'
 import { formatBytes } from '@shared/gateway/models'
+import { Button } from './Button'
 import { Spinner } from './ui'
 import { EASE, SHIMMER, staggered } from './chat-motion'
 import { ListSkeleton, Working } from './alive-states'
@@ -33,8 +34,8 @@ export function ModelMenu(props: ModelMenuProps) {
 
   return (
     <div className="relative min-w-0">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         aria-label={`Model: ${shown}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -53,10 +54,10 @@ export function ModelMenu(props: ModelMenuProps) {
           size={12}
           className={`shrink-0 text-text-muted transition-[rotate,translate] duration-[460ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-y-px ${open ? 'rotate-180' : ''}`}
         />
-      </button>
+      </Button>
       {open && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-label="Close model menu"
           tabIndex={-1}
           className="fixed inset-0 z-20 cursor-default"
@@ -101,8 +102,8 @@ export function ModelMenu(props: ModelMenuProps) {
               </>
             )}
             <div className="mt-1 border-t border-border p-1">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 role="menuitem"
                 onClick={() => {
                   setOpen(false)
@@ -111,7 +112,7 @@ export function ModelMenu(props: ModelMenuProps) {
                 className="w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-surface-light hover:text-text"
               >
                 Manage models
-              </button>
+              </Button>
             </div>
           </motion.div>
         )}

@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
 import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/react'
 import type { EntryKind } from '@shared/vault/protocol'
+import { Button } from '../Button'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
 import { KIND_ICON, Locked, ToolsMenu } from './VaultParts'
@@ -188,14 +189,14 @@ function Unlocked(props: {
                   size={14}
                   className="text-text-muted transition-colors duration-300 group-hover:text-primary"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   onClick={() => props.open(m.uuid)}
                   className="min-w-0 flex-1 truncate text-left text-h3 text-text"
                 >
                   {m.title}
                   <span className="ml-2 text-meta text-text-muted">{m.username}</span>
-                </button>
+                </Button>
                 <motion.button
                   type="button"
                   aria-label={`Fill ${m.title}`}

@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { PencilSimple, Trash } from '@phosphor-icons/react'
 import { NavHighlight } from '@offgrid/operator-ui/operator/experience'
+import { Button } from './Button'
 import { EASE, PRESS, RISE, SPRING } from './chat-motion'
 
 export interface Row {
@@ -120,8 +121,8 @@ export function HistoryRow(props: HistoryRowProps) {
         />
       )}
       <NavHighlight active={props.active} group="history" className="rounded-md" />
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         onClick={() => props.onOpen(row.id)}
         className="min-w-0 flex-1 px-2 py-1.5 text-left"
       >
@@ -140,25 +141,27 @@ export function HistoryRow(props: HistoryRowProps) {
         {row.snippet && (
           <span className="block truncate text-meta text-text-muted">{row.snippet}</span>
         )}
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={`Rename ${row.title}`}
         title="Rename"
         onClick={() => setMode('rename')}
         className={`${ACTION} hover:text-text`}
       >
         <PencilSimple size={14} />
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={`Delete ${row.title}`}
         title="Delete"
         onClick={() => setMode('confirm')}
         className={`${ACTION} delay-[40ms] hover:text-error`}
       >
         <Trash size={14} />
-      </button>
+      </Button>
     </motion.li>
   )
 }

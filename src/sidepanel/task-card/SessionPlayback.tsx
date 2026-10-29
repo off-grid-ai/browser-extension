@@ -20,6 +20,7 @@ import {
   type PlaybackView,
   type TaskFrame
 } from '@shared/agent/task-view'
+import { Button } from '../Button'
 import { EASE, ICON_ACTION, SHIMMER, SWAP } from '../chat-motion'
 
 /** How long each step's screen shows while the replay plays. */
@@ -84,27 +85,31 @@ function PlaybackHeader(props: {
       <span className="flex-1" />
       {props.count > 0 && (
         <>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             data-testid="task-session-previous"
             aria-label="Show previous task step"
+            title="Show previous task step"
             disabled={!props.view.canBack}
             onClick={props.onBack}
             className={NAV_BUTTON}
           >
             <CaretLeft size={13} aria-hidden="true" />
-          </button>
+          </Button>
           <span className="text-meta text-text-muted">{props.view.label}</span>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             data-testid="task-session-next"
             aria-label={props.live && props.reviewing ? 'Back to live' : 'Show next task step'}
+            title={props.live && props.reviewing ? 'Back to live' : 'Show next task step'}
             disabled={!props.view.canForward}
             onClick={props.onForward}
             className={NAV_BUTTON}
           >
             <CaretRight size={13} aria-hidden="true" />
-          </button>
+          </Button>
         </>
       )}
     </div>
@@ -123,8 +128,9 @@ function PlaybackBar(props: {
     <div className="flex items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-meta text-text-secondary">{props.label}</span>
       {props.count > 1 && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           data-testid="task-session-toggle"
           aria-label={props.playing ? 'Pause' : 'Play'}
           title={props.playing ? 'Pause' : 'Play'}
@@ -140,11 +146,12 @@ function PlaybackBar(props: {
               )}
             </motion.span>
           </AnimatePresence>
-        </button>
+        </Button>
       )}
       {!props.full && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           data-testid="task-session-open-fullscreen"
           aria-label="Full screen"
           title="Full screen"
@@ -152,7 +159,7 @@ function PlaybackBar(props: {
           className="text-text-muted transition-[color,scale] duration-300 hover:scale-110 hover:text-text active:scale-90"
         >
           <ArrowsOut size={14} aria-hidden="true" />
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -165,14 +172,16 @@ function FullScreen(props: { onClose: () => void; children: ReactNode }) {
       aria-label="Web Use replay"
       className="og-fade fixed inset-0 z-50 flex flex-col gap-2 overflow-auto bg-background/90 p-4 backdrop-blur-xl"
     >
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Close full screen"
+        title="Close full screen"
         onClick={props.onClose}
         className="self-end text-text-muted hover:text-text"
       >
         <X size={16} aria-hidden="true" />
-      </button>
+      </Button>
       {props.children}
     </div>
   )

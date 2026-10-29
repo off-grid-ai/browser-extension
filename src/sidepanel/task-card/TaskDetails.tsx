@@ -26,6 +26,7 @@ import {
   type TaskView
 } from '@shared/agent/task-view'
 import { LoadingDots } from '@/ui/LoadingDots'
+import { Button } from '../Button'
 import { VaultFillOffer } from '../vault/VaultFillOffer'
 import { EASE, ICON_SHAPE, PRESS, SPRING, SWAP, staggered } from '../chat-motion'
 
@@ -143,8 +144,8 @@ export function Activity({ steps }: { steps: readonly string[] }) {
   }
   return (
     <div data-testid="task-activity" className="flex flex-col gap-1">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         data-testid="task-activity-disclosure"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -162,7 +163,7 @@ export function Activity({ steps }: { steps: readonly string[] }) {
         <span>Activity</span>
         <span className="text-text-muted">{steps.length}</span>
         {!open && <span className="min-w-0 flex-1 truncate text-text-muted">{steps.at(-1)}</span>}
-      </button>
+      </Button>
       {open && (
         <ol aria-label="Steps" className="ml-4 list-decimal text-meta text-text-secondary">
           {steps.map((step, i) => (

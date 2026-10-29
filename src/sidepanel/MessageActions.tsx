@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react'
 import { formatDuration, formatTime, metricsLine } from '@shared/chat/message-meta'
 import type { Message } from './useChat'
+import { Button } from './Button'
 import { Menu, type MenuItem } from './Menu'
 import { menuPlacement, type MenuPlacement } from '@shared/chat/menu-placement'
 import { EASE } from './chat-motion'
@@ -125,9 +126,11 @@ export function MessageActions(props: {
         <Versions message={message} onVersion={props.handlers.onVersion} />
         {menu.length > 0 && (
           <span className="relative">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="Message actions"
+              title="Message actions"
               aria-expanded={open}
               onClick={(e) => {
                 // Measured as it opens: the chat's scroll area cuts off anything past its edge.
@@ -148,7 +151,7 @@ export function MessageActions(props: {
               className={`rounded-full px-1 text-text-muted transition-[color,background-color,scale] duration-300 hover:bg-surface-light hover:text-text active:scale-90 ${open ? 'bg-surface-light text-text' : ''}`}
             >
               <DotsThree size={18} weight="bold" aria-hidden="true" />
-            </button>
+            </Button>
             {open && (
               <Menu
                 items={menu}
@@ -168,8 +171,8 @@ export function MessageActions(props: {
           </span>
         )}
         {line && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-expanded={details}
             onClick={() => setDetails((v) => !v)}
             className="group flex items-center gap-1.5 text-label text-text-muted transition-colors hover:text-text-secondary"
@@ -185,7 +188,7 @@ export function MessageActions(props: {
               aria-hidden="true"
               className={`transition-[rotate,translate] duration-[460ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-y-px ${details ? 'rotate-180' : ''}`}
             />
-          </button>
+          </Button>
         )}
         {line && details && (
           <motion.p
@@ -218,8 +221,9 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
     'grid place-items-center rounded-full p-0.5 transition-[color,scale] duration-300 hover:text-primary active:scale-75 disabled:opacity-30'
   return (
     <span className="flex items-center gap-1 text-meta tabular-nums text-text-muted">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Previous answer"
         disabled={!go || variantIndex <= 0}
         onClick={() => go?.(variantIndex - 1)}
@@ -227,7 +231,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         className={step}
       >
         <CaretLeft size={12} weight="bold" aria-hidden="true" />
-      </button>
+      </Button>
       {/* The count slides the way the versions step. */}
       <motion.span
         key={variantIndex}
@@ -238,8 +242,9 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
       >
         {variantIndex + 1}/{count}
       </motion.span>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Next answer"
         disabled={!go || variantIndex >= count - 1}
         onClick={() => go?.(variantIndex + 1)}
@@ -247,7 +252,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         className={step}
       >
         <CaretRight size={12} weight="bold" aria-hidden="true" />
-      </button>
+      </Button>
     </span>
   )
 }
