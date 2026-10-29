@@ -36,12 +36,12 @@ const CSS = `${INLINE_TOKENS}
 .pulse { position: fixed; width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box;
   border: 1.5px solid ${v.action}; border-radius: 9999px; }
 .hidden { opacity: 0; }
-.banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex;
-  align-items: center; gap: 8px; padding: 7px 14px; border-radius: 9999px;
+.banner { position: fixed; top: var(--og-space-sm); left: 50%; transform: translateX(-50%); display: flex;
+  align-items: center; gap: var(--og-space-sm); padding: var(--og-space-sm) var(--og-space-md); border-radius: 9999px;
   background: rgb(var(--og-rgb-background) / .92); color: var(--og-text);
   border: 1px solid rgb(var(--og-rgb-primary) / .45);
   box-shadow: 0 6px 24px rgb(0 0 0 / .25); white-space: nowrap;
-  font: 500 12px/1.2 Menlo, ui-monospace, SFMono-Regular, monospace;
+  font: 500 var(--og-type-h3-size)/1.2 Menlo, ui-monospace, SFMono-Regular, monospace;
   animation: drop 220ms cubic-bezier(.22,1,.36,1); }
 .dot { width: 7px; height: 7px; border-radius: 9999px; background: ${v.action};
   box-shadow: 0 0 6px ${v.action}; animation: beat 1.4s ease-in-out infinite; }

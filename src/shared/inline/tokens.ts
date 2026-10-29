@@ -14,21 +14,27 @@ export const INLINE_TOKEN_SCOPE = ':root, .layer'
 
 const DARK_BLOCK = /:root,\s*\[data-theme='dark'\],\s*\.dark\s*\{([^}]*)\}/
 const LIGHT_BLOCK = /\[data-theme='light'\],\s*\.light\s*\{([^}]*)\}/
+/** The theme-independent block: font, radius, the space scale and the type scale. */
+const SHARED_BLOCK = /(?:^|\n):root\s*\{([^}]*)\}/
 const DECLARATION = /--og-[\w-]+\s*:\s*[^;]+;/g
 
 function declarations(css: string, block: RegExp, name: string): string {
   const found = block.exec(css)?.[1]?.match(DECLARATION)
   if (!found?.length) {
-    throw new Error(`tokens.css: no ${name} colour tokens found`)
+    throw new Error(`tokens.css: no ${name} tokens found`)
   }
   return found.join(' ')
 }
 
-/** The light and dark token blocks of tokens.css, scoped for the in-page UI. */
+/**
+ * The light and dark token blocks of tokens.css, scoped for the in-page UI, with the
+ * theme-independent space and type scale, so sizes read var(--og-space-sm) rather than a px.
+ */
 export function inlineTokenCss(css: string, scope = INLINE_TOKEN_SCOPE): string {
   const light = declarations(css, LIGHT_BLOCK, 'light')
   const dark = declarations(css, DARK_BLOCK, 'dark')
-  return `${scope} { ${light} }
+  const shared = declarations(css, SHARED_BLOCK, 'theme-independent')
+  return `${scope} { ${shared} ${light} }
 @media (prefers-color-scheme: dark) { ${scope} { ${dark} } }
 `
 }

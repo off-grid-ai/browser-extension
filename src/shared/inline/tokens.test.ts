@@ -31,6 +31,17 @@ describe('inline tokens', () => {
     }
   })
 
+  it('carries the space and type scale once, outside the theme switch', () => {
+    const shared = /\n:root\s*\{([^}]*)\}/.exec(source)?.[1] ?? ''
+    const sizes = shared.match(/--og-(?:space|type)-[\w-]+\s*:\s*[^;]+;/g)!
+    expect(sizes.length).toBeGreaterThan(10)
+    const light = INLINE_TOKENS.split('@media')[0] ?? ''
+    for (const size of sizes) {
+      expect(light).toContain(size)
+      expect(INLINE_TOKENS.split(size).length).toBe(2)
+    }
+  })
+
   it('takes another scope', () => {
     expect(inlineTokenCss(source, ':host').startsWith(':host {')).toBe(true)
   })
@@ -38,5 +49,10 @@ describe('inline tokens', () => {
   it('fails loudly when the vendored file changes shape', () => {
     expect(() => inlineTokenCss(':root { --og-primary: #000; }')).toThrow(/light/)
     expect(() => inlineTokenCss("[data-theme='light'], .light { --og-x: 1; }")).toThrow(/dark/)
+    expect(() =>
+      inlineTokenCss(
+        "[data-theme='light'], .light { --og-x: 1; } :root, [data-theme='dark'], .dark { --og-x: 2; }"
+      )
+    ).toThrow(/theme-independent/)
   })
 })

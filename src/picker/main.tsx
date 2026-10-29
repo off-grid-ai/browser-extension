@@ -17,19 +17,19 @@ const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${INLINE_CSS}
 html, body { margin: 0; background: transparent; }
-body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: var(--og-text); }
-.search { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: var(--og-text); }
+.search { display: flex; align-items: center; gap: var(--og-space-sm); padding: var(--og-space-sm);
   border-bottom: 1px solid var(--og-border); }
 .search > svg { flex: none; width: 16px; height: 16px; color: var(--og-text-secondary); }
 .searchinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgb(var(--og-rgb-text) / .18);
-  border-radius: 6px; padding: 6px 8px; font: inherit; color: inherit; background: transparent; }
+  border-radius: 6px; padding: var(--og-space-xs) var(--og-space-sm); font: inherit; color: inherit; background: transparent; }
 .searchinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
 .searchinput::-webkit-search-cancel-button { display: none; }
 .close { display: grid; place-items: center; }
 .close svg { width: 14px; height: 14px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row[aria-selected="true"] { background: rgb(var(--og-rgb-primary) / .1); }
-.empty { padding: 12px; color: var(--og-text-secondary); }
+.empty { padding: var(--og-space-md); color: var(--og-text-secondary); }
 .notice { border-top: 1px solid var(--og-border); }
 `)
 const loadingSheet = new CSSStyleSheet()

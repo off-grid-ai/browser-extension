@@ -16,7 +16,7 @@ const close = () => tell({ offgridFrame: 'close', refocus: false })
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${INLINE_TOKENS}${SUGGEST_CSS}
 html, body { margin: 0; background: transparent; }
-body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
+body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
 `)
 document.adoptedStyleSheets = [sheet]
 
