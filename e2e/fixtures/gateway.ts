@@ -5,7 +5,7 @@
 // Scenarios exist so the failure paths are testable. A suite that only covers the happy
 // path leaves the four messages a user is most likely to see completely unverified.
 
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -48,6 +48,30 @@ export interface StubGateway {
   close(): Promise<void>
 }
 
+// The same test as the desktop's isExtensionOrigin (desktop bridge-protocol.ts).
+const EXTENSION_ORIGIN = /^(chrome-extension|moz-extension):\/\/[a-z0-9-]{8,64}\/?$/i
+
+/**
+ * CORS as the desktop sends it. Chrome lets extension pages with host access skip CORS;
+ * Firefox does not, so without these headers every panel request fails there and the panel
+ * shows "Not paired". Returns true when it answered a preflight.
+ */
+export function applyExtensionCors(req: IncomingMessage, res: ServerResponse): boolean {
+  const origin = req.headers.origin
+  if (origin && EXTENSION_ORIGIN.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+    res.setHeader('Access-Control-Allow-Private-Network', 'true')
+  }
+  res.setHeader('Access-Control-Allow-Headers', '*, Authorization')
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+  if (req.method !== 'OPTIONS') {
+    return false
+  }
+  res.writeHead(204).end()
+  return true
+}
+
 const frame = (content: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`
 
@@ -75,6 +99,9 @@ export async function startStubGateway(
   }
 
   const server: Server = createServer((req, res) => {
+    if (applyExtensionCors(req, res)) {
+      return
+    }
     if (desktop.handle(req, res)) {
       return
     }
