@@ -20,7 +20,7 @@ html, body { margin: 0; background: transparent; }
 body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: var(--og-text); }
 .search { display: flex; align-items: center; gap: var(--og-space-sm); padding: var(--og-space-sm);
   border-bottom: 1px solid var(--og-border); }
-.search > svg { flex: none; width: 16px; height: 16px; color: var(--og-text-secondary); }
+.search > svg { flex: none; width: var(--og-type-h2-size); height: var(--og-type-h2-size); color: var(--og-text-secondary); }
 .searchinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgb(var(--og-rgb-text) / .18);
   border-radius: 6px; padding: var(--og-space-xs) var(--og-space-sm); font: inherit; color: inherit; background: transparent; }
 .searchinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
@@ -29,7 +29,7 @@ body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, mo
   padding: var(--og-space-xs); background: none; color: var(--og-text-secondary); cursor: pointer; }
 .search > button:hover { color: var(--og-text); }
 .search > button:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
-.search > button svg { width: 14px; height: 14px; }
+.search > button svg { width: var(--og-type-body-size); height: var(--og-type-body-size); }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row[aria-selected="true"] { background: rgb(var(--og-rgb-primary) / .1); }
 .empty { padding: var(--og-space-md); color: var(--og-text-secondary); }

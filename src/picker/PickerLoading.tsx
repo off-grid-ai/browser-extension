@@ -7,11 +7,13 @@ import { PICKER_COPY } from '@shared/inline/picker'
 
 /** The bones' look, in the picker's own units and its text colour, so it suits either theme. */
 export const PICKER_LOADING_CSS = `
-.bone { display: block; height: 0.7em; width: 60%; border-radius: 4px;
+.bone { display: block; border-radius: 4px;
   background: color-mix(in srgb, currentColor 10%, transparent);
   animation: bone 1.4s ease-in-out infinite; }
+.bone:not(.badge) { height: 0.7em; width: 60%; }
 .bone.short { width: 35%; margin-bottom: 0.4em; }
-.badge.bone { height: 28px; width: 28px; border-radius: 6px; margin: 0; }
+/* The badge bone takes the real badge's size from INLINE_CSS, so the two never drift. */
+.badge.bone { border-radius: 6px; margin: 0; }
 .bonelines { flex: 1; }
 @keyframes bone { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .bone { animation: none; } }

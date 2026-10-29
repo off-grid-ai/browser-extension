@@ -60,6 +60,18 @@ describe('no arbitrary size in UI source', () => {
     expect(found).toEqual([])
   })
 
+  it('sizes the login picker icons and loading badge from tokens, not px', () => {
+    const picker = resolve(SRC, 'picker')
+    const boxPx = /\b(?:width|height)\s*:\s*\d[\d.]*px/
+    const found = sources(picker).flatMap((path) =>
+      code(readFileSync(path, 'utf8'))
+        .split('\n')
+        .filter((line) => boxPx.test(line))
+        .map((line) => `${relative(SRC, path)}: ${line.trim()}`)
+    )
+    expect(found).toEqual([])
+  })
+
   it('catches each kind it is meant to catch', () => {
     for (const bad of [
       'className="text-[11px] text-text-muted"',
