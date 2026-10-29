@@ -11,12 +11,13 @@ import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/re
 import type { EntryKind } from '@shared/vault/protocol'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
-import { ItemRow, KIND_ICON, Locked, ToolsMenu } from './VaultParts'
+import { KIND_ICON, Locked, ToolsMenu } from './VaultParts'
 import { PillTabs, Screen, SectionLabel, TabPanel } from '../ui'
 import { StatusLine, TAP, useArrive } from '../alive-controls'
-import { EmptyNote, SearchField, Working } from '../alive-states'
+import { SearchField, Working } from '../alive-states'
 import { useVault } from './useVault'
 import { VaultItemView } from './VaultItemView'
+import { VaultItemList } from './VaultItemList'
 import { VaultGenerator } from './VaultGenerator'
 import { VaultSecurity } from './VaultSecurity'
 import { VaultTransfer } from './VaultTransfer'
@@ -233,24 +234,12 @@ function Unlocked(props: {
         </IconButton>
       </div>
       <TabPanel idBase={tabsId} value={props.tab}>
-        <ul aria-label="Vault items" className="flex flex-col">
-          {vault.items.length === 0 && (
-            <li>
-              <EmptyNote icon={<Key size={16} />}>Nothing here yet.</EmptyNote>
-            </li>
-          )}
-          <AnimatePresence initial={false}>
-            {vault.items.map((item, index) => (
-              <ItemRow
-                key={item.uuid}
-                index={index}
-                item={item}
-                query={props.query}
-                onOpen={props.open}
-              />
-            ))}
-          </AnimatePresence>
-        </ul>
+        <VaultItemList
+          listed={vault.listed}
+          items={vault.items}
+          query={props.query}
+          onOpen={props.open}
+        />
       </TabPanel>
     </div>
   )
