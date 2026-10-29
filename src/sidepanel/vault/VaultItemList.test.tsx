@@ -18,7 +18,13 @@ afterEach(() => {
   host.remove()
 })
 
-const item = { uuid: 'u1', kind: 'login', title: 'Example', username: 'demo' } as ItemSummary
+const item: ItemSummary = {
+  uuid: 'u1',
+  kind: 'login',
+  title: 'Example',
+  subtitle: 'demo',
+  favorite: false
+}
 function render(listed: boolean, items: readonly ItemSummary[]) {
   act(() =>
     root.render(<VaultItemList listed={listed} items={items} query="" onOpen={() => undefined} />)
