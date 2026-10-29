@@ -66,6 +66,20 @@ export function CardsSkeleton(props: { readonly cards?: number; readonly classNa
   )
 }
 
+/** Placeholder thin rows shaped like chat history or vault rows: a glyph and a title. */
+export function ListSkeleton(props: { readonly rows?: number; readonly className?: string }) {
+  return (
+    <div aria-hidden="true" className={props.className ?? 'flex flex-col gap-1 pt-2'}>
+      {Array.from({ length: props.rows ?? 4 }, (_, i) => (
+        <div key={i} className="flex items-center gap-2 px-2 py-1.5">
+          <Skeleton className={`${BONE} size-4 shrink-0`} />
+          <Skeleton className={`${BONE} h-3 ${i % 2 ? 'w-1/2' : 'w-3/4'}`} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * A header that stays put while the screen scrolls under it. Glass over the living background,
  * and a hairline appears only once content is actually passing beneath.

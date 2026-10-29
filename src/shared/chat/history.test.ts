@@ -6,6 +6,7 @@ import { envelope, parseRequest } from '../messaging/contracts'
 import {
   createHistory,
   findHistoryConversation,
+  historyLoaded,
   historyParams,
   openSavedChat,
   parseHistoryParams,
@@ -162,5 +163,23 @@ describe('Desktop history', () => {
     openSavedChat({ library: { version: 2, chats: [] }, id: row.id }, async () => null, open)
     await Promise.resolve()
     expect(open).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('historyLoaded', () => {
+  const pending: HistoryState = { query: '', page: null, loading: true, offline: false }
+  it('waits on the first page only when nothing is cached', () => {
+    expect(historyLoaded(pending, 0)).toBe(false)
+    expect(historyLoaded(pending, 2)).toBe(true)
+  })
+  it('waits on a search until its results are in, cache or not', () => {
+    expect(historyLoaded({ ...pending, query: 'tax' }, 2)).toBe(false)
+  })
+  it('is loaded once the page lands or the desktop did not answer', () => {
+    expect(historyLoaded({ ...pending, loading: false, page }, 0)).toBe(true)
+    expect(historyLoaded({ ...pending, loading: false, offline: true }, 0)).toBe(true)
+  })
+  it('stays loaded while a further page is asked for', () => {
+    expect(historyLoaded({ ...pending, page }, 0)).toBe(true)
   })
 })
