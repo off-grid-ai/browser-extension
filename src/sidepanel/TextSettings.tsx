@@ -145,7 +145,7 @@ function NotReady(props: { readonly settings: null | undefined; readonly status:
   }
   if (!props.status) {
     return (
-      <div>
+      <div aria-busy="true">
         <Working>Loading settings</Working>
         <RowsSkeleton rows={5} />
       </div>

@@ -105,7 +105,7 @@ function VoiceSettings() {
   useEffect(() => {
     void rpc<VoicesResult>({ type: 'voices' }).then((r) => setVoices(r?.ok ? r.value : []))
   }, [])
-  return <DesktopVoiceSettings voices={voices ?? []} />
+  return <DesktopVoiceSettings voices={voices} />
 }
 
 function GeneralSettings(props: SettingsScreenProps) {

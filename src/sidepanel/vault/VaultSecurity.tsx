@@ -64,7 +64,7 @@ export function VaultSecurity(props: {
         error ? (
           <p className="p-3 text-meta text-text-muted">{error}</p>
         ) : (
-          <div className="p-3">
+          <div aria-busy="true" className="p-3">
             <Working className="pb-3">Checking</Working>
             <CardsSkeleton cards={2} />
           </div>

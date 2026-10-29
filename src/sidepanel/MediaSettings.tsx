@@ -10,7 +10,9 @@ import type {
   VoiceSettings as Voice
 } from '@shared/bridge/settings'
 import { IMAGE_SIZE_OPTIONS } from '@shared/desktop/settings-options'
+import { listView } from '@shared/load-view'
 import { DesktopSection } from './DesktopSection'
+import { ControlSkeleton } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { SectionLabel, Select } from './ui'
 import { Group, Row, Slider, Toggle, useArrive } from './alive-controls'
@@ -137,8 +139,12 @@ export function TranscriptionSettings() {
 }
 
 /** The desktop's own voice options. */
-export function DesktopVoiceSettings(props: { readonly voices: readonly string[] }) {
+export function DesktopVoiceSettings(props: {
+  /** The desktop's voices, or null while they are asked for. */
+  readonly voices: readonly string[] | null
+}) {
   const settings = useDesktopSettings('voice')
+  const voices = listView(props.voices !== null, props.voices?.length ?? 0)
   return (
     <>
       <DesktopSection value={settings.value} error={settings.error} what="voice settings">
@@ -151,12 +157,17 @@ export function DesktopVoiceSettings(props: { readonly voices: readonly string[]
                 onChange={(ttsEnabled) => settings.change({ ttsEnabled })}
               />
             </Row>
-            {props.voices.length > 0 && (
+            {voices === 'loading' && (
+              <Row label="Desktop voice">
+                <ControlSkeleton label="Loading voices" />
+              </Row>
+            )}
+            {voices === 'ready' && (
               <Row label="Desktop voice">
                 <Select
                   label="Desktop voice"
                   value={voice.voice}
-                  options={props.voices.map((v) => ({ value: v, label: v }))}
+                  options={(props.voices ?? []).map((v) => ({ value: v, label: v }))}
                   onChange={(v) => settings.change({ voice: v })}
                 />
               </Row>

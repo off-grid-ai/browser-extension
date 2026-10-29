@@ -242,7 +242,7 @@ export function SessionPlayback(props: { frames: readonly TaskFrame[]; live: boo
         />
       ) : (
         // Planning and loading a local model can take a minute: show it is working, not done.
-        <div className="flex flex-col gap-1.5">
+        <div aria-busy="true" className="flex flex-col gap-1.5">
           <Skeleton className="aspect-video w-full animate-pulse rounded-md [background:rgb(var(--og-rgb-text)/0.06)]" />
           <p
             data-testid="task-session-loading"

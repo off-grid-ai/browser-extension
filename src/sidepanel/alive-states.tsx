@@ -80,6 +80,15 @@ export function ListSkeleton(props: { readonly rows?: number; readonly className
   )
 }
 
+/** A placeholder for one trailing control (a select, a field) whose options are on their way. */
+export function ControlSkeleton(props: { readonly label: string }) {
+  return (
+    <span role="status" aria-busy="true" aria-label={props.label} className="inline-flex">
+      <Skeleton className={`${BONE} h-7 w-28`} />
+    </span>
+  )
+}
+
 /**
  * A header that stays put while the screen scrolls under it. Glass over the living background,
  * and a hairline appears only once content is actually passing beneath.
