@@ -98,6 +98,15 @@ body {
 }
 
 /*
+ * Chrome gives every extension page `body { font-size: 75% }` (12px); Firefox does not, so text
+ * that inherits its size drew at 16px there. Set it here so both browsers start from 12px. On
+ * body only: rem stays 16px.
+ */
+body {
+  font-size: 75%;
+}
+
+/*
  * The design guide requires every state change to transition, and to respect
  * prefers-reduced-motion. Applied here once rather than remembered per component.
  */
