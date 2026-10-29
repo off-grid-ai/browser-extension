@@ -55,6 +55,9 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
+        // UI (.tsx) is out of the denominator, as `include` above says. Without this, the report
+        // still counted every .tsx a render test mounted, so a new render test lowered the score.
+        'src/**/*.tsx',
         '**/__tests__/**',
         '**/*.d.ts',
         // MV3 context entry points: register listeners. No logic.
