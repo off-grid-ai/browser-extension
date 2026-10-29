@@ -23,14 +23,13 @@ vi.mock('webextension-polyfill', () => ({
         if (payload.type === 'desktop.settings.get') {
           return new Promise((resolve) => boundary.reads.set(payload.section, resolve))
         }
+        if (payload.type === 'vault') {
+          return new Promise((resolve) => boundary.vault.push(resolve))
+        }
         return new Promise(() => undefined)
       }
     }
   }
-}))
-vi.mock('./closePanel', () => ({ closePanel: vi.fn() }))
-vi.mock('./vault/useVault', () => ({
-  vaultCall: () => new Promise((resolve) => boundary.vault.push(resolve))
 }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 

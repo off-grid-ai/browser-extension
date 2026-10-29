@@ -13,9 +13,12 @@ import { Activity } from './task-card/TaskDetails'
 import { SessionPlayback } from './task-card/SessionPlayback'
 import type { Message } from './useChat'
 
-// The vault offer talks to the worker (webextension-polyfill), which cannot load here; the
-// Activity disclosure under test does not use it.
-vi.mock('./vault/VaultFillOffer', () => ({ VaultFillOffer: () => null }))
+// The device boundary: the extension API. The real vault offer asks the worker over it; the
+// worker holds every answer open, so the offer stays hidden and the buttons under test render
+// as they ship.
+vi.mock('webextension-polyfill', () => ({
+  default: { runtime: { sendMessage: () => new Promise(() => undefined) } }
+}))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

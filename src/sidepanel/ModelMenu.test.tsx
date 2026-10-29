@@ -4,7 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModelMenu, type ModelMenuProps } from './ModelMenu'
 
-vi.mock('./closePanel', () => ({ closePanel: vi.fn() }))
+// The device boundary: the extension API. The menu never reaches it in these cases, so the
+// fake has nothing on it; the real closePanel and the rest of the menu load as they ship.
+vi.mock('webextension-polyfill', () => ({ default: {} }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
