@@ -30,6 +30,9 @@ export default defineConfig({
     // generous headroom under CI load without masking a genuine hang.
     testTimeout: 15000,
     clearMocks: true,
+    // CSS is stubbed to '' in tests by default, `?raw` included. The in-page UI reads its
+    // colour tokens from tokens.css as text (shared/inline/tokens.ts), so that file is real.
+    css: { include: [/ui\/tokens\.css/] },
     coverage: {
       provider: 'v8',
       // An explicit `include` of the LOGIC surface => every logic file is in the

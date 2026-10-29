@@ -17,28 +17,20 @@ const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${INLINE_CSS}
 html, body { margin: 0; background: transparent; }
-body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: #111; }
+body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; color: var(--og-text); }
 .search { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
-  border-bottom: 1px solid rgba(0,0,0,.08); }
-.search > svg { flex: none; width: 16px; height: 16px; color: #666; }
-.searchinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgba(0,0,0,.18);
+  border-bottom: 1px solid var(--og-border); }
+.search > svg { flex: none; width: 16px; height: 16px; color: var(--og-text-secondary); }
+.searchinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgb(var(--og-rgb-text) / .18);
   border-radius: 6px; padding: 6px 8px; font: inherit; color: inherit; background: transparent; }
-.searchinput:focus-visible { outline: 2px solid #059669; outline-offset: -1px; }
+.searchinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
 .searchinput::-webkit-search-cancel-button { display: none; }
 .close { display: grid; place-items: center; }
 .close svg { width: 14px; height: 14px; }
 .rows { list-style: none; margin: 0; padding: 0; }
-.row[aria-selected="true"] { background: #ecfdf5; }
-.empty { padding: 12px; color: #555; }
-.notice { border-top: 1px solid rgba(0,0,0,.08); }
-@media (prefers-color-scheme: dark) {
-  body { color: #eee; }
-  .search, .notice { border-color: rgba(255,255,255,.1); }
-  .search > svg { color: #aaa; }
-  .searchinput { border-color: rgba(255,255,255,.2); }
-  .row[aria-selected="true"] { background: rgba(52,211,153,.12); }
-  .empty { color: #aaa; }
-}
+.row[aria-selected="true"] { background: rgb(var(--og-rgb-primary) / .1); }
+.empty { padding: 12px; color: var(--og-text-secondary); }
+.notice { border-top: 1px solid var(--og-border); }
 `)
 const loadingSheet = new CSSStyleSheet()
 loadingSheet.replaceSync(PICKER_LOADING_CSS)

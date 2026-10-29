@@ -151,7 +151,7 @@ test.describe('login picker search', () => {
     const background = await picker
       .locator('body')
       .evaluate(() => getComputedStyle(document.body).color)
-    expect(background).toBe('rgb(17, 17, 17)')
+    expect(background).toBe('rgb(10, 10, 10)')
     await settled(page)
     await page.screenshot({ path: 'e2e/screenshots/login-picker-light.png' })
   })

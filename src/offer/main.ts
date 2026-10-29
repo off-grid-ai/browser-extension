@@ -9,11 +9,12 @@ import { ask, reportHeight, tell } from '@/frames/channel'
 import type { FillResult } from '@shared/messaging/contracts'
 import type { OfferCard } from '@shared/inline/save-offer'
 import { SAVE_COPY, saveOfferText } from '@shared/inline/view-model'
+import { INLINE_TOKENS } from '@shared/inline/tokens'
 
 const close = () => tell({ offgridFrame: 'close', refocus: false })
 
 const sheet = new CSSStyleSheet()
-sheet.replaceSync(`${SUGGEST_CSS}
+sheet.replaceSync(`${INLINE_TOKENS}${SUGGEST_CSS}
 html, body { margin: 0; background: transparent; }
 body { font: 13px/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
 `)

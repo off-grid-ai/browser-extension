@@ -29,7 +29,7 @@ export function Working(props: { readonly children: string; readonly className?:
 }
 
 const BONE =
-  '[--color-muted:rgb(var(--og-rgb-text)/0.07)] [--color-white:#fff] animate-pulse rounded-md'
+  '[--color-muted:rgb(var(--og-rgb-text)/0.07)] [--color-white:rgb(var(--og-rgb-background))] animate-pulse rounded-md'
 
 /** Placeholder rows shaped like the settings rows about to arrive. */
 export function RowsSkeleton(props: { readonly rows?: number }) {

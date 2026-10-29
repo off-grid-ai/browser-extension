@@ -30,47 +30,37 @@ export interface SuggestContent {
 export const SUGGEST_CSS = `
 .suggest { padding: 10px 12px; display: grid; gap: 8px; }
 .pw { font-size: 14px; word-break: break-all; user-select: all; padding: 8px; border-radius: 6px;
-  background: #f4f4f5; letter-spacing: .02em; }
+  background: var(--og-surface); letter-spacing: .02em; }
 .btns { display: flex; gap: 6px; flex-wrap: wrap; }
-.btn { border: 1px solid rgba(0,0,0,.14); border-radius: 6px; background: none; color: inherit;
+.btn { border: 1px solid rgb(var(--og-rgb-text) / .16); border-radius: 6px; background: none; color: inherit;
   padding: 5px 9px; font: inherit; cursor: pointer; }
-.btn:hover { background: #ecfdf5; }
-.btn.primary { background: #059669; border-color: #059669; color: #fff; }
-.btn.primary:hover { background: #047857; }
-.link { display: block; width: 100%; border: 0; border-top: 1px solid rgba(0,0,0,.08);
+.btn:hover { background: rgb(var(--og-rgb-primary) / .1); }
+.btn.primary { background: var(--og-primary); border-color: var(--og-primary); color: var(--og-background); }
+.btn.primary:hover { background: var(--og-primary-dark); }
+.link { display: block; width: 100%; border: 0; border-top: 1px solid var(--og-border);
   background: none; color: inherit; font: inherit; text-align: left; padding: 9px 12px;
   cursor: pointer; }
-.link:hover { background: #ecfdf5; }
+.link:hover { background: rgb(var(--og-rgb-primary) / .1); }
 .opts { display: grid; gap: 6px; padding: 0 12px 10px; }
 .optrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.opt[aria-pressed="true"] { background: #d1fae5; border-color: #059669; color: #065f46; }
-.note { color: #555; font-size: 12px; }
+.opt[aria-pressed="true"] { background: rgb(var(--og-rgb-primary) / .16); border-color: var(--og-primary); color: var(--og-primary-dark); }
+.note { color: var(--og-text-secondary); font-size: 12px; }
 .note:empty { display: none; }
 .field { display: grid; gap: 4px; }
-.fieldlabel { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #555; }
+.fieldlabel { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--og-text-secondary); }
 .fieldline { display: flex; gap: 6px; }
-.fieldinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgba(0,0,0,.18);
+.fieldinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgb(var(--og-rgb-text) / .18);
   border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; background: transparent; }
-.fieldinput:focus-visible { outline: 2px solid #059669; outline-offset: -1px; }
+.fieldinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
 .offerframe { position: fixed; top: 12px; right: 12px; width: 320px; height: 0; border: 0;
-  border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.18); pointer-events: auto;
+  border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .18); pointer-events: auto;
   background: transparent; color-scheme: normal; }
 /* The card itself, drawn inside its own frame (src/offer); the frame above places it. */
-.offer { box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(0,0,0,.12);
-  background: #fff; color: #111; padding: 12px;
+.offer { box-sizing: border-box; border-radius: 10px; border: 1px solid var(--og-border-light);
+  background: var(--og-background); color: var(--og-text); padding: 12px;
   display: grid; gap: 10px; animation: rise 160ms cubic-bezier(.22,1,.36,1); }
 .btn:focus-visible, .link:focus-visible, .close:focus-visible, .row:focus-visible,
-.action:focus-visible { outline: 2px solid #059669; outline-offset: -2px; }
-@media (prefers-color-scheme: dark) {
-  .pw { background: #262626; }
-  .btn { border-color: rgba(255,255,255,.18); }
-  .btn:hover, .link:hover { background: rgba(52,211,153,.12); }
-  .link { border-color: rgba(255,255,255,.1); }
-  .opt[aria-pressed="true"] { background: rgba(52,211,153,.18); color: #6ee7b7; }
-  .note, .fieldlabel { color: #aaa; }
-  .fieldinput { border-color: rgba(255,255,255,.2); }
-  .offer { background: #161616; color: #eee; border-color: rgba(255,255,255,.12); }
-}
+.action:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -2px; }
 `
 
 type Make = <K extends keyof HTMLElementTagNameMap>(

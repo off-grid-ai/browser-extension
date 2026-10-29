@@ -17,28 +17,30 @@ import {
 } from '@shared/agent/pointer'
 import { makesHtmlElements } from '@shared/dom/html-document'
 import { LOGO_TAB_ICON } from './logo-mark'
+import { INLINE_TOKENS } from '@shared/inline/tokens'
 
 /** A run that never says it ended (a desktop task left open) still clears its pointer. */
 const IDLE_HIDE_MS = 60_000
 
 const v = POINTER_VISUAL
-const CSS = `
+const CSS = `${INLINE_TOKENS}
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; }
 .cursor { position: fixed; left: 0; top: 0; width: ${v.width}px; height: ${v.height}px;
   will-change: transform; background: ${pointerImage()} no-repeat; background-size: 100% 100%;
-  filter: drop-shadow(0 0 5px ${v.glow}) drop-shadow(0 1px 1px rgba(0,0,0,.5));
+  filter: drop-shadow(0 0 5px ${v.glow}) drop-shadow(0 1px 1px rgb(0 0 0 / .5));
   transition: opacity 200ms ease; }
 .marker { position: fixed; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px;
   box-sizing: border-box; border: 2px solid ${v.action}; border-radius: 9999px;
-  box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 7px ${v.glow}; }
+  box-shadow: 0 0 0 2px ${v.stroke}, 0 0 7px ${v.glow}; }
 .pulse { position: fixed; width: 8px; height: 8px; margin: -4px 0 0 -4px; box-sizing: border-box;
   border: 1.5px solid ${v.action}; border-radius: 9999px; }
 .hidden { opacity: 0; }
 .banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex;
   align-items: center; gap: 8px; padding: 7px 14px; border-radius: 9999px;
-  background: rgba(10,10,10,.92); color: #fafafa; border: 1px solid rgba(52,211,153,.45);
-  box-shadow: 0 6px 24px rgba(0,0,0,.25); white-space: nowrap;
+  background: rgb(var(--og-rgb-background) / .92); color: var(--og-text);
+  border: 1px solid rgb(var(--og-rgb-primary) / .45);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .25); white-space: nowrap;
   font: 500 12px/1.2 Menlo, ui-monospace, SFMono-Regular, monospace;
   animation: drop 220ms cubic-bezier(.22,1,.36,1); }
 .dot { width: 7px; height: 7px; border-radius: 9999px; background: ${v.action};

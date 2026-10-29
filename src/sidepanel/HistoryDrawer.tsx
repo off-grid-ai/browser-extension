@@ -231,7 +231,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.25 } }}
         transition={{ duration: 0.35, ease: EASE }}
-        className="flex-1 bg-black/30 backdrop-blur-[2px]"
+        className="flex-1 bg-background/50 backdrop-blur-[2px]"
       />
     </div>
   )
