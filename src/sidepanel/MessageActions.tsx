@@ -160,7 +160,7 @@ export function MessageActions(props: {
           </span>
         )}
         {message.createdAt !== undefined && (
-          <span className="text-[11px] tabular-nums text-text-muted">
+          <span className="text-meta tabular-nums text-text-muted">
             {formatTime(message.createdAt)}
             {message.generationMs !== undefined && (
               <span className="ml-2 text-primary">{formatDuration(message.generationMs)}</span>
@@ -172,7 +172,7 @@ export function MessageActions(props: {
             type="button"
             aria-expanded={details}
             onClick={() => setDetails((v) => !v)}
-            className="group flex items-center gap-1.5 text-[10px] text-text-muted transition-colors hover:text-text-secondary"
+            className="group flex items-center gap-1.5 text-label text-text-muted transition-colors hover:text-text-secondary"
           >
             <Pulse
               size={12}
@@ -192,7 +192,7 @@ export function MessageActions(props: {
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.35, ease: EASE }}
-            className="basis-full border-l border-primary/40 pl-3 text-[10px] tabular-nums text-text-muted [overflow-wrap:anywhere]"
+            className="basis-full border-l border-primary/40 pl-3 text-label tabular-nums text-text-muted [overflow-wrap:anywhere]"
           >
             {line}
           </motion.p>
@@ -217,7 +217,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
   const step =
     'grid place-items-center rounded-full p-0.5 transition-[color,scale] duration-300 hover:text-primary active:scale-75 disabled:opacity-30'
   return (
-    <span className="flex items-center gap-1 text-[11px] tabular-nums text-text-muted">
+    <span className="flex items-center gap-1 text-meta tabular-nums text-text-muted">
       <button
         type="button"
         aria-label="Previous answer"

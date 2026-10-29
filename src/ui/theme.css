@@ -78,6 +78,11 @@
   --text-h3: 13px;
   --text-body: 14px;
   --text-h2: 16px;
+  --text-h1: var(--og-type-h1-size);
+
+  /* The spacing grid steps by the smallest Off Grid space (4px), so p-2 is --og-space-sm,
+     p-3 --og-space-md and so on, and any w-N / h-N stays on the token grid. */
+  --spacing: var(--og-space-xs);
 }
 
 /*

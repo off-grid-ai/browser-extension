@@ -72,7 +72,7 @@ function PlaybackHeader(props: {
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide text-text-muted">
+      <span className="flex items-center gap-1.5 text-label font-medium tracking-wide text-text-muted">
         {props.live && (
           <span
             aria-hidden="true"

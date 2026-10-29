@@ -103,7 +103,7 @@ export function Plan({ task }: { task: TaskView }) {
   }
   return (
     <div data-testid="task-plan" className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium tracking-wide text-text-muted">PLAN</span>
+      <span className="text-label font-medium tracking-wide text-text-muted">PLAN</span>
       <ol className="flex flex-col gap-0.5">
         {rows.map((row, i) => (
           <motion.li
@@ -124,7 +124,7 @@ export function Plan({ task }: { task: TaskView }) {
               {row.title}
             </span>
             <span
-              className={`text-[10px] tracking-wide ${row.state === 'now' ? 'text-primary' : 'text-text-muted'}`}
+              className={`text-label tracking-wide ${row.state === 'now' ? 'text-primary' : 'text-text-muted'}`}
             >
               {PLAN_STATE_LABEL[row.state]}
             </span>

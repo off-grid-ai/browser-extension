@@ -73,7 +73,7 @@ export function ModelMenu(props: ModelMenuProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.15 } }}
             transition={{ duration: 0.3, ease: EASE }}
-            className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-md border border-border-light bg-surface p-1"
+            className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-75 overflow-y-auto rounded-md border border-border-light bg-surface p-1"
             style={{ transformOrigin: 'top left' }}
           >
             {!props.choices && (

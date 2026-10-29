@@ -48,11 +48,11 @@ a {
   margin-top: 1em;
 }
 .og-md h1 {
-  font-size: 16px;
+  font-size: var(--og-type-h2-size);
 }
 .og-md h2,
 .og-md h3 {
-  font-size: 14px;
+  font-size: var(--og-type-body-size);
 }
 .og-md strong {
   color: rgb(var(--og-rgb-text));
@@ -80,7 +80,7 @@ a {
   background: rgb(var(--og-rgb-surface-light));
   border-radius: 4px;
   padding: 0.1em 0.3em;
-  font-size: 12px;
+  font-size: var(--og-type-h3-size);
 }
 .og-md pre {
   background: rgb(var(--og-rgb-surface));
@@ -100,7 +100,7 @@ a {
 }
 .og-md table {
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--og-type-h3-size);
 }
 .og-md th,
 .og-md td {

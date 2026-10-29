@@ -102,7 +102,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         animate={{ x: 0 }}
         exit={{ x: '-100%', transition: { duration: 0.25, ease: EASE } }}
         transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-        className="flex w-[85%] max-w-[320px] flex-col border-r border-border bg-surface/85 shadow-[18px_0_40px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl"
+        className="flex w-[85%] max-w-80 flex-col border-r border-border bg-surface/85 shadow-[18px_0_40px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl"
       >
         <div className="flex items-center gap-1 px-2 py-2">
           <IconButton label="Close history" onClick={props.onClose}>
@@ -231,7 +231,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.25 } }}
         transition={{ duration: 0.35, ease: EASE }}
-        className="flex-1 bg-background/50 backdrop-blur-[2px]"
+        className="flex-1 bg-background/50 backdrop-blur-xs"
       />
     </div>
   )

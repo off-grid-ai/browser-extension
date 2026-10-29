@@ -67,7 +67,7 @@ export function TaskLineups(props: {
                   </div>
                   <div className="shrink-0">
                     {slot.role === 'reasoner' || props.busy ? (
-                      <span className="block max-w-[180px] truncate text-meta text-text">
+                      <span className="block max-w-45 truncate text-meta text-text">
                         {slot.modelName}
                       </span>
                     ) : (

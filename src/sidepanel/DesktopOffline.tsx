@@ -39,7 +39,7 @@ export function DesktopOffline(props: {
               per="word"
               preset="fade-in-blur"
               speedReveal={1.6}
-              className="text-[18px] font-light tracking-tight text-text"
+              className="text-h2 font-light tracking-tight text-text"
             >
               Start Off Grid AI Desktop
             </TextEffect>
