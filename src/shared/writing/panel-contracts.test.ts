@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { envelope } from '../messaging/contracts'
+import { parseFieldChange, parseScribeApply, parseWritingPanelRequest } from './panel-contracts'
+
+const parse = (payload: unknown) => parseWritingPanelRequest(envelope(payload))
+
+describe('parseWritingPanelRequest', () => {
+  it('takes a review and a rewrite of the text', () => {
+    expect(parse({ type: 'writing.review', text: 'Hi.' })).toEqual({
+      type: 'writing.review',
+      text: 'Hi.'
+    })
+    expect(parse({ type: 'writing.rewrite', text: 'Hi', mode: 'formal' })).toEqual({
+      type: 'writing.rewrite',
+      text: 'Hi',
+      mode: 'formal'
+    })
+    expect(parse({ type: 'writing.rewrite', text: 'Hi', mode: 'loud' })).toBeNull()
+  })
+
+  it('sends a fix to one frame, checked against what the span held', () => {
+    const change = { kind: 'span', start: 4, end: 7, expect: 'teh', text: 'the' }
+    expect(parse({ type: 'writing.apply', target: { tabId: 3, frameId: 0 }, change })).toEqual({
+      type: 'writing.apply',
+      target: { tabId: 3, frameId: 0 },
+      change
+    })
+    expect(parse({ type: 'writing.apply', target: { tabId: -1, frameId: 0 }, change })).toBeNull()
+  })
+
+  it('takes feedback as the page card does', () => {
+    const entry = {
+      rule: 'r',
+      category: 'grammar',
+      original: 'a',
+      suggested: 'b',
+      accepted: false
+    }
+    expect(parse({ type: 'writing.feedback', entry })).toEqual({ type: 'writing.feedback', entry })
+    expect(parse({ type: 'writing.feedback', entry: { ...entry, rule: 5 } })).toBeNull()
+    expect(parse({ type: 'writing.feedback' })).toBeNull()
+  })
+
+  it("never reaches Object's prototype for a type like constructor", () => {
+    expect(parse({ type: 'constructor' })).toBeNull()
+    expect(parse({ type: 'toString' })).toBeNull()
+    expect(parseWritingPanelRequest({ payload: { type: 'writing.review', text: 'x' } })).toBeNull()
+  })
+})
+
+describe('parseFieldChange', () => {
+  it('takes a span or the whole text, and refuses a backwards span', () => {
+    expect(parseFieldChange({ kind: 'all', expect: 'a', text: 'b' })).toEqual({
+      kind: 'all',
+      expect: 'a',
+      text: 'b'
+    })
+    expect(parseFieldChange({ kind: 'span', start: 5, end: 2, expect: '', text: '' })).toBeNull()
+    expect(parseFieldChange({ kind: 'span', start: 0, end: 1, text: 'x' })).toBeNull()
+    expect(parseFieldChange(null)).toBeNull()
+  })
+})
+
+describe('parseScribeApply', () => {
+  it("reads the worker's fix for the page", () => {
+    const change = { kind: 'all', expect: 'a', text: 'b' }
+    expect(parseScribeApply(envelope({ type: 'scribe.apply', change }))).toEqual({
+      type: 'scribe.apply',
+      change
+    })
+    expect(parseScribeApply(envelope({ type: 'scribe.apply', change: {} }))).toBeNull()
+    expect(parseScribeApply(envelope({ type: 'other' }))).toBeNull()
+    expect(parseScribeApply('x')).toBeNull()
+  })
+})

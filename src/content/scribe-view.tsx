@@ -6,6 +6,7 @@
 
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Button } from '@offgrid/operator-ui/operator/button'
 import {
   FieldBadge,
   IssueCard,
@@ -36,7 +37,7 @@ const CSS = `
 @keyframes og-fade { from { opacity: 0; } }
 .badge, .card { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
-.foot { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.foot { display: flex; gap: var(--og-space-xs); justify-content: flex-end; margin-top: var(--og-space-xs); }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
 @media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 `
@@ -119,9 +120,9 @@ function CardBody({ body }: { readonly body: CardModel }) {
           {body.foot && (
             <div className="foot">
               {body.foot.map((b) => (
-                <button key={b.label} type="button" className="ogs-btn" onClick={b.act}>
+                <Button key={b.label} className="ogs-btn" onClick={b.act}>
                   {b.label}
-                </button>
+                </Button>
               ))}
             </div>
           )}

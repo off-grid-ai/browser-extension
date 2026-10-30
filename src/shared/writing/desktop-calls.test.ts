@@ -1,0 +1,217 @@
+// The worker's Scribe calls against a fake desktop bridge: the one boundary faked here. The
+// real bridge request shaping (bridgeRequests) and the unavailable link run for real.
+import { describe, expect, it, vi } from 'vitest'
+import { bridgeRequests } from '../desktop/bridge-requests'
+import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
+import { Unauthorized } from '../desktop/desktop-errors'
+import { unavailableLink } from '../desktop/select'
+import {
+  dictionary,
+  feedback,
+  grammar,
+  parseLearned,
+  review,
+  rewrite,
+  teach,
+  tone,
+  writingFailure
+} from './desktop-calls'
+
+type Rpc = (method: string, params?: Record<string, unknown>) => Promise<unknown>
+
+/** A desktop bridge that answers each op from a table, or throws its error code. */
+function desktopAnswering(answers: Record<string, unknown>) {
+  const calls: Array<{ method: string; params: Record<string, unknown> | undefined }> = []
+  const rpc: Rpc = async (method, params) => {
+    calls.push({ method, params })
+    const op = (params?.request as { op: string }).op
+    const answer = answers[op]
+    if (answer instanceof Error) {
+      throw answer
+    }
+    return answer
+  }
+  const link = bridgeRequests(rpc as never, async () => ({ code: '' }))
+  return { link, calls }
+}
+
+describe('the writing RPC', () => {
+  it('is one bridge method, writing, with the op and the /v1/writing/* body as request', async () => {
+    const { link, calls } = desktopAnswering({ grammar: { issues: [] } })
+    await grammar(link, 'Hello there.')
+    expect(calls).toEqual([
+      {
+        method: 'writing',
+        params: { request: { op: 'grammar', text: 'Hello there.', mode: 'live' } }
+      }
+    ])
+  })
+
+  it('reads grammar issues in the engine span form, dropping ones outside the text', async () => {
+    const { link } = desktopAnswering({
+      grammar: {
+        issues: [
+          {
+            span: [0, 3],
+            category: 'grammar',
+            message: 'Agreement',
+            replacements: ['She'],
+            source: 'model'
+          },
+          { span: [5, 99], category: 'grammar', message: 'Out of range', replacements: [] }
+        ],
+        grammarModel: { state: 'ready' }
+      }
+    })
+    const res = await grammar(link, 'Her go home.')
+    expect(res).toEqual({
+      ok: true,
+      issues: [
+        expect.objectContaining({ start: 0, end: 3, category: 'grammar', replacements: ['She'] })
+      ]
+    })
+  })
+
+  it('says the grammar model is downloading so rules carry on', async () => {
+    const { link } = desktopAnswering({
+      grammar: { issues: [], grammarModel: { state: 'downloading', progress: 0.4 } }
+    })
+    expect(await grammar(link, 'Hi.')).toEqual({ ok: false, reason: 'grammar_downloading' })
+  })
+
+  it('asks for three rewrites with the action for each way to rewrite', async () => {
+    const { link, calls } = desktopAnswering({ rewrite: { options: ['A', ' ', 'B', 'C', 'D'] } })
+    expect(await rewrite(link, 'hey', 'softer')).toEqual({ ok: true, options: ['A', 'B', 'C'] })
+    await rewrite(link, 'hey', 'shorter')
+    expect(calls.map((c) => c.params?.request)).toEqual([
+      { op: 'rewrite', text: 'hey', options: 3, action: 'tone', tone: 'softer' },
+      { op: 'rewrite', text: 'hey', options: 3, action: 'shorten' }
+    ])
+  })
+
+  it('names a rewrite with no model loaded, and an empty answer as a failure', async () => {
+    expect(
+      await rewrite(
+        desktopAnswering({ rewrite: new DesktopRequestError('no-model') }).link,
+        'x',
+        'improve'
+      )
+    ).toEqual({ ok: false, reason: 'no_model' })
+    expect(
+      await rewrite(desktopAnswering({ rewrite: { options: [] } }).link, 'x', 'improve')
+    ).toEqual({
+      ok: false,
+      reason: 'failed'
+    })
+  })
+
+  it('reads the tone, keeping only a known label', async () => {
+    const harsh = {
+      label: 'harsh',
+      harsh: true,
+      confidence: 0.9,
+      signals: ['ALL CAPS'],
+      source: 'llm'
+    }
+    const { link, calls } = desktopAnswering({ tone: { tone: harsh } })
+    expect(await tone(link, 'STOP THIS NOW')).toEqual({ ok: true, tone: harsh })
+    expect(calls[0]?.params?.request).toEqual({ op: 'tone', text: 'STOP THIS NOW', deep: true })
+    expect(await tone(desktopAnswering({ tone: { tone: { label: 'angry' } } }).link, 'x')).toEqual({
+      ok: true,
+      tone: null
+    })
+  })
+
+  it('reviews with a score kept within 0 to 100', async () => {
+    const { link, calls } = desktopAnswering({ review: { issues: [], score: 82.6 } })
+    expect(await review(link, 'Text.')).toEqual({ ok: true, score: 83, issues: [] })
+    expect(calls[0]?.params?.request).toEqual({ op: 'review', text: 'Text.', mode: 'review' })
+    expect(await review(desktopAnswering({ review: { score: 140 } }).link, 'T.')).toEqual({
+      ok: true,
+      score: null,
+      issues: []
+    })
+  })
+
+  it('sends feedback as a FeedbackRequest and reads what Wrong taught', async () => {
+    const { link, calls } = desktopAnswering({
+      feedback: { learned: { kind: 'term', term: 'Wednesday' } }
+    })
+    const entry = {
+      rule: 'spelling',
+      category: 'spelling' as const,
+      original: 'Wednesday',
+      suggested: 'Wednesay',
+      accepted: false
+    }
+    expect(await feedback(link, entry)).toEqual({ kind: 'term', term: 'Wednesday' })
+    expect(calls[0]?.params?.request).toEqual({
+      op: 'feedback',
+      category: 'spelling',
+      original: 'Wednesday',
+      suggested: 'Wednesay',
+      accepted: false,
+      ruleId: 'spelling'
+    })
+    expect(
+      await feedback(desktopAnswering({ feedback: new Error('internal') }).link, entry)
+    ).toBeNull()
+  })
+
+  it('reads a muted rule, and nothing it cannot name', () => {
+    expect(parseLearned({ learned: { kind: 'rule-muted', ruleId: 'passive' } })).toEqual({
+      kind: 'rule-muted',
+      ruleId: 'passive'
+    })
+    expect(parseLearned({ learned: null })).toBeNull()
+    expect(parseLearned(null)).toBeNull()
+  })
+
+  it('lists the dictionary, and teaches or forgets a word with teach-term', async () => {
+    const { link, calls } = desktopAnswering({
+      dictionary: { words: ['Raahil', 7, 'x'.repeat(65)] }
+    })
+    expect(await dictionary(link)).toEqual(['Raahil'])
+    const teachLink = desktopAnswering({ dictionary: { term: 'Raahil', known: false } })
+    expect(await teach(teachLink.link, 'Raahil', false)).toBe(false)
+    expect(teachLink.calls[0]?.params?.request).toEqual({
+      op: 'dictionary',
+      term: 'Raahil',
+      remove: true
+    })
+    expect(calls[0]?.params?.request).toEqual({ op: 'dictionary' })
+    expect(await dictionary(desktopAnswering({ dictionary: new Error('x') }).link)).toEqual([])
+    expect(await teach(desktopAnswering({ dictionary: {} }).link, 'a', true)).toBeNull()
+  })
+})
+
+describe('writingFailure', () => {
+  it('names pro_required, an unpaired browser and the desktop not running', () => {
+    expect(writingFailure(new DesktopRequestError('pro_required'))).toBe('pro_required')
+    expect(writingFailure(new DesktopRequestError('not-pro'))).toBe('pro_required')
+    expect(writingFailure(new DesktopRequestError('unpaired'))).toBe('not_paired')
+    expect(writingFailure(new Unauthorized())).toBe('not_paired')
+    expect(writingFailure(new DesktopLinkError('not_paired', 'x'))).toBe('not_paired')
+    expect(writingFailure(new DesktopLinkError('invalid', 'x'))).toBe('failed')
+    expect(writingFailure(new DesktopRequestError('internal'))).toBe('failed')
+    expect(writingFailure(new Error('desktop_unavailable'))).toBe('offline')
+    expect(writingFailure('nope')).toBe('failed')
+  })
+
+  it('reports the desktop as not running when no desktop answers', async () => {
+    const away = unavailableLink('Test browser')
+    expect(await grammar(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
+    expect(await rewrite(away, 'Hi.', 'improve')).toEqual({ ok: false, reason: 'offline' })
+    expect(await tone(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
+    expect(await review(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
+  })
+
+  it('reports pro_required from the desktop core on every call', async () => {
+    const rpc = vi.fn(async () => {
+      throw new DesktopRequestError('pro_required')
+    })
+    const link = bridgeRequests(rpc as never, async () => ({ code: '' }))
+    expect(await grammar(link, 'Hi.')).toEqual({ ok: false, reason: 'pro_required' })
+    expect(await rewrite(link, 'Hi.', 'formal')).toEqual({ ok: false, reason: 'pro_required' })
+  })
+})

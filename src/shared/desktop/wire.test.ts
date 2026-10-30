@@ -17,3 +17,11 @@ describe('browser chat features', () => {
     expect(parseFeatures(features)).toEqual({ ...features, browserChat: 0 })
   })
 })
+
+describe('the writing feature', () => {
+  it('is on only when the desktop says true (Pro on)', () => {
+    expect(parseFeatures({ ...features, writing: true })?.writing).toBe(true)
+    expect(parseFeatures({ ...features, writing: 'yes' })?.writing).toBeUndefined()
+    expect(parseFeatures(features)?.writing).toBeUndefined()
+  })
+})

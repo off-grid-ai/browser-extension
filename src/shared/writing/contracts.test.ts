@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { envelope } from '../messaging/contracts'
+import { MAX_WRITING_CHARS, parseScribeRequest } from './contracts'
+
+const parse = (payload: unknown) => parseScribeRequest(envelope(payload))
+
+describe('parseScribeRequest', () => {
+  it('turns Scribe off or on for a site only with the click that asked', () => {
+    expect(parse({ type: 'scribe.siteOff', isTrusted: true })).toEqual({
+      type: 'scribe.siteOff',
+      isTrusted: true
+    })
+    expect(parse({ type: 'scribe.siteOn', isTrusted: false })).toEqual({
+      type: 'scribe.siteOn',
+      isTrusted: false
+    })
+    expect(parse({ type: 'scribe.siteOff' })).toBeNull()
+    expect(parse({ type: 'scribe.openDesktop', isTrusted: 'yes' })).toBeNull()
+  })
+
+  it('never takes the site from the page', () => {
+    expect(parse({ type: 'scribe.siteOff', isTrusted: true, site: 'evil.example' })).toEqual({
+      type: 'scribe.siteOff',
+      isTrusted: true
+    })
+  })
+
+  it('carries text for checks and rewrites, within the cap', () => {
+    expect(parse({ type: 'scribe.check', text: 'Hi' })).toEqual({
+      type: 'scribe.check',
+      text: 'Hi'
+    })
+    expect(parse({ type: 'scribe.grammar', text: 'Hi.' })).toEqual({
+      type: 'scribe.grammar',
+      text: 'Hi.'
+    })
+    expect(parse({ type: 'scribe.tone', text: 'Hi' })).toEqual({ type: 'scribe.tone', text: 'Hi' })
+    expect(parse({ type: 'scribe.rewrite', text: 'Hi', mode: 'softer' })).toEqual({
+      type: 'scribe.rewrite',
+      text: 'Hi',
+      mode: 'softer'
+    })
+    expect(parse({ type: 'scribe.rewrite', text: 'Hi', mode: 'evil' })).toBeNull()
+    expect(parse({ type: 'scribe.check', text: '' })).toBeNull()
+    expect(parse({ type: 'scribe.check', text: 'x'.repeat(MAX_WRITING_CHARS + 1) })).toBeNull()
+    expect(parse({ type: 'scribe.review', text: 'Hi', isTrusted: true })).toEqual({
+      type: 'scribe.review',
+      text: 'Hi',
+      isTrusted: true
+    })
+    expect(parse({ type: 'scribe.review', text: 'Hi' })).toBeNull()
+  })
+
+  it('takes feedback with the flagged span and fix only, never a paragraph', () => {
+    const ok = {
+      type: 'scribe.feedback',
+      rule: 'spelling',
+      category: 'spelling',
+      original: 'teh',
+      suggested: 'the',
+      accepted: true
+    }
+    expect(parse(ok)).toEqual(ok)
+    expect(parse({ ...ok, original: 'x'.repeat(201) })).toBeNull()
+    expect(parse({ ...ok, category: 'gossip' })).toBeNull()
+    expect(parse({ ...ok, accepted: 'yes' })).toBeNull()
+  })
+
+  it('teaches one word at a time', () => {
+    expect(parse({ type: 'scribe.teach', word: 'Raahil', known: true })).toEqual({
+      type: 'scribe.teach',
+      word: 'Raahil',
+      known: true
+    })
+    expect(parse({ type: 'scribe.teach', word: '', known: true })).toBeNull()
+    expect(parse({ type: 'scribe.teach', word: 'a', known: 1 })).toBeNull()
+  })
+
+  it('answers bare state and load requests, and refuses anything else', () => {
+    expect(parse({ type: 'scribe.state' })).toEqual({ type: 'scribe.state' })
+    expect(parse({ type: 'scribe.load', extra: 1 })).toEqual({ type: 'scribe.load' })
+    expect(parse({ type: 'inline.fill' })).toBeNull()
+    expect(parseScribeRequest({ source: 'page', payload: { type: 'scribe.state' } })).toBeNull()
+    expect(parseScribeRequest(null)).toBeNull()
+  })
+})
