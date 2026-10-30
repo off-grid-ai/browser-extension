@@ -216,6 +216,11 @@ export const RPC_METHODS = [
   'settings.get',
   'settings.set',
   'settings.watch',
+  'writing.grammar',
+  'writing.rewrite',
+  'writing.review',
+  'writing.feedback',
+  'writing.dictionary',
   'unpair'
 ] as const
 export type RpcMethod = (typeof RPC_METHODS)[number]

@@ -92,7 +92,8 @@ export function unavailableLink(deviceName: string): DesktopLink {
     runTool: async () => ({ ok: false, output: UNAVAILABLE_MESSAGE }),
     latestTask: async () => null,
     stopTask: async () => false,
-    setTaskRole: refuse
+    setTaskRole: refuse,
+    writing: () => Promise.reject(new Error('desktop_unavailable'))
   }
 }
 
@@ -136,6 +137,7 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
     setTaskRole: async (task, role, modelId) => (await pick()).setTaskRole(task, role, modelId),
     settings: async (section) => (await pick()).settings(section),
     setSettings: async (section, patch) => (await pick()).setSettings(section, patch),
-    watchSettings: async (since) => (await pick()).watchSettings(since)
+    watchSettings: async (since) => (await pick()).watchSettings(since),
+    writing: async (method, params) => (await pick()).writing(method, params)
   }
 }

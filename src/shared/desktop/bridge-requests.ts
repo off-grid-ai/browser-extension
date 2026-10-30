@@ -149,6 +149,8 @@ export function bridgeRequests(
         return typeof reply?.version === 'number' ? reply.version : null
       }),
 
+    writing: (method, params) => rpc(`writing.${method}`, params),
+
     async setSettings<S extends SettingsSection>(section: S, patch: Record<string, unknown>) {
       try {
         return (await rpc('settings.set', { section, patch })) as SettingsBySection[S]
