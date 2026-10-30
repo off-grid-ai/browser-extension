@@ -11,6 +11,7 @@
 import type { FieldKind } from '@shared/writing/fields'
 import { offsetOf, rangeFor, readRichText, type RichText } from '@shared/writing/rich-text'
 import type { Rect } from '@shared/writing/geometry'
+import { mirrorPieces } from '@shared/writing/mirror'
 
 export interface FieldAdapter {
   readonly el: HTMLElement
@@ -118,20 +119,18 @@ function plainAdapter(el: TextBox, mirrorHost: () => HTMLElement): FieldAdapter 
         whiteSpace: single ? 'pre' : 'pre-wrap',
         pointerEvents: 'none'
       })
-      const value = el.value
       const marks: HTMLSpanElement[] = []
-      let at = 0
-      mirror.replaceChildren()
-      for (const [start, end] of spans) {
-        mirror.append(value.slice(at, start))
-        const mark = document.createElement('span')
-        mark.textContent = value.slice(start, end)
-        marks.push(mark)
-        mirror.append(mark)
-        at = end
-      }
-      // A trailing space keeps a final newline's empty line measured.
-      mirror.append(`${value.slice(at)} `)
+      mirror.replaceChildren(
+        ...mirrorPieces(el.value, spans).map((piece) => {
+          if (!piece.mark) {
+            return piece.text
+          }
+          const mark = document.createElement('span')
+          mark.textContent = piece.text
+          marks.push(mark)
+          return mark
+        })
+      )
       mirrorHost().append(mirror)
       mirror.scrollTop = el.scrollTop
       mirror.scrollLeft = el.scrollLeft

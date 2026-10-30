@@ -28,6 +28,7 @@ import {
   siteKey,
   withSite
 } from '@shared/writing/site-prefs'
+import { scribeStateFor } from '@shared/writing/state'
 import { desktop } from './desktop'
 import { liveCheck, liveEngine } from './scribe-check'
 import { openPanel } from './panel'
@@ -50,24 +51,15 @@ async function personalWords(): Promise<string[]> {
 }
 
 async function state(site: string): Promise<ScribeState> {
-  if (isOff(await offSites(), site)) {
-    return { state: 'off' }
-  }
-  const link = await desktop.state().catch(() => null)
-  if (!link || link.mode === 'unavailable') {
-    // Definitive while away means no pairing was ever made, so opening the app is not enough.
-    return { state: 'away', reason: link?.definitive ? 'not_paired' : 'offline' }
-  }
-  if (!link.paired) {
-    return { state: 'away', reason: 'not_paired' }
-  }
-  if (!link.features?.writing) {
-    return { state: 'away', reason: 'pro_required' }
-  }
+  const off = isOff(await offSites(), site)
+  const link = off ? null : await desktop.state().catch(() => null)
   const allSites = await browser.permissions.contains(ALL_SITES).catch(() => false)
-  // The person's words (names, contacts) stay in the worker's checker; no page ever gets them.
-  await personalWords()
-  return { state: 'on', allSites }
+  const next = scribeStateFor({ off, link, allSites })
+  if (next.state === 'on') {
+    // The person's words (names, contacts) stay in the worker's checker; no page ever gets them.
+    await personalWords()
+  }
+  return next
 }
 
 /** A word added or taken back: the desktop learns it, and the cached dictionary is stale. */

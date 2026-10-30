@@ -3,21 +3,13 @@
 // from coverage.
 
 import browser from 'webextension-polyfill'
-import type { FieldBadgeProps, FieldBadgeState, ScribeTone } from '@offgrid/operator-ui/scribe'
+import type { FieldBadgeProps } from '@offgrid/operator-ui/scribe'
+import { badgeStateFor, glyphTone } from '@shared/writing/badge'
 import { SCRIBE_ACCESS_PATH, type RewriteMode } from '@shared/writing/contracts'
 import type { Issue } from '@shared/writing/issue'
 import type { Anchor, ScribeContext, ScribeKit } from './scribe-context'
 
 const ACCESS_ASKED_KEY = 'offgrid.scribe.access-asked.v1'
-const TONES: readonly string[] = ['neutral', 'friendly', 'confident', 'formal', 'casual', 'harsh']
-
-/** The ui-library's six tones; the engine's "hesitant" reads as neutral on the glyph. */
-function glyphTone(label: string | undefined): ScribeTone | undefined {
-  if (!label) {
-    return undefined
-  }
-  return TONES.includes(label) ? (label as ScribeTone) : 'neutral'
-}
 
 export interface BadgeActions {
   openIssue(issue: Issue): void
@@ -65,26 +57,13 @@ export function createBadge(ctx: ScribeContext, kit: ScribeKit, act: BadgeAction
     }
   }
 
-  /** The badge for the field now, in the ui-library's states. Null: draw no badge. */
-  const badgeState = (): FieldBadgeState | null => {
-    const s = ctx.state
-    // Writing help is Pro: without it, no badge at all (the teaser is held in the plan).
-    if (!s || (s.state === 'away' && s.reason === 'pro_required')) {
-      return null
-    }
-    if (s.state === 'off') {
-      return { kind: 'off', site }
-    }
-    if (s.state === 'away') {
-      return { kind: 'desktop-offline' }
-    }
-    return ctx.modelLoading
-      ? { kind: 'model-loading' }
-      : { kind: 'ready', count: ctx.issues.length }
-  }
-
   const badgeProps = (): FieldBadgeProps | null => {
-    const state = badgeState()
+    const state = badgeStateFor({
+      state: ctx.state,
+      count: ctx.issues.length,
+      modelLoading: ctx.modelLoading,
+      site
+    })
     if (!state) {
       return null
     }
