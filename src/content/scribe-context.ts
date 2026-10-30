@@ -5,7 +5,6 @@ import browser from 'webextension-polyfill'
 import type { ToneReading } from '@offgrid/writing'
 import { envelope } from '@shared/messaging/contracts'
 import type { ScribeState } from '@shared/writing/contracts'
-import type { WritingEngine } from '@shared/writing/engine'
 import type { Rect } from '@shared/writing/geometry'
 import type { Issue } from '@shared/writing/issue'
 import type { FieldAdapter } from './scribe-fields'
@@ -45,7 +44,6 @@ export interface ScribeContext {
   /** The last field checked, for fixes the side panel sends back after focus moved there. */
   lastField: FieldAdapter | null
   readonly view: ScribeView
-  readonly engine: WritingEngine
   state: ScribeState | null
   issues: Issue[]
   /** Grammar-model issues, with the text each covered when found. */

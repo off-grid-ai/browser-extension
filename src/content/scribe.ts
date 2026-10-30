@@ -10,10 +10,9 @@
 //   - The UI is a closed shadow root that takes no pointer events except on the badge and card.
 
 import { readTone } from '@offgrid/writing'
-import { createLiveEngine } from '@shared/writing/engine'
 import { isCanvasEditor, scribeField } from '@shared/writing/fields'
 import { badgeRect, clipRect, hits, underlineRect, type Rect } from '@shared/writing/geometry'
-import { isLive, mergeIssues, stillValid } from '@shared/writing/issue'
+import { isLive, mergeIssues, stillValid, type Issue } from '@shared/writing/issue'
 import type { GrammarResult, ScribeState, ToneResult } from '@shared/writing/contracts'
 import { MAX_WRITING_CHARS } from '@shared/writing/contracts'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
@@ -93,6 +92,15 @@ function followPointer(
   )
 }
 
+/** The model's tone when the instant reading is unsure; the instant one stays otherwise. */
+async function askTone(c: ScribeContext, text: string): Promise<void> {
+  if (c.tone && c.tone.confidence >= SURE_TONE) {
+    return
+  }
+  const res = await askWorker<ToneResult>({ type: 'scribe.tone', text })
+  c.tone = res?.ok && res.tone ? res.tone : c.tone
+}
+
 export function startScribe(): void {
   // Google Docs draws text on a canvas: rewrite from the right-click menu and the panel only.
   if (isCanvasEditor(location.href)) {
@@ -107,7 +115,10 @@ export function startScribe(): void {
   let frame = 0
   let lastSent = ''
 
-  const check = () => {
+  let checking = 0
+
+  /** Rules and spelling from the worker's checker, merged with the grammar model's marks. */
+  const check = async () => {
     const c = ctx
     if (!c?.field || c.state?.state !== 'on') {
       if (c) {
@@ -116,10 +127,21 @@ export function startScribe(): void {
       }
       return
     }
-    const text = c.field.text().slice(0, MAX_WRITING_CHARS)
+    const field = c.field
+    const text = field.text().slice(0, MAX_WRITING_CHARS)
+    const mine = ++checking
+    const local = text.trim() ? await askWorker<Issue[]>({ type: 'scribe.check', text }) : []
+    // A newer keystroke's check, or another box, wins: these marks are for text that is gone.
+    if (
+      mine !== checking ||
+      c.field !== field ||
+      field.text().slice(0, MAX_WRITING_CHARS) !== text
+    ) {
+      return
+    }
     c.grammar = c.grammar.filter((g) => stillValid(text, g.issue, g.flagged))
     c.issues = mergeIssues(
-      c.engine.check(text),
+      local ?? [],
       c.grammar.map((g) => g.issue)
     ).filter((i) => {
       const word = text.slice(i.start, i.end)
@@ -128,15 +150,6 @@ export function startScribe(): void {
     const tone = readTone(text)
     c.tone = tone ?? null
     c.draw()
-  }
-
-  /** The model's tone when the instant reading is unsure; the instant one stays otherwise. */
-  const askTone = async (c: ScribeContext, text: string) => {
-    if (c.tone && c.tone.confidence >= SURE_TONE) {
-      return
-    }
-    const res = await askWorker<ToneResult>({ type: 'scribe.tone', text })
-    c.tone = res?.ok && res.tone ? res.tone : c.tone
   }
 
   /** The grammar model on finished sentences, then the tone. */
@@ -153,13 +166,13 @@ export function startScribe(): void {
       c.grammar = res.issues.map((issue) => ({ issue, flagged: due.slice(issue.start, issue.end) }))
     }
     await askTone(c, due)
-    check()
+    void check()
   }
 
   const schedule = () => {
     window.clearTimeout(localTimer)
     window.clearTimeout(grammarTimer)
-    localTimer = window.setTimeout(check, LOCAL_PAUSE_MS)
+    localTimer = window.setTimeout(() => void check(), LOCAL_PAUSE_MS)
     grammarTimer = window.setTimeout(() => void askDesktop(), GRAMMAR_PAUSE_MS)
   }
 
@@ -200,9 +213,6 @@ export function startScribe(): void {
     }
     stateAt = Date.now()
     c.state = await askWorker<ScribeState>({ type: 'scribe.state' })
-    if (c.state?.state === 'on') {
-      c.engine.setWords(c.state.dictionary)
-    }
   }
 
   const resize = new ResizeObserver(() => draw())
@@ -217,12 +227,10 @@ export function startScribe(): void {
     if (ctx) {
       return ctx
     }
-    const engine = createLiveEngine()
     ctx = {
       field: null,
       lastField: null,
       view: createScribeView(),
-      engine,
       state: null,
       issues: [],
       grammar: [],
@@ -238,14 +246,12 @@ export function startScribe(): void {
           void loadState(ctx).then(check)
           return
         }
-        check()
+        void check()
       },
       draw
     }
     actions = createScribeActions(ctx)
     running = actions
-    // The word list loads after the first check; spelling joins then.
-    void engine.ready().then(check)
     return ctx
   }
 
@@ -277,7 +283,7 @@ export function startScribe(): void {
       edits.observe(found.el, { childList: true, subtree: true, characterData: true })
     }
     await loadState(c)
-    check()
+    void check()
     void askDesktop()
   }
 

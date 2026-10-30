@@ -29,6 +29,7 @@ import {
   withSite
 } from '@shared/writing/site-prefs'
 import { desktop } from './desktop'
+import { liveCheck, liveEngine } from './scribe-check'
 import { openPanel } from './panel'
 
 const DICTIONARY_MS = 5 * 60_000
@@ -43,6 +44,7 @@ async function offSites(): Promise<string[]> {
 async function personalWords(): Promise<string[]> {
   if (!words || Date.now() - words.at > DICTIONARY_MS) {
     words = { at: Date.now(), list: await dictionary(desktop) }
+    liveEngine().setWords(words.list)
   }
   return words.list
 }
@@ -59,16 +61,19 @@ async function state(site: string): Promise<ScribeState> {
   if (!link.paired) {
     return { state: 'away', reason: 'not_paired' }
   }
-  if (!link.features?.pro) {
+  if (!link.features?.writing) {
     return { state: 'away', reason: 'pro_required' }
   }
   const allSites = await browser.permissions.contains(ALL_SITES).catch(() => false)
-  return { state: 'on', dictionary: await personalWords(), allSites }
+  // The person's words (names, contacts) stay in the worker's checker; no page ever gets them.
+  await personalWords()
+  return { state: 'on', allSites }
 }
 
 /** A word added or taken back: the desktop learns it, and the cached dictionary is stale. */
 function learnWord(req: Extract<ScribeRequest, { type: 'scribe.teach' }>): null {
   words = null
+  liveEngine().teach(req.word, req.known)
   void teach(desktop, req.word, req.known)
   return null
 }
@@ -116,6 +121,8 @@ export async function handleScribe(
       return state(site)
     case 'scribe.load':
       return load(sender)
+    case 'scribe.check':
+      return liveCheck(req.text)
     case 'scribe.grammar':
       return grammar(desktop, req.text)
     case 'scribe.rewrite':
@@ -123,8 +130,7 @@ export async function handleScribe(
     case 'scribe.tone':
       return tone(desktop, req.text)
     case 'scribe.feedback':
-      void feedback(desktop, req)
-      return null
+      return feedback(desktop, req)
     case 'scribe.teach':
       return learnWord(req)
     default:
@@ -158,8 +164,7 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
     case 'writing.rewrite':
       return rewrite(desktop, req.text, req.mode)
     case 'writing.feedback':
-      void feedback(desktop, req.entry)
-      return null
+      return feedback(desktop, req.entry)
     case 'writing.apply': {
       const apply: ScribeApply = { type: 'scribe.apply', change: req.change }
       const reply = (await browser.tabs

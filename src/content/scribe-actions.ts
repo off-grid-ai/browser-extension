@@ -18,6 +18,9 @@ import {
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 
+/** The desktop app's own link (desktop core): opens or focuses Off Grid. */
+const OPEN_APP_URL = 'offgrid://open'
+
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
 const UNDO_MS = 5000
 
@@ -38,8 +41,15 @@ export function createScribeActions(ctx: ScribeContext) {
   }
   const trusted = () => ctx.view.gesture()
 
+  /**
+   * "Open Off Grid": offgrid://open opens or focuses the app on every desktop OS. Never paired, the
+   * app alone is not enough, so the panel's pairing screen opens too.
+   */
   const openDesktop = () => {
-    void askWorker({ type: 'scribe.openDesktop', isTrusted: trusted() })
+    ctx.view.follow(OPEN_APP_URL)
+    if (ctx.state?.state === 'away' && ctx.state.reason === 'not_paired') {
+      void askWorker({ type: 'scribe.openDesktop', isTrusted: trusted() })
+    }
     close()
   }
 
@@ -105,11 +115,10 @@ export function createScribeActions(ctx: ScribeContext) {
 
   const addWord = (issue: Issue) => {
     const word = text().slice(issue.start, issue.end)
-    ctx.engine.teach(word, true)
-    void askWorker({ type: 'scribe.teach', word, known: true })
+    // The worker's checker learns it at once; the next check no longer flags it.
+    void askWorker({ type: 'scribe.teach', word, known: true }).then(ctx.refresh)
     learned(issue, word, () => {
-      ctx.engine.teach(word, false)
-      void askWorker({ type: 'scribe.teach', word, known: false })
+      void askWorker({ type: 'scribe.teach', word, known: false }).then(ctx.refresh)
     })
   }
 

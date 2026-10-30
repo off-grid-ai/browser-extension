@@ -75,6 +75,8 @@ export interface ScribeView {
   /** True when a real press or key inside our UI just happened: the page cannot fake one. */
   gesture(): boolean
   owns(target: EventTarget | null): boolean
+  /** Follow a link from a press in our UI: the app's own scheme, which leaves the page as it is. */
+  follow(url: string): void
 }
 
 const EMPTY: ViewModel = { badge: null, card: null }
@@ -243,6 +245,13 @@ export function createScribeView(): ScribeView {
     render: (model) => store.set(model),
     model: () => store.get(),
     gesture: () => Date.now() - pressedAt < GESTURE_MS,
-    owns: (target) => target === host
+    owns: (target) => target === host,
+    follow(url) {
+      const link = document.createElement('a')
+      link.href = url
+      layer.append(link)
+      link.click()
+      link.remove()
+    }
   }
 }

@@ -1,5 +1,7 @@
 import { resolve } from 'path'
-import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
+import { readFileSync } from 'fs'
+import type { Plugin } from 'vite'
+import { noBundledWordList, SIBLING_ALIASES, SIBLING_DEDUPE, WORD_LIST } from './vite.siblings'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -11,8 +13,16 @@ import tailwindcss from '@tailwindcss/vite'
 // Entry file names are pinned (`[name].js`, no hash) because the manifest references
 // `background.js` and the worker injects `content.js` by literal path. A content-hashed
 // filename would break both on every build.
+/** Scribe's word list, next to background.js, for the worker's checker to load. */
+const wordList = (): Plugin => ({
+  name: 'offgrid-word-list',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'english-words.txt', source: readFileSync(WORD_LIST) })
+  }
+})
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), wordList(), noBundledWordList()],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

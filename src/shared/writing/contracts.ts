@@ -20,6 +20,8 @@ export type ScribeRequest =
   | { readonly type: 'scribe.state' }
   /** A text box got focus here: inject Scribe's bundle into this frame. */
   | { readonly type: 'scribe.load' }
+  /** The live check (rules and spelling), run by the extension's one checker in the worker. */
+  | { readonly type: 'scribe.check'; readonly text: string }
   /** The grammar model's issues for finished sentences. */
   | { readonly type: 'scribe.grammar'; readonly text: string }
   /** Up to three rewrites of the text. */
@@ -54,8 +56,6 @@ export type ScribeAway = 'offline' | 'not_paired' | 'pro_required'
 export type ScribeState =
   | {
       readonly state: 'on'
-      /** Words the person taught it, so the local check never flags them. */
-      readonly dictionary: readonly string[]
       /** All-sites access is granted: no need to ask from the badge. */
       readonly allSites: boolean
     }
@@ -124,7 +124,7 @@ function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
   if (!isText(p.text)) {
     return null
   }
-  if (p.type === 'scribe.grammar' || p.type === 'scribe.tone') {
+  if (p.type === 'scribe.grammar' || p.type === 'scribe.tone' || p.type === 'scribe.check') {
     return { type: p.type, text: p.text }
   }
   if (p.type === 'scribe.rewrite' && oneOf(REWRITE_MODES, p.mode)) {
@@ -158,6 +158,9 @@ export function parseScribeRequest(raw: unknown): ScribeRequest | null {
   }
   return p.type === 'scribe.teach' ? parseTeach(p) : parseWithText(p)
 }
+
+/** Where the worker loads the word list from, inside the extension (vite.config.ts emits it). */
+export const WORD_LIST_PATH = 'english-words.txt'
 
 /** The framed "Check writing on every site" page (src/scribe-access), as the manifest lists it. */
 export const SCRIBE_ACCESS_PATH = 'src/scribe-access/index.html'
