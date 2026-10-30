@@ -9,7 +9,15 @@ import browser from 'webextension-polyfill'
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { PANEL_ROUTE_KEY } from '@shared/inline/panel-route'
 import type { ScribeRequest, ScribeState } from '@shared/writing/contracts'
-import { dictionary, feedback, grammar, review, rewrite } from '@shared/writing/desktop-calls'
+import {
+  dictionary,
+  feedback,
+  grammar,
+  review,
+  rewrite,
+  teach,
+  tone
+} from '@shared/writing/desktop-calls'
 import type { ApplyResult, ScribeApply, WritingPanelRequest } from '@shared/writing/panel-contracts'
 import { envelope } from '@shared/messaging/contracts'
 import { writingRouteFor } from '@shared/writing/review-route'
@@ -58,19 +66,28 @@ async function state(site: string): Promise<ScribeState> {
   return { state: 'on', dictionary: await personalWords(), allSites }
 }
 
-/** Accept, Wrong or a new word: the desktop learns it; a new word refreshes the dictionary. */
-function learn(req: Extract<ScribeRequest, { type: 'scribe.feedback' }>): null {
-  if (req.verdict === 'added') {
-    words = null
-  }
-  void feedback(desktop, req)
+/** A word added or taken back: the desktop learns it, and the cached dictionary is stale. */
+function learnWord(req: Extract<ScribeRequest, { type: 'scribe.teach' }>): null {
+  words = null
+  void teach(desktop, req.word, req.known)
   return null
 }
 
-async function turnOff(site: string): Promise<null> {
+async function setSite(site: string, off: boolean): Promise<null> {
   await browser.storage.local.set({
-    [SCRIBE_OFF_SITES_KEY]: withSite(await offSites(), site, true)
+    [SCRIBE_OFF_SITES_KEY]: withSite(await offSites(), site, off)
   })
+  return null
+}
+
+/** Scribe's bundle, into the one frame that asked: its tab and frame as the browser reports. */
+async function load(sender: browser.Runtime.MessageSender): Promise<null> {
+  const tabId = sender.tab?.id
+  if (tabId !== undefined) {
+    await browser.scripting
+      .executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, files: ['scribe.js'] })
+      .catch(() => undefined)
+  }
   return null
 }
 
@@ -97,19 +114,39 @@ export async function handleScribe(
   switch (req.type) {
     case 'scribe.state':
       return state(site)
+    case 'scribe.load':
+      return load(sender)
     case 'scribe.grammar':
       return grammar(desktop, req.text)
     case 'scribe.rewrite':
       return rewrite(desktop, req.text, req.mode)
+    case 'scribe.tone':
+      return tone(desktop, req.text)
     case 'scribe.feedback':
-      return learn(req)
-    case 'scribe.siteOff':
-      return req.isTrusted ? turnOff(site) : null
+      void feedback(desktop, req)
+      return null
+    case 'scribe.teach':
+      return learnWord(req)
+    default:
+      return req.isTrusted ? clicked(req, { site, sender }) : null
+  }
+}
+
+type Click = Extract<ScribeRequest, { isTrusted: boolean }>
+
+/** What a real press in the card or badge asks for. A scripted press asks for nothing. */
+function clicked(
+  req: Click,
+  from: { site: string; sender: browser.Runtime.MessageSender }
+): Promise<unknown> {
+  switch (req.type) {
     case 'scribe.review':
-      return req.isTrusted ? openReview(req.text, sender) : null
+      return openReview(req.text, from.sender)
     case 'scribe.openDesktop':
       // The panel's desktop screen says how to start Off Grid and connects by itself.
-      return req.isTrusted ? openPanel(sender.tab?.windowId).catch(() => null) : null
+      return openPanel(from.sender.tab?.windowId).catch(() => null)
+    default:
+      return setSite(from.site, req.type === 'scribe.siteOff')
   }
 }
 
@@ -120,6 +157,9 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
       return review(desktop, req.text)
     case 'writing.rewrite':
       return rewrite(desktop, req.text, req.mode)
+    case 'writing.feedback':
+      void feedback(desktop, req.entry)
+      return null
     case 'writing.apply': {
       const apply: ScribeApply = { type: 'scribe.apply', change: req.change }
       const reply = (await browser.tabs

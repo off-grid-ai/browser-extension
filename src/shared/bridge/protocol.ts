@@ -218,6 +218,7 @@ export const RPC_METHODS = [
   'settings.watch',
   'writing.grammar',
   'writing.rewrite',
+  'writing.tone',
   'writing.review',
   'writing.feedback',
   'writing.dictionary',

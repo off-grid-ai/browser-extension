@@ -21,6 +21,7 @@
     "vite.config.ts",
     "vite.content.config.ts",
     "vitest.config.ts",
+    "vite.siblings.ts",
     "playwright.config.ts"
   ]
 }

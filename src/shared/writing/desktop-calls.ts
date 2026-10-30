@@ -1,21 +1,33 @@
 // Scribe's calls to the desktop, as the worker makes them, and their answers in the shapes the
-// content script and panel read (./contracts.ts). Pure apart from the link it is given, so the
-// failure mapping is tested with a fake link.
+// content script and panel read (./contracts.ts). The params follow `@offgrid/writing`'s
+// /v1/writing/* contract, which the desktop serves behind the sealed bridge. Pure apart from the
+// link it is given, so the failure mapping is tested with a fake link.
 
+import type { RewriteApiRequest, ToneReading } from '@offgrid/writing'
 import type { DesktopLink } from '../desktop/link'
 import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
-import type { GrammarResult, RewriteMode, RewriteResult, WritingFailure } from './contracts'
-import type { FeedbackVerdict } from './contracts'
-import { parseIssues, type Issue } from './issue'
+import type {
+  GrammarResult,
+  RewriteMode,
+  RewriteResult,
+  ToneResult,
+  WritingFailure
+} from './contracts'
+import { parseIssues, type Issue, type IssueCategory } from './issue'
 
 type WritingLink = Pick<DesktopLink, 'writing'>
 
-const DESKTOP_CODES: ReadonlySet<WritingFailure> = new Set([
-  'pro_required',
-  'no_model',
-  'grammar_downloading'
-])
+/** The desktop's error codes (WritingErrorCode) and ours, in the card's words. */
+const DESKTOP_CODES: Readonly<Record<string, WritingFailure>> = {
+  'not-pro': 'pro_required',
+  pro_required: 'pro_required',
+  'no-model': 'no_model',
+  no_model: 'no_model',
+  unpaired: 'not_paired',
+  'not-running': 'offline',
+  grammar_downloading: 'grammar_downloading'
+}
 
 /** One word for why a call failed. Never the text it carried. */
 export function writingFailure(error: unknown): WritingFailure {
@@ -26,9 +38,7 @@ export function writingFailure(error: unknown): WritingFailure {
     return error.code === 'not_paired' ? 'not_paired' : 'failed'
   }
   if (error instanceof DesktopRequestError) {
-    return DESKTOP_CODES.has(error.code as WritingFailure)
-      ? (error.code as WritingFailure)
-      : 'failed'
+    return DESKTOP_CODES[error.code] ?? 'failed'
   }
   return error instanceof Error && error.message === 'desktop_unavailable' ? 'offline' : 'failed'
 }
@@ -37,11 +47,26 @@ const MAX_OPTIONS = 3
 
 export async function grammar(link: WritingLink, text: string): Promise<GrammarResult> {
   try {
-    const reply = (await link.writing('grammar', { text })) as { issues?: unknown } | null
+    const reply = (await link.writing('grammar', { text, mode: 'live' })) as {
+      issues?: unknown
+      grammarModel?: { state?: unknown }
+    } | null
+    if (reply?.grammarModel?.state === 'downloading') {
+      return { ok: false, reason: 'grammar_downloading' }
+    }
     return { ok: true, issues: parseIssues(reply?.issues, text.length) }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }
   }
+}
+
+/** Each of the card's ways to rewrite, as the desktop's rewrite action. */
+const REWRITE_REQUEST: Record<RewriteMode, Pick<RewriteApiRequest, 'action' | 'tone'>> = {
+  improve: { action: 'improve' },
+  shorter: { action: 'shorten' },
+  formal: { action: 'tone', tone: 'formal' },
+  casual: { action: 'tone', tone: 'casual' },
+  softer: { action: 'tone', tone: 'softer' }
 }
 
 export async function rewrite(
@@ -50,13 +75,51 @@ export async function rewrite(
   mode: RewriteMode
 ): Promise<RewriteResult> {
   try {
-    const reply = (await link.writing('rewrite', { text, mode })) as { options?: unknown } | null
+    const params: RewriteApiRequest = { text, options: 3, ...REWRITE_REQUEST[mode] }
+    const reply = (await link.writing('rewrite', { ...params })) as { options?: unknown } | null
     const options = Array.isArray(reply?.options)
       ? reply.options
           .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
           .slice(0, MAX_OPTIONS)
       : []
     return options.length ? { ok: true, options } : { ok: false, reason: 'failed' }
+  } catch (error) {
+    return { ok: false, reason: writingFailure(error) }
+  }
+}
+
+const TONE_LABELS = new Set([
+  'neutral',
+  'friendly',
+  'formal',
+  'casual',
+  'confident',
+  'hesitant',
+  'harsh'
+])
+
+function parseTone(raw: unknown): ToneReading | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null
+  }
+  const t = raw as Record<string, unknown>
+  if (typeof t.label !== 'string' || !TONE_LABELS.has(t.label)) {
+    return null
+  }
+  return {
+    label: t.label as ToneReading['label'],
+    harsh: t.harsh === true,
+    confidence: typeof t.confidence === 'number' ? t.confidence : 0.5,
+    signals: Array.isArray(t.signals) ? t.signals.filter((x) => typeof x === 'string') : [],
+    source: t.source === 'heuristic' ? 'heuristic' : 'llm'
+  }
+}
+
+/** The loaded model's reading of the tone, for when the instant one is unsure. */
+export async function tone(link: WritingLink, text: string): Promise<ToneResult> {
+  try {
+    const reply = (await link.writing('tone', { text, deep: true })) as { tone?: unknown } | null
+    return { ok: true, tone: parseTone(reply?.tone) }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }
   }
@@ -69,7 +132,7 @@ export type ReviewResult =
 /** The full review: every category, with a score out of 100 when the desktop gives one. */
 export async function review(link: WritingLink, text: string): Promise<ReviewResult> {
   try {
-    const reply = (await link.writing('review', { text })) as {
+    const reply = (await link.writing('review', { text, mode: 'review' })) as {
       score?: unknown
       issues?: unknown
     } | null
@@ -83,26 +146,41 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
   }
 }
 
-/** Fire and forget: learning never blocks the person. */
+/** Fire and forget: learning never blocks the person. The desktop's FeedbackRequest. */
 export async function feedback(
   link: WritingLink,
-  entry: { rule: string; verdict: FeedbackVerdict; word?: string }
+  entry: {
+    rule: string
+    category: IssueCategory
+    original: string
+    suggested: string
+    accepted: boolean
+  }
 ): Promise<void> {
-  await link.writing('feedback', { ...entry }).catch(() => undefined)
+  const { rule, ...rest } = entry
+  await link.writing('feedback', { ...rest, ruleId: rule }).catch(() => undefined)
 }
 
 const MAX_WORDS = 5000
 
+const wordsOf = (reply: unknown): string[] => {
+  const words = (reply as { words?: unknown } | null)?.words
+  return Array.isArray(words)
+    ? words.filter((w): w is string => typeof w === 'string' && w.length <= 64).slice(0, MAX_WORDS)
+    : []
+}
+
 /** The person's own words, so the local check never flags them. Empty when unknown. */
 export async function dictionary(link: WritingLink): Promise<string[]> {
   try {
-    const reply = (await link.writing('dictionary', {})) as { words?: unknown } | null
-    return Array.isArray(reply?.words)
-      ? reply.words
-          .filter((w): w is string => typeof w === 'string' && w.length <= 64)
-          .slice(0, MAX_WORDS)
-      : []
+    return wordsOf(await link.writing('dictionary', {}))
   } catch {
     return []
   }
+}
+
+/** Add a word to the person's dictionary, or take it back (the desktop's teach-term). */
+export async function teach(link: WritingLink, word: string, known: boolean): Promise<void> {
+  const params = known ? { term: word } : { term: word, remove: true }
+  await link.writing('dictionary', params).catch(() => undefined)
 }

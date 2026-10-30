@@ -6,7 +6,8 @@
 // Text goes only to the paired desktop over the sealed bridge, and is never logged.
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
-import type { Issue } from './issue'
+import type { ToneReading } from '@offgrid/writing'
+import { ISSUE_CATEGORIES, type Issue, type IssueCategory } from './issue'
 
 /** The most text one request may carry: a long email, not a whole page. */
 export const MAX_WRITING_CHARS = 20_000
@@ -17,26 +18,35 @@ export type RewriteMode = (typeof REWRITE_MODES)[number]
 export type ScribeRequest =
   /** May Scribe run in this frame, and is the desktop there? */
   | { readonly type: 'scribe.state' }
+  /** A text box got focus here: inject Scribe's bundle into this frame. */
+  | { readonly type: 'scribe.load' }
   /** The grammar model's issues for finished sentences. */
   | { readonly type: 'scribe.grammar'; readonly text: string }
   /** Up to three rewrites of the text. */
   | { readonly type: 'scribe.rewrite'; readonly text: string; readonly mode: RewriteMode }
-  /** Accept, Wrong or Add to dictionary, so the desktop learns. Never the text around it. */
+  /** The model's tone reading, when the instant one in the page is unsure. */
+  | { readonly type: 'scribe.tone'; readonly text: string }
+  /**
+   * A fix accepted, or "Wrong", so the desktop learns. Only the flagged span and the fix, never
+   * the text around it.
+   */
   | {
       readonly type: 'scribe.feedback'
       readonly rule: string
-      readonly verdict: FeedbackVerdict
-      readonly word?: string
+      readonly category: IssueCategory
+      readonly original: string
+      readonly suggested: string
+      readonly accepted: boolean
     }
-  /** "Not on this site" from the card. `isTrusted` is the click's. */
+  /** Add to dictionary, or its Undo (`known: false`). */
+  | { readonly type: 'scribe.teach'; readonly word: string; readonly known: boolean }
+  /** "Not on this site" from the card, or turning it back on. `isTrusted` is the click's. */
   | { readonly type: 'scribe.siteOff'; readonly isTrusted: boolean }
+  | { readonly type: 'scribe.siteOn'; readonly isTrusted: boolean }
   /** Full review of this text in the side panel. `isTrusted` is the click's. */
   | { readonly type: 'scribe.review'; readonly text: string; readonly isTrusted: boolean }
   /** "Open Off Grid": the panel's desktop screen. `isTrusted` is the click's. */
   | { readonly type: 'scribe.openDesktop'; readonly isTrusted: boolean }
-
-export const FEEDBACK_VERDICTS = ['accepted', 'rejected', 'added'] as const
-export type FeedbackVerdict = (typeof FEEDBACK_VERDICTS)[number]
 
 /** Why the desktop part of Scribe is not there. */
 export type ScribeAway = 'offline' | 'not_paired' | 'pro_required'
@@ -61,11 +71,15 @@ export type RewriteResult =
   | { readonly ok: true; readonly options: readonly string[] }
   | { readonly ok: false; readonly reason: WritingFailure }
 
+export type ToneResult =
+  | { readonly ok: true; readonly tone: ToneReading | null }
+  | { readonly ok: false; readonly reason: WritingFailure }
+
 /** What can stop a desktop writing call, in the words the card shows (./copy.ts). */
 export type WritingFailure = ScribeAway | 'no_model' | 'grammar_downloading' | 'failed'
 
-const BARE = new Set(['scribe.state'])
-const TRUSTED_CLICK = new Set(['scribe.siteOff', 'scribe.openDesktop'])
+const BARE = new Set(['scribe.state', 'scribe.load'])
+const TRUSTED_CLICK = new Set(['scribe.siteOff', 'scribe.siteOn', 'scribe.openDesktop'])
 
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_WRITING_CHARS
@@ -73,25 +87,45 @@ const isText = (v: unknown): v is string =>
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (list as readonly string[]).includes(v)
 
-function parseFeedback(p: Record<string, unknown>): ScribeRequest | null {
-  if (typeof p.rule !== 'string' || p.rule.length > 64 || !oneOf(FEEDBACK_VERDICTS, p.verdict)) {
-    return null
-  }
-  const word = typeof p.word === 'string' && p.word.length <= 64 ? p.word : undefined
-  return {
-    type: 'scribe.feedback',
-    rule: p.rule,
-    verdict: p.verdict,
-    ...(word ? { word } : {})
-  }
+/** A flagged span or its fix: one word or a short phrase, never a paragraph. */
+const isSpan = (v: unknown): v is string => typeof v === 'string' && v.length <= 200
+
+export function parseFeedback(p: Record<string, unknown>): ScribeRequest | null {
+  const { rule, category, original, suggested, accepted } = p
+  const valid =
+    typeof rule === 'string' &&
+    rule.length <= 64 &&
+    ISSUE_CATEGORIES.includes(category as IssueCategory) &&
+    isSpan(original) &&
+    isSpan(suggested) &&
+    typeof accepted === 'boolean'
+  return valid
+    ? {
+        type: 'scribe.feedback',
+        rule,
+        category: category as IssueCategory,
+        original,
+        suggested,
+        accepted
+      }
+    : null
+}
+
+function parseTeach(p: Record<string, unknown>): ScribeRequest | null {
+  return typeof p.word === 'string' &&
+    p.word.length > 0 &&
+    p.word.length <= 64 &&
+    typeof p.known === 'boolean'
+    ? { type: 'scribe.teach', word: p.word, known: p.known }
+    : null
 }
 
 function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
   if (!isText(p.text)) {
     return null
   }
-  if (p.type === 'scribe.grammar') {
-    return { type: 'scribe.grammar', text: p.text }
+  if (p.type === 'scribe.grammar' || p.type === 'scribe.tone') {
+    return { type: p.type, text: p.text }
   }
   if (p.type === 'scribe.rewrite' && oneOf(REWRITE_MODES, p.mode)) {
     return { type: 'scribe.rewrite', text: p.text, mode: p.mode }
@@ -119,7 +153,10 @@ export function parseScribeRequest(raw: unknown): ScribeRequest | null {
       ? ({ type: p.type, isTrusted: p.isTrusted } as ScribeRequest)
       : null
   }
-  return p.type === 'scribe.feedback' ? parseFeedback(p) : parseWithText(p)
+  if (p.type === 'scribe.feedback') {
+    return parseFeedback(p)
+  }
+  return p.type === 'scribe.teach' ? parseTeach(p) : parseWithText(p)
 }
 
 /** The framed "Check writing on every site" page (src/scribe-access), as the manifest lists it. */

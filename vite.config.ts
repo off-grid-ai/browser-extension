@@ -1,4 +1,5 @@
 import { resolve } from 'path'
+import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -15,8 +16,10 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@shared': resolve(__dirname, 'src/shared')
-    }
+      '@shared': resolve(__dirname, 'src/shared'),
+      ...SIBLING_ALIASES
+    },
+    dedupe: SIBLING_DEDUPE
   },
   build: {
     outDir: 'dist/chrome',

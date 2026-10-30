@@ -207,6 +207,7 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     'writing.rewrite': async () => {
       throw new Error('no_model')
     },
+    'writing.tone': async () => ({ tone: null }),
     'writing.review': async () => ({ score: null, issues: [] }),
     'writing.feedback': async () => ({ ok: true }),
     'writing.dictionary': async () => ({ words: [] }),

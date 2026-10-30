@@ -1,11 +1,15 @@
 // One writing issue in a text box, and the rules for showing and applying it. Pure.
 //
-// The shape follows the `Issue` type that `@offgrid/writing` publishes (offsets are UTF-16
-// indices into the field's plain text). Until that package lands the extension's stand-in
-// engine (./engine.ts) produces the same shape, so nothing here changes when it does.
+// The engine's `Issue` (`@offgrid/writing`) carries a [start, end) span; the extension keeps the
+// same fields flattened, with a stable id and the rule that found it, because every underline,
+// card and fix here works on offsets. `fromEngine` is the one place the two meet.
 
-export const ISSUE_CATEGORIES = ['spelling', 'grammar', 'clarity', 'style', 'tone'] as const
-export type IssueCategory = (typeof ISSUE_CATEGORIES)[number]
+import { MODE_CATEGORIES, type Issue as EngineIssue, type IssueCategory } from '@offgrid/writing'
+import type { ScribeCategory, ScribeIssue } from '@offgrid/operator-ui/scribe'
+
+export type { IssueCategory }
+
+export const ISSUE_CATEGORIES: readonly IssueCategory[] = [...MODE_CATEGORIES.review]
 
 export interface Issue {
   readonly id: string
@@ -15,14 +19,49 @@ export interface Issue {
   readonly message: string
   /** Best first. Empty when the issue has no one-tap fix. */
   readonly replacements: readonly string[]
-  /** The rule that found it, for "Wrong" feedback. */
+  /** The rule that found it, for "Wrong" feedback; the source when no rule did. */
   readonly rule: string
 }
 
-/** Live underlines show correctness only; clarity, style and tone wait for the review. */
-const LIVE: ReadonlySet<IssueCategory> = new Set(['spelling', 'grammar'])
+export function fromEngine(e: EngineIssue): Issue {
+  const [start, end] = e.span
+  const rule = e.ruleId ?? e.source
+  return {
+    id: `${rule}:${start}:${end}`,
+    start,
+    end,
+    category: e.category,
+    message: e.message,
+    replacements: e.replacements,
+    rule
+  }
+}
 
-export const isLive = (issue: Issue): boolean => LIVE.has(issue.category)
+/** The UI's four groups: spelling, grammar and punctuation are all "correctness". */
+const SCRIBE_CATEGORY: Record<IssueCategory, ScribeCategory> = {
+  spelling: 'correctness',
+  grammar: 'correctness',
+  punctuation: 'correctness',
+  clarity: 'clarity',
+  style: 'style',
+  'word-choice': 'style',
+  tone: 'tone'
+}
+
+/** The issue as the ui-library card and review panel draw it. */
+export function toScribeIssue(issue: Issue, text: string): ScribeIssue {
+  return {
+    id: issue.id,
+    category: SCRIBE_CATEGORY[issue.category],
+    original: text.slice(issue.start, issue.end),
+    replacements: issue.replacements,
+    reason: issue.message,
+    ...(issue.category === 'spelling' ? { spelling: true } : {})
+  }
+}
+
+/** Live underlines show correctness only; clarity, style and tone wait for the review. */
+export const isLive = (issue: Issue): boolean => MODE_CATEGORIES.live.has(issue.category)
 
 /** The text an issue covers. */
 export const coveredText = (text: string, issue: Issue): string =>
@@ -99,7 +138,8 @@ export function parseIssue(raw: unknown, textLength: number): Issue | null {
     return null
   }
   const r = raw as Record<string, unknown>
-  const { start, end } = r
+  // The desktop speaks the engine's shape (`span`); older stubs send start and end.
+  const [start, end] = Array.isArray(r.span) ? r.span : [r.start, r.end]
   if (
     !validSpan(start, end, textLength) ||
     !isCategory(r.category) ||
@@ -110,7 +150,8 @@ export function parseIssue(raw: unknown, textLength: number): Issue | null {
   const replacements = Array.isArray(r.replacements)
     ? r.replacements.filter((x): x is string => typeof x === 'string').slice(0, 5)
     : []
-  const rule = typeof r.rule === 'string' ? r.rule.slice(0, 64) : 'grammar-model'
+  const named = typeof r.ruleId === 'string' ? r.ruleId : r.rule
+  const rule = typeof named === 'string' ? named.slice(0, 64) : 'model'
   return {
     id: typeof r.id === 'string' ? r.id.slice(0, 128) : `${rule}:${start}:${end}`,
     start: start as number,

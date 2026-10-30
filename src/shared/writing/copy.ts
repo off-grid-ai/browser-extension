@@ -27,13 +27,15 @@ export const SCRIBE_COPY = {
 export const CATEGORY_LABEL: Record<IssueCategory, string> = {
   spelling: 'Spelling',
   grammar: 'Grammar',
+  punctuation: 'Punctuation',
+  'word-choice': 'Word choice',
   clarity: 'Clarity',
   style: 'Style',
   tone: 'Tone'
 }
 
 export const REWRITE_LABEL: Record<RewriteMode, string> = {
-  improve: 'Improve',
+  improve: 'Rewrite',
   shorter: 'Shorter',
   formal: 'More formal',
   casual: 'More casual',

@@ -123,6 +123,9 @@ export function createStubLink(
       if (method === 'rewrite') {
         throw new Error('no_model')
       }
+      if (method === 'tone') {
+        return { tone: null }
+      }
       return method === 'dictionary' ? { words: [] } : { issues: [] }
     },
     // The demo desktop never changes its settings on its own, so there is nothing to watch.

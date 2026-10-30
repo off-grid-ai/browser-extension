@@ -3,7 +3,13 @@
 // second. Pure.
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
-import { MAX_WRITING_CHARS, REWRITE_MODES, type RewriteMode } from './contracts'
+import {
+  MAX_WRITING_CHARS,
+  parseFeedback,
+  REWRITE_MODES,
+  type RewriteMode,
+  type ScribeRequest
+} from './contracts'
 import type { FieldTarget } from './review-route'
 
 /** One change to the field: a span, checked against what it held, or the whole text. */
@@ -21,11 +27,15 @@ export type FieldChange =
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
   | { readonly type: 'writing.rewrite'; readonly text: string; readonly mode: RewriteMode }
+  /** Accepted or Wrong in the review: the same learning as the page's card. */
+  | { readonly type: 'writing.feedback'; readonly entry: Feedback }
   | {
       readonly type: 'writing.apply'
       readonly target: FieldTarget
       readonly change: FieldChange
     }
+
+export type Feedback = Omit<Extract<ScribeRequest, { type: 'scribe.feedback' }>, 'type'>
 
 /** The worker's message to the content script in the target frame. */
 export interface ScribeApply {
@@ -74,19 +84,33 @@ export function parseWritingPanelRequest(raw: unknown): WritingPanelRequest | nu
   if (env.source !== MESSAGE_SOURCE || typeof p !== 'object' || p === null) {
     return null
   }
-  if (p.type === 'writing.review' && isText(p.text)) {
-    return { type: 'writing.review', text: p.text }
+  // Own keys only: a type like "constructor" must not reach Object's prototype.
+  const type = p.type as string
+  return Object.hasOwn(PANEL_PARSERS, type) ? (PANEL_PARSERS[type]?.(p) ?? null) : null
+}
+
+function parseFeedbackRequest(p: Record<string, unknown>): WritingPanelRequest | null {
+  const raw = typeof p.entry === 'object' && p.entry !== null ? p.entry : {}
+  const parsed = parseFeedback(raw as Record<string, unknown>)
+  if (parsed?.type !== 'scribe.feedback') {
+    return null
   }
-  if (p.type === 'writing.rewrite' && isText(p.text) && typeof p.mode === 'string') {
+  const { rule, category, original, suggested, accepted } = parsed
+  return { type: 'writing.feedback', entry: { rule, category, original, suggested, accepted } }
+}
+
+const PANEL_PARSERS: Record<string, (p: Record<string, unknown>) => WritingPanelRequest | null> = {
+  'writing.review': (p) => (isText(p.text) ? { type: 'writing.review', text: p.text } : null),
+  'writing.rewrite': (p) => {
     const mode = REWRITE_MODES.find((m) => m === p.mode)
-    return mode ? { type: 'writing.rewrite', text: p.text, mode } : null
-  }
-  if (p.type === 'writing.apply') {
+    return isText(p.text) && mode ? { type: 'writing.rewrite', text: p.text, mode } : null
+  },
+  'writing.feedback': parseFeedbackRequest,
+  'writing.apply': (p) => {
     const target = parseTarget(p.target)
     const change = parseFieldChange(p.change)
     return target && change ? { type: 'writing.apply', target, change } : null
   }
-  return null
 }
 
 export function parseScribeApply(raw: unknown): ScribeApply | null {

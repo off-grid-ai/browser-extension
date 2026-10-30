@@ -1,4 +1,5 @@
 import { resolve } from 'path'
+import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
 import { defineConfig } from 'vite'
 
 // The content script gets its OWN build, as a self-contained IIFE.
@@ -16,21 +17,30 @@ import { defineConfig } from 'vite'
 //
 // `inlineDynamicImports` + a single entry + `format: 'iife'` guarantees one file with no
 // imports. Keep it that way: adding a second entry here silently reintroduces splitting.
+// SCRIBE=1 builds Scribe's own bundle (src/content/scribe-entry.ts -> scribe.js) the same way: one
+// self-contained IIFE, which the worker injects only into a frame where a text box got focus.
+const scribe = process.env.SCRIBE === '1'
+
 export default defineConfig({
+  // Scribe's in-page UI is React (the ui-library components). A library build does not replace
+  // process.env.NODE_ENV, and a page has no `process`: the production build is chosen here.
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@shared': resolve(__dirname, 'src/shared')
-    }
+      '@shared': resolve(__dirname, 'src/shared'),
+      ...SIBLING_ALIASES
+    },
+    dedupe: SIBLING_DEDUPE
   },
   build: {
     outDir: 'dist/chrome',
     emptyOutDir: false,
     lib: {
-      entry: resolve(__dirname, 'src/content/index.ts'),
+      entry: resolve(__dirname, scribe ? 'src/content/scribe-entry.ts' : 'src/content/index.ts'),
       formats: ['iife'],
-      name: 'OffGridContent',
-      fileName: () => 'content.js'
+      name: scribe ? 'OffGridScribe' : 'OffGridContent',
+      fileName: () => (scribe ? 'scribe.js' : 'content.js')
     },
     rollupOptions: {
       output: {
