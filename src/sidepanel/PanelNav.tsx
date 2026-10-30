@@ -12,7 +12,7 @@ import { IconButton } from './IconButton'
 
 export interface PanelNavTargets {
   /** The screen showing now, so its button reads as active. */
-  readonly current: 'chat' | 'models' | 'settings' | 'vault'
+  readonly current: 'chat' | 'models' | 'settings' | 'vault' | 'writing'
   readonly openModels: () => void
   readonly openVault: () => void
   readonly openSettings: () => void

@@ -28,6 +28,6 @@ describe('the vault route from the in-field menu', () => {
 
   it('caps a long search at a host name length', () => {
     const route = readPanelRoute({ view: 'vault', query: 'a'.repeat(400), at: 1 }, 1)
-    expect(route?.query).toHaveLength(253)
+    expect(route?.view === 'vault' ? route.query : '').toHaveLength(253)
   })
 })

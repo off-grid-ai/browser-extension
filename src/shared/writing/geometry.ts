@@ -1,0 +1,84 @@
+// Where Scribe draws on the page: underlines clipped to the box, the badge in its corner, the
+// card beside the word without covering the caret line. Pure, so it is tested without a page.
+
+import type { Rect } from '../inline/view-model'
+
+export type { Rect }
+
+export const BADGE = 22
+const INSET = 6
+const UNDERLINE = 2
+const GAP = 6
+
+/** The part of `r` inside `clip`, or null when none of it is. */
+export function clipRect(r: Rect, clip: Rect): Rect | null {
+  const left = Math.max(r.left, clip.left)
+  const top = Math.max(r.top, clip.top)
+  const right = Math.min(r.left + r.width, clip.left + clip.width)
+  const bottom = Math.min(r.top + r.height, clip.top + clip.height)
+  return right > left && bottom > top
+    ? { left, top, width: right - left, height: bottom - top }
+    : null
+}
+
+/** The underline under one line box of a word, kept inside the field. */
+export function underlineRect(word: Rect, field: Rect): Rect | null {
+  if (word.width <= 0) {
+    return null
+  }
+  const line = {
+    left: word.left,
+    top: word.top + word.height - UNDERLINE,
+    width: word.width,
+    height: UNDERLINE
+  }
+  return clipRect(line, field)
+}
+
+/** The badge sits in the field's bottom-right corner; null when the field is too small for it. */
+export function badgeRect(field: Rect, width = BADGE): Rect | null {
+  if (field.width < width + INSET * 4 || field.height < BADGE - 4) {
+    return null
+  }
+  const top =
+    field.height >= BADGE * 2
+      ? field.top + field.height - BADGE - INSET
+      : field.top + (field.height - BADGE) / 2
+  return { left: field.left + field.width - width - INSET, top, width, height: BADGE }
+}
+
+/** True when the point is on one of the rects, with a little slack for a thin underline. */
+export function hits(
+  rects: readonly Rect[],
+  { x, y }: { readonly x: number; readonly y: number },
+  slack = 2
+): boolean {
+  return rects.some(
+    (r) =>
+      x >= r.left - slack &&
+      x <= r.left + r.width + slack &&
+      y >= r.top - slack &&
+      y <= r.top + r.height + slack
+  )
+}
+
+interface Viewport {
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * The card opens under the anchor (the word, or the badge), or above it when there is no room
+ * below, and never past the viewport's edges.
+ */
+export function cardRect(
+  anchor: Rect,
+  size: { width: number; height: number },
+  view: Viewport
+): Rect {
+  const below = anchor.top + anchor.height + GAP
+  const top =
+    below + size.height > view.height ? Math.max(GAP, anchor.top - size.height - GAP) : below
+  const left = Math.min(Math.max(GAP, anchor.left), Math.max(GAP, view.width - size.width - GAP))
+  return { left, top, width: size.width, height: size.height }
+}

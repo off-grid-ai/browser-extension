@@ -101,8 +101,9 @@ function ChatPanel() {
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
-  // The vault search the in-field menu asked for; `at` remounts the vault for a new one.
-  const vaultSearch = usePanelRoute(useCallback(() => setView('vault'), []))
+  // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
+  // `at` remounts that screen for a new note.
+  const route = usePanelRoute(useCallback((next) => setView(next.view), []))
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
@@ -203,7 +204,7 @@ function ChatPanel() {
         <Overlay
           view={view}
           onBack={() => setView('chat')}
-          vaultSearch={vaultSearch}
+          route={route}
           modelsTab={modelsTab}
           onModelsChanged={gateway.refresh}
           prefs={prefs}
