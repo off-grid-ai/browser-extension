@@ -48,7 +48,7 @@ const RULES: readonly Rule[] = [
   {
     id: 'lowercase-i',
     category: 'grammar',
-    pattern: /(?<![\w'’-])i(?=(?:'[a-z]+)?(?![\w-]))/g,
+    pattern: /(?<![\w'’.-])i(?=(?:'[a-z]+)?(?![\w.-]))/g,
     message: 'Write "I" as a capital.',
     fix: () => 'I'
   },
@@ -69,7 +69,8 @@ const RULES: readonly Rule[] = [
   {
     id: 'sentence-capital',
     category: 'grammar',
-    pattern: /(?<=[.!?]\s+)[a-z]+/g,
+    // A word followed by a dot ("i.e.") is an abbreviation, not a sentence start.
+    pattern: /(?<=[.!?]\s+)[a-z]+(?![.\w])/g,
     message: 'Start the sentence with a capital.',
     fix: (m) => m[0].charAt(0).toUpperCase() + m[0].slice(1)
   }
