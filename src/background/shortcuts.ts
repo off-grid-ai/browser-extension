@@ -8,6 +8,7 @@
 import browser from 'webextension-polyfill'
 import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor, shortcutFill } from '@shared/shortcuts'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import { writingRouteFor } from '@shared/writing/review-route'
 import { envelope } from '@shared/messaging/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
@@ -98,6 +99,16 @@ export function registerShortcuts(): void {
     }
     if (id === 'generate-password') {
       void generateAndFill(tab?.id)
+      return
+    }
+    if (id === 'rewrite-selection') {
+      // Open first, inside the gesture; the panel's writing review takes the note as it lands.
+      void openPanel(tab?.windowId)
+      if (info.selectionText) {
+        void browser.storage.session.set({
+          [PANEL_ROUTE_KEY]: writingRouteFor(info.selectionText, Date.now())
+        })
+      }
       return
     }
     const prompt = promptFor(id, info.selectionText, Date.now())

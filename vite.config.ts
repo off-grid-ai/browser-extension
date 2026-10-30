@@ -34,7 +34,9 @@ export default defineConfig(({ mode }) => ({
         // The save offer card, framed inside a page (shared/inline/offer-card.ts).
         offer: resolve(__dirname, 'src/offer/index.html'),
         // The saved-logins picker with its search box, framed the same way (shared/inline/picker.ts).
-        picker: resolve(__dirname, 'src/picker/index.html')
+        picker: resolve(__dirname, 'src/picker/index.html'),
+        // Scribe's "Check writing on every site" button, framed in its card (src/scribe-access).
+        scribeAccess: resolve(__dirname, 'src/scribe-access/index.html')
       },
       output: {
         entryFileNames: '[name].js',

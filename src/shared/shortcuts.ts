@@ -9,12 +9,15 @@ export interface MenuEntry {
   readonly contexts: readonly MenuContext[]
 }
 
-export type MenuId = 'fill-login' | 'generate-password' | 'ask-selection' | 'summarize-page'
+export type MenuId =
+  'fill-login' | 'generate-password' | 'ask-selection' | 'rewrite-selection' | 'summarize-page'
 
 export const MENU: readonly MenuEntry[] = [
   { id: 'fill-login', title: 'Fill login', contexts: ['editable'] },
   { id: 'generate-password', title: 'Generate and fill password', contexts: ['editable'] },
   { id: 'ask-selection', title: 'Ask Off Grid AI about "%s"', contexts: ['selection'] },
+  // Scribe's way in where text cannot be read live (Google Docs draws on a canvas).
+  { id: 'rewrite-selection', title: 'Rewrite with Off Grid AI', contexts: ['selection'] },
   { id: 'summarize-page', title: 'Summarize this page', contexts: ['page'] }
 ]
 
