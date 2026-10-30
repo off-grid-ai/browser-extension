@@ -121,7 +121,7 @@ export function createStubLink(
     writing: async (method) => {
       await requirePaired()
       if (method === 'rewrite') {
-        throw new Error('no_model')
+        throw new Error('no-model')
       }
       if (method === 'tone') {
         return { tone: null }

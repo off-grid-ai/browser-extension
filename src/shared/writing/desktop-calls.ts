@@ -3,7 +3,7 @@
 // /v1/writing/* contract, which the desktop serves behind the sealed bridge. Pure apart from the
 // link it is given, so the failure mapping is tested with a fake link.
 
-import type { RewriteApiRequest, ToneReading } from '@offgrid/writing'
+import type { Learned, RewriteApiRequest, ToneReading } from '@offgrid/writing'
 import type { DesktopLink } from '../desktop/link'
 import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
@@ -146,7 +146,19 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
   }
 }
 
-/** Fire and forget: learning never blocks the person. The desktop's FeedbackRequest. */
+/** What "Wrong" taught, as the desktop reports it; null when it learned nothing it can name. */
+export function parseLearned(raw: unknown): Learned | null {
+  const l = (raw as { learned?: unknown } | null)?.learned as Record<string, unknown> | null
+  if (l?.kind === 'term' && typeof l.term === 'string') {
+    return { kind: 'term', term: l.term.slice(0, 64) }
+  }
+  if (l?.kind === 'rule-muted' && typeof l.ruleId === 'string') {
+    return { kind: 'rule-muted', ruleId: l.ruleId.slice(0, 64) }
+  }
+  return null
+}
+
+/** The desktop's FeedbackRequest. Learning never blocks the person: a failure is null. */
 export async function feedback(
   link: WritingLink,
   entry: {
@@ -156,9 +168,9 @@ export async function feedback(
     suggested: string
     accepted: boolean
   }
-): Promise<void> {
+): Promise<Learned | null> {
   const { rule, ...rest } = entry
-  await link.writing('feedback', { ...rest, ruleId: rule }).catch(() => undefined)
+  return parseLearned(await link.writing('feedback', { ...rest, ruleId: rule }).catch(() => null))
 }
 
 const MAX_WORDS = 5000
@@ -179,8 +191,18 @@ export async function dictionary(link: WritingLink): Promise<string[]> {
   }
 }
 
-/** Add a word to the person's dictionary, or take it back (the desktop's teach-term). */
-export async function teach(link: WritingLink, word: string, known: boolean): Promise<void> {
+/**
+ * Add a word to the person's dictionary, or take it back (the desktop's teach-term). Resolves to
+ * whether the desktop now knows it; null when it did not answer.
+ */
+export async function teach(
+  link: WritingLink,
+  word: string,
+  known: boolean
+): Promise<boolean | null> {
   const params = known ? { term: word } : { term: word, remove: true }
-  await link.writing('dictionary', params).catch(() => undefined)
+  const reply = (await link.writing('dictionary', params).catch(() => null)) as {
+    known?: unknown
+  } | null
+  return typeof reply?.known === 'boolean' ? reply.known : null
 }

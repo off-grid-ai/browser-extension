@@ -1,6 +1,7 @@
 // Every word Scribe shows on a page or in the panel, in one place. Brand voice: short, plain,
 // no exclamation marks, no em dashes.
 
+import type { Learned } from '@offgrid/writing'
 import type { IssueCategory } from './issue'
 import type { RewriteMode, ScribeAway, WritingFailure } from './contracts'
 
@@ -16,6 +17,7 @@ export const SCRIBE_COPY = {
   wrong: 'Wrong',
   addWord: 'Add to dictionary',
   learned: (word: string) => `Won't flag "${word}" again`,
+  mutedRule: "Won't flag this again",
   review: 'Review all',
   fixAll: (count: number) => `Fix ${count}`,
   rewrite: 'Rewrite',
@@ -50,6 +52,12 @@ export const FAILURE_COPY: Record<WritingFailure, string> = {
   grammar_downloading: 'Grammar checks start after the download.',
   failed: 'That did not work. Try again.'
 }
+
+/** The card's line for what "Wrong" taught; the word itself when the desktop named nothing. */
+export const learnedLine = (learned: Learned | null, word: string): string =>
+  learned?.kind === 'rule-muted'
+    ? SCRIBE_COPY.mutedRule
+    : SCRIBE_COPY.learned(learned?.term ?? word)
 
 /** The badge's line while the desktop part is away: open the app, pair it, or get Pro. */
 export const awayLine = (reason: ScribeAway): string =>

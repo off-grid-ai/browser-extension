@@ -203,14 +203,20 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     'audio.transcribe': async (p) => deps.data.media?.('audio.transcribe', p),
     'audio.speak': async (p) => deps.data.media?.('audio.speak', p),
     // Scribe answers from the desktop's /v1/writing/*; this stub desktop has no writing model.
-    'writing.grammar': async () => ({ issues: [] }),
-    'writing.rewrite': async () => {
-      throw new Error('no_model')
+    writing: async (p) => {
+      const op = (p.request as { op?: unknown } | undefined)?.op
+      if (op === 'rewrite') {
+        throw new Error('no-model')
+      }
+      const replies: Record<string, unknown> = {
+        tone: { tone: null },
+        feedback: { learned: null },
+        dictionary: { words: [] }
+      }
+      return (
+        replies[op as string] ?? { issues: [], language: 'en', grammarModel: { state: 'absent' } }
+      )
     },
-    'writing.tone': async () => ({ tone: null }),
-    'writing.review': async () => ({ score: null, issues: [] }),
-    'writing.feedback': async () => ({ ok: true }),
-    'writing.dictionary': async () => ({ words: [] }),
     state: async (_p, browser) => ({
       desktopName: deps.data.desktopName(),
       deviceName: browser.name,

@@ -136,11 +136,12 @@ export interface DesktopLink {
    */
   watchSettings(since?: number): Promise<number | null>
   /**
-   * One Scribe call over the paired, sealed link; the desktop forwards it to /v1/writing/*.
+   * One Scribe call over the paired, sealed link: the bridge's `writing` method with
+   * `{ request: { op, ...params } }`, the same bodies as /v1/writing/*.
    * Resolves to the raw answer, which shared/writing/desktop-calls.ts checks. Rejects with
    * DesktopLinkError when not paired and DesktopRequestError with the desktop's code.
    */
-  writing(method: WritingMethod, params: Record<string, unknown>): Promise<unknown>
+  writing(op: WritingMethod, params: Record<string, unknown>): Promise<unknown>
 }
 
 export type WritingMethod = 'grammar' | 'rewrite' | 'tone' | 'review' | 'feedback' | 'dictionary'

@@ -105,7 +105,7 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onFixAll={(list) => void r.fixAll(list.map((s) => s.id))}
       onAccept={(s, replacement) => on((issue) => void r.fixOne(issue, replacement))(s)}
       onIgnore={on(r.ignore)}
-      onWrong={on(r.wrong)}
+      onWrong={on((issue) => void r.wrong(issue))}
       taught={r.taught}
       onRefresh={() => void r.check(r.text)}
     />

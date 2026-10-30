@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { RewriteMode, RewriteResult } from '@shared/writing/contracts'
-import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
+import type { Learned } from '@offgrid/writing'
+import { FAILURE_COPY, learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
@@ -102,10 +103,11 @@ export function useWritingReview(route: WritingRoute | null) {
     void check(current)
   }
 
-  const wrong = (issue: Issue) => {
+  const wrong = async (issue: Issue) => {
     const word = text.slice(issue.start, issue.end)
     setTaught((t) => ({ ...t, [issue.id]: SCRIBE_COPY.learned(word) }))
-    void writingCall({
+    // The desktop says what it learned: a word, or the rule muted.
+    const learned = await writingCall<Learned | null>({
       type: 'writing.feedback',
       entry: {
         rule: issue.rule,
@@ -115,6 +117,7 @@ export function useWritingReview(route: WritingRoute | null) {
         accepted: false
       }
     })
+    setTaught((t) => ({ ...t, [issue.id]: learnedLine(learned, word) }))
   }
 
   const rewrite = async (next: RewriteMode = mode) => {
