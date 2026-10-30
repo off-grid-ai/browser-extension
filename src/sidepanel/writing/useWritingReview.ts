@@ -4,10 +4,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { RewriteMode, RewriteResult } from '@shared/writing/contracts'
-import { FAILURE_COPY } from '@shared/writing/copy'
+import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
-import type { ApplyResult } from '@shared/writing/panel-contracts'
+import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { writingCall } from './useWriting'
 
@@ -20,7 +20,9 @@ export function useWritingReview(route: WritingRoute | null) {
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<RewriteMode>('improve')
   const [options, setOptions] = useState<readonly string[]>([])
+  const [rewriting, setRewriting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [taught, setTaught] = useState<Record<string, string>>({})
 
   const check = useCallback(async (value: string) => {
     if (!value.trim()) {
@@ -36,46 +38,61 @@ export function useWritingReview(route: WritingRoute | null) {
   }, [check, route?.text])
 
   const issues = review?.ok ? review.issues : []
+  const drop = (gone: Issue, edit?: { start: number; end: number; inserted: number }) =>
+    setReview((r) =>
+      r?.ok
+        ? { ...r, issues: edit ? shiftIssues(r.issues, edit) : r.issues.filter((i) => i !== gone) }
+        : r
+    )
 
-  /** One fix, written into the page's field when there is one, and into this copy. */
-  const fix = async (issue: Issue, current: string): Promise<string | null> => {
-    const replacement = issue.replacements[0] ?? ''
-    if (target) {
-      const res = await writingCall<ApplyResult>({
-        type: 'writing.apply',
-        target,
-        change: {
-          kind: 'span',
-          start: issue.start,
-          end: issue.end,
-          expect: current.slice(issue.start, issue.end),
-          text: replacement
+  /** Write a change into the page's field when there is one. False when the page refused it. */
+  const write = async (change: FieldChange): Promise<boolean> => {
+    if (!target) {
+      return true
+    }
+    const res = await writingCall<ApplyResult>({ type: 'writing.apply', target, change })
+    if (!res?.ok) {
+      setNote(NOT_APPLIED)
+    }
+    return res?.ok === true
+  }
+
+  const fix = async (issue: Issue, replacement: string, current: string) => {
+    const expect = current.slice(issue.start, issue.end)
+    const ok = await write({
+      kind: 'span',
+      start: issue.start,
+      end: issue.end,
+      expect,
+      text: replacement
+    })
+    if (ok) {
+      void writingCall({
+        type: 'writing.feedback',
+        entry: {
+          rule: issue.rule,
+          category: issue.category,
+          original: expect,
+          suggested: replacement,
+          accepted: true
         }
       })
-      if (!res?.ok) {
-        setNote(NOT_APPLIED)
-        return null
-      }
     }
-    return applyFix(current, issue, replacement)
+    return ok ? applyFix(current, issue, replacement) : null
   }
 
-  const fixOne = async (issue: Issue) => {
-    const next = await fix(issue, text)
-    if (next !== null && review?.ok) {
+  const fixOne = async (issue: Issue, replacement: string) => {
+    const next = await fix(issue, replacement, text)
+    if (next !== null) {
       setText(next)
-      const inserted = (issue.replacements[0] ?? '').length
-      setReview({
-        ...review,
-        issues: shiftIssues(issues, { start: issue.start, end: issue.end, inserted })
-      })
+      drop(issue, { start: issue.start, end: issue.end, inserted: replacement.length })
     }
   }
 
-  const fixAll = async () => {
+  const fixAll = async (only: readonly string[]) => {
     let current = text
-    for (const issue of fixAllOrder(issues)) {
-      const next = await fix(issue, current)
+    for (const issue of fixAllOrder(issues.filter((i) => only.includes(i.id)))) {
+      const next = await fix(issue, issue.replacements[0] ?? '', current)
       if (next === null) {
         break
       }
@@ -85,12 +102,28 @@ export function useWritingReview(route: WritingRoute | null) {
     void check(current)
   }
 
-  const rewrite = async () => {
+  const wrong = (issue: Issue) => {
+    const word = text.slice(issue.start, issue.end)
+    setTaught((t) => ({ ...t, [issue.id]: SCRIBE_COPY.learned(word) }))
+    void writingCall({
+      type: 'writing.feedback',
+      entry: {
+        rule: issue.rule,
+        category: issue.category,
+        original: word,
+        suggested: issue.replacements[0] ?? '',
+        accepted: false
+      }
+    })
+  }
+
+  const rewrite = async (next: RewriteMode = mode) => {
+    setMode(next)
     setOptions([])
     setNote(null)
-    setBusy(true)
-    const res = await writingCall<RewriteResult>({ type: 'writing.rewrite', text, mode })
-    setBusy(false)
+    setRewriting(true)
+    const res = await writingCall<RewriteResult>({ type: 'writing.rewrite', text, mode: next })
+    setRewriting(false)
     if (res?.ok) {
       setOptions(res.options)
     } else {
@@ -98,21 +131,18 @@ export function useWritingReview(route: WritingRoute | null) {
     }
   }
 
+  /** A rewrite replaces the page's text, or is copied when there is no field to write into. */
   const use = async (option: string) => {
-    if (target) {
-      const res = await writingCall<ApplyResult>({
-        type: 'writing.apply',
-        target,
-        change: { kind: 'all', expect: text, text: option }
-      })
-      if (!res?.ok) {
-        setNote(NOT_APPLIED)
-        return
-      }
+    if (!target) {
+      await navigator.clipboard.writeText(option).catch(() => undefined)
+      setNote('Copied. Paste to replace.')
+      return
     }
-    setText(option)
-    setOptions([])
-    void check(option)
+    if (await write({ kind: 'all', expect: text, text: option })) {
+      setText(option)
+      setOptions([])
+      void check(option)
+    }
   }
 
   return {
@@ -123,15 +153,17 @@ export function useWritingReview(route: WritingRoute | null) {
     issues,
     busy,
     mode,
-    setMode,
     options,
+    rewriting,
     note,
+    taught,
     check,
     fixOne,
     fixAll,
+    ignore: (issue: Issue) => drop(issue),
+    wrong,
     rewrite,
-    use,
-    fixable: fixAllOrder(issues).length
+    use
   }
 }
 
