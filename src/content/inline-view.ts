@@ -14,6 +14,7 @@ import {
 } from './inline-suggest-view'
 
 import { LOGO_PATH, LOGO_TRANSFORM, LOGO_VIEWBOX } from './logo-mark'
+import { guardPresses, onPress } from './press-guard'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
 
 /** The in-field UI's look. The picker frame (src/picker) draws with it too. */
@@ -117,54 +118,7 @@ export function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string,
   return node
 }
 
-/** What each of our buttons does, so a press caught at the window can run it (see guard). */
-const ACTIONS = new WeakMap<Element, (e: MouseEvent) => void>()
-
-export function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
-  ACTIONS.set(el, act)
-  el.addEventListener('mousedown', (e) => e.preventDefault())
-  el.addEventListener('click', act)
-}
-
-/** The views the press guard serves (the vault's, Scribe's); each added when created. */
-const guarded: Array<{ host: HTMLElement; root: ShadowRoot }> = []
-
-/** Let the press guard serve another of our closed shadow roots. */
-export function guardPresses(host: HTMLElement, root: ShadowRoot): void {
-  guarded.push({ host, root })
-}
-
-/**
- * Pages often own every click with a window-level capture handler and stop the ones that land
- * outside their app, so a press on our list never reaches its button ("picked it and nothing
- * happened"). So we catch our own presses at the window: keep the field focused, keep the press
- * from the page, and run the button under the pointer with the original, trusted event.
- * Keyboard clicks (detail 0) have no position and reach their button directly.
- *
- * Installed when the content script loads, at document_start, so it is registered before any
- * of the page's window listeners. Those run in registration order, so even a page that calls
- * stopImmediatePropagation there can no longer swallow a pick.
- */
-export function installPressGuard(): void {
-  const press = (e: MouseEvent) => {
-    const view = guarded.find((g) => g.host === e.target)
-    if (!view || e.detail === 0) {
-      return
-    }
-    const { root } = view
-    e.stopImmediatePropagation()
-    if (e.type !== 'click') {
-      e.preventDefault()
-      return
-    }
-    const button = root.elementFromPoint(e.clientX, e.clientY)?.closest('button')
-    const act = button ? ACTIONS.get(button) : undefined
-    act?.(e)
-  }
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const) {
-    window.addEventListener(type, press as EventListener, true)
-  }
-}
+export { guardPresses, installPressGuard, onPress } from './press-guard'
 
 function listBody(content: Exclude<ListContent, { picker: string }>, h: ViewHandlers) {
   if ('suggest' in content) {

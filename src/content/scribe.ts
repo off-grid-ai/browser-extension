@@ -1,6 +1,6 @@
-// Scribe in the page: underlines as the person types, a badge with the count, a card on hover or
-// click. A shell (excluded from coverage): which fields, the checks, the offsets and the
-// geometry are shared/writing, all tested; this file only wires page events to them.
+// Scribe in the page: underlines as the person types, a badge with the count and tone, a card on
+// hover or click. A shell (excluded from coverage): which fields, the checks, the offsets and the
+// geometry are shared/writing and `@offgrid/writing`; this file only wires page events to them.
 //
 // What keeps it safe and quiet:
 //   - Rules and spelling run here, with no network per keystroke. Only finished sentences go to
@@ -9,23 +9,24 @@
 //     editor fields (shared/writing/fields.ts).
 //   - The UI is a closed shadow root that takes no pointer events except on the badge and card.
 
-import { awayLine, SCRIBE_COPY } from '@shared/writing/copy'
-import { standInEngine, type WritingEngine } from '@shared/writing/engine'
+import { readTone } from '@offgrid/writing'
+import { createLiveEngine } from '@shared/writing/engine'
 import { isCanvasEditor, scribeField } from '@shared/writing/fields'
 import { badgeRect, clipRect, hits, underlineRect, type Rect } from '@shared/writing/geometry'
 import { isLive, mergeIssues, stillValid } from '@shared/writing/issue'
-import { MAX_WRITING_CHARS, type GrammarResult, type ScribeState } from '@shared/writing/contracts'
+import type { GrammarResult, ScribeState, ToneResult } from '@shared/writing/contracts'
+import { MAX_WRITING_CHARS } from '@shared/writing/contracts'
+import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
 import { GRAMMAR_PAUSE_MS, grammarDue, LOCAL_PAUSE_MS } from '@shared/writing/schedule'
 import { adapterFor } from './scribe-fields'
 import { createScribeView } from './scribe-view'
 import { createScribeActions, type ScribeActions } from './scribe-actions'
-import { askWorker, ignoreKey, type ScribeContext } from './scribe-context'
-import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
+import { askWorker, ignoreKey, ignoreOnce, type ScribeContext } from './scribe-context'
 
 const STATE_MS = 30_000
 const HOVER_MS = 250
-/** Wide enough to spell out "Open Off Grid to check writing" in the badge. */
-const AWAY_TEXT_WIDTH = 360
+/** Below this the instant tone reading is a guess: the desktop's model reads it instead. */
+const SURE_TONE = 0.6
 
 /** The running Scribe's actions, for a fix the side panel sends back (content/index.ts). */
 let running: ScribeActions | null = null
@@ -39,59 +40,107 @@ const fieldBox = (el: HTMLElement): Rect => {
   return { left: r.left, top: r.top, width: r.width, height: r.height }
 }
 
-/** The badge for the field: the count, clean, or the away line when the desktop is not there. */
-const badgeLook = (c: ScribeContext, box: Rect) => {
-  if (c.state?.state === 'away') {
-    const line = awayLine(c.state.reason)
-    const text = box.width >= AWAY_TEXT_WIDTH ? line : ''
-    const at = badgeRect(box)
-    return at ? { at, label: line, text, tone: 'away' as const } : null
-  }
-  const n = c.issues.length
-  const at = badgeRect(box)
-  return at
-    ? {
-        at,
-        label: SCRIBE_COPY.badge(n),
-        text: n ? String(n) : '',
-        tone: n ? ('issues' as const) : ('clean' as const)
-      }
-    : null
+/** Underlines for what was drawn, kept inside the field's box. */
+function underlines(c: ScribeContext, box: Rect) {
+  return c.drawn.flatMap(({ issue, rects }) =>
+    rects
+      .map((r) => underlineRect(r, box))
+      .filter((r): r is Rect => r !== null)
+      .map((rect) => ({ rect, category: issue.category }))
+  )
 }
 
-export function startScribe(engine: WritingEngine = standInEngine): void {
+/** Measure where each issue is drawn now. */
+function measure(c: ScribeContext, box: Rect): void {
+  const field = c.field
+  const rects =
+    field && c.issues.length ? field.rects(c.issues.map((i) => [i.start, i.end] as const)) : []
+  c.drawn = c.issues.map((issue, i) => ({
+    issue,
+    rects: (rects[i] ?? []).map((r) => clipRect(r, box)).filter((r): r is Rect => r !== null)
+  }))
+}
+
+/** A click on a flagged word opens its card; so does resting the pointer on one. */
+function followPointer(
+  context: () => ScribeContext | null,
+  actions: () => ScribeActions | null
+): void {
+  let hoverTimer = 0
+  document.addEventListener(
+    'mouseup',
+    (e) => {
+      if (context()?.field?.el.contains(e.target as Node)) {
+        window.setTimeout(() => actions()?.openAtCaret(), 0)
+      }
+    },
+    true
+  )
+  document.addEventListener(
+    'mousemove',
+    (e) => {
+      window.clearTimeout(hoverTimer)
+      const c = context()
+      if (!c?.drawn.length || c.card) {
+        return
+      }
+      const on = c.drawn.find((d) => hits(d.rects, { x: e.clientX, y: e.clientY }))
+      if (on) {
+        hoverTimer = window.setTimeout(() => actions()?.openIssue(on.issue), HOVER_MS)
+      }
+    },
+    { capture: true, passive: true }
+  )
+}
+
+export function startScribe(): void {
   // Google Docs draws text on a canvas: rewrite from the right-click menu and the panel only.
   if (isCanvasEditor(location.href)) {
     return
   }
   let ctx: ScribeContext | null = null
+  let actions: ScribeActions | null = null
   let stateAt = 0
   let composing = false
   let localTimer = 0
   let grammarTimer = 0
-  let hoverTimer = 0
   let frame = 0
   let lastSent = ''
-  let scribeActions: ScribeActions | null = null
 
   const check = () => {
-    if (!ctx?.field || ctx.state?.state !== 'on') {
+    const c = ctx
+    if (!c?.field || c.state?.state !== 'on') {
+      if (c) {
+        c.issues = []
+        c.draw()
+      }
       return
     }
-    const c = ctx
-    const text = c.field!.text().slice(0, MAX_WRITING_CHARS)
-    const local = engine
-      .check(text, { dictionary: [...c.dictionary] })
-      .filter((i) => !c.dictionary.has(text.slice(i.start, i.end).toLowerCase()))
+    const text = c.field.text().slice(0, MAX_WRITING_CHARS)
     c.grammar = c.grammar.filter((g) => stillValid(text, g.issue, g.flagged))
     c.issues = mergeIssues(
-      local,
+      c.engine.check(text),
       c.grammar.map((g) => g.issue)
-    ).filter((i) => isLive(i) && !c.ignored.has(ignoreKey(i, text.slice(i.start, i.end))))
+    ).filter((i) => {
+      const word = text.slice(i.start, i.end)
+      return isLive(i) && !c.ignored.has(ignoreKey(i, word)) && !c.ignored.has(ignoreOnce(i, word))
+    })
+    const tone = readTone(text)
+    c.tone = tone ?? null
     c.draw()
   }
 
-  const askGrammar = async () => {
+  /** The model's tone when the instant reading is unsure; the instant one stays otherwise. */
+  const askTone = async (c: ScribeContext, text: string) => {
+    if (c.tone && c.tone.confidence >= SURE_TONE) {
+      return
+    }
+    const res = await askWorker<ToneResult>({ type: 'scribe.tone', text })
+    c.tone = res?.ok && res.tone ? res.tone : c.tone
+  }
+
+  /** The grammar model on finished sentences, then the tone. */
+  const askDesktop = async () => {
     const c = ctx
     const due = c?.field && c.state?.state === 'on' ? grammarDue(c.field.text(), lastSent) : null
     if (!c || !due) {
@@ -99,45 +148,44 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
     }
     lastSent = due
     const res = await askWorker<GrammarResult>({ type: 'scribe.grammar', text: due })
-    if (res?.ok && c.field) {
+    c.modelLoading = res?.ok === false && res.reason === 'grammar_downloading'
+    if (res?.ok) {
       c.grammar = res.issues.map((issue) => ({ issue, flagged: due.slice(issue.start, issue.end) }))
-      check()
     }
+    await askTone(c, due)
+    check()
   }
 
   const schedule = () => {
     window.clearTimeout(localTimer)
     window.clearTimeout(grammarTimer)
     localTimer = window.setTimeout(check, LOCAL_PAUSE_MS)
-    grammarTimer = window.setTimeout(() => void askGrammar(), GRAMMAR_PAUSE_MS)
+    grammarTimer = window.setTimeout(() => void askDesktop(), GRAMMAR_PAUSE_MS)
   }
 
-  /** Underlines and badge for the field as drawn now. Runs in an animation frame. */
+  /** Underlines, badge and the open card for the field as drawn now. Runs in an animation frame. */
   const paint = () => {
     frame = 0
     const c = ctx
-    if (!c?.field || !c.field.el.isConnected || c.state?.state === 'off') {
-      c?.view.underline([])
-      c?.view.badge(null)
+    if (!c) {
       return
     }
-    const box = fieldBox(c.field.el)
-    const rects = c.issues.length
-      ? c.field.rects(c.issues.map((i) => [i.start, i.end] as const))
-      : []
-    c.drawn = c.issues.map((issue, i) => ({
-      issue,
-      rects: (rects[i] ?? []).map((r) => clipRect(r, box)).filter((r): r is Rect => r !== null)
-    }))
-    c.view.underline(
-      c.drawn.flatMap(({ issue, rects: rs }) =>
-        rs
-          .map((r) => underlineRect(r, box))
-          .filter((r): r is Rect => r !== null)
-          .map((rect) => ({ rect, category: issue.category }))
-      )
-    )
-    c.view.badge(badgeLook(c, box))
+    const live = c.field?.el.isConnected ? c.field : null
+    const box = live ? fieldBox(live.el) : null
+    if (!box) {
+      c.view.underline([])
+      c.view.render({ badge: null, card: null })
+      return
+    }
+    measure(c, box)
+    c.view.underline(underlines(c, box))
+    const at = badgeRect(box)
+    const props = actions?.badgeProps() ?? null
+    const anchor = c.card?.anchor() ?? null
+    c.view.render({
+      badge: at && props ? { at, props } : null,
+      card: c.card && anchor ? { at: anchor, key: c.card.key, body: c.card.body() } : null
+    })
   }
 
   const draw = () => {
@@ -153,7 +201,7 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
     stateAt = Date.now()
     c.state = await askWorker<ScribeState>({ type: 'scribe.state' })
     if (c.state?.state === 'on') {
-      c.dictionary = new Set(c.state.dictionary.map((w) => w.toLowerCase()))
+      c.engine.setWords(c.state.dictionary)
     }
   }
 
@@ -169,26 +217,48 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
     if (ctx) {
       return ctx
     }
-    const view = createScribeView(
-      () => ctx?.view.hideCard(),
-      (e) => scribeActions?.onBadge(e)
-    )
+    const engine = createLiveEngine()
     ctx = {
       field: null,
       lastField: null,
-      view,
+      view: createScribeView(),
+      engine,
       state: null,
       issues: [],
       grammar: [],
       ignored: new Set(),
-      dictionary: new Set(),
       drawn: [],
-      refresh: check,
+      tone: null,
+      modelLoading: false,
+      card: null,
+      refresh: () => {
+        // Back on after "Not on this site": ask the worker again before checking.
+        if (ctx && !ctx.state) {
+          stateAt = 0
+          void loadState(ctx).then(check)
+          return
+        }
+        check()
+      },
       draw
     }
-    scribeActions = createScribeActions(ctx)
-    running = scribeActions
+    actions = createScribeActions(ctx)
+    running = actions
+    // The word list loads after the first check; spelling joins then.
+    void engine.ready().then(check)
     return ctx
+  }
+
+  const detach = () => {
+    if (!ctx?.field) {
+      return
+    }
+    resize.disconnect()
+    edits.disconnect()
+    ctx.field = null
+    ctx.issues = []
+    ctx.card = null
+    draw()
   }
 
   const attach = async (target: EventTarget | null) => {
@@ -208,21 +278,10 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
     }
     await loadState(c)
     check()
-    void askGrammar()
-    draw()
+    void askDesktop()
   }
 
-  const detach = () => {
-    if (!ctx?.field) {
-      return
-    }
-    resize.disconnect()
-    edits.disconnect()
-    ctx.field = null
-    ctx.issues = []
-    ctx.view.hideCard()
-    draw()
-  }
+  const inField = (target: EventTarget | null) => Boolean(ctx?.field?.el.contains(target as Node))
 
   document.addEventListener(
     'focusin',
@@ -239,12 +298,8 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
       const left = e.target
       window.setTimeout(() => {
         const now = document.activeElement
-        if (
-          ctx?.field?.el === left &&
-          now !== left &&
-          !ctx.view.owns(now) &&
-          !ctx.field.el.contains(now)
-        ) {
+        const stays = !ctx?.field || ctx.view.owns(now) || ctx.field.el.contains(now)
+        if (ctx?.field?.el === left && !stays) {
           detach()
         }
       }, 0)
@@ -263,39 +318,21 @@ export function startScribe(engine: WritingEngine = standInEngine): void {
   document.addEventListener(
     'input',
     (e) => {
-      if (ctx?.field && ctx.field.el.contains(e.target as Node) && !composing) {
-        ctx.view.hideCard()
+      if (inField(e.target) && !composing && ctx) {
+        // Typing puts a word's card away; the badge's own cards stay.
+        if (ctx.card?.key.startsWith('issue:')) {
+          ctx.card = null
+        }
         schedule()
         draw()
       }
     },
     true
   )
-  document.addEventListener('keydown', (e) => scribeActions?.onKey(e), true)
-  // A click on a flagged word opens its card; so does resting the pointer on one.
-  document.addEventListener(
-    'mouseup',
-    (e) => {
-      if (ctx?.field?.el.contains(e.target as Node)) {
-        window.setTimeout(() => scribeActions?.openAtCaret(), 0)
-      }
-    },
-    true
-  )
-  document.addEventListener(
-    'mousemove',
-    (e) => {
-      window.clearTimeout(hoverTimer)
-      const c = ctx
-      if (!c?.drawn.length || c.view.cardOpen()) {
-        return
-      }
-      const on = c.drawn.find((d) => hits(d.rects, { x: e.clientX, y: e.clientY }))
-      if (on) {
-        hoverTimer = window.setTimeout(() => scribeActions?.openIssue(on.issue), HOVER_MS)
-      }
-    },
-    { capture: true, passive: true }
+  document.addEventListener('keydown', (e) => actions?.onKey(e), true)
+  followPointer(
+    () => ctx,
+    () => actions
   )
   window.addEventListener('scroll', draw, { capture: true, passive: true })
   window.addEventListener('resize', draw, { passive: true })

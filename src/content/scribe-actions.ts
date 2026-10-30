@@ -1,54 +1,83 @@
-// What a press in Scribe's badge or card does: apply a fix, mark it Wrong, learn a word, rewrite,
-// open the full review, turn Scribe off here. A shell, excluded from coverage: the fix order,
-// span shifts and request shapes are shared/writing, all tested.
+// What a press in Scribe's card does: apply a fix, ignore it, mark it Wrong, learn a word, open
+// the full review, turn Scribe off or on here, and the card's keys. The badge is
+// ./scribe-badge.ts, rewrites ./scribe-rewrite.ts. A shell, excluded from coverage: the fix
+// order, span shifts and request shapes are shared/writing, all tested.
 
-import browser from 'webextension-polyfill'
-import { SCRIBE_ACCESS_PATH, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
-import { fixAllOrder, stillValid, type Issue } from '@shared/writing/issue'
+import { scribeKeyAction } from '@offgrid/operator-ui/scribe'
+import { SCRIBE_COPY } from '@shared/writing/copy'
+import { stillValid, toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
-import type { Rect } from '@shared/writing/geometry'
-import { askWorker, ignoreKey, type ScribeContext } from './scribe-context'
 import {
-  awayCard,
-  busyCard,
-  failedCard,
-  issueCard,
-  learnedCard,
-  modesCard,
-  offCard,
-  optionsCard,
-  summaryCard
-} from './scribe-cards'
+  askWorker,
+  ignoreKey,
+  ignoreOnce,
+  type Anchor,
+  type ScribeContext,
+  type ScribeKit
+} from './scribe-context'
+import { createBadge } from './scribe-badge'
+import { createRewriter } from './scribe-rewrite'
 
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
 const UNDO_MS = 5000
 
 export function createScribeActions(ctx: ScribeContext) {
-  let shown: Issue | null = null
+  let taught: { id: string; line: string; undo: () => void } | null = null
 
   const text = () => ctx.field?.text() ?? ''
-  const anchorOf = (issue: Issue): Rect | null =>
-    ctx.drawn.find((d) => d.issue.id === issue.id)?.rects[0] ?? null
+  const site = location.hostname
+  const badgeAt: Anchor = () => ctx.view.model().badge?.at ?? null
   const close = () => {
-    shown = null
-    ctx.view.hideCard()
+    ctx.card = null
+    taught = null
+    ctx.draw()
   }
+  const show = (card: NonNullable<ScribeContext['card']>) => {
+    ctx.card = card
+    ctx.draw()
+  }
+  const trusted = () => ctx.view.gesture()
 
-  const openDesktop = (e: MouseEvent) => {
-    void askWorker({ type: 'scribe.openDesktop', isTrusted: e.isTrusted })
+  const openDesktop = () => {
+    void askWorker({ type: 'scribe.openDesktop', isTrusted: trusted() })
     close()
   }
+
+  const kit: ScribeKit = { text, site, badgeAt, close, show, openDesktop }
+  const rewrite = createRewriter(ctx, kit)
 
   const fix = (issue: Issue, replacement: string) => {
     const field = ctx.field
-    const flagged = text().slice(issue.start, issue.end)
-    if (!field || !stillValid(field.text(), issue, flagged)) {
+    const now = field?.text() ?? ''
+    if (!field || !stillValid(now, issue)) {
       return
     }
+    const original = now.slice(issue.start, issue.end)
     if (field.replace(issue.start, issue.end, replacement)) {
-      void askWorker({ type: 'scribe.feedback', rule: issue.rule, verdict: 'accepted' })
+      void askWorker({
+        type: 'scribe.feedback',
+        rule: issue.rule,
+        category: issue.category,
+        original,
+        suggested: replacement,
+        accepted: true
+      })
     }
     close()
+    ctx.refresh()
+  }
+
+  /** The card keeps its place and says what it learned, with Undo, until it closes. */
+  const learned = (issue: Issue, word: string, undo: () => void) => {
+    taught = {
+      id: issue.id,
+      line: SCRIBE_COPY.learned(word),
+      undo: () => {
+        undo()
+        close()
+        ctx.refresh()
+      }
+    }
     ctx.refresh()
   }
 
@@ -58,161 +87,116 @@ export function createScribeActions(ctx: ScribeContext) {
     ctx.ignored.add(key)
     const send = window.setTimeout(
       () =>
-        void askWorker({ type: 'scribe.feedback', rule: issue.rule, verdict: 'rejected', word }),
+        void askWorker({
+          type: 'scribe.feedback',
+          rule: issue.rule,
+          category: issue.category,
+          original: word,
+          suggested: issue.replacements[0] ?? '',
+          accepted: false
+        }),
       UNDO_MS
     )
-    const at = anchorOf(issue)
-    ctx.refresh()
-    if (at) {
-      ctx.view.showCard(
-        at,
-        learnedCard(word, () => {
-          window.clearTimeout(send)
-          ctx.ignored.delete(key)
-          close()
-          ctx.refresh()
-        })
-      )
-    }
+    learned(issue, word, () => {
+      window.clearTimeout(send)
+      ctx.ignored.delete(key)
+    })
   }
 
   const addWord = (issue: Issue) => {
     const word = text().slice(issue.start, issue.end)
-    ctx.dictionary.add(word.toLowerCase())
-    void askWorker({ type: 'scribe.feedback', rule: issue.rule, verdict: 'added', word })
-    close()
-    ctx.refresh()
-  }
-
-  const siteOff = (e: MouseEvent) => {
-    void askWorker({ type: 'scribe.siteOff', isTrusted: e.isTrusted })
-    ctx.state = { state: 'off' }
-    ctx.issues = []
-    const at = ctx.view.badgeAt()
-    if (at) {
-      ctx.view.showCard(at, offCard())
-    }
-    ctx.draw()
-  }
-
-  const openIssue = (issue: Issue) => {
-    const at = anchorOf(issue)
-    if (!at) {
-      return
-    }
-    shown = issue
-    const flagged = text().slice(issue.start, issue.end)
-    ctx.view.showCard(
-      at,
-      issueCard(issue, flagged, {
-        fix: (r) => fix(issue, r),
-        wrong: () => wrong(issue),
-        addWord: () => addWord(issue),
-        siteOff
-      })
-    )
-  }
-
-  /** The span the person selected in the field, or the whole text. */
-  const rewriteSpan = (): readonly [number, number] => {
-    const el = ctx.field?.el
-    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-      const [s, e] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
-      if (e > s) {
-        return [s, e]
-      }
-    }
-    return [0, text().length]
-  }
-
-  const rewrite = (mode: RewriteMode, at: Rect) => {
-    const [start, end] = rewriteSpan()
-    const source = text().slice(start, end)
-    if (!source.trim()) {
-      return
-    }
-    ctx.view.showCard(at, busyCard())
-    void askWorker<RewriteResult>({ type: 'scribe.rewrite', text: source, mode }).then((res) => {
-      if (!res?.ok) {
-        ctx.view.showCard(at, failedCard(res?.reason ?? 'failed', openDesktop))
-        return
-      }
-      ctx.view.showCard(
-        at,
-        optionsCard(res.options, (chosen) => {
-          if (ctx.field && ctx.field.text().slice(start, end) === source) {
-            ctx.field.replace(start, end, chosen)
-          }
-          close()
-          ctx.refresh()
-        })
-      )
+    ctx.engine.teach(word, true)
+    void askWorker({ type: 'scribe.teach', word, known: true })
+    learned(issue, word, () => {
+      ctx.engine.teach(word, false)
+      void askWorker({ type: 'scribe.teach', word, known: false })
     })
   }
 
-  const fixAll = () => {
-    for (const issue of fixAllOrder(ctx.issues)) {
-      fix(issue, issue.replacements[0] ?? '')
+  const setSite = (off: boolean) => {
+    void askWorker({ type: off ? 'scribe.siteOff' : 'scribe.siteOn', isTrusted: trusted() })
+    // Back on: the next check asks the worker for the state again.
+    ctx.state = off ? { state: 'off' } : null
+    ctx.card = null
+    ctx.refresh()
+    ctx.draw()
+  }
+
+  const review = () => {
+    void askWorker({ type: 'scribe.review', text: text(), isTrusted: trusted() })
+    close()
+  }
+
+  /** The span the person selected in a plain field, or the whole text. */
+  const issueProps = (issue: Issue, index: number) => {
+    const step = (by: number) => {
+      const next = ctx.issues[index + by]
+      if (next) {
+        openIssue(next)
+      }
+    }
+    const held = taught?.id === issue.id ? taught : null
+    return {
+      issue: toScribeIssue(issue, text()),
+      position: { index: Math.max(0, index), total: ctx.issues.length },
+      onAccept: (r: string) => fix(issue, r),
+      onIgnore: () => {
+        ctx.ignored.add(ignoreOnce(issue, text().slice(issue.start, issue.end)))
+        close()
+        ctx.refresh()
+      },
+      onDismiss: close,
+      onWrong: () => wrong(issue),
+      ...(held ? { taught: held.line, onUndoTaught: held.undo } : {}),
+      ...(issue.category === 'spelling' ? { onAddToDictionary: () => addWord(issue) } : {}),
+      onDisableSite: () => setSite(true),
+      site,
+      ...(index > 0 ? { onPrevious: () => step(-1) } : {}),
+      ...(index < ctx.issues.length - 1 ? { onNext: () => step(1) } : {})
     }
   }
 
-  const onBadge = (e: MouseEvent) => {
-    if (!e.isTrusted) {
-      return
-    }
-    const at = ctx.view.badgeAt()
-    if (!at) {
-      return
-    }
-    if (ctx.view.cardOpen() && !shown) {
-      close()
-      return
-    }
-    shown = null
-    if (ctx.state?.state !== 'on') {
-      ctx.view.showCard(
-        at,
-        ctx.state?.state === 'away' ? awayCard(ctx.state.reason, openDesktop) : offCard()
-      )
-      return
-    }
-    const access = ctx.state.allSites ? null : browser.runtime.getURL(SCRIBE_ACCESS_PATH)
-    ctx.view.showCard(
-      at,
-      summaryCard(
-        { issues: ctx.issues.length, fixable: fixAllOrder(ctx.issues).length },
-        {
-          fixAll: () => {
-            close()
-            fixAll()
-          },
-          rewrite: () =>
-            ctx.view.showCard(
-              at,
-              modesCard((mode) => rewrite(mode, at))
-            ),
-          review: (ev) => {
-            void askWorker({ type: 'scribe.review', text: text(), isTrusted: ev.isTrusted })
-            close()
-          },
-          siteOff
-        },
-        access
-      )
-    )
+  function openIssue(issue: Issue): void {
+    const anchor: Anchor = () =>
+      ctx.drawn.find((d) => d.issue.id === issue.id)?.rects[0] ?? badgeAt()
+    show({
+      key: `issue:${issue.id}`,
+      anchor,
+      body: () => ({
+        kind: 'issue',
+        props: issueProps(
+          issue,
+          ctx.issues.findIndex((i) => i.id === issue.id)
+        ),
+        foot: [
+          { label: SCRIBE_COPY.rewrite, act: () => rewrite('improve', anchor) },
+          { label: SCRIBE_COPY.review, act: review }
+        ]
+      })
+    })
   }
 
-  /** Tab takes the card's first fix, Escape closes it. Only while an issue card is open. */
+  /** The first press on the badge asks for all-sites access, once, from our extension page. */
+  const badgeProps = createBadge(ctx, kit, { openIssue, rewrite, setSite })
+
+  /** Tab, Esc and the arrows act on the open issue card while focus stays in the field. */
   const onKey = (e: KeyboardEvent) => {
-    if (!shown || !ctx.view.cardOpen()) {
+    const card = ctx.card?.body()
+    const action = card?.kind === 'issue' ? scribeKeyAction(e) : null
+    if (!action || card?.kind !== 'issue' || !ctx.field?.el.contains(e.target as Node)) {
       return
     }
-    if (e.key === 'Escape') {
+    const props = card.props
+    const first = props.issue.replacements[0]
+    const act = {
+      accept: first === undefined ? undefined : () => props.onAccept(first),
+      dismiss: props.onDismiss,
+      previous: props.onPrevious,
+      next: props.onNext
+    }[action]
+    if (act) {
       e.preventDefault()
-      close()
-    } else if (e.key === 'Tab' && !e.shiftKey && shown.replacements.length > 0) {
-      e.preventDefault()
-      fix(shown, shown.replacements[0]!)
+      act()
     }
   }
 
@@ -221,7 +205,7 @@ export function createScribeActions(ctx: ScribeContext) {
     const on = ctx.issues.find((i) => at > i.start && at < i.end)
     if (on) {
       openIssue(on)
-    } else if (shown) {
+    } else if (ctx.card?.key.startsWith('issue:')) {
       // A click elsewhere in the box puts the word's card away.
       close()
     }
@@ -242,7 +226,7 @@ export function createScribeActions(ctx: ScribeContext) {
     return ok ? { ok: true } : { ok: false, reason: 'changed' }
   }
 
-  return { onBadge, onKey, openAtCaret, openIssue, applyFromPanel }
+  return { badgeProps, onKey, openAtCaret, openIssue, applyFromPanel, close }
 }
 
 export type ScribeActions = ReturnType<typeof createScribeActions>
