@@ -27,6 +27,8 @@ import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
 import type { ContentPointerRequest } from '@shared/messaging/contracts'
 import { hidePointer, pointTo, showPointer } from './agent-pointer'
 import { makesHtmlElements } from '@shared/dom/html-document'
+import { parseScribeApply } from '@shared/writing/panel-contracts'
+import { applyScribeChange, startScribe } from './scribe'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -143,6 +145,8 @@ if (!self_[FLAG]) {
   const startWhenReady = () => {
     if (inlineAllowed(frameEnv())) {
       startInlineVault()
+      // Writing help in every text box, under the same frame rules as the vault's icon.
+      startScribe()
     }
   }
   if (document.readyState === 'loading') {
@@ -152,6 +156,11 @@ if (!self_[FLAG]) {
   }
 
   browser.runtime.onMessage.addListener(async (raw: unknown) => {
+    // A fix from the side panel's writing review, for the field it was read from.
+    const apply = parseScribeApply(raw)
+    if (apply) {
+      return envelope(applyScribeChange(apply.change))
+    }
     const req = parseRequest(raw)
     const handle = req ? (HANDLERS[req.type as keyof typeof HANDLERS] as Handler | undefined) : null
     return handle && req ? envelope(await handle(req as never)) : undefined

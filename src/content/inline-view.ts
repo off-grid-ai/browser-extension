@@ -126,8 +126,13 @@ export function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
   el.addEventListener('click', act)
 }
 
-/** The view the press guard serves; set when it is created. */
-let guarded: { host: HTMLElement; root: ShadowRoot } | null = null
+/** The views the press guard serves (the vault's, Scribe's); each added when created. */
+const guarded: Array<{ host: HTMLElement; root: ShadowRoot }> = []
+
+/** Let the press guard serve another of our closed shadow roots. */
+export function guardPresses(host: HTMLElement, root: ShadowRoot): void {
+  guarded.push({ host, root })
+}
 
 /**
  * Pages often own every click with a window-level capture handler and stop the ones that land
@@ -142,10 +147,11 @@ let guarded: { host: HTMLElement; root: ShadowRoot } | null = null
  */
 export function installPressGuard(): void {
   const press = (e: MouseEvent) => {
-    if (!guarded || e.target !== guarded.host || e.detail === 0) {
+    const view = guarded.find((g) => g.host === e.target)
+    if (!view || e.detail === 0) {
       return
     }
-    const { root } = guarded
+    const { root } = view
     e.stopImmediatePropagation()
     if (e.type !== 'click') {
       e.preventDefault()
@@ -255,7 +261,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   }
   root.append(layer)
   document.documentElement.append(host)
-  guarded = { host, root }
+  guardPresses(host, root)
 
   return {
     showIcon(at) {
