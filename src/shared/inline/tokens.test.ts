@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { INLINE_TOKENS, INLINE_TOKEN_SCOPE, inlineTokenCss } from './tokens'
+import { INLINE_CSS } from '../../content/inline-view'
+import { SUGGEST_CSS } from '../../content/inline-suggest-view'
+import { INLINE_SHADOW, INLINE_TOKENS, INLINE_TOKEN_SCOPE, inlineTokenCss } from './tokens'
 
 const source = readFileSync(resolve(__dirname, '../../ui/tokens.css'), 'utf8')
 
@@ -39,6 +41,20 @@ describe('inline tokens', () => {
     for (const size of sizes) {
       expect(light).toContain(size)
       expect(INLINE_TOKENS.split(size).length).toBe(2)
+    }
+  })
+
+  it('defines the one in-page shadow once, outside the theme switch', () => {
+    const light = INLINE_TOKENS.split('@media')[0] ?? ''
+    expect(light).toContain(INLINE_SHADOW)
+    expect(INLINE_TOKENS.split('--og-shadow-sm:').length).toBe(2)
+  })
+
+  it('casts no glow, halo or deep shadow on the page: every box-shadow is the token', () => {
+    const shadows = `${INLINE_CSS}${SUGGEST_CSS}`.match(/box-shadow\s*:[^;]+;/g)!
+    expect(shadows.length).toBeGreaterThan(0)
+    for (const shadow of shadows) {
+      expect(shadow).toBe('box-shadow: var(--og-shadow-sm);')
     }
   })
 

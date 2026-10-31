@@ -53,7 +53,7 @@ export const SUGGEST_CSS = `
   border-radius: 6px; padding: var(--og-space-xs) var(--og-space-sm); font: inherit; color: inherit; background: transparent; }
 .fieldinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
 .offerframe { position: fixed; top: var(--og-space-md); right: var(--og-space-md); width: 320px; height: 0; border: 0;
-  border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .18); pointer-events: auto;
+  border-radius: 10px; box-shadow: var(--og-shadow-sm); pointer-events: auto;
   background: transparent; color-scheme: normal; }
 /* The card itself, drawn inside its own frame (src/offer); the frame above places it. */
 .offer { box-sizing: border-box; border-radius: 10px; border: 1px solid var(--og-border-light);

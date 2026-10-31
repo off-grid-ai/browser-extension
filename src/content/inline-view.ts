@@ -24,12 +24,12 @@ export const INLINE_CSS = `${INLINE_TOKENS}
   font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
 .icon { position: fixed; pointer-events: auto; box-sizing: border-box; border: 0; padding: 0;
   border-radius: 5px; background: var(--og-primary); color: var(--og-background); cursor: pointer; display: grid; place-items: center;
-  box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform 120ms ease, background 120ms ease; }
+  box-shadow: var(--og-shadow-sm); transition: transform 120ms ease, background 120ms ease; }
 .icon:hover { background: var(--og-primary-dark); transform: scale(1.06); }
 .icon svg { width: 14px; height: 14px; }
 .list { position: fixed; pointer-events: auto; box-sizing: border-box; overflow: hidden;
   border-radius: 10px; border: 1px solid var(--og-border-light); background: var(--og-background); color: var(--og-text);
-  box-shadow: 0 12px 32px rgb(0 0 0 / .18); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
+  box-shadow: var(--og-shadow-sm); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
 @keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--og-space-sm);
   padding: var(--og-space-sm) var(--og-space-md); font-weight: 500; border-bottom: 1px solid var(--og-border); }
