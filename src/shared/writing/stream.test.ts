@@ -114,3 +114,27 @@ describe('streamRewrite', () => {
     expect(updates).toHaveLength(1)
   })
 })
+
+describe('a restart to keep the shape', () => {
+  it('drops the preview and reads again from 0 when the restarts counter moves', async () => {
+    const { send, seen } = worker({
+      'scribe.rewriteStart': [{ ok: true, id: 'r1' }],
+      'scribe.rewriteRead': [
+        { text: 'Flat para', length: 9, done: false, reset: false, restarts: 0 },
+        { text: ' more', length: 14, done: false, reset: false, restarts: 1 },
+        { text: '- One', length: 5, done: false, reset: false, restarts: 1 },
+        { text: '- One\n- Two', length: 11, done: true, reset: false, restarts: 1 }
+      ]
+    })
+    const updates: StreamUpdate[] = []
+    await streamRewrite(
+      { text: 'x', mode: 'structure' },
+      { send, prefix: 'scribe', later: now },
+      (u) => updates.push(u)
+    ).done
+    expect(updates.map((u) => u.text)).toEqual(['Flat para', '', '- One', '- One\n- Two'])
+    expect(seen.filter((r) => r.type === 'scribe.rewriteRead').map((r) => r.from)).toEqual([
+      0, 9, 0, 5
+    ])
+  })
+})

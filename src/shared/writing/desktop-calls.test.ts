@@ -2,6 +2,7 @@
 // real bridge request shaping (bridgeRequests) and the unavailable link run for real.
 import { describe, expect, it, vi } from 'vitest'
 import { bridgeRequests } from '../desktop/bridge-requests'
+import { NO_SIGNALS } from './signals'
 import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
 import { unavailableLink } from '../desktop/select'
@@ -178,12 +179,23 @@ describe('the writing RPC', () => {
 
   it('reviews with a score kept within 0 to 100', async () => {
     const { link, calls } = desktopAnswering({ review: { issues: [], score: 82.6 } })
-    expect(await review(link, 'Text.')).toEqual({ ok: true, score: 83, issues: [] })
-    expect(calls[0]?.params?.request).toEqual({ op: 'review', text: 'Text.', mode: 'review' })
+    expect(await review(link, 'Text.')).toEqual({
+      ok: true,
+      score: 83,
+      issues: [],
+      signals: NO_SIGNALS
+    })
+    expect(calls[0]?.params?.request).toEqual({
+      op: 'review',
+      text: 'Text.',
+      mode: 'review',
+      soWhat: true
+    })
     expect(await review(desktopAnswering({ review: { score: 140 } }).link, 'T.')).toEqual({
       ok: true,
       score: null,
-      issues: []
+      issues: [],
+      signals: NO_SIGNALS
     })
   })
 
@@ -384,5 +396,32 @@ describe('streamed rewrites', () => {
     expect((await readRewrite(reset.link, 'r', 9)).reset).toBe(true)
     const gone = desktopAnswering({ rewriteRead: new Error('desktop_unavailable') })
     expect((await readRewrite(gone.link, 'r', 0)).failure).toBe('offline')
+  })
+})
+
+describe('the review signals', () => {
+  it('asks for the "So what?" pass and returns the writing-standard signals', async () => {
+    const { link, calls } = desktopAnswering({
+      review: {
+        issues: [],
+        score: 60,
+        signals: {
+          youWe: { you: 1, we: 3, ratio: 0.33, target: 2, meetsTarget: false },
+          wallOfText: [{ span: [0, 5], reason: 'long-paragraph', words: 95, suggest: 'structure' }]
+        }
+      }
+    })
+    const res = await review(link, 'We do it all.')
+    expect(calls[0]?.params?.request).toEqual({
+      op: 'review',
+      text: 'We do it all.',
+      mode: 'review',
+      soWhat: true
+    })
+    expect(res.ok && res.signals).toEqual({
+      youWe: { you: 1, we: 3, target: 2 },
+      wallOfText: [{ start: 0, end: 5, reason: 'long-paragraph', words: 95 }],
+      soWhat: []
+    })
   })
 })

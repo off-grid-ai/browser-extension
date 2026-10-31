@@ -25,6 +25,13 @@ export interface StreamDeps {
   readonly later?: (fn: () => void, ms: number) => unknown
 }
 
+/** A restart since the last read: the counter moved. The first read only sets it. */
+export function restartedSince(last: number | undefined, chunk: RewriteChunk): boolean {
+  return (
+    last !== undefined && chunk.restarts !== undefined && chunk.restarts !== last && !chunk.done
+  )
+}
+
 /** Apply one read to the text shown so far. */
 export function nextText(shown: string, chunk: RewriteChunk): string {
   if (chunk.done && !chunk.failure) {
@@ -68,6 +75,7 @@ export function streamRewrite(
     id = start.id
     let shown = ''
     let from = 0
+    let restarts: number | undefined
     for (;;) {
       const chunk = (await ask('rewriteRead', { id, from })) as RewriteChunk | null
       if (cancelled) {
@@ -80,6 +88,15 @@ export function streamRewrite(
         reset: false,
         failure: 'failed' as const
       }
+      // The desktop restarted the version to keep its shape: drop the preview, read from 0.
+      if (restartedSince(restarts, read)) {
+        restarts = read.restarts
+        shown = ''
+        from = 0
+        onUpdate({ text: '', done: false })
+        continue
+      }
+      restarts = read.restarts ?? restarts
       shown = nextText(shown, read)
       from = read.length
       onUpdate({ text: shown, done: read.done, ...(read.failure ? { failure: read.failure } : {}) })

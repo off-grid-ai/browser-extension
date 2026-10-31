@@ -21,6 +21,7 @@ import type {
   WritingFailure
 } from './contracts'
 import { parseIssues, type Issue, type IssueCategory } from './issue'
+import { parseSignals, type Signals } from './signals'
 
 type WritingLink = Pick<DesktopLink, 'writing'>
 
@@ -172,21 +173,33 @@ export async function tone(link: WritingLink, text: string): Promise<ToneResult>
 }
 
 export type ReviewResult =
-  | { readonly ok: true; readonly score: number | null; readonly issues: readonly Issue[] }
+  | {
+      readonly ok: true
+      readonly score: number | null
+      readonly issues: readonly Issue[]
+      /** The writing standard's signals: you:we, "So what?", walls of text. */
+      readonly signals: Signals
+    }
   | { readonly ok: false; readonly reason: WritingFailure }
 
 /** The full review: every category, with a score out of 100 when the desktop gives one. */
 export async function review(link: WritingLink, text: string): Promise<ReviewResult> {
   try {
-    const reply = (await link.writing('review', { text: forModel(text), mode: 'review' })) as {
-      score?: unknown
-      issues?: unknown
-    } | null
+    const reply = (await link.writing('review', {
+      text: forModel(text),
+      mode: 'review',
+      soWhat: true
+    })) as { score?: unknown; issues?: unknown; signals?: unknown } | null
     const score =
       typeof reply?.score === 'number' && reply.score >= 0 && reply.score <= 100
         ? Math.round(reply.score)
         : null
-    return { ok: true, score, issues: parseIssues(withoutModel(reply?.issues), text.length) }
+    return {
+      ok: true,
+      score,
+      issues: parseIssues(withoutModel(reply?.issues), text.length),
+      signals: parseSignals(reply?.signals, text.length)
+    }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }
   }
@@ -295,7 +308,26 @@ export interface RewriteChunk {
   readonly done: boolean
   /** The version is being redone (its shape changed): drop what was shown. */
   readonly reset: boolean
+  /** How many times the desktop has restarted this version to keep its shape. */
+  readonly restarts?: number
   readonly failure?: WritingFailure
+}
+
+/** One rewriteRead reply as a chunk; `from` stands when the reply has no length. */
+export function chunkOf(raw: unknown, from: number): RewriteChunk {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const failure =
+    typeof r.error === 'string' && r.error
+      ? writingFailure(new DesktopRequestError(r.error))
+      : undefined
+  return {
+    text: typeof r.text === 'string' ? r.text : '',
+    length: typeof r.length === 'number' ? r.length : from,
+    done: r.done === true || failure !== undefined,
+    reset: r.reset === true,
+    ...(typeof r.restarts === 'number' ? { restarts: r.restarts } : {}),
+    ...(failure ? { failure } : {})
+  }
 }
 
 export async function readRewrite(
@@ -304,24 +336,7 @@ export async function readRewrite(
   from: number
 ): Promise<RewriteChunk> {
   try {
-    const r = (await link.writing('rewriteRead', { id, ...(from ? { from } : {}) })) as {
-      text?: unknown
-      length?: unknown
-      done?: unknown
-      reset?: unknown
-      error?: unknown
-    } | null
-    const failure =
-      typeof r?.error === 'string' && r.error
-        ? writingFailure(new DesktopRequestError(r.error))
-        : undefined
-    return {
-      text: typeof r?.text === 'string' ? r.text : '',
-      length: typeof r?.length === 'number' ? r.length : from,
-      done: r?.done === true || failure !== undefined,
-      reset: r?.reset === true,
-      ...(failure ? { failure } : {})
-    }
+    return chunkOf(await link.writing('rewriteRead', { id, ...(from ? { from } : {}) }), from)
   } catch (error) {
     return { text: '', length: from, done: true, reset: false, failure: writingFailure(error) }
   }
