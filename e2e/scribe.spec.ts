@@ -6,7 +6,8 @@ import { launch, openPairedPanel } from './fixtures/extension'
 // The live check runs for real in the extension's worker; the stub desktop has no chat model.
 
 const COMPOSE = 'http://127.0.0.1:7878/pages/compose.html'
-const SHOTS = 'docs/pr-screenshots/feature-scribe-notes'
+// Stub shots are layout only; the PR's come from the real desktop (scribe-real.spec.ts).
+const SHOTS = 'e2e/screenshots'
 
 /** Where a word is drawn in the compose box. */
 async function wordBox(page: Page, word: string): Promise<{ left: number; top: number }> {
