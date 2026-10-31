@@ -87,7 +87,6 @@ const MOCKS_OWN_MODULE_ALLOWED = [
   'integration-tests/browser-chat-gate.test.ts',
   'src/background/agent.test.ts',
   'src/background/browser-tasks.test.ts',
-  'src/background/chats.test.ts',
   'src/sidepanel/ModelAuthority.test.tsx',
   'src/sidepanel/SettingsAuthority.test.tsx',
   'src/sidepanel/useChat-library.test.tsx',
