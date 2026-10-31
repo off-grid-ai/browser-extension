@@ -45,9 +45,16 @@ export function writingFailure(error: unknown): WritingFailure {
 
 const MAX_OPTIONS = 3
 
+/**
+ * The text as the grammar model reads it: curly quotes as straight ones, which it was trained on
+ * (a curly "what’s" reads to it as an error). One character for one, so every offset holds.
+ */
+export const forModel = (text: string): string =>
+  text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
+
 export async function grammar(link: WritingLink, text: string): Promise<GrammarResult> {
   try {
-    const reply = (await link.writing('grammar', { text, mode: 'live' })) as {
+    const reply = (await link.writing('grammar', { text: forModel(text), mode: 'live' })) as {
       issues?: unknown
       grammarModel?: { state?: unknown }
     } | null
@@ -132,7 +139,7 @@ export type ReviewResult =
 /** The full review: every category, with a score out of 100 when the desktop gives one. */
 export async function review(link: WritingLink, text: string): Promise<ReviewResult> {
   try {
-    const reply = (await link.writing('review', { text, mode: 'review' })) as {
+    const reply = (await link.writing('review', { text: forModel(text), mode: 'review' })) as {
       score?: unknown
       issues?: unknown
     } | null

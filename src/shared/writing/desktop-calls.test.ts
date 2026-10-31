@@ -215,3 +215,18 @@ describe('writingFailure', () => {
     expect(await rewrite(link, 'Hi.', 'formal')).toEqual({ ok: false, reason: 'pro_required' })
   })
 })
+
+describe('forModel', () => {
+  it('sends the grammar model straight quotes, one character for one, so offsets hold', async () => {
+    const { link, calls } = desktopAnswering({ grammar: { issues: [] }, review: { issues: [] } })
+    const text = 'Tell me what’s next, “soon”, and we’ll go.'
+    await grammar(link, text)
+    await review(link, text)
+    const sent = calls.map((c) => (c.params?.request as { text: string }).text)
+    expect(sent).toEqual([
+      `Tell me what's next, "soon", and we'll go.`,
+      `Tell me what's next, "soon", and we'll go.`
+    ])
+    expect(sent[0]).toHaveLength(text.length)
+  })
+})
