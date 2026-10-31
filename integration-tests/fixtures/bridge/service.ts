@@ -223,6 +223,37 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
       if (op === 'rewriteCancel') {
         return { cancelled: true }
       }
+      // A demo review: "teh" flagged, and the writing standard's signals. Demo data only.
+      if (op === 'review') {
+        const text = String(request.text ?? '')
+        const at = text.search(/\bteh\b/)
+        const issues =
+          at < 0
+            ? []
+            : [
+                {
+                  span: [at, at + 3],
+                  category: 'spelling',
+                  severity: 'warning',
+                  message: 'Possible spelling mistake',
+                  replacements: ['the'],
+                  source: 'rules',
+                  ruleId: 'spelling'
+                }
+              ]
+        const we = (text.match(/\b(?:we|our|us|I)\b/gi) ?? []).length
+        const you = (text.match(/\b(?:you|your)\b/gi) ?? []).length
+        return {
+          issues,
+          language: 'en',
+          score: issues.length ? 86 : 100,
+          grammarModel: { state: 'absent' },
+          signals: {
+            youWe: { you, we, ratio: we ? you / we : null, target: 2, meetsTarget: you >= 2 * we },
+            wallOfText: []
+          }
+        }
+      }
       const replies: Record<string, unknown> = {
         tone: { tone: null },
         feedback: { learned: null },
