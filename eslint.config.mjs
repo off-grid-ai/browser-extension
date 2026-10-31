@@ -85,7 +85,6 @@ const intentionalUnusedParameters = {
 const OWN_MODULE = String.raw`^(\.|@\W|@shared\W)`
 const MOCKS_OWN_MODULE_ALLOWED = [
   'src/background/agent.test.ts',
-  'src/background/browser-tasks.test.ts',
   'src/sidepanel/ModelAuthority.test.tsx',
   'src/sidepanel/SettingsAuthority.test.tsx',
   'src/sidepanel/useChat-library.test.tsx',

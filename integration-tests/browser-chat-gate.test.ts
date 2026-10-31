@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type Browser from 'webextension-polyfill'
 import { FREE, desktopFeatures } from '../e2e/fixtures/desktop-bridge'
+import { panelBrowser } from './fixtures/browser/panel-browser'
 import { memoryIndexedDB, startDesktop } from './fixtures/browser/worker-desktop'
 
 // Outside the extension only: the browser, IndexedDB and a Free desktop, which is the real
@@ -14,6 +15,7 @@ vi.mock('webextension-polyfill', async () => ({
 const chats: unknown[] = []
 let desk: Awaited<ReturnType<typeof startDesktop>>
 beforeEach(async () => {
+  panelBrowser.reset()
   vi.stubGlobal('indexedDB', memoryIndexedDB())
   desk = await startDesktop({
     features: () => desktopFeatures(FREE, 'default_browser'),

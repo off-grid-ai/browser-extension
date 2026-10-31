@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIBRARY_KEY, type ChatLibrary } from '@shared/chat/library'
 import { DELETE_CHAT_ERROR } from '@shared/desktop/chat-sync'
 import { question } from '@shared/desktop/__tests__/chat-sync-fixtures'
+import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
 import {
   memoryIndexedDB,
   startDesktop
@@ -45,6 +46,7 @@ async function worker() {
 }
 
 beforeEach(async () => {
+  panelBrowser.reset()
   vi.stubGlobal('indexedDB', memoryIndexedDB())
   deleteFails = false
   desk = await startDesktop({
