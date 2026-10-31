@@ -36,7 +36,7 @@ import {
   withSite
 } from '@shared/writing/site-prefs'
 import { scribeStateFor } from '@shared/writing/state'
-import { cancelRewrite, readRewrite, startRewrite } from '@shared/writing/stream-calls'
+import { cancelRewrite, readRewrite, startRewrite, warmModel } from '@shared/writing/stream-calls'
 import { modelToLoad } from '@shared/writing/improve'
 import { mergeReview } from '@shared/writing/review-merge'
 import { desktop } from './desktop'
@@ -138,19 +138,14 @@ export async function handleScribe(
   if (REWRITING.has(req.type)) {
     return rewriting(req as Rewriting, site)
   }
+  if (CHECKING.has(req.type)) {
+    return checking(req as Checking)
+  }
   switch (req.type) {
     case 'scribe.state':
       return state(site)
     case 'scribe.load':
       return load(sender)
-    case 'scribe.check':
-      return liveCheck(req.text)
-    case 'scribe.modelToLoad':
-      return modelToLoad(await desktop.modelInventory().catch(() => null))
-    case 'scribe.grammar':
-      return grammar(desktop, req.text)
-    case 'scribe.tone':
-      return tone(desktop, req.text)
     case 'scribe.feedback':
       return feedback(desktop, req)
     case 'scribe.teach':
@@ -164,6 +159,45 @@ type Rewriting = Extract<
   ScribeRequest,
   { type: 'scribe.rewrite' | 'scribe.rewriteStart' | 'scribe.rewriteRead' | 'scribe.rewriteCancel' }
 >
+
+type Checking = Extract<
+  ScribeRequest,
+  { type: 'scribe.check' | 'scribe.grammar' | 'scribe.tone' | 'scribe.warm' | 'scribe.modelToLoad' }
+>
+
+const CHECKING = new Set<string>([
+  'scribe.check',
+  'scribe.grammar',
+  'scribe.tone',
+  'scribe.warm',
+  'scribe.modelToLoad'
+])
+
+/** The checks and the chat model's readiness: no site switch or click involved. */
+function checking(req: Checking): Promise<unknown> {
+  switch (req.type) {
+    case 'scribe.check':
+      return liveCheck(req.text)
+    case 'scribe.grammar':
+      return grammar(desktop, req.text)
+    case 'scribe.tone':
+      return tone(desktop, req.text)
+    default:
+      return chatModel(req)
+  }
+}
+
+/** The chat model: start it early (the chip appeared), or name the one Load model would load. */
+function chatModel(
+  req: Extract<ScribeRequest, { type: 'scribe.warm' | 'scribe.modelToLoad' }>
+): Promise<unknown> {
+  return req.type === 'scribe.warm'
+    ? warmModel(desktop, req.poll)
+    : desktop
+        .modelInventory()
+        .catch(() => null)
+        .then(modelToLoad)
+}
 
 const REWRITING = new Set<string>([
   'scribe.rewrite',

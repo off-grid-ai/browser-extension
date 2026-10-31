@@ -438,3 +438,26 @@ describe("a read's warming flag", () => {
     expect(chunkOf({ text: 'a', length: 1, restarts: 0, done: false }, 0).warming).toBeUndefined()
   })
 })
+
+describe('warming the chat model', () => {
+  it("asks the desktop's warm op, and its status on a desktop without one", async () => {
+    const { warmModel } = await import('./stream-calls')
+    const fresh = desktopAnswering({ warm: { rewriteModel: { loaded: false, warming: true } } })
+    expect(await warmModel(fresh.link, false)).toBe(true)
+    expect(fresh.calls.map((c) => (c.params?.request as { op: string }).op)).toEqual(['warm'])
+
+    const older = desktopAnswering({
+      warm: new DesktopRequestError('bad-request'),
+      status: { warming: false }
+    })
+    expect(await warmModel(older.link, false)).toBe(false)
+    expect(older.calls.map((c) => (c.params?.request as { op: string }).op)).toEqual([
+      'warm',
+      'status'
+    ])
+
+    const polling = desktopAnswering({ status: { rewriteModel: { warming: true } } })
+    expect(await warmModel(polling.link, true)).toBe(true)
+    expect(polling.calls.map((c) => (c.params?.request as { op: string }).op)).toEqual(['status'])
+  })
+})

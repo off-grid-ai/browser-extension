@@ -35,6 +35,11 @@ export type ScribeRequest =
   | { readonly type: 'scribe.load' }
   /** Which chat model "Load model" would load, by name, for the Improve chip's no-model line. */
   | { readonly type: 'scribe.modelToLoad' }
+  /**
+   * The Improve chip appeared for a field: start the chat model now (once per field), or with
+   * `poll`, only ask whether it is still warming.
+   */
+  | { readonly type: 'scribe.warm'; readonly poll: boolean }
   /** "Load model" on the chip: the desktop loads it. `isTrusted` is the click's. */
   | { readonly type: 'scribe.loadModel'; readonly isTrusted: boolean }
   /** The live check (rules and spelling), run by the extension's one checker in the worker. */
@@ -256,6 +261,7 @@ function streamRequest(p: Record<string, unknown>): ScribeRequest | null {
 
 /** The requests with their own fields; the rest carry text (parseWithText). */
 const PARSERS: Record<string, (p: Record<string, unknown>) => ScribeRequest | null> = {
+  'scribe.warm': (p) => ({ type: 'scribe.warm', poll: p.poll === true }),
   'scribe.feedback': parseFeedback,
   'scribe.teach': parseTeach,
   'scribe.rewriteRead': streamRequest,

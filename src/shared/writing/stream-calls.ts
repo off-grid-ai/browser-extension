@@ -7,6 +7,7 @@ import type { DesktopLink } from '../desktop/link'
 import { DesktopRequestError } from '../desktop/link'
 import type { RewriteCall, RewriteResult, WritingFailure } from './contracts'
 import { rewrite, rewriteParams, writingFailure } from './desktop-calls'
+import { warmingOf } from './improve'
 
 type WritingLink = Pick<DesktopLink, 'writing'>
 
@@ -96,4 +97,19 @@ export async function readRewrite(
 /** Stop a streamed version: the picker closed or the person typed. */
 export async function cancelRewrite(link: WritingLink, id: string): Promise<void> {
   await link.writing('rewriteCancel', { id }).catch(() => undefined)
+}
+
+/**
+ * Ask the desktop to start the chat model now (its warm op, or status on an older desktop), and
+ * whether it is still warming. `poll`: only ask, never start.
+ */
+export async function warmModel(link: WritingLink, poll: boolean): Promise<boolean> {
+  if (!poll) {
+    try {
+      return warmingOf(await link.writing('warm', {}))
+    } catch {
+      // An older desktop has no warm op: its status still says whether the model is starting.
+    }
+  }
+  return warmingOf(await link.writing('status', {}).catch(() => null))
 }

@@ -39,3 +39,15 @@ export function improveChipState(
   }
   return { kind: 'idle' }
 }
+
+/**
+ * Whether the chat model is still starting, from the desktop's warm or status answer
+ * (StatusResponse.rewriteModel.warming, or top-level `warming` from an earlier desktop).
+ */
+export function warmingOf(raw: unknown): boolean {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    warming?: unknown
+    rewriteModel?: { warming?: unknown } | null
+  }
+  return r.rewriteModel?.warming === true || r.warming === true
+}

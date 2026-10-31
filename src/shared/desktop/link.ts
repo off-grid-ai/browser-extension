@@ -150,6 +150,8 @@ export type WritingMethod =
   | 'rewriteStart'
   | 'rewriteRead'
   | 'rewriteCancel'
+  | 'warm'
+  | 'status'
   | 'tone'
   | 'review'
   | 'feedback'

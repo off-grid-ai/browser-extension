@@ -147,3 +147,10 @@ describe('streamed rewrite requests', () => {
     expect(parse({ type: 'scribe.rewriteStart', text: 'a', mode: 'simplify' })).toBeNull()
   })
 })
+
+describe('warming request', () => {
+  it('starts the model, or only polls', () => {
+    expect(parse({ type: 'scribe.warm' })).toEqual({ type: 'scribe.warm', poll: false })
+    expect(parse({ type: 'scribe.warm', poll: true })).toEqual({ type: 'scribe.warm', poll: true })
+  })
+})

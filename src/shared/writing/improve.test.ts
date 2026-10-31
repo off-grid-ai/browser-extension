@@ -68,3 +68,13 @@ describe('warming up', () => {
     expect(improveChipState('warming', null)).toEqual({ kind: 'warming' })
   })
 })
+
+describe('warmingOf', () => {
+  it("reads the desktop's status, in its current and earlier shapes", async () => {
+    const { warmingOf } = await import('./improve')
+    expect(warmingOf({ rewriteModel: { loaded: false, warming: true } })).toBe(true)
+    expect(warmingOf({ warming: true })).toBe(true)
+    expect(warmingOf({ rewriteModel: { loaded: true } })).toBe(false)
+    expect(warmingOf(null)).toBe(false)
+  })
+})

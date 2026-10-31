@@ -21,11 +21,21 @@ type RewriteSpan = (target: RewriteTarget, mode: 'improve') => void
 const holdsParagraphs = (ctx: ScribeContext) =>
   ctx.field !== null && (ctx.field.kind === 'rich' || ctx.field.el instanceof HTMLTextAreaElement)
 
+/** While the model warms, its state is asked this often, for at most this many times. */
+const WARM_POLL_MS = 2000
+const WARM_POLLS = 60
+
 export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
   let model: ModelChoice | null = null
+  /** Fields the chat model was already warmed for. */
+  const warmed = new WeakSet<HTMLElement>()
 
-  /** A rewrite is on its way: the chip stays put while it warms up or works. */
-  const busy = () => ctx.chip?.state.kind === 'working' || ctx.chip?.state.kind === 'warming'
+  /** The person pressed Improve and that rewrite is on its way (warming up or working). */
+  let pressed = false
+
+  /** A rewrite is on its way: the chip stays put. A warm-up alone does not hold it. */
+  const busy = () =>
+    pressed && (ctx.chip?.state.kind === 'working' || ctx.chip?.state.kind === 'warming')
 
   /** Typing paused: offer the paragraph under the caret, if it is worth one. */
   const onPause = () => {
@@ -36,6 +46,26 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
     const paragraph = paragraphAt(field.text(), field.caret())
     ctx.chip = paragraph ? { paragraph, state: { kind: 'idle' }, expanded: false } : null
     ctx.draw()
+    if (ctx.chip && !warmed.has(field.el)) {
+      warmed.add(field.el)
+      void warm(false, 0)
+    }
+  }
+
+  /**
+   * Start the chat model as the chip first shows for a field, and say Warming up while it starts.
+   * Once per field; while it warms, ask again now and then, never on a keystroke.
+   */
+  const warm = async (poll: boolean, tries: number) => {
+    const warming = await askWorker<boolean>({ type: 'scribe.warm', poll })
+    // A press has its own warming and working states, from its reads.
+    if (!pressed && (ctx.chip?.state.kind === 'idle' || ctx.chip?.state.kind === 'warming')) {
+      ctx.chip = { ...ctx.chip, state: { kind: warming ? 'warming' : 'idle' } }
+      ctx.draw()
+    }
+    if (warming && tries < WARM_POLLS) {
+      window.setTimeout(() => void warm(true, tries + 1), WARM_POLL_MS)
+    }
   }
 
   /** Typing again puts the chip away, unless a rewrite is on its way. */
@@ -64,6 +94,7 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
       return
     }
     const noModel = typeof result === 'object' && !result.ok && result.reason === 'no_model'
+    pressed = result === 'working' || result === 'warming'
     ctx.chip = { ...ctx.chip, state: improveChipState(result, model), expanded: noModel }
     if (ctx.chip.state.kind === 'no-model' && !model) {
       // Name the model Load model will load, once the desktop says which.
@@ -79,6 +110,7 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
   }
 
   const improve = () => {
+    pressed = true
     const field = ctx.field
     const chip = ctx.chip
     if (
