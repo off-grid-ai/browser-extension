@@ -12,13 +12,18 @@ import { ISSUE_CATEGORIES, type Issue, type IssueCategory } from './issue'
 /** The most text one request may carry: a long email, not a whole page. */
 export const MAX_WRITING_CHARS = 20_000
 
+/**
+ * The ways to rewrite, by the ids the ui-library's PARAGRAPH_MODES uses (the same in the desktop
+ * app and Notes), plus Softer for the tone glyph's one tap.
+ */
 export const REWRITE_MODES = [
   'improve',
-  'simplify',
+  'clearer',
   'shorter',
-  'persuasive',
   'formal',
   'casual',
+  'persuasive',
+  'structure',
   'softer'
 ] as const
 export type RewriteMode = (typeof REWRITE_MODES)[number]
@@ -38,6 +43,10 @@ export type ScribeRequest =
   | { readonly type: 'scribe.grammar'; readonly text: string }
   /** One version of the text; "Another version" asks again. */
   | ({ readonly type: 'scribe.rewrite' } & RewriteCall)
+  /** The same, streamed: start, read from an offset, cancel (./stream.ts). */
+  | ({ readonly type: 'scribe.rewriteStart' } & RewriteCall)
+  | ({ readonly type: 'scribe.rewriteRead' } & StreamRead)
+  | { readonly type: 'scribe.rewriteCancel'; readonly id: string }
   /** The model's tone reading, when the instant one in the page is unsure. */
   | { readonly type: 'scribe.tone'; readonly text: string }
   /**
@@ -78,7 +87,31 @@ export interface RewriteCall {
   readonly mode: RewriteMode
   readonly context?: string
   readonly markdown?: boolean
+  /** "Another version": the versions already shown, so the next one differs. */
+  readonly previous?: readonly string[]
 }
+
+/** One read of a streamed version: its id and the length already shown. */
+export interface StreamRead {
+  readonly id: string
+  readonly from: number
+}
+
+const STREAM_ID = /^[\w:-]{1,128}$/
+
+/** The id (and offset) of a streamed version's read or cancel, or null. */
+export function parseStreamRead(p: Record<string, unknown>): StreamRead | null {
+  const from = p.from ?? 0
+  return typeof p.id === 'string' &&
+    STREAM_ID.test(p.id) &&
+    Number.isInteger(from) &&
+    (from as number) >= 0
+    ? { id: p.id, from: from as number }
+    : null
+}
+
+/** At most this many versions of one text. */
+export const MAX_VERSIONS = 3
 
 /** Why the desktop part of Scribe is not there. */
 export type ScribeAway = 'offline' | 'not_paired' | 'pro_required'
@@ -162,11 +195,13 @@ export function parseRewriteCall(p: Record<string, unknown>): RewriteCall | null
   }
   const context =
     typeof p.context === 'string' && p.context.length <= MAX_WRITING_CHARS ? p.context : undefined
+  const previous = Array.isArray(p.previous) ? p.previous.filter(isText).slice(0, MAX_VERSIONS) : []
   return {
     text: p.text,
     mode: p.mode,
     ...(context ? { context } : {}),
-    ...(p.markdown === true ? { markdown: true } : {})
+    ...(p.markdown === true ? { markdown: true } : {}),
+    ...(previous.length ? { previous } : {})
   }
 }
 
@@ -177,9 +212,9 @@ function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
   if (p.type === 'scribe.grammar' || p.type === 'scribe.tone' || p.type === 'scribe.check') {
     return { type: p.type, text: p.text }
   }
-  if (p.type === 'scribe.rewrite') {
+  if (p.type === 'scribe.rewrite' || p.type === 'scribe.rewriteStart') {
     const call = parseRewriteCall(p)
-    return call ? { type: 'scribe.rewrite', ...call } : null
+    return call ? { type: p.type, ...call } : null
   }
   if (p.type === 'scribe.review' && typeof p.isTrusted === 'boolean') {
     const markdown = isText(p.markdown) ? { markdown: p.markdown } : {}
@@ -205,10 +240,26 @@ export function parseScribeRequest(raw: unknown): ScribeRequest | null {
       ? ({ type: p.type, isTrusted: p.isTrusted } as ScribeRequest)
       : null
   }
-  if (p.type === 'scribe.feedback') {
-    return parseFeedback(p)
+  const parse = PARSERS[p.type as string]
+  return parse && Object.hasOwn(PARSERS, p.type as string) ? parse(p) : parseWithText(p)
+}
+
+function streamRequest(p: Record<string, unknown>): ScribeRequest | null {
+  const read = parseStreamRead(p)
+  if (!read) {
+    return null
   }
-  return p.type === 'scribe.teach' ? parseTeach(p) : parseWithText(p)
+  return p.type === 'scribe.rewriteRead'
+    ? { type: 'scribe.rewriteRead', ...read }
+    : { type: 'scribe.rewriteCancel', id: read.id }
+}
+
+/** The requests with their own fields; the rest carry text (parseWithText). */
+const PARSERS: Record<string, (p: Record<string, unknown>) => ScribeRequest | null> = {
+  'scribe.feedback': parseFeedback,
+  'scribe.teach': parseTeach,
+  'scribe.rewriteRead': streamRequest,
+  'scribe.rewriteCancel': streamRequest
 }
 
 /** Where the worker loads the word list from, inside the extension (vite.config.ts emits it). */

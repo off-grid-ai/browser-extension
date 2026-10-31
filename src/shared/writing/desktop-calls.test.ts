@@ -6,6 +6,10 @@ import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
 import { unavailableLink } from '../desktop/select'
 import {
+  cancelRewrite,
+  readRewrite,
+  rewriteParams,
+  startRewrite,
   dictionary,
   feedback,
   grammar,
@@ -86,13 +90,19 @@ describe('the writing RPC', () => {
       options: ['A', 'B', 'C']
     })
     await rewrite(link, { text: 'hey', mode: 'shorter' })
-    await rewrite(link, { text: 'hey', mode: 'simplify' })
+    await rewrite(link, { text: 'hey', mode: 'clearer' })
     await rewrite(link, { text: 'hey', mode: 'persuasive' })
+    await rewrite(link, { text: 'hey', mode: 'casual' })
+    await rewrite(link, { text: 'hey', mode: 'formal' })
+    await rewrite(link, { text: 'hey', mode: 'improve' })
     expect(calls.map((c) => c.params?.request)).toEqual([
       { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: 'softer' },
       { op: 'rewrite', text: 'hey', options: 1, action: 'shorten' },
       { op: 'rewrite', text: 'hey', options: 1, action: 'simplify' },
-      { op: 'rewrite', text: 'hey', options: 1, action: 'persuasive' }
+      { op: 'rewrite', text: 'hey', options: 1, action: 'persuasive' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: 'friendly' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: 'formal' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'improve' }
     ])
   })
 
@@ -107,6 +117,28 @@ describe('the writing RPC', () => {
       context: 'Hi.\n[…]',
       format: 'markdown'
     })
+  })
+
+  it('structures for the site: plain where Markdown would show as symbols, Markdown where it renders', () => {
+    expect(rewriteParams({ text: 'a, b and c', mode: 'structure' }, 'mail.google.com')).toEqual({
+      text: 'a, b and c',
+      options: 1,
+      action: 'structure',
+      surface: 'mail.google.com',
+      format: 'plain'
+    })
+    expect(rewriteParams({ text: 'x', mode: 'structure' }, 'www.notion.so').format).toBe('markdown')
+    // A rich box writes Markdown back as formatted HTML, so it always asks for Markdown.
+    expect(
+      rewriteParams({ text: 'x', mode: 'structure', markdown: true }, 'mail.google.com').format
+    ).toBe('markdown')
+  })
+
+  it('asks for another version unlike the ones shown', () => {
+    expect(rewriteParams({ text: 'x', mode: 'improve', previous: ['A', 'B'] }).previous).toEqual([
+      'A',
+      'B'
+    ])
   })
 
   it('names a rewrite with no model loaded, and an empty answer as a failure', async () => {
@@ -283,5 +315,74 @@ describe('the grammar model, while it is off', () => {
     const full = await review(link, 'Her teh home.')
     expect(live.ok && live.issues.map((i) => i.rule)).toEqual(['spelling'])
     expect(full.ok && full.issues.map((i) => i.rule)).toEqual(['spelling'])
+  })
+})
+
+describe('streamed rewrites', () => {
+  it('starts one on the desktop and reads it from an offset', async () => {
+    const { link, calls } = desktopAnswering({
+      rewriteStart: { id: 'r1' },
+      rewriteRead: { text: 'lo', length: 4, done: false },
+      rewriteCancel: { cancelled: true }
+    })
+    expect(await startRewrite(link, { text: 'hey', mode: 'improve' }, 'github.com')).toEqual({
+      ok: true,
+      id: 'r1'
+    })
+    expect(await readRewrite(link, 'r1', 2)).toEqual({
+      text: 'lo',
+      length: 4,
+      done: false,
+      reset: false
+    })
+    await cancelRewrite(link, 'r1')
+    expect(calls.map((c) => c.params?.request)).toEqual([
+      { op: 'rewriteStart', text: 'hey', options: 1, action: 'improve', surface: 'github.com' },
+      { op: 'rewriteRead', id: 'r1', from: 2 },
+      { op: 'rewriteCancel', id: 'r1' }
+    ])
+  })
+
+  it('falls back to the whole version on a desktop without streaming', async () => {
+    const { link, calls } = desktopAnswering({
+      rewriteStart: new DesktopRequestError('bad-request'),
+      rewrite: { options: ['Whole'] }
+    })
+    expect(await startRewrite(link, { text: 'hey', mode: 'improve' })).toEqual({
+      ok: true,
+      whole: { ok: true, options: ['Whole'] }
+    })
+    expect(calls.map((c) => (c.params?.request as { op: string }).op)).toEqual([
+      'rewriteStart',
+      'rewrite'
+    ])
+  })
+
+  it('names no model at the start, and a failure or reset in a read', async () => {
+    expect(
+      await startRewrite(
+        desktopAnswering({ rewriteStart: new DesktopRequestError('no-model') }).link,
+        {
+          text: 'x',
+          mode: 'improve'
+        }
+      )
+    ).toEqual({ ok: false, reason: 'no_model' })
+    const failed = desktopAnswering({
+      rewriteRead: { text: '', length: 0, done: false, error: 'no-model' }
+    })
+    expect(await readRewrite(failed.link, 'r', 0)).toEqual({
+      text: '',
+      length: 0,
+      done: true,
+      reset: false,
+      failure: 'no_model'
+    })
+    const reset = desktopAnswering({
+      rewriteRead: { text: 'New', length: 3, done: false, reset: true }
+    })
+    expect((await readRewrite(reset.link, 'r', 9)).reset).toBe(true)
+    const gone = desktopAnswering({ rewriteRead: new Error('desktop_unavailable') })
+    expect((await readRewrite(gone.link, 'r', 0)).failure).toBe('offline')
   })
 })

@@ -117,3 +117,33 @@ describe('Review all from a rich box', () => {
     expect(parse({ type: 'scribe.modelToLoad' })).toEqual({ type: 'scribe.modelToLoad' })
   })
 })
+
+describe('streamed rewrite requests', () => {
+  it('start like a rewrite, read by id and offset, and cancel by id', () => {
+    expect(
+      parse({ type: 'scribe.rewriteStart', text: 'a', mode: 'structure', previous: ['b', 3] })
+    ).toEqual({
+      type: 'scribe.rewriteStart',
+      text: 'a',
+      mode: 'structure',
+      previous: ['b']
+    })
+    expect(parse({ type: 'scribe.rewriteRead', id: 'r-1', from: 12 })).toEqual({
+      type: 'scribe.rewriteRead',
+      id: 'r-1',
+      from: 12
+    })
+    expect(parse({ type: 'scribe.rewriteRead', id: 'r-1' })).toEqual({
+      type: 'scribe.rewriteRead',
+      id: 'r-1',
+      from: 0
+    })
+    expect(parse({ type: 'scribe.rewriteCancel', id: 'r-1' })).toEqual({
+      type: 'scribe.rewriteCancel',
+      id: 'r-1'
+    })
+    expect(parse({ type: 'scribe.rewriteRead', id: '../x', from: 1 })).toBeNull()
+    expect(parse({ type: 'scribe.rewriteRead', id: 'r', from: -1 })).toBeNull()
+    expect(parse({ type: 'scribe.rewriteStart', text: 'a', mode: 'simplify' })).toBeNull()
+  })
+})

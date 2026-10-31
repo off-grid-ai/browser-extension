@@ -144,7 +144,16 @@ export interface DesktopLink {
   writing(op: WritingMethod, params: Record<string, unknown>): Promise<unknown>
 }
 
-export type WritingMethod = 'grammar' | 'rewrite' | 'tone' | 'review' | 'feedback' | 'dictionary'
+export type WritingMethod =
+  | 'grammar'
+  | 'rewrite'
+  | 'rewriteStart'
+  | 'rewriteRead'
+  | 'rewriteCancel'
+  | 'tone'
+  | 'review'
+  | 'feedback'
+  | 'dictionary'
 
 /** Persistence the link is given. The shell wraps browser.storage.local; tests use memory. */
 export interface KeyValueStore {

@@ -3,7 +3,12 @@
 // /v1/writing/* contract, which the desktop serves behind the sealed bridge. Pure apart from the
 // link it is given, so the failure mapping is tested with a fake link.
 
-import type { Learned, RewriteApiRequest, ToneReading } from '@offgrid/writing'
+import {
+  formatTargetFor,
+  type Learned,
+  type RewriteApiRequest,
+  type ToneReading
+} from '@offgrid/writing'
 import type { DesktopLink } from '../desktop/link'
 import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
@@ -78,28 +83,46 @@ export async function grammar(link: WritingLink, text: string): Promise<GrammarR
   }
 }
 
-/** Each of the card's ways to rewrite, as the desktop's rewrite action. */
+/** Each way to rewrite, as the desktop's rewrite action (shared's writing standard). */
 const REWRITE_REQUEST: Record<RewriteMode, Pick<RewriteApiRequest, 'action' | 'tone'>> = {
   improve: { action: 'improve' },
-  simplify: { action: 'simplify' },
+  clearer: { action: 'simplify' },
   shorter: { action: 'shorten' },
-  persuasive: { action: 'persuasive' },
   formal: { action: 'tone', tone: 'formal' },
-  casual: { action: 'tone', tone: 'casual' },
+  casual: { action: 'tone', tone: 'friendly' },
+  persuasive: { action: 'persuasive' },
+  structure: { action: 'structure' },
   softer: { action: 'tone', tone: 'softer' }
 }
 
+/**
+ * The desktop's RewriteApiRequest for one version. `surface` is the site: it picks the style
+ * guide and, for Structure, the format (shared's formatTargetFor). A rich box's Markdown always
+ * comes back as Markdown, since the extension writes it back as formatted HTML.
+ */
+export function rewriteParams(call: RewriteCall, surface?: string): RewriteApiRequest {
+  const format = call.markdown ? 'markdown' : formatTargetFor(surface)
+  return {
+    text: call.text,
+    options: 1,
+    ...REWRITE_REQUEST[call.mode],
+    ...(surface ? { surface } : {}),
+    ...(call.mode === 'structure' || call.markdown ? { format } : {}),
+    ...(call.previous?.length ? { previous: [...call.previous] } : {}),
+    ...(call.context ? { context: call.context } : {})
+  } as RewriteApiRequest
+}
+
 /** One version at a time: quicker to the first word; "Another version" asks again. */
-export async function rewrite(link: WritingLink, call: RewriteCall): Promise<RewriteResult> {
+export async function rewrite(
+  link: WritingLink,
+  call: RewriteCall,
+  surface?: string
+): Promise<RewriteResult> {
   try {
-    const params = {
-      text: call.text,
-      options: 1,
-      ...REWRITE_REQUEST[call.mode],
-      ...(call.context ? { context: call.context } : {}),
-      ...(call.markdown ? { format: 'markdown' } : {})
-    }
-    const reply = (await link.writing('rewrite', params)) as { options?: unknown } | null
+    const reply = (await link.writing('rewrite', { ...rewriteParams(call, surface) })) as {
+      options?: unknown
+    } | null
     const options = Array.isArray(reply?.options)
       ? reply.options
           .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
@@ -228,4 +251,83 @@ export async function teach(
     known?: unknown
   } | null
   return typeof reply?.known === 'boolean' ? reply.known : null
+}
+
+/** A streamed rewrite has started on the desktop, or the answer came whole (an older desktop). */
+export type RewriteStart =
+  | { readonly ok: true; readonly id: string }
+  | { readonly ok: true; readonly whole: RewriteResult }
+  | { readonly ok: false; readonly reason: WritingFailure }
+
+/** A desktop that does not know rewriteStart answers the op as a bad request. */
+const NO_STREAMING = new Set(['bad-request', 'invalid', 'unknown_op', 'method_not_found'])
+
+/**
+ * Start one streamed version (the desktop's rewriteStart). On a desktop without streaming, the
+ * whole version comes back from the plain rewrite op instead.
+ */
+export async function startRewrite(
+  link: WritingLink,
+  call: RewriteCall,
+  surface?: string
+): Promise<RewriteStart> {
+  try {
+    const reply = (await link.writing('rewriteStart', { ...rewriteParams(call, surface) })) as {
+      id?: unknown
+    } | null
+    if (typeof reply?.id === 'string' && reply.id) {
+      return { ok: true, id: reply.id }
+    }
+  } catch (error) {
+    const code = error instanceof DesktopRequestError ? error.code : ''
+    if (!NO_STREAMING.has(code)) {
+      return { ok: false, reason: writingFailure(error) }
+    }
+  }
+  return { ok: true, whole: await rewrite(link, call, surface) }
+}
+
+/** What a read of a streamed version gives: new text since `from` (all of it when done). */
+export interface RewriteChunk {
+  readonly text: string
+  /** Pass as the next read's `from`. */
+  readonly length: number
+  readonly done: boolean
+  /** The version is being redone (its shape changed): drop what was shown. */
+  readonly reset: boolean
+  readonly failure?: WritingFailure
+}
+
+export async function readRewrite(
+  link: WritingLink,
+  id: string,
+  from: number
+): Promise<RewriteChunk> {
+  try {
+    const r = (await link.writing('rewriteRead', { id, ...(from ? { from } : {}) })) as {
+      text?: unknown
+      length?: unknown
+      done?: unknown
+      reset?: unknown
+      error?: unknown
+    } | null
+    const failure =
+      typeof r?.error === 'string' && r.error
+        ? writingFailure(new DesktopRequestError(r.error))
+        : undefined
+    return {
+      text: typeof r?.text === 'string' ? r.text : '',
+      length: typeof r?.length === 'number' ? r.length : from,
+      done: r?.done === true || failure !== undefined,
+      reset: r?.reset === true,
+      ...(failure ? { failure } : {})
+    }
+  } catch (error) {
+    return { text: '', length: from, done: true, reset: false, failure: writingFailure(error) }
+  }
+}
+
+/** Stop a streamed version: the picker closed or the person typed. */
+export async function cancelRewrite(link: WritingLink, id: string): Promise<void> {
+  await link.writing('rewriteCancel', { id }).catch(() => undefined)
 }

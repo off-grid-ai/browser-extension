@@ -2,6 +2,7 @@
 // no exclamation marks, no em dashes.
 
 import type { Learned } from '@offgrid/writing'
+import { PARAGRAPH_MODES } from '@offgrid/operator-ui/scribe'
 import type { IssueCategory } from './issue'
 import type { RewriteMode, ScribeAway, WritingFailure } from './contracts'
 
@@ -36,15 +37,20 @@ export const CATEGORY_LABEL: Record<IssueCategory, string> = {
   tone: 'Tone'
 }
 
+/**
+ * The labels of the ways to rewrite: the ui-library's PARAGRAPH_MODES, so every surface names
+ * them alike, and Softer, which only the tone glyph offers.
+ */
 export const REWRITE_LABEL: Record<RewriteMode, string> = {
-  improve: 'Improve',
-  simplify: 'Clearer',
-  shorter: 'Shorter',
-  persuasive: 'Persuasive',
-  formal: 'More formal',
-  casual: 'More casual',
+  ...(Object.fromEntries(PARAGRAPH_MODES.map((m) => [m.id, m.label])) as Record<
+    RewriteMode,
+    string
+  >),
   softer: 'Softer'
 }
+
+/** The picker's row of ways to rewrite: the ui-library's own list, in its order. */
+export const PICKER_MODES = PARAGRAPH_MODES
 
 export const FAILURE_COPY: Record<WritingFailure, string> = {
   offline: "Off Grid isn't running.",
