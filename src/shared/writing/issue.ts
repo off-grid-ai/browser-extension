@@ -48,6 +48,10 @@ const SCRIBE_CATEGORY: Record<IssueCategory, ScribeCategory> = {
   tone: 'tone'
 }
 
+/** The UI's group for an engine category. */
+export const toScribeCategory = (category: IssueCategory): ScribeCategory =>
+  SCRIBE_CATEGORY[category]
+
 /** The issue as the ui-library card and review panel draw it. */
 export function toScribeIssue(issue: Issue, text: string): ScribeIssue {
   return {

@@ -20,9 +20,8 @@ import {
   type RewritePickerProps
 } from '@offgrid/operator-ui/scribe'
 import { cardRect, type Rect } from '@shared/writing/geometry'
-import type { IssueCategory } from '@shared/writing/issue'
+import { toScribeCategory, type IssueCategory } from '@shared/writing/issue'
 import { parseFrameMessage } from '@shared/inline/frame-message'
-import { INLINE_TOKENS } from '@shared/inline/tokens'
 import { guardPresses } from './press-guard'
 
 const CARD_WIDTH = 320
@@ -32,14 +31,9 @@ const GESTURE_MS = 1500
 const CSS = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483646; }
-.line { position: fixed; border-radius: 1px; opacity: .85; animation: og-fade 160ms ease-out; }
-.line.correct { background: var(--og-error); }
-.line.advice { background: var(--og-info); }
-@keyframes og-fade { from { opacity: 0; } }
 .badge, .card, .chip { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
-@media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 `
 
 export interface Underline {
@@ -202,11 +196,14 @@ export function createScribeView(): ScribeView {
   const host = document.createElement('offgrid-scribe')
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(INLINE_TOKENS + SCRIBE_CSS + CSS)
+  sheet.replaceSync(SCRIBE_CSS + CSS)
   root.adoptedStyleSheets = [sheet]
   const layer = document.createElement('div')
   layer.className = 'layer'
+  // Inside an .ogs root, so the underlines read the ui-library's own tokens and theme.
   const lines = document.createElement('div')
+  lines.className = 'ogs'
+  lines.dataset.theme = 'system'
   const measure = document.createElement('div')
   const ui = document.createElement('div')
   layer.append(lines, measure, ui)
@@ -229,11 +226,11 @@ export function createScribeView(): ScribeView {
     underline(next) {
       lines.replaceChildren(
         ...next.map((u) => {
+          // The ui-library's underline: solid for correctness, dotted otherwise, never colour-coded.
           const line = document.createElement('div')
-          const correct =
-            u.category === 'spelling' || u.category === 'grammar' || u.category === 'punctuation'
-          line.className = `line ${correct ? 'correct' : 'advice'}`
-          placeLine(line, u.rect)
+          line.className = 'ogs-underline'
+          line.dataset.category = toScribeCategory(u.category)
+          placeLine(line, { ...u.rect, height: 0 })
           return line
         })
       )
