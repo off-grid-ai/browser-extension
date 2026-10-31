@@ -21,7 +21,14 @@ import {
   teach,
   tone
 } from '@shared/writing/desktop-calls'
-import type { ApplyResult, ScribeApply, WritingPanelRequest } from '@shared/writing/panel-contracts'
+import {
+  SCRIBE_FOCUSED,
+  type ApplyResult,
+  type FocusedReply,
+  type ScribeApply,
+  type WritingPanelRequest
+} from '@shared/writing/panel-contracts'
+import type { FocusedField } from '@shared/writing/focused'
 import { envelope } from '@shared/messaging/contracts'
 import { writingRouteFor } from '@shared/writing/review-route'
 import {
@@ -200,6 +207,23 @@ function clicked(
   }
 }
 
+/** The box the person is in on the active tab, with where to write back and the site switch. */
+async function focused(): Promise<FocusedReply | null> {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true }).catch(() => [])
+  if (tab?.id === undefined) {
+    return null
+  }
+  const reply = (await browser.tabs
+    .sendMessage(tab.id, envelope({ type: SCRIBE_FOCUSED }), { frameId: 0 })
+    .catch(() => undefined)) as { payload?: FocusedField | null } | undefined
+  const field = reply?.payload
+  if (!field) {
+    return null
+  }
+  const off = isOff(await offSites(), field.site)
+  return { ...field, off, target: { tabId: tab.id, frameId: 0 } }
+}
+
 /** The panel's review: the desktop's calls, and a fix written back into the page's field. */
 export async function handleWritingPanel(req: WritingPanelRequest): Promise<unknown> {
   switch (req.type) {
@@ -213,6 +237,10 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
       return readRewrite(desktop, req.id, req.from)
     case 'writing.rewriteCancel':
       return cancelRewrite(desktop, req.id).then(() => null)
+    case 'writing.focused':
+      return focused()
+    case 'writing.siteOn':
+      return setSite(req.site, false)
     case 'writing.feedback':
       return feedback(desktop, req.entry)
     case 'writing.apply': {

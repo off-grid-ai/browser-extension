@@ -9,9 +9,14 @@ import { FAILURE_COPY, learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
-import type { ApplyResult, FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
+import type {
+  ApplyResult,
+  FieldChange,
+  FocusedReply,
+  WritingPanelRequest
+} from '@shared/writing/panel-contracts'
 import { streamRewrite } from '@shared/writing/stream'
-import type { WritingRoute } from '@shared/writing/review-route'
+import type { FieldTarget, WritingRoute } from '@shared/writing/review-route'
 import { writingCall } from './useWriting'
 
 const NOT_APPLIED = 'The text changed in the page. Check again.'
@@ -30,8 +35,10 @@ const versionOf = (raw: string, index: number, md: boolean): Version => ({
 })
 
 export function useWritingReview(route: WritingRoute | null) {
-  const target = route?.target
+  const [target, setTarget] = useState<FieldTarget | undefined>(route?.target)
   const [text, setText] = useState(route?.text ?? '')
+  /** Opened from the nav on a site where Scribe is off: the site, to turn it back on. */
+  const [offSite, setOffSite] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<RewriteMode>('improve')
@@ -52,8 +59,28 @@ export function useWritingReview(route: WritingRoute | null) {
   }, [])
 
   useEffect(() => {
-    void check(route?.text ?? '')
-  }, [check, route?.text])
+    if (route) {
+      void check(route.text)
+      return
+    }
+    // Opened from the nav: start from the box the person is in on the active tab, if any.
+    let current = true
+    void writingCall<FocusedReply | null>({ type: 'writing.focused' }).then((field) => {
+      if (!current || !field) {
+        return
+      }
+      setText(field.text)
+      setMarkdown(field.markdown ?? null)
+      setTarget(field.target)
+      setOffSite(field.off ? field.site : null)
+      if (!field.off) {
+        void check(field.text)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [check, route])
 
   const issues = review?.ok ? review.issues : []
   const drop = (gone: Issue, edit?: { start: number; end: number; inserted: number }) =>
@@ -217,6 +244,14 @@ export function useWritingReview(route: WritingRoute | null) {
     wrong,
     rewrite: (next: RewriteMode = mode) => ask(next, false),
     another: () => ask(mode, true),
+    offSite,
+    turnOn: async () => {
+      if (offSite) {
+        await writingCall({ type: 'writing.siteOn', site: offSite })
+        setOffSite(null)
+        void check(text)
+      }
+    },
     dismiss: () => {
       stream.current?.cancel()
       setRewriting(false)

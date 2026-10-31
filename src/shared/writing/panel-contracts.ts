@@ -34,6 +34,10 @@ export type WritingPanelRequest =
   | ({ readonly type: 'writing.rewriteStart' } & RewriteCall)
   | ({ readonly type: 'writing.rewriteRead' } & StreamRead)
   | { readonly type: 'writing.rewriteCancel'; readonly id: string }
+  /** The box the person is in on the active tab, for Writing opened from the nav. */
+  | { readonly type: 'writing.focused' }
+  /** "Turn on" for a site Scribe is off on, from the Writing screen. */
+  | { readonly type: 'writing.siteOn'; readonly site: string }
   /** Accepted or Wrong in the review: the same learning as the page's card. */
   | { readonly type: 'writing.feedback'; readonly entry: Feedback }
   | {
@@ -131,6 +135,11 @@ const PANEL_PARSERS: Record<string, (p: Record<string, unknown>) => WritingPanel
     const read = parseStreamRead(p)
     return read ? { type: 'writing.rewriteCancel', id: read.id } : null
   },
+  'writing.focused': () => ({ type: 'writing.focused' }),
+  'writing.siteOn': (p) =>
+    typeof p.site === 'string' && /^[\w.-]{1,253}$/.test(p.site)
+      ? { type: 'writing.siteOn', site: p.site }
+      : null,
   'writing.feedback': parseFeedbackRequest,
   'writing.apply': (p) => {
     const target = parseTarget(p.target)
@@ -150,4 +159,24 @@ export function parseScribeApply(raw: unknown): ScribeApply | null {
   }
   const change = parseFieldChange(p.change)
   return change ? { type: 'scribe.apply', change } : null
+}
+
+/** The worker asks the active tab's page for its focused box. */
+export const SCRIBE_FOCUSED = 'scribe.focused'
+
+export function isScribeFocused(raw: unknown): boolean {
+  const env = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    source?: unknown
+    payload?: { type?: unknown } | null
+  }
+  return env.source === MESSAGE_SOURCE && env.payload?.type === SCRIBE_FOCUSED
+}
+
+/** What the Writing screen gets: the focused box, where to write back, and whether Scribe is off there. */
+export interface FocusedReply {
+  readonly text: string
+  readonly markdown?: string
+  readonly site: string
+  readonly off: boolean
+  readonly target: FieldTarget
 }

@@ -10,6 +10,7 @@ import {
   RewritePicker,
   ScribeNotice,
   ScribeRoot,
+  badgeNotice,
   type ScribeIssue
 } from '@offgrid/operator-ui/scribe'
 import { MAX_VERSIONS, type RewriteMode } from '@shared/writing/contracts'
@@ -31,6 +32,13 @@ export function WritingScreen(props: {
   return (
     <Screen title="Writing" onBack={props.onBack}>
       <div className="flex flex-col gap-3 p-3">
+        {r.offSite && (
+          <ScribeRoot>
+            <ScribeNotice
+              {...badgeNotice({ kind: 'off', site: r.offSite }, () => void r.turnOn())!}
+            />
+          </ScribeRoot>
+        )}
         {r.target && r.markdown ? (
           // The field as it looks in the page; fixes and rewrites go into the page itself.
           <FormattedText markdown={r.markdown} label="Text in the page" />
