@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type Browser from 'webextension-polyfill'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIBRARY_KEY, type ChatLibrary } from '@shared/chat/library'
 import { DELETE_CHAT_ERROR } from '@shared/desktop/chat-sync'
@@ -30,7 +31,7 @@ const fromDesktop = {
 }
 
 /** The browser the worker sees: each test starts a fresh worker, so a fresh browser too. */
-let browser: typeof import('webextension-polyfill').default
+let browser: Browser.Browser
 
 async function worker() {
   vi.resetModules()
