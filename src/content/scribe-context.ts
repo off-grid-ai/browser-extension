@@ -10,6 +10,8 @@ import type { Issue } from '@shared/writing/issue'
 import type { FieldAdapter } from './scribe-fields'
 import type { CardModel, ScribeView } from './scribe-view'
 import type { FixHistory } from './scribe-undo'
+import type { ImproveChipState } from '@offgrid/operator-ui/scribe'
+import type { Paragraph } from '@shared/writing/paragraph'
 
 export async function askWorker<T>(payload: unknown): Promise<T | null> {
   try {
@@ -59,6 +61,8 @@ export interface ScribeContext {
   /** The grammar model is downloading: rules still run. */
   modelLoading: boolean
   card: OpenCard | null
+  /** The Improve chip on the paragraph under the caret, and its state. */
+  chip: { paragraph: Paragraph; state: ImproveChipState; expanded: boolean } | null
   refresh(): void
   draw(): void
 }

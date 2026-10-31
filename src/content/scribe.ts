@@ -11,14 +11,22 @@
 
 import { readTone } from '@offgrid/writing'
 import { isCanvasEditor, scribeField } from '@shared/writing/fields'
-import { badgeRect } from '@shared/writing/geometry'
 import { isLive, mergeIssues, stillValid, type Issue } from '@shared/writing/issue'
 import type { GrammarResult, ScribeState } from '@shared/writing/contracts'
 import { MAX_WRITING_CHARS } from '@shared/writing/contracts'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
 import { GRAMMAR_PAUSE_MS, grammarDue, LOCAL_PAUSE_MS } from '@shared/writing/schedule'
 import { adapterFor } from './scribe-fields'
-import { askTone, fieldBox, followFocus, followPointer, measure, underlines } from './scribe-dom'
+import {
+  askTone,
+  viewFor,
+  fieldBox,
+  followFocus,
+  followPointer,
+  measure,
+  underlines
+} from './scribe-dom'
+import { CHIP_PAUSE_MS } from './scribe-chip'
 import { createFixHistory } from './scribe-undo'
 import { setScribeKeys } from './scribe-loader'
 import { createScribeView } from './scribe-view'
@@ -45,6 +53,7 @@ export function startScribe(): void {
   let composing = false
   let localTimer = 0
   let grammarTimer = 0
+  let chipTimer = 0
   let frame = 0
   let lastSent = ''
 
@@ -108,6 +117,9 @@ export function startScribe(): void {
     window.clearTimeout(grammarTimer)
     localTimer = window.setTimeout(() => void check(), LOCAL_PAUSE_MS)
     grammarTimer = window.setTimeout(() => void askDesktop(), GRAMMAR_PAUSE_MS)
+    window.clearTimeout(chipTimer)
+    actions?.chip.hide()
+    chipTimer = window.setTimeout(() => actions?.chip.onPause(), CHIP_PAUSE_MS)
   }
 
   /** Underlines, badge and the open card for the field as drawn now. Runs in an animation frame. */
@@ -121,18 +133,12 @@ export function startScribe(): void {
     const box = live ? fieldBox(live.el) : null
     if (!box) {
       c.view.underline([])
-      c.view.render({ badge: null, card: null })
+      c.view.render({ badge: null, card: null, chip: null })
       return
     }
     measure(c, box)
     c.view.underline(underlines(c, box))
-    const at = badgeRect(box)
-    const props = actions?.badgeProps() ?? null
-    const anchor = c.card?.anchor() ?? null
-    c.view.render({
-      badge: at && props ? { at, props } : null,
-      card: c.card && anchor ? { at: anchor, key: c.card.key, body: c.card.body() } : null
-    })
+    c.view.render(viewFor(c, box, actions))
   }
 
   const draw = () => {
@@ -174,6 +180,7 @@ export function startScribe(): void {
       tone: null,
       modelLoading: false,
       card: null,
+      chip: null,
       refresh: () => {
         // Back on after "Not on this site": ask the worker again before checking.
         if (ctx && !ctx.state) {

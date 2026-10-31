@@ -9,12 +9,14 @@ import { createRoot } from 'react-dom/client'
 import { Button } from '@offgrid/operator-ui/operator/button'
 import {
   FieldBadge,
+  ImproveChip,
   IssueCard,
   RewritePicker,
   SCRIBE_CSS,
   ScribePresence,
   ScribeRoot,
   type FieldBadgeProps,
+  type ImproveChipProps,
   type IssueCardProps,
   type RewritePickerProps
 } from '@offgrid/operator-ui/scribe'
@@ -35,7 +37,7 @@ const CSS = `
 .line.correct { background: var(--og-error); }
 .line.advice { background: var(--og-info); }
 @keyframes og-fade { from { opacity: 0; } }
-.badge, .card { position: fixed; pointer-events: auto; }
+.badge, .card, .chip { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
 .cardbox { overflow: hidden; }
 .cardbox > .ogs-card.ogs-surface { box-shadow: none; background: transparent; border-radius: 0;
@@ -62,12 +64,19 @@ export type CardModel =
       readonly props: IssueCardProps
       readonly foot?: readonly FooterButton[]
     }
-  | { readonly kind: 'rewrite'; readonly props: RewritePickerProps }
+  | {
+      readonly kind: 'rewrite'
+      readonly props: RewritePickerProps
+      /** Under its paragraph, as wide as the box. */
+      readonly inline?: boolean
+    }
   /** "Check writing on every site": our extension page, which alone may ask for the grant. */
   | { readonly kind: 'access'; readonly frame: string; readonly onClose: () => void }
 
 export interface ViewModel {
   readonly badge: { readonly at: Rect; readonly props: FieldBadgeProps } | null
+  /** The Improve chip at its paragraph's right edge. */
+  readonly chip: { readonly at: Rect; readonly props: ImproveChipProps } | null
   readonly card: { readonly at: Rect; readonly key: string; readonly body: CardModel } | null
 }
 
@@ -84,7 +93,7 @@ export interface ScribeView {
   follow(url: string): void
 }
 
-const EMPTY: ViewModel = { badge: null, card: null }
+const EMPTY: ViewModel = { badge: null, card: null, chip: null }
 
 const placeLine = (node: HTMLElement, r: Rect) => {
   node.style.left = `${Math.round(r.left)}px`
@@ -141,15 +150,20 @@ export function CardBody({ body }: { readonly body: CardModel }) {
 }
 
 /** The card beside its anchor, below it or above when there is no room, inside the viewport. */
+/** The inline picker is as wide as its box, within reason. */
+const MAX_INLINE_WIDTH = 560
+
 function Card(props: { readonly at: Rect; readonly body: CardModel }) {
   const box = useRef<HTMLDivElement>(null)
+  const inline = props.body.kind === 'rewrite' && props.body.inline === true
+  const width = inline ? Math.min(props.at.width, MAX_INLINE_WIDTH) : CARD_WIDTH
   useLayoutEffect(() => {
     const node = box.current
     if (!node) {
       return
     }
     const place = () => {
-      const size = { width: CARD_WIDTH, height: node.offsetHeight }
+      const size = { width, height: node.offsetHeight }
       const r = cardRect(props.at, size, { width: innerWidth, height: innerHeight })
       node.style.left = `${Math.round(r.left)}px`
       node.style.top = `${Math.round(r.top)}px`
@@ -158,9 +172,9 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
     const grow = new ResizeObserver(place)
     grow.observe(node)
     return () => grow.disconnect()
-  }, [props.at])
+  }, [props.at, width])
   return (
-    <div ref={box} className="card">
+    <div ref={box} className="card" style={{ width }}>
       <CardBody body={props.body} />
     </div>
   )
@@ -168,7 +182,7 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
 
 function Overlay(props: { readonly store: Store }) {
   const model = useSyncExternalStore(props.store.subscribe, props.store.get)
-  const { badge, card } = model
+  const { badge, card, chip } = model
   return (
     <ScribeRoot injectStyles={false}>
       {badge && (
@@ -177,6 +191,11 @@ function Overlay(props: { readonly store: Store }) {
           style={{ right: innerWidth - badge.at.left - badge.at.width, top: badge.at.top }}
         >
           <FieldBadge {...badge.props} />
+        </div>
+      )}
+      {chip && (
+        <div className="chip" style={{ left: chip.at.left, top: chip.at.top }}>
+          <ImproveChip {...chip.props} />
         </div>
       )}
       <ScribePresence>

@@ -21,6 +21,8 @@ export interface FieldAdapter {
   rects(spans: ReadonlyArray<readonly [number, number]>): Rect[][]
   /** The caret's offset in text(), or -1. */
   caret(): number
+  /** The selected span of text(), or null when nothing is selected in the box. */
+  selection(): readonly [number, number] | null
   /** Replace [start, end) with `text`. True when the field now holds the expected text. */
   replace(start: number, end: number, text: string): boolean
 }
@@ -103,6 +105,10 @@ function plainAdapter(el: TextBox, mirrorHost: () => HTMLElement): FieldAdapter 
     kind: 'plain',
     text: () => el.value,
     caret: () => el.selectionStart ?? -1,
+    selection() {
+      const [s, e] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
+      return e > s ? [s, e] : null
+    },
     rects(spans) {
       const style = getComputedStyle(el)
       const box = el.getBoundingClientRect()
@@ -161,6 +167,21 @@ function richAdapter(el: HTMLElement): FieldAdapter {
     el,
     kind: 'rich',
     text: () => read().text,
+    selection() {
+      const sel = el.ownerDocument.getSelection()
+      if (
+        !sel?.rangeCount ||
+        sel.isCollapsed ||
+        !el.contains(sel.anchorNode) ||
+        !el.contains(sel.focusNode)
+      ) {
+        return null
+      }
+      const rich = read()
+      const a = offsetOf(rich, sel.anchorNode as Node, sel.anchorOffset)
+      const f = offsetOf(rich, sel.focusNode as Node, sel.focusOffset)
+      return a < 0 || f < 0 || a === f ? null : [Math.min(a, f), Math.max(a, f)]
+    },
     caret() {
       const sel = el.ownerDocument.getSelection()
       if (!sel?.rangeCount || !el.contains(sel.anchorNode)) {

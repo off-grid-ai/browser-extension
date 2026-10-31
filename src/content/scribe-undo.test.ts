@@ -3,6 +3,7 @@
 // execCommand is faked as a browser's: insertText types and joins the undo stack; undo pops it.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { adapterFor } from './scribe-fields'
+import { paragraphAt } from '@shared/writing/paragraph'
 import { createFixHistory, historyKey } from './scribe-undo'
 
 let stack: Array<{ el: HTMLElement; html: string }> = []
@@ -130,5 +131,26 @@ describe('createFixHistory', () => {
     el.innerHTML = '<p>I will get it.</p>'
     expect(history.onKey(press(el, { key: 'z', metaKey: true }), true)).toBe(false)
     expect(field.text()).toBe('I will get it.\n')
+  })
+})
+
+describe('Improve on a paragraph, then undo', () => {
+  it('replaces only the paragraph under the caret, and Cmd+Z puts it back', () => {
+    const el = editor(
+      '<p>Hi Sam,</p><p>We shipped the fix. It is live now for all of the accounts we have.</p><p>Thanks</p>'
+    )
+    const field = adapterFor(el, 'rich', () => document.body)
+    const history = createFixHistory()
+    const text = field.text()
+    const p = paragraphAt(text, text.indexOf('live'))!
+    expect(p.text).toBe('We shipped the fix. It is live now for all of the accounts we have.')
+
+    const better = 'The fix is live for every account.'
+    expect(field.replace(p.start, p.end, better)).toBe(true)
+    history.record({ field, start: p.start, before: p.text, after: better })
+    expect(field.text()).toBe(`Hi Sam,\n${better}\nThanks\n`)
+
+    expect(history.onKey(press(el, { key: 'z', metaKey: true }), true)).toBe(true)
+    expect(field.text()).toBe(text)
   })
 })

@@ -2,9 +2,12 @@
 // the pointer and focus, and the tone fallback. A shell, excluded from coverage.
 
 import type { ToneResult } from '@shared/writing/contracts'
-import { hits, underlineRect, clipRect, type Rect } from '@shared/writing/geometry'
+import { badgeRect, hits, underlineRect, clipRect, type Rect } from '@shared/writing/geometry'
+import { chipRect } from '@shared/writing/paragraph'
+import type { ImproveChipProps } from '@offgrid/operator-ui/scribe'
 import { askWorker, type ScribeContext } from './scribe-context'
 import type { ScribeActions } from './scribe-actions'
+import type { ViewModel } from './scribe-view'
 
 const HOVER_MS = 250
 /** Below this the instant tone reading is a guess: the desktop's model reads it instead. */
@@ -100,4 +103,36 @@ export function followFocus(on: {
     },
     true
   )
+}
+
+/** Where the Improve chip sits now, for the paragraph it offers; null when out of view. */
+function chipModel(
+  c: ScribeContext,
+  box: Rect,
+  near: { badge: Rect | null; props: ImproveChipProps | null }
+): { at: Rect; props: ImproveChipProps } | null {
+  if (!c.chip || !c.field || !near.props) {
+    return null
+  }
+  const lines = (c.field.rects([[c.chip.paragraph.start, c.chip.paragraph.end]])[0] ?? [])
+    .map((r) => clipRect(r, box))
+    .filter((r): r is Rect => r !== null)
+  const at = chipRect(lines, box, near.badge)
+  return at ? { at, props: near.props } : null
+}
+
+/** What the view draws for the box as it is now: badge, open card and chip. */
+export function viewFor(c: ScribeContext, box: Rect, actions: ScribeActions | null): ViewModel {
+  const at = badgeRect(box)
+  const props = actions?.badgeProps() ?? null
+  const anchor = c.card?.anchor() ?? null
+  // The chip steps aside while its versions are open under the paragraph.
+  const versionsOpen = c.card?.key.startsWith('rewrite:') ?? false
+  return {
+    badge: at && props ? { at, props } : null,
+    card: c.card && anchor ? { at: anchor, key: c.card.key, body: c.card.body() } : null,
+    chip: versionsOpen
+      ? null
+      : chipModel(c, box, { badge: at, props: actions?.chip.chipProps() ?? null })
+  }
 }

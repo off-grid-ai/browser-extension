@@ -1,25 +1,63 @@
-// Scribe's rewrite picker in the page: three versions from the desktop's model, in the ways the
-// card offers, applied to the selection or the whole box. A shell, excluded from coverage.
+// Scribe's rewrite picker in the page: one version at a time from the desktop's model, "Another
+// version" for the next (up to three), each shown against the original. It rewrites a span: the
+// selection, the whole box, or the paragraph the Improve chip offers. In a rich box the span goes
+// as Markdown and comes back as formatted HTML, so lists, bold and links survive; Replace is one
+// undoable edit that Cmd+Z reverts. A shell, excluded from coverage: the Markdown, the formatted
+// write and the request shapes are tested.
 
 import type { RewriteOption } from '@offgrid/operator-ui/scribe'
 import { REWRITE_MODES, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
 import { FAILURE_COPY, REWRITE_LABEL, SCRIBE_COPY } from '@shared/writing/copy'
+import { markdownPlain } from '@shared/writing/markdown'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
+import { readFormatted, writeFormatted } from './scribe-format'
 
 const MODES = REWRITE_MODES.map((id) => ({ id, label: REWRITE_LABEL[id] }))
+const MAX_VERSIONS = 3
+
+/** What to rewrite, and how the picker sits. */
+export interface RewriteTarget {
+  readonly start: number
+  readonly end: number
+  readonly anchor: Anchor
+  /** Under the paragraph, as wide as the box (the Improve chip), not a floating card. */
+  readonly inline?: boolean
+  /** The text around a paragraph, so the version fits what comes before and after. */
+  readonly context?: string
+  /** Told how the first version went: the chip shows working, then idle or no-model. */
+  onResult?(result: RewriteResult | 'working'): void
+}
+
+/** The span as sent: Markdown from a rich box (grown to whole blocks), plain text otherwise. */
+interface Source {
+  readonly start: number
+  readonly end: number
+  /** What goes to the model. */
+  readonly text: string
+  readonly markdown: boolean
+  /** The box's text over the span when it was read: Replace only if it still holds it. */
+  readonly flat: string
+}
+
+function sourceOf(ctx: ScribeContext, start: number, end: number): Source | null {
+  const field = ctx.field
+  if (!field) {
+    return null
+  }
+  const f = field.kind === 'rich' ? readFormatted(field.el, start, end) : null
+  const span = f ?? { start, end }
+  const flat = field.text().slice(span.start, span.end)
+  const text = f ? f.markdown : flat
+  return text.trim() ? { ...span, text, markdown: f !== null, flat } : null
+}
+
+interface Version extends RewriteOption {
+  /** As the model wrote it: Markdown for a rich box. */
+  readonly raw: string
+}
 
 export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
-  const { text, close, show, openDesktop } = kit
-  const rewriteSpan = (): readonly [number, number] => {
-    const el = ctx.field?.el
-    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-      const [s, e] = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
-      if (e > s) {
-        return [s, e]
-      }
-    }
-    return [0, text().length]
-  }
+  const { close, show, openDesktop } = kit
 
   const failureNotice = (res: RewriteResult | null) => {
     if (!res || res.ok) {
@@ -34,54 +72,111 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     }
   }
 
-  const rewrite = (mode: RewriteMode, anchor: Anchor) => {
-    const [start, end] = rewriteSpan()
-    const source = text().slice(start, end)
-    if (!source.trim()) {
+  /** Swap the source for a version, if the box still holds the source. */
+  const apply = (source: Source, version: Version) => {
+    const field = ctx.field
+    const before = field?.text() ?? ''
+    if (field && before.slice(source.start, source.end) === source.flat) {
+      const ok = source.markdown
+        ? writeFormatted(field.el, source, version.raw)
+        : field.replace(source.start, source.end, version.raw)
+      if (ok) {
+        const grew = field.text().length - before.length
+        const after = field.text().slice(source.start, source.end + grew)
+        ctx.history.record({ field, start: source.start, before: source.flat, after })
+      }
+    }
+    close()
+    ctx.refresh()
+  }
+
+  const rewriteSpan = (target: RewriteTarget, mode: RewriteMode) => {
+    const source = sourceOf(ctx, target.start, target.end)
+    if (!source) {
       return
     }
     const key = `rewrite:${Date.now()}`
-    let options: RewriteOption[] = []
-    let result: RewriteResult | null = null
-    const apply = (option: RewriteOption) => {
-      const field = ctx.field
-      if (
-        field &&
-        field.text().slice(start, end) === source &&
-        field.replace(start, end, option.text)
-      ) {
-        ctx.history.record({ field, start, before: source, after: option.text })
+    const versions: Version[] = []
+    let pending = true
+    let failure: RewriteResult | null = null
+    const shown = source.markdown ? markdownPlain(source.text) : source.text
+
+    const land = (result: RewriteResult) => {
+      pending = false
+      if (result.ok && result.options[0]) {
+        const raw = result.options[0]
+        const text = source.markdown ? markdownPlain(raw) : raw
+        versions.push({ id: String(versions.length), text, raw })
+      } else if (!result.ok && result.reason === 'no_model' && target.onResult) {
+        // The chip says it, with Load model: no dead card under the paragraph.
+        close()
+      } else if (!result.ok) {
+        failure = result
       }
-      close()
-      ctx.refresh()
+      ctx.draw()
     }
+
+    const ask = () => {
+      pending = true
+      failure = null
+      ctx.draw()
+      const call = {
+        type: 'scribe.rewrite',
+        text: source.text,
+        mode,
+        ...(target.context ? { context: target.context } : {}),
+        ...(source.markdown ? { markdown: true } : {})
+      }
+      void askWorker<RewriteResult>(call).then((res) => {
+        const result: RewriteResult = res ?? { ok: false, reason: 'failed' }
+        if (versions.length === 0) {
+          target.onResult?.(result)
+        }
+        if (ctx.card?.key === key) {
+          land(result)
+        }
+      })
+    }
+
+    target.onResult?.('working')
     show({
       key,
-      anchor,
+      anchor: target.anchor,
       body: () => ({
         kind: 'rewrite',
+        ...(target.inline ? { inline: true } : {}),
         props: {
-          options,
-          pending: result === null,
+          options: versions,
+          pending,
           modes: MODES,
           mode,
-          onModeChange: (m) => rewrite(m as RewriteMode, anchor),
-          onApply: apply,
+          original: shown,
+          variant: target.inline ? 'inline' : 'floating',
+          onModeChange: (m) => rewriteSpan(target, m as RewriteMode),
+          onApply: (option) => {
+            const version = versions.find((v) => v.id === option.id)
+            if (version) {
+              apply(source, version)
+            }
+          },
           onDismiss: close,
-          onRetry: () => rewrite(mode, anchor),
-          ...failureNotice(result)
+          ...(versions.length < MAX_VERSIONS && !pending ? { onAnother: ask } : {}),
+          ...failureNotice(failure)
         }
       })
     })
-    void askWorker<RewriteResult>({ type: 'scribe.rewrite', text: source, mode }).then((res) => {
-      if (ctx.card?.key !== key) {
-        return
-      }
-      result = res ?? { ok: false, reason: 'failed' }
-      options = result.ok ? result.options.map((t, i) => ({ id: String(i), text: t })) : []
-      ctx.draw()
-    })
+    ask()
   }
 
-  return rewrite
+  /** The selection, or the whole box when nothing is selected. */
+  const rewrite = (mode: RewriteMode, anchor: Anchor) => {
+    const field = ctx.field
+    if (!field) {
+      return
+    }
+    const [start, end] = field.selection() ?? [0, field.text().length]
+    rewriteSpan({ start, end, anchor }, mode)
+  }
+
+  return { rewrite, rewriteSpan }
 }

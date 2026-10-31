@@ -17,6 +17,7 @@ import {
 } from './scribe-context'
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
+import { createChip } from './scribe-chip'
 
 /** The desktop app's own link (desktop core): opens or focuses Off Grid. */
 const OPEN_APP_URL = 'offgrid://open'
@@ -56,7 +57,8 @@ export function createScribeActions(ctx: ScribeContext) {
   }
 
   const kit: ScribeKit = { text, site, badgeAt, close, show, openDesktop }
-  const rewrite = createRewriter(ctx, kit)
+  const { rewrite, rewriteSpan } = createRewriter(ctx, kit)
+  const chip = createChip(ctx, rewriteSpan)
 
   const fix = (issue: Issue, replacement: string) => {
     const field = ctx.field
@@ -202,6 +204,9 @@ export function createScribeActions(ctx: ScribeContext) {
       ctx.refresh()
       return
     }
+    if (chip.onKey(e)) {
+      return
+    }
     const card = ctx.card?.body()
     const action = card?.kind === 'issue' ? scribeKeyAction(e) : null
     if (!action || card?.kind !== 'issue' || !ctx.field?.el.contains(e.target as Node)) {
@@ -251,7 +256,7 @@ export function createScribeActions(ctx: ScribeContext) {
     return ok ? { ok: true } : { ok: false, reason: 'changed' }
   }
 
-  return { badgeProps, onKey, openAtCaret, openIssue, applyFromPanel, close }
+  return { badgeProps, chip, onKey, openAtCaret, openIssue, applyFromPanel, close }
 }
 
 export type ScribeActions = ReturnType<typeof createScribeActions>
