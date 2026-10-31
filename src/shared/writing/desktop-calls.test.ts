@@ -79,26 +79,48 @@ describe('the writing RPC', () => {
     expect(await grammar(link, 'Hi.')).toEqual({ ok: false, reason: 'grammar_downloading' })
   })
 
-  it('asks for three rewrites with the action for each way to rewrite', async () => {
+  it('asks for one version at a time, with the action for each way to rewrite', async () => {
     const { link, calls } = desktopAnswering({ rewrite: { options: ['A', ' ', 'B', 'C', 'D'] } })
-    expect(await rewrite(link, 'hey', 'softer')).toEqual({ ok: true, options: ['A', 'B', 'C'] })
-    await rewrite(link, 'hey', 'shorter')
+    expect(await rewrite(link, { text: 'hey', mode: 'softer' })).toEqual({
+      ok: true,
+      options: ['A', 'B', 'C']
+    })
+    await rewrite(link, { text: 'hey', mode: 'shorter' })
+    await rewrite(link, { text: 'hey', mode: 'simplify' })
+    await rewrite(link, { text: 'hey', mode: 'persuasive' })
     expect(calls.map((c) => c.params?.request)).toEqual([
-      { op: 'rewrite', text: 'hey', options: 3, action: 'tone', tone: 'softer' },
-      { op: 'rewrite', text: 'hey', options: 3, action: 'shorten' }
+      { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: 'softer' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'shorten' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'simplify' },
+      { op: 'rewrite', text: 'hey', options: 1, action: 'persuasive' }
     ])
+  })
+
+  it('sends a paragraph with the text around it, and Markdown from a rich box as Markdown', async () => {
+    const { link, calls } = desktopAnswering({ rewrite: { options: ['- *One*'] } })
+    await rewrite(link, { text: '- *one*', mode: 'improve', context: 'Hi.\n[…]', markdown: true })
+    expect(calls[0]?.params?.request).toEqual({
+      op: 'rewrite',
+      text: '- *one*',
+      options: 1,
+      action: 'improve',
+      context: 'Hi.\n[…]',
+      format: 'markdown'
+    })
   })
 
   it('names a rewrite with no model loaded, and an empty answer as a failure', async () => {
     expect(
-      await rewrite(
-        desktopAnswering({ rewrite: new DesktopRequestError('no-model') }).link,
-        'x',
-        'improve'
-      )
+      await rewrite(desktopAnswering({ rewrite: new DesktopRequestError('no-model') }).link, {
+        text: 'x',
+        mode: 'improve'
+      })
     ).toEqual({ ok: false, reason: 'no_model' })
     expect(
-      await rewrite(desktopAnswering({ rewrite: { options: [] } }).link, 'x', 'improve')
+      await rewrite(desktopAnswering({ rewrite: { options: [] } }).link, {
+        text: 'x',
+        mode: 'improve'
+      })
     ).toEqual({
       ok: false,
       reason: 'failed'
@@ -201,7 +223,10 @@ describe('writingFailure', () => {
   it('reports the desktop as not running when no desktop answers', async () => {
     const away = unavailableLink('Test browser')
     expect(await grammar(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
-    expect(await rewrite(away, 'Hi.', 'improve')).toEqual({ ok: false, reason: 'offline' })
+    expect(await rewrite(away, { text: 'Hi.', mode: 'improve' })).toEqual({
+      ok: false,
+      reason: 'offline'
+    })
     expect(await tone(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
     expect(await review(away, 'Hi.')).toEqual({ ok: false, reason: 'offline' })
   })
@@ -212,7 +237,10 @@ describe('writingFailure', () => {
     })
     const link = bridgeRequests(rpc as never, async () => ({ code: '' }))
     expect(await grammar(link, 'Hi.')).toEqual({ ok: false, reason: 'pro_required' })
-    expect(await rewrite(link, 'Hi.', 'formal')).toEqual({ ok: false, reason: 'pro_required' })
+    expect(await rewrite(link, { text: 'Hi.', mode: 'formal' })).toEqual({
+      ok: false,
+      reason: 'pro_required'
+    })
   })
 })
 

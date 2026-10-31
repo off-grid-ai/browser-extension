@@ -12,7 +12,15 @@ import { ISSUE_CATEGORIES, type Issue, type IssueCategory } from './issue'
 /** The most text one request may carry: a long email, not a whole page. */
 export const MAX_WRITING_CHARS = 20_000
 
-export const REWRITE_MODES = ['improve', 'shorter', 'formal', 'casual', 'softer'] as const
+export const REWRITE_MODES = [
+  'improve',
+  'simplify',
+  'shorter',
+  'persuasive',
+  'formal',
+  'casual',
+  'softer'
+] as const
 export type RewriteMode = (typeof REWRITE_MODES)[number]
 
 export type ScribeRequest =
@@ -24,8 +32,8 @@ export type ScribeRequest =
   | { readonly type: 'scribe.check'; readonly text: string }
   /** The grammar model's issues for finished sentences. */
   | { readonly type: 'scribe.grammar'; readonly text: string }
-  /** Up to three rewrites of the text. */
-  | { readonly type: 'scribe.rewrite'; readonly text: string; readonly mode: RewriteMode }
+  /** One version of the text; "Another version" asks again. */
+  | ({ readonly type: 'scribe.rewrite' } & RewriteCall)
   /** The model's tone reading, when the instant one in the page is unsure. */
   | { readonly type: 'scribe.tone'; readonly text: string }
   /**
@@ -49,6 +57,18 @@ export type ScribeRequest =
   | { readonly type: 'scribe.review'; readonly text: string; readonly isTrusted: boolean }
   /** "Open Off Grid": the panel's desktop screen. `isTrusted` is the click's. */
   | { readonly type: 'scribe.openDesktop'; readonly isTrusted: boolean }
+
+/**
+ * One rewrite. `context` is the text around a paragraph, so the version fits what comes before
+ * and after. `markdown`: the text is light Markdown (./markdown.ts) from a rich box, and the
+ * version must keep its lists, bold, italics and links.
+ */
+export interface RewriteCall {
+  readonly text: string
+  readonly mode: RewriteMode
+  readonly context?: string
+  readonly markdown?: boolean
+}
 
 /** Why the desktop part of Scribe is not there. */
 export type ScribeAway = 'offline' | 'not_paired' | 'pro_required'
@@ -120,6 +140,21 @@ function parseTeach(p: Record<string, unknown>): ScribeRequest | null {
     : null
 }
 
+/** The rewrite fields of a request, or null; shared with the panel's contract. */
+export function parseRewriteCall(p: Record<string, unknown>): RewriteCall | null {
+  if (!isText(p.text) || !oneOf(REWRITE_MODES, p.mode)) {
+    return null
+  }
+  const context =
+    typeof p.context === 'string' && p.context.length <= MAX_WRITING_CHARS ? p.context : undefined
+  return {
+    text: p.text,
+    mode: p.mode,
+    ...(context ? { context } : {}),
+    ...(p.markdown === true ? { markdown: true } : {})
+  }
+}
+
 function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
   if (!isText(p.text)) {
     return null
@@ -127,8 +162,9 @@ function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
   if (p.type === 'scribe.grammar' || p.type === 'scribe.tone' || p.type === 'scribe.check') {
     return { type: p.type, text: p.text }
   }
-  if (p.type === 'scribe.rewrite' && oneOf(REWRITE_MODES, p.mode)) {
-    return { type: 'scribe.rewrite', text: p.text, mode: p.mode }
+  if (p.type === 'scribe.rewrite') {
+    const call = parseRewriteCall(p)
+    return call ? { type: 'scribe.rewrite', ...call } : null
   }
   if (p.type === 'scribe.review' && typeof p.isTrusted === 'boolean') {
     return { type: 'scribe.review', text: p.text, isTrusted: p.isTrusted }

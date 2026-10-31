@@ -37,8 +37,10 @@ export const CATEGORY_LABEL: Record<IssueCategory, string> = {
 }
 
 export const REWRITE_LABEL: Record<RewriteMode, string> = {
-  improve: 'Rewrite',
+  improve: 'Improve',
+  simplify: 'Clearer',
   shorter: 'Shorter',
+  persuasive: 'Persuasive',
   formal: 'More formal',
   casual: 'More casual',
   softer: 'Softer'

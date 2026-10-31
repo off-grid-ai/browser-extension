@@ -6,8 +6,8 @@ import { MESSAGE_SOURCE } from '../messaging/contracts'
 import {
   MAX_WRITING_CHARS,
   parseFeedback,
-  REWRITE_MODES,
-  type RewriteMode,
+  parseRewriteCall,
+  type RewriteCall,
   type ScribeRequest
 } from './contracts'
 import type { FieldTarget } from './review-route'
@@ -26,7 +26,7 @@ export type FieldChange =
 
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
-  | { readonly type: 'writing.rewrite'; readonly text: string; readonly mode: RewriteMode }
+  | ({ readonly type: 'writing.rewrite' } & RewriteCall)
   /** Accepted or Wrong in the review: the same learning as the page's card. */
   | { readonly type: 'writing.feedback'; readonly entry: Feedback }
   | {
@@ -102,8 +102,8 @@ function parseFeedbackRequest(p: Record<string, unknown>): WritingPanelRequest |
 const PANEL_PARSERS: Record<string, (p: Record<string, unknown>) => WritingPanelRequest | null> = {
   'writing.review': (p) => (isText(p.text) ? { type: 'writing.review', text: p.text } : null),
   'writing.rewrite': (p) => {
-    const mode = REWRITE_MODES.find((m) => m === p.mode)
-    return isText(p.text) && mode ? { type: 'writing.rewrite', text: p.text, mode } : null
+    const call = parseRewriteCall(p)
+    return call ? { type: 'writing.rewrite', ...call } : null
   },
   'writing.feedback': parseFeedbackRequest,
   'writing.apply': (p) => {

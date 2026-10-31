@@ -118,7 +118,7 @@ export async function handleScribe(
     case 'scribe.grammar':
       return grammar(desktop, req.text)
     case 'scribe.rewrite':
-      return rewrite(desktop, req.text, req.mode)
+      return rewrite(desktop, req)
     case 'scribe.tone':
       return tone(desktop, req.text)
     case 'scribe.feedback':
@@ -154,7 +154,7 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
     case 'writing.review':
       return review(desktop, req.text)
     case 'writing.rewrite':
-      return rewrite(desktop, req.text, req.mode)
+      return rewrite(desktop, req)
     case 'writing.feedback':
       return feedback(desktop, req.entry)
     case 'writing.apply': {

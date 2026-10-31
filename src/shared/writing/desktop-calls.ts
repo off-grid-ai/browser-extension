@@ -9,6 +9,7 @@ import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
 import type {
   GrammarResult,
+  RewriteCall,
   RewriteMode,
   RewriteResult,
   ToneResult,
@@ -70,20 +71,25 @@ export async function grammar(link: WritingLink, text: string): Promise<GrammarR
 /** Each of the card's ways to rewrite, as the desktop's rewrite action. */
 const REWRITE_REQUEST: Record<RewriteMode, Pick<RewriteApiRequest, 'action' | 'tone'>> = {
   improve: { action: 'improve' },
+  simplify: { action: 'simplify' },
   shorter: { action: 'shorten' },
+  persuasive: { action: 'persuasive' },
   formal: { action: 'tone', tone: 'formal' },
   casual: { action: 'tone', tone: 'casual' },
   softer: { action: 'tone', tone: 'softer' }
 }
 
-export async function rewrite(
-  link: WritingLink,
-  text: string,
-  mode: RewriteMode
-): Promise<RewriteResult> {
+/** One version at a time: quicker to the first word; "Another version" asks again. */
+export async function rewrite(link: WritingLink, call: RewriteCall): Promise<RewriteResult> {
   try {
-    const params: RewriteApiRequest = { text, options: 3, ...REWRITE_REQUEST[mode] }
-    const reply = (await link.writing('rewrite', { ...params })) as { options?: unknown } | null
+    const params = {
+      text: call.text,
+      options: 1,
+      ...REWRITE_REQUEST[call.mode],
+      ...(call.context ? { context: call.context } : {}),
+      ...(call.markdown ? { format: 'markdown' } : {})
+    }
+    const reply = (await link.writing('rewrite', params)) as { options?: unknown } | null
     const options = Array.isArray(reply?.options)
       ? reply.options
           .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
