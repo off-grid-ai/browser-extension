@@ -91,7 +91,6 @@ const MOCKS_OWN_MODULE_ALLOWED = [
   'src/sidepanel/ModelAuthority.test.tsx',
   'src/sidepanel/SettingsAuthority.test.tsx',
   'src/sidepanel/useChat-library.test.tsx',
-  'src/sidepanel/useSubmit.test.tsx',
   'src/sidepanel/vault/VaultTransfer.test.tsx'
 ]
 const noMocksOfOurCode = {
