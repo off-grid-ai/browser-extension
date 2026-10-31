@@ -38,6 +38,7 @@ import {
 import { scribeStateFor } from '@shared/writing/state'
 import { cancelRewrite, readRewrite, startRewrite } from '@shared/writing/stream-calls'
 import { modelToLoad } from '@shared/writing/improve'
+import { mergeReview } from '@shared/writing/review-merge'
 import { desktop } from './desktop'
 import { liveCheck, liveEngine } from './scribe-check'
 import { openPanel } from './panel'
@@ -225,8 +226,11 @@ async function focused(): Promise<FocusedReply | null> {
 /** The panel's review: the desktop's calls, and a fix written back into the page's field. */
 export async function handleWritingPanel(req: WritingPanelRequest): Promise<unknown> {
   switch (req.type) {
-    case 'writing.review':
-      return review(desktop, req.text)
+    case 'writing.review': {
+      // The desktop's review and the extension's own live check, merged (shared/writing/review-merge).
+      const [found, local] = await Promise.all([review(desktop, req.text), liveCheck(req.text)])
+      return mergeReview(found, local, req.text)
+    }
     case 'writing.rewrite':
       return rewrite(desktop, req)
     case 'writing.rewriteStart':
