@@ -195,6 +195,7 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     throw new Error(proOnly && !features.pro ? 'pro_required' : `${feature}_unavailable`)
   }
 
+  const demoRewrites = new Map<string, string>()
   const handlers: Record<RpcMethod, Handler> = {
     ...chatHandlers(deps.data.chat),
     'models.inventory': async (p) => deps.data.media?.('models.inventory', p),
@@ -204,9 +205,23 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     'audio.speak': async (p) => deps.data.media?.('audio.speak', p),
     // Scribe answers from the desktop's /v1/writing/*; this stub desktop has no writing model.
     writing: async (p) => {
-      const op = (p.request as { op?: unknown } | undefined)?.op
+      const request = (p.request ?? {}) as { op?: unknown; text?: unknown; id?: unknown }
+      const op = request.op
       if (op === 'rewrite') {
         throw new Error('no-model')
+      }
+      // A demo rewrite, streamed in one read: the text with "teh" fixed. Demo data only.
+      if (op === 'rewriteStart') {
+        const id = `demo-${demoRewrites.size + 1}`
+        demoRewrites.set(id, String(request.text ?? '').replace(/\bteh\b/g, 'the'))
+        return { id }
+      }
+      if (op === 'rewriteRead') {
+        const text = demoRewrites.get(String(request.id)) ?? ''
+        return { text, length: text.length, done: true }
+      }
+      if (op === 'rewriteCancel') {
+        return { cancelled: true }
       }
       const replies: Record<string, unknown> = {
         tone: { tone: null },
