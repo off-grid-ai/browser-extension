@@ -2,37 +2,18 @@
 // back into the page's field. A shell, excluded from coverage: the fix order and span shifts
 // are shared/writing/issue.ts, tested.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RewriteMode } from '@shared/writing/contracts'
+import { useCallback, useEffect, useState } from 'react'
 import type { Learned } from '@offgrid/writing'
-import { FAILURE_COPY, learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
-import { markdownPlain } from '@shared/writing/markdown'
+import { learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
-import type {
-  ApplyResult,
-  FieldChange,
-  FocusedReply,
-  WritingPanelRequest
-} from '@shared/writing/panel-contracts'
-import { streamRewrite } from '@shared/writing/stream'
+import type { ApplyResult, FieldChange, FocusedReply } from '@shared/writing/panel-contracts'
+import { NO_SIGNALS, soWhatItem } from '@shared/writing/signals'
+import { useRewrites } from './useRewrites'
 import type { FieldTarget, WritingRoute } from '@shared/writing/review-route'
 import { writingCall } from './useWriting'
 
 const NOT_APPLIED = 'The text changed in the page. Check again.'
-
-/** One rewrite: as shown (plain), and as the model wrote it (Markdown for a rich box). */
-export interface Version {
-  readonly id: string
-  readonly text: string
-  readonly raw: string
-}
-
-const versionOf = (raw: string, index: number, md: boolean): Version => ({
-  id: String(index),
-  text: md ? markdownPlain(raw) : raw,
-  raw
-})
 
 export function useWritingReview(route: WritingRoute | null) {
   const [target, setTarget] = useState<FieldTarget | undefined>(route?.target)
@@ -41,11 +22,8 @@ export function useWritingReview(route: WritingRoute | null) {
   const [offSite, setOffSite] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewResult | null>(null)
   const [busy, setBusy] = useState(false)
-  const [mode, setMode] = useState<RewriteMode>('improve')
   // The field as light Markdown (a rich box): shown formatted, rewritten and written back so.
   const [markdown, setMarkdown] = useState<string | null>(route?.markdown ?? null)
-  const [versions, setVersions] = useState<readonly Version[]>([])
-  const [rewriting, setRewriting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [taught, setTaught] = useState<Record<string, string>>({})
 
@@ -171,58 +149,30 @@ export function useWritingReview(route: WritingRoute | null) {
   }
 
   /** One version of the field; `more` asks for another beside the ones shown. */
-  const stream = useRef<{ cancel(): void } | null>(null)
-  useEffect(() => () => stream.current?.cancel(), [])
+  const signals = review?.ok ? review.signals : NO_SIGNALS
 
-  /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
-  const ask = (next: RewriteMode, more: boolean) => {
-    const kept = more ? versions : []
-    const index = kept.length
-    setMode(next)
-    setNote(null)
-    setRewriting(true)
-    setVersions(kept)
-    stream.current?.cancel()
-    const call = {
-      text: markdown ?? text,
-      mode: next,
-      ...(markdown ? { markdown: true } : {}),
-      ...(index ? { previous: kept.map((v) => v.raw) } : {})
-    }
-    const send = (request: Record<string, unknown>) =>
-      writingCall<unknown>(request as unknown as WritingPanelRequest)
-    stream.current = streamRewrite(call, { send, prefix: 'writing' }, (u) => {
-      if (u.failure) {
-        setRewriting(false)
-        setVersions(kept)
-        setNote(FAILURE_COPY[u.failure])
-        return
-      }
-      setRewriting(!u.done)
-      setVersions([...kept, versionOf(u.text, index, markdown !== null)])
-    })
-  }
-
-  /**
-   * A version replaces the page's text in place: formatted for a rich box (lists and italics stay),
-   * plain for a plain one. With no field to write into, it is copied.
-   */
-  const use = async (version: Version) => {
-    if (!target) {
-      await navigator.clipboard.writeText(version.text).catch(() => undefined)
-      setNote('Copied. Paste to replace.')
+  /** "So what?": the paragraph rewritten benefit first, in place of the paragraph. */
+  const useSoWhat = async (id: string) => {
+    const found = signals.soWhat.find((s, i) => soWhatItem(s, i).id === id)
+    if (!found?.rewrite) {
       return
     }
-    const change: FieldChange = markdown
-      ? { kind: 'formatted', expect: text, markdown: version.raw }
-      : { kind: 'all', expect: text, text: version.raw }
-    const next = await write(change, version.text)
+    const { start, end } = found.paragraph
+    const change: FieldChange = {
+      kind: 'span',
+      start,
+      end,
+      expect: text.slice(start, end),
+      text: found.rewrite
+    }
+    const next = await write(change, text.slice(0, start) + found.rewrite + text.slice(end))
     if (next !== null) {
       setText(next)
-      setVersions([])
       void check(next)
     }
   }
+
+  const rw = useRewrites({ text, markdown, target, write, check, setText, setNote, signals })
 
   return {
     target,
@@ -231,10 +181,8 @@ export function useWritingReview(route: WritingRoute | null) {
     review,
     issues,
     busy,
-    mode,
     markdown,
-    versions,
-    rewriting,
+    ...rw,
     note,
     taught,
     check,
@@ -242,8 +190,8 @@ export function useWritingReview(route: WritingRoute | null) {
     fixAll,
     ignore: (issue: Issue) => drop(issue),
     wrong,
-    rewrite: (next: RewriteMode = mode) => ask(next, false),
-    another: () => ask(mode, true),
+    signals,
+    useSoWhat,
     offSite,
     turnOn: async () => {
       if (offSite) {
@@ -251,13 +199,7 @@ export function useWritingReview(route: WritingRoute | null) {
         setOffSite(null)
         void check(text)
       }
-    },
-    dismiss: () => {
-      stream.current?.cancel()
-      setRewriting(false)
-      setVersions([])
-    },
-    use
+    }
   }
 }
 

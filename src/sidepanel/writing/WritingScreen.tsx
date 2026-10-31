@@ -23,6 +23,7 @@ import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
 import { markdownPlain } from '@shared/writing/markdown'
+import { soWhatItem, wallItem } from '@shared/writing/signals'
 
 export function WritingScreen(props: {
   readonly route: WritingRoute | null
@@ -129,6 +130,11 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onWrong={on((issue) => void r.wrong(issue))}
       taught={r.taught}
       onRefresh={() => void r.check(r.text)}
+      {...(r.signals.youWe ? { youWe: r.signals.youWe } : {})}
+      soWhat={r.signals.soWhat.map(soWhatItem)}
+      onUseSoWhat={(item) => void r.useSoWhat(item.id)}
+      wallOfText={r.signals.wallOfText.map((w, i) => wallItem(r.text, w, i))}
+      onStructure={(item) => r.structure(item.id)}
     />
   )
 }

@@ -25,8 +25,17 @@ export type FieldChange =
       readonly text: string
     }
   | { readonly kind: 'all'; readonly expect: string; readonly text: string }
-  /** A rich box's whole text, rewritten as light Markdown: it goes back formatted, never flat. */
-  | { readonly kind: 'formatted'; readonly expect: string; readonly markdown: string }
+  /**
+   * A rich box's text rewritten as light Markdown: it goes back formatted, never flat. The whole
+   * box, or the span given (a passage the review structured).
+   */
+  | {
+      readonly kind: 'formatted'
+      readonly expect: string
+      readonly markdown: string
+      readonly start?: number
+      readonly end?: number
+    }
 
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
@@ -64,15 +73,21 @@ const isText = (v: unknown, min = 1): v is string =>
 
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
 
+function parseFormatted(c: Record<string, unknown>): FieldChange | null {
+  const span =
+    isIndex(c.start) && isIndex(c.end) && c.end > c.start ? { start: c.start, end: c.end } : {}
+  return isText(c.expect, 0) && isText(c.markdown)
+    ? { kind: 'formatted', expect: c.expect, markdown: c.markdown, ...span }
+    : null
+}
+
 export function parseFieldChange(raw: unknown): FieldChange | null {
   if (typeof raw !== 'object' || raw === null) {
     return null
   }
   const c = raw as Record<string, unknown>
   if (c.kind === 'formatted') {
-    return isText(c.expect, 0) && isText(c.markdown)
-      ? { kind: 'formatted', expect: c.expect, markdown: c.markdown }
-      : null
+    return parseFormatted(c)
   }
   if (!isText(c.expect, 0) || !isText(c.text, 0)) {
     return null

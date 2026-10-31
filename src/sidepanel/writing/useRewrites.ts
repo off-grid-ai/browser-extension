@@ -1,0 +1,138 @@
+// The writing review's rewrites: one streamed version at a time with Another version, of the
+// whole field or of one passage (a wall of text), written back in place, formatted in a rich box.
+// A shell, excluded from coverage: the stream is shared/writing/stream.ts, tested.
+
+import { useEffect, useRef, useState } from 'react'
+import type { RewriteMode } from '@shared/writing/contracts'
+import { FAILURE_COPY } from '@shared/writing/copy'
+import { markdownPlain } from '@shared/writing/markdown'
+import type { FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
+import type { FieldTarget } from '@shared/writing/review-route'
+import { wallItem, type Signals, type Span } from '@shared/writing/signals'
+import { streamRewrite } from '@shared/writing/stream'
+import { writingCall } from './useWriting'
+
+/** One rewrite: as shown (plain), and as the model wrote it (Markdown for a rich box). */
+export interface Version {
+  readonly id: string
+  readonly text: string
+  readonly raw: string
+}
+
+const versionOf = (raw: string, index: number, md: boolean): Version => ({
+  id: String(index),
+  text: md ? markdownPlain(raw) : raw,
+  raw
+})
+
+export interface RewriteDeps {
+  readonly text: string
+  readonly markdown: string | null
+  readonly target: FieldTarget | undefined
+  readonly signals: Signals
+  write(change: FieldChange, local: string): Promise<string | null>
+  check(text: string): Promise<void>
+  setText(text: string): void
+  setNote(note: string | null): void
+}
+
+export function useRewrites(deps: RewriteDeps) {
+  const { text, markdown, target, write, check, setText, setNote, signals } = deps
+  const [mode, setMode] = useState<RewriteMode>('improve')
+  const [versions, setVersions] = useState<readonly Version[]>([])
+  const [rewriting, setRewriting] = useState(false)
+  const stream = useRef<{ cancel(): void } | null>(null)
+  useEffect(() => () => stream.current?.cancel(), [])
+
+  /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
+  /** The passage being rewritten, when it is not the whole field (a wall of text). */
+  const [passage, setPassage] = useState<Span | null>(null)
+
+  const ask = (next: RewriteMode, more: boolean, only: Span | null = more ? passage : null) => {
+    const kept = more ? versions : []
+    const index = kept.length
+    setPassage(only)
+    setMode(next)
+    setNote(null)
+    setRewriting(true)
+    setVersions(kept)
+    stream.current?.cancel()
+    const call = {
+      // A passage goes as its text; the whole field as its Markdown, so its shape comes back.
+      text: only ? text.slice(only.start, only.end) : (markdown ?? text),
+      mode: next,
+      ...(markdown ? { markdown: true } : {}),
+      ...(index ? { previous: kept.map((v) => v.raw) } : {})
+    }
+    const send = (request: Record<string, unknown>) =>
+      writingCall<unknown>(request as unknown as WritingPanelRequest)
+    stream.current = streamRewrite(call, { send, prefix: 'writing' }, (u) => {
+      if (u.failure) {
+        setRewriting(false)
+        setVersions(kept)
+        setNote(FAILURE_COPY[u.failure])
+        return
+      }
+      setRewriting(!u.done)
+      setVersions([...kept, versionOf(u.text, index, markdown !== null)])
+    })
+  }
+
+  /** Where a version goes: the passage or the whole field, formatted in a rich box. */
+  const changeFor = (version: Version): FieldChange => {
+    if (passage) {
+      const at = {
+        start: passage.start,
+        end: passage.end,
+        expect: text.slice(passage.start, passage.end)
+      }
+      return markdown
+        ? { kind: 'formatted', ...at, markdown: version.raw }
+        : { kind: 'span', ...at, text: version.raw }
+    }
+    return markdown
+      ? { kind: 'formatted', expect: text, markdown: version.raw }
+      : { kind: 'all', expect: text, text: version.raw }
+  }
+
+  /** A wall of text: the Structure rewrite of that passage only. */
+  const structure = (id: string) => {
+    const found = signals.wallOfText.find((w, i) => wallItem(text, w, i).id === id)
+    if (found) {
+      ask('structure', false, { start: found.start, end: found.end })
+    }
+  }
+
+  /**
+   * A version replaces the page's text in place: formatted for a rich box (lists and italics stay),
+   * plain for a plain one. With no field to write into, it is copied.
+   */
+  const use = async (version: Version) => {
+    if (!target) {
+      await navigator.clipboard.writeText(version.text).catch(() => undefined)
+      setNote('Copied. Paste to replace.')
+      return
+    }
+    const next = await write(changeFor(version), version.text)
+    if (next !== null) {
+      setText(next)
+      setVersions([])
+      void check(next)
+    }
+  }
+
+  return {
+    mode,
+    versions,
+    rewriting,
+    structure,
+    rewrite: (next: RewriteMode = mode) => ask(next, false),
+    another: () => ask(mode, true),
+    use,
+    dismiss: () => {
+      stream.current?.cancel()
+      setRewriting(false)
+      setVersions([])
+    }
+  }
+}

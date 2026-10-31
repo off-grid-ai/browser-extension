@@ -18,7 +18,7 @@ import {
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
-import { writeFormattedAll } from './scribe-format'
+import { writeFormatted, writeFormattedAll } from './scribe-format'
 import type { FieldAdapter } from './scribe-fields'
 import { toMarkdown } from '@shared/writing/markdown'
 
@@ -27,6 +27,17 @@ const OPEN_APP_URL = 'offgrid://open'
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
+/** Where a change applies in the box's text: its span, or all of it. */
+function spanOfChange(change: FieldChange, length: number): readonly [number, number] {
+  if (change.kind === 'span') {
+    return [change.start, change.end]
+  }
+  if (change.kind === 'formatted' && change.start !== undefined && change.end !== undefined) {
+    return [change.start, change.end]
+  }
+  return [0, length]
+}
+
 /** A rich box's rewrite goes back formatted; a span or a plain box goes back as text. */
 function writeChange(
   field: FieldAdapter,
@@ -34,7 +45,12 @@ function writeChange(
   [start, end]: readonly [number, number]
 ): boolean {
   if (change.kind === 'formatted') {
-    return field.kind === 'rich' && writeFormattedAll(field.el, change.markdown)
+    if (field.kind !== 'rich') {
+      return false
+    }
+    return change.start === undefined
+      ? writeFormattedAll(field.el, change.markdown)
+      : writeFormatted(field.el, { start, end }, change.markdown)
   }
   return field.replace(start, end, change.text)
 }
@@ -269,7 +285,7 @@ export function createScribeActions(ctx: ScribeContext) {
       return { ok: false, reason: 'gone' }
     }
     const now = field.text()
-    const [start, end] = change.kind === 'span' ? [change.start, change.end] : [0, now.length]
+    const [start, end] = spanOfChange(change, now.length)
     if (now.slice(start, end) !== change.expect) {
       return { ok: false, reason: 'changed' }
     }

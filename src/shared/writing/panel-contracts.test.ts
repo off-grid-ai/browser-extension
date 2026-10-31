@@ -105,3 +105,24 @@ describe("the panel's streamed rewrite", () => {
     expect(parse({ type: 'writing.rewriteRead', id: 7 })).toBeNull()
   })
 })
+
+describe('a formatted passage', () => {
+  it('carries its span, so only that passage goes back formatted', () => {
+    expect(
+      parseFieldChange({ kind: 'formatted', expect: 'a', markdown: '- a', start: 4, end: 9 })
+    ).toEqual({
+      kind: 'formatted',
+      expect: 'a',
+      markdown: '- a',
+      start: 4,
+      end: 9
+    })
+    expect(
+      parseFieldChange({ kind: 'formatted', expect: 'a', markdown: '- a', start: 9, end: 4 })
+    ).toEqual({
+      kind: 'formatted',
+      expect: 'a',
+      markdown: '- a'
+    })
+  })
+})

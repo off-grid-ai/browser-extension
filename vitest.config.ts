@@ -126,6 +126,7 @@ export default defineConfig({
         'src/scribe-access/**',
         'src/sidepanel/writing/useWriting.ts',
         'src/sidepanel/writing/useWritingReview.ts',
+        'src/sidepanel/writing/useRewrites.ts',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'
