@@ -45,7 +45,7 @@ export async function startRewrite(
   return { ok: true, whole: await rewrite(link, call, surface) }
 }
 
-/** What a read of a streamed version gives: new text since `from` (all of it when done). */
+/** What a read of a streamed version gives: new text since `from`, the last read too. */
 export interface RewriteChunk {
   readonly text: string
   /** Pass as the next read's `from`. */

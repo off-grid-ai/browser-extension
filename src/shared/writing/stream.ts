@@ -34,11 +34,11 @@ export function restartedSince(last: number | undefined, chunk: RewriteChunk): b
   )
 }
 
-/** Apply one read to the text shown so far. */
+/**
+ * Apply one read to the text shown so far. Every read, the last one too, is the text since
+ * `from` (shared's RewriteReadResponse), so it appends; only a reset starts over.
+ */
 export function nextText(shown: string, chunk: RewriteChunk): string {
-  if (chunk.done && !chunk.failure) {
-    return chunk.text
-  }
   return (chunk.reset ? '' : shown) + chunk.text
 }
 

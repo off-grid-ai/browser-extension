@@ -21,7 +21,7 @@ describe('streamRewrite', () => {
       'scribe.rewriteRead': [
         { text: 'The fix', length: 7, done: false, reset: false },
         { text: ' is live', length: 15, done: false, reset: false },
-        { text: 'The fix is live.', length: 16, done: true, reset: false }
+        { text: '.', length: 16, done: true, reset: false }
       ]
     })
     const updates: StreamUpdate[] = []
@@ -44,7 +44,14 @@ describe('streamRewrite', () => {
   it('clears what was shown on a reset', () => {
     expect(nextText('old text', { text: 'New', length: 3, done: false, reset: true })).toBe('New')
     expect(nextText('A', { text: 'B', length: 2, done: false, reset: false })).toBe('AB')
-    expect(nextText('A', { text: 'Final', length: 5, done: true, reset: false })).toBe('Final')
+  })
+
+  it('appends the last read: it is the tail since from, not the whole version', () => {
+    // The real desktop's last read of "...review it Friday." was "." alone, and the version
+    // showed only ".".
+    expect(
+      nextText('We review it Friday', { text: '.', length: 20, done: true, reset: false })
+    ).toBe('We review it Friday.')
   })
 
   it('takes a whole version from a desktop without streaming', async () => {
@@ -123,7 +130,7 @@ describe('a restart to keep the shape', () => {
         { text: 'Flat para', length: 9, done: false, reset: false, restarts: 0 },
         { text: ' more', length: 14, done: false, reset: false, restarts: 1 },
         { text: '- One', length: 5, done: false, reset: false, restarts: 1 },
-        { text: '- One\n- Two', length: 11, done: true, reset: false, restarts: 1 }
+        { text: '\n- Two', length: 11, done: true, reset: false, restarts: 1 }
       ]
     })
     const updates: StreamUpdate[] = []
@@ -146,7 +153,7 @@ describe('warming up', () => {
       'scribe.rewriteRead': [
         { text: '', length: 0, done: false, reset: false, warming: true },
         { text: 'Hi', length: 2, done: false, reset: false },
-        { text: 'Hi there.', length: 9, done: true, reset: false }
+        { text: ' there.', length: 9, done: true, reset: false }
       ]
     })
     const updates: StreamUpdate[] = []
