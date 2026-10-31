@@ -67,7 +67,7 @@ test('pairs with the real desktop through its own confirm dialog', async () => {
   await expect(chat).toBeVisible({ timeout: 150_000 })
 })
 
-test('the page: underlines, the issue card above the word, and Improve', async () => {
+test('the page: underlines, the card growing from the word, accept, and Improve', async () => {
   test.setTimeout(180_000)
   const page = await context.newPage()
   await page.setViewportSize({ width: 900, height: 640 })
@@ -78,11 +78,21 @@ test('the page: underlines, the issue card above the word, and Improve', async (
   await page.waitForTimeout(3000)
   await page.screenshot({ path: `${SHOTS}/scribe-page-underlines-light.png` })
 
+  // The card grows out of the word (a 400 ms arrival): one frame mid-way, then settled.
   const word = await wordBox(page, 'recieve')
   await page.mouse.click(word.left + 4, word.top + word.height / 2)
+  await page.waitForTimeout(120)
+  await page.screenshot({ path: `${SHOTS}/scribe-page-card-grow-light.png` })
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${SHOTS}/scribe-page-card-above-light.png` })
-  await page.keyboard.press('Escape')
+
+  // Tab accepts the first suggestion: the card morphs (320 ms) before the fix lands.
+  await page.keyboard.press('Tab')
+  await page.waitForTimeout(120)
+  await page.screenshot({ path: `${SHOTS}/scribe-page-accept-morph-light.png` })
+  await page.waitForTimeout(1200)
+  await expect(page.locator('#body')).toContainText('I will receive the files')
+  await page.screenshot({ path: `${SHOTS}/scribe-page-accepted-light.png` })
 
   // Improve: typing, then a pause, shows the chip; Alt+Enter and the real chat model streams.
   const line = await wordBox(page, 'fix.')
@@ -110,6 +120,11 @@ test('the Writing screen: the review and a rewrite', async () => {
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-review-light.png` })
 
   await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+  // While the version streams, the picker's foot says Writing, shimmering.
+  await expect(panel.getByRole('status').filter({ hasText: 'Writing' })).toBeVisible({
+    timeout: 60_000
+  })
+  await panel.screenshot({ path: `${SHOTS}/scribe-panel-writing-light.png` })
   // Pasted text has no field to write back to, so the version offers Copy.
   await expect(panel.getByRole('group', { name: 'Version 1 of 1' })).toBeVisible({
     timeout: 60_000
