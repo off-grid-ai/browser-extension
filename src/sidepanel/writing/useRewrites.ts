@@ -19,11 +19,8 @@ export interface Version {
   readonly raw: string
 }
 
-const versionOf = (raw: string, index: number, md: boolean): Version => ({
-  id: String(index),
-  text: md ? markdownPlain(raw) : raw,
-  raw
-})
+/** A version as the picker shows it: Markdown stays Markdown, which the picker renders formatted. */
+const versionOf = (raw: string, index: number): Version => ({ id: String(index), text: raw, raw })
 
 export interface RewriteDeps {
   readonly text: string
@@ -74,7 +71,7 @@ export function useRewrites(deps: RewriteDeps) {
         return
       }
       setRewriting(!u.done)
-      setVersions([...kept, versionOf(u.text, index, markdown !== null)])
+      setVersions([...kept, versionOf(u.text, index)])
     })
   }
 
@@ -109,7 +106,9 @@ export function useRewrites(deps: RewriteDeps) {
    */
   const use = async (version: Version) => {
     if (!target) {
-      await navigator.clipboard.writeText(version.text).catch(() => undefined)
+      // Copied as plain text: Markdown symbols would show wherever it is pasted.
+      const plain = markdown ? markdownPlain(version.raw) : version.raw
+      await navigator.clipboard.writeText(plain).catch(() => undefined)
       setNote('Copied. Paste to replace.')
       return
     }

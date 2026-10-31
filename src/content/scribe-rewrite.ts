@@ -9,7 +9,7 @@ import type { RewriteOption } from '@offgrid/operator-ui/scribe'
 import { MAX_VERSIONS, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
 import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
-import { markdownPlain } from '@shared/writing/markdown'
+import { markdownBlocks } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
 import { readFormatted, writeFormatted } from './scribe-format'
 
@@ -98,7 +98,6 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     let pending = true
     let failure: RewriteResult | null = null
     let stream: { cancel(): void } | null = null
-    const shown = source.markdown ? markdownPlain(source.text) : source.text
     const open = () => ctx.card?.key === key
 
     /** The version being written grows in place; the first piece shows as soon as it lands. */
@@ -116,8 +115,8 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
         }
         failure = { ok: false, reason: u.failure }
       } else {
-        const text = source.markdown ? markdownPlain(u.text) : u.text
-        versions[index] = { id: String(index), text, raw: u.text }
+        // A rich box's version stays Markdown: the picker renders it formatted, as Replace writes it.
+        versions[index] = { id: String(index), text: u.text, raw: u.text }
         pending = !u.done
         // The model is still starting: the chip says Warming up until the first words land.
         if (index === 0 && !u.done) {
@@ -163,7 +162,8 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           pending,
           modes: PICKER_MODES,
           mode,
-          original: shown,
+          original: source.text,
+          ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),
           variant: target.inline ? 'inline' : 'floating',
           onModeChange: (m) => rewriteSpan(target, m as RewriteMode),
           onApply: (option) => {

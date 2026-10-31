@@ -23,7 +23,7 @@ import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../field'
 import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
-import { markdownPlain } from '@shared/writing/markdown'
+import { markdownBlocks } from '@offgrid/writing'
 import { soWhatItem, wallItem } from '@shared/writing/signals'
 
 export function WritingScreen(props: {
@@ -92,7 +92,8 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
       pending={r.rewriting}
       modes={PICKER_MODES}
       mode={r.mode}
-      original={r.markdown ? markdownPlain(r.markdown) : r.text}
+      original={r.markdown ?? r.text}
+      {...(r.markdown ? { format: 'markdown' as const, markdownBlocks } : {})}
       onModeChange={(m) => void r.rewrite(m as RewriteMode)}
       onApply={(o) => {
         const version = r.versions.find((v) => v.id === o.id)
