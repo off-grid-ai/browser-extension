@@ -243,13 +243,18 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
               ]
         const we = (text.match(/\b(?:we|our|us|I)\b/gi) ?? []).length
         const you = (text.match(/\b(?:you|your)\b/gi) ?? []).length
+        // As shared does: no meter under 40 words or when the text never says "you".
+        const words = text.split(/\s+/).filter(Boolean).length
+        const meter = words >= 40 && you > 0
         return {
           issues,
           language: 'en',
           score: issues.length ? 86 : 100,
           grammarModel: { state: 'absent' },
           signals: {
-            youWe: { you, we, ratio: we ? you / we : null, target: 2, meetsTarget: you >= 2 * we },
+            youWe: meter
+              ? { you, we, ratio: we ? you / we : null, target: 2, meetsTarget: you >= 2 * we }
+              : null,
             wallOfText: []
           }
         }
