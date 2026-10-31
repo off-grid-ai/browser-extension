@@ -94,3 +94,27 @@ describe('listItemsHtml and markdownPlain', () => {
     )
   })
 })
+
+describe('parseBlocks', () => {
+  it('reads lines, blank lines and runs of list items as blocks', async () => {
+    const { parseBlocks } = await import('./markdown')
+    expect(parseBlocks('Hi\n\n- *a*\n- b\n1. c').map((b) => b.kind)).toEqual([
+      'line',
+      'blank',
+      'list',
+      'list'
+    ])
+    const list = parseBlocks('- *a* [l](https://x.com)')[0]
+    expect(list).toEqual({
+      kind: 'list',
+      ordered: false,
+      items: [
+        [
+          { kind: 'em', children: [{ kind: 'text', text: 'a' }] },
+          { kind: 'text', text: ' ' },
+          { kind: 'link', href: 'https://x.com', children: [{ kind: 'text', text: 'l' }] }
+        ]
+      ]
+    })
+  })
+})

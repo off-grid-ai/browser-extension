@@ -84,66 +84,113 @@ const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(([^)\s]+)\)/g
+const ESCAPED = /\\([\\*_[\]`])/g
+const HELD = /(\d+)/g
+
+/** One piece of a line: text, or bold, italic and link around more pieces. */
+export type InlineNode =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'strong' | 'em'; readonly children: readonly InlineNode[] }
+  | { readonly kind: 'link'; readonly href: string; readonly children: readonly InlineNode[] }
+
+const restore = (text: string) =>
+  text.replace(HELD, (_, code: string) => String.fromCharCode(Number(code)))
+
+function parseHeld(raw: string): InlineNode[] {
+  const out: InlineNode[] = []
+  let at = 0
+  const text = (t: string) => {
+    if (t) {
+      out.push({ kind: 'text', text: restore(t) })
+    }
+  }
+  for (const m of raw.matchAll(INLINE)) {
+    text(raw.slice(at, m.index))
+    const [whole, bold, em, em2, label, href] = m
+    if (bold !== undefined) {
+      out.push({ kind: 'strong', children: parseHeld(bold) })
+    } else if (em !== undefined || em2 !== undefined) {
+      out.push({ kind: 'em', children: parseHeld(em ?? em2 ?? '') })
+    } else if (label !== undefined && href && SAFE_LINK.test(href)) {
+      out.push({ kind: 'link', href, children: parseHeld(label) })
+    } else {
+      text(whole)
+    }
+    at = m.index + whole.length
+  }
+  text(raw.slice(at))
+  return out
+}
+
+/** One line's inline Markdown as pieces. Escaped characters stay text; unsafe links stay text. */
+export function parseInline(md: string): InlineNode[] {
+  return parseHeld(md.replace(ESCAPED, (_, c: string) => `${c.charCodeAt(0)}`))
+}
+
+function renderInline(nodes: readonly InlineNode[]): string {
+  return nodes
+    .map((n) => {
+      if (n.kind === 'text') {
+        return escapeHtml(n.text)
+      }
+      if (n.kind === 'link') {
+        return `<a href="${escapeHtml(n.href)}">${renderInline(n.children)}</a>`
+      }
+      return `<${n.kind}>${renderInline(n.children)}</${n.kind}>`
+    })
+    .join('')
+}
 
 /** One line's inline Markdown as escaped HTML. */
-export function inlineHtml(md: string): string {
-  let out = ''
-  let at = 0
-  const raw = md.replace(/\\([\\*_[\]`])/g, (_, c: string) => `\uE000${c.charCodeAt(0)}\uE000`)
-  for (const m of raw.matchAll(INLINE)) {
-    out += escapeHtml(raw.slice(at, m.index))
-    const [, bold, em, em2, label, href] = m
-    if (bold !== undefined) {
-      out += `<strong>${inlineHtml(bold)}</strong>`
-    } else if (em !== undefined || em2 !== undefined) {
-      out += `<em>${inlineHtml(em ?? em2 ?? '')}</em>`
-    } else if (label !== undefined && href && SAFE_LINK.test(href)) {
-      out += `<a href="${escapeHtml(href)}">${inlineHtml(label)}</a>`
-    } else {
-      out += escapeHtml(m[0])
-    }
-    at = m.index + m[0].length
-  }
-  out += escapeHtml(raw.slice(at))
-  return out.replace(/\uE000(\d+)\uE000/g, (_, code: string) =>
-    escapeHtml(String.fromCharCode(Number(code)))
-  )
-}
+export const inlineHtml = (md: string): string => renderInline(parseInline(md))
 
 const LIST_ITEM = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/
 
-interface ListRun {
-  readonly ordered: boolean
-  readonly items: string[]
+/** A line, an empty line, or a run of list items of one kind. */
+export type Block =
+  | { readonly kind: 'line'; readonly inline: readonly InlineNode[] }
+  | { readonly kind: 'blank' }
+  | {
+      readonly kind: 'list'
+      readonly ordered: boolean
+      readonly items: readonly (readonly InlineNode[])[]
+    }
+
+/** Light Markdown as blocks, for the page's HTML and the panel's rendering alike. */
+export function parseBlocks(md: string): Block[] {
+  const out: Block[] = []
+  for (const line of md.split('\n')) {
+    const item = LIST_ITEM.exec(line)
+    const last = out.at(-1)
+    if (item) {
+      const ordered = item[2] !== undefined
+      const pieces = parseInline(item[3] ?? '')
+      if (last?.kind === 'list' && last.ordered === ordered) {
+        out[out.length - 1] = { ...last, items: [...last.items, pieces] }
+      } else {
+        out.push({ kind: 'list', ordered, items: [pieces] })
+      }
+    } else {
+      out.push(line.trim() ? { kind: 'line', inline: parseInline(line.trim()) } : { kind: 'blank' })
+    }
+  }
+  return out
 }
 
 /** Light Markdown as safe HTML: one div per line, lists as ul and ol. */
 export function markdownHtml(md: string): string {
-  const out: string[] = []
-  let list: ListRun | null = null
-  const close = () => {
-    if (list) {
-      const tag = list.ordered ? 'ol' : 'ul'
-      out.push(`<${tag}>${list.items.map((i) => `<li>${inlineHtml(i)}</li>`).join('')}</${tag}>`)
-      list = null
-    }
-  }
-  for (const line of md.split('\n')) {
-    const item = LIST_ITEM.exec(line)
-    if (item) {
-      const ordered = item[2] !== undefined
-      if (!list || list.ordered !== ordered) {
-        close()
-        list = { ordered, items: [] }
+  return parseBlocks(md)
+    .map((b) => {
+      if (b.kind === 'blank') {
+        return '<div><br></div>'
       }
-      list.items.push(item[3] ?? '')
-      continue
-    }
-    close()
-    out.push(line.trim() ? `<div>${inlineHtml(line.trim())}</div>` : '<div><br></div>')
-  }
-  close()
-  return out.join('')
+      if (b.kind === 'line') {
+        return `<div>${renderInline(b.inline)}</div>`
+      }
+      const tag = b.ordered ? 'ol' : 'ul'
+      return `<${tag}>${b.items.map((i) => `<li>${renderInline(i)}</li>`).join('')}</${tag}>`
+    })
+    .join('')
 }
 
 /** Only the list items of a run, for inserting into a list the selection already sits in. */
