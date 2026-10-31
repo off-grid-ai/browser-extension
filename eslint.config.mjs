@@ -84,7 +84,6 @@ const intentionalUnusedParameters = {
 // A relative path, '@/…' or '@shared/…'. esquery regexes cannot hold '/', so \W stands for it.
 const OWN_MODULE = String.raw`^(\.|@\W|@shared\W)`
 const MOCKS_OWN_MODULE_ALLOWED = [
-  'integration-tests/browser-chat-gate.test.ts',
   'src/background/agent.test.ts',
   'src/background/browser-tasks.test.ts',
   'src/sidepanel/ModelAuthority.test.tsx',

@@ -1,68 +1,58 @@
-import { afterEach, expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type Browser from 'webextension-polyfill'
 import { FREE, desktopFeatures } from '../e2e/fixtures/desktop-bridge'
-import { parseFeatures } from '../src/shared/desktop/wire'
-import { runDesktopChat } from '../src/background/agent'
+import { memoryIndexedDB, startDesktop } from './fixtures/browser/worker-desktop'
 
-const boundary = vi.hoisted(() => {
-  vi.stubGlobal('navigator', {})
-  return { state: vi.fn(), rpc: vi.fn(), storage: new Map<string, unknown>() }
-})
-vi.mock('webextension-polyfill', () => ({
-  default: {
-    storage: {
-      session: {
-        get: async (key: string) => ({ [key]: boundary.storage.get(key) }),
-        set: async (values: Record<string, unknown>) => {
-          Object.entries(values).forEach(([key, value]) => boundary.storage.set(key, value))
-        }
-      }
-    }
-  }
+// Outside the extension only: the browser, IndexedDB and a Free desktop, which is the real
+// bridge service on a local HTTP server. The worker's chat entry, desktop link and run
+// bookkeeping run for real, paired the way a person pairs.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('./fixtures/browser/panel-browser')).panelBrowser.browser
 }))
-vi.mock('../src/background/desktop', async () => {
-  const { chatLink } = await import('../src/shared/desktop/chat-link')
-  return { desktop: { ...chatLink(boundary.rpc), state: boundary.state } }
-})
-vi.mock('../src/background/browser-tasks', async () => {
-  const { createTabOffer } = await import('../src/shared/bridge/start-tab')
-  return {
-    tabOffer: createTabOffer(Date.now),
-    holdLinkFor: async (work: () => Promise<void>) => work()
-  }
-})
-vi.mock('../src/background/task-tab', async () => {
-  const { createFrameLog } = await import('../src/shared/agent/frame-log')
-  return { frameLog: createFrameLog(), showTaskTab: vi.fn(), releaseTaskTabs: vi.fn() }
-})
-afterEach(() => vi.unstubAllGlobals())
 
-it('blocks a Free Desktop stub state before any chat bridge or network call', async () => {
-  const fetch = vi.fn()
-  vi.stubGlobal('fetch', fetch)
-  boundary.state.mockResolvedValue({
-    mode: 'sync',
-    definitive: true,
-    paired: true,
-    deviceName: 'Browser',
-    desktopName: 'Desktop',
-    features: parseFeatures(desktopFeatures(FREE, 'default_browser'))
+const chats: unknown[] = []
+let desk: Awaited<ReturnType<typeof startDesktop>>
+beforeEach(async () => {
+  vi.stubGlobal('indexedDB', memoryIndexedDB())
+  desk = await startDesktop({
+    features: () => desktopFeatures(FREE, 'default_browser'),
+    chat: async (request) => {
+      chats.push(request)
+      return {}
+    }
   })
-  const send = vi.fn()
+})
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await desk.close()
+})
+
+it('blocks a Free Desktop before any chat request or saved run', async () => {
+  vi.resetModules()
+  const browser = (await import('webextension-polyfill')).default as Browser.Browser
+  await desk.useAddress(browser.storage.local)
+  const { desktop } = await import('../src/background/desktop')
+  await desktop.pair()
+  await expect.poll(async () => (await desktop.state()).paired).toBe(true)
+  const { runDesktopChat } = await import('../src/background/agent')
+
+  const sent: unknown[][] = []
   await runDesktopChat(
     { type: 'start', runId: 'run00001', conversationId: 'chat0001', prompt: 'Demo', model: 'demo' },
     new AbortController(),
-    send
+    (...frame) => void sent.push(frame)
   )
-  expect(boundary.state).toHaveBeenCalledOnce()
-  expect(boundary.rpc).not.toHaveBeenCalled()
-  expect(fetch).not.toHaveBeenCalled()
-  expect(boundary.storage.size).toBe(0)
-  expect(send).toHaveBeenCalledExactlyOnceWith(
-    {
-      type: 'error',
-      kind: 'desktop',
-      message: 'Update Off Grid AI Desktop to chat from the browser.'
-    },
-    'run00001'
-  )
+  expect(sent).toEqual([
+    [
+      {
+        type: 'error',
+        kind: 'desktop',
+        message: 'Update Off Grid AI Desktop to chat from the browser.'
+      },
+      'run00001'
+    ]
+  ])
+  expect(chats).toEqual([])
+  expect(await browser.storage.session.get(null)).toEqual({})
 })
