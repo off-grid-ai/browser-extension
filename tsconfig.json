@@ -27,8 +27,7 @@
     "paths": {
       "@/*": ["src/*"],
       "@shared/*": ["src/shared/*"],
-      "@offgrid/writing": ["../shared/packages/writing/dist/index.d.ts"],
-      "@offgrid/operator-ui/scribe": ["../ui-library/dist/hosts/scribe/index.d.ts"]
+      "@offgrid/writing": ["../shared/packages/writing/dist/index.d.ts"]
     }
   },
   "include": ["src", "e2e"],
