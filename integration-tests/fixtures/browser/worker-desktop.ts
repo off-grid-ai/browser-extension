@@ -79,6 +79,10 @@ export async function startDesktop(data: DesktopData) {
     async useAddress(storage: { set(items: Record<string, unknown>): Promise<void> }) {
       await storage.set({ [PREFS_KEY]: { desktopAddress: `http://127.0.0.1:${port}/v1` } })
     },
+    /** The desktop forgets every paired browser, as Unpair in its settings does. */
+    forget: () => {
+      saved = []
+    },
     /** How many HTTP requests reached the desktop. */
     requests: () => requests,
     close: () => new Promise<void>((resolve) => server.close(() => resolve()))
