@@ -83,9 +83,7 @@ const intentionalUnusedParameters = {
 // The allow-list is the debt that predates this rule; it only shrinks.
 // A relative path, '@/…' or '@shared/…'. esquery regexes cannot hold '/', so \W stands for it.
 const OWN_MODULE = String.raw`^(\.|@\W|@shared\W)`
-const MOCKS_OWN_MODULE_ALLOWED = [
-  'src/sidepanel/vault/VaultTransfer.test.tsx'
-]
+const MOCKS_OWN_MODULE_ALLOWED = []
 const noMocksOfOurCode = {
   name: 'no mocks of our own modules',
   files: ['**/*.test.{ts,tsx}', 'integration-tests/**/*.{ts,tsx}'],
