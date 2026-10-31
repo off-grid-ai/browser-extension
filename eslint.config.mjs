@@ -89,7 +89,6 @@ const MOCKS_OWN_MODULE_ALLOWED = [
   'src/background/browser-tasks.test.ts',
   'src/background/chats.test.ts',
   'src/sidepanel/ComposerAuthority.test.tsx',
-  'src/sidepanel/DesktopOffline.test.tsx',
   'src/sidepanel/ModelAuthority.test.tsx',
   'src/sidepanel/SettingsAuthority.test.tsx',
   'src/sidepanel/useChat-library.test.tsx',

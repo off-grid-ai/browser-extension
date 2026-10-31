@@ -4,8 +4,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopOffline } from './DesktopOffline'
 
-// Close is a browser shell; the page under test is plain React.
-vi.mock('./closePanel', () => ({ closePanel: vi.fn() }))
+// The browser is the boundary: the real closePanel runs, and Chrome's side panel closes through
+// window.close, which the test watches.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
+    .browser
+}))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
@@ -19,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.restoreAllMocks()
 })
 
 function OfflineExample() {
@@ -61,5 +66,12 @@ describe('Desktop offline page', () => {
     )!
     await act(async () => button.click())
     expect(host.querySelector('output')?.textContent).toBe('Settings opened')
+  })
+
+  it('closes the side panel from Close', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    await render()
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click())
+    expect(close).toHaveBeenCalledOnce()
   })
 })
