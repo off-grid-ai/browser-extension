@@ -73,3 +73,12 @@ export function cardRect(
   const left = Math.min(Math.max(GAP, anchor.left), Math.max(GAP, view.width - size.width - GAP))
   return { left, top, width: size.width, height: size.height }
 }
+
+/**
+ * Where a fixed element goes so its right edge sits on `at`'s right edge, however wide it draws:
+ * the badge, and the Improve chip, which is an icon until it says more and then grows leftward
+ * instead of over the text.
+ */
+export function anchorRight(at: Rect, viewportWidth: number): { right: number; top: number } {
+  return { right: viewportWidth - at.left - at.width, top: at.top }
+}

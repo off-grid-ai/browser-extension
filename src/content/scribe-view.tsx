@@ -19,7 +19,7 @@ import {
   type IssueCardProps,
   type RewritePickerProps
 } from '@offgrid/operator-ui/scribe'
-import { cardRect, type Rect } from '@shared/writing/geometry'
+import { anchorRight, cardRect, type Rect } from '@shared/writing/geometry'
 import { toScribeCategory, type IssueCategory } from '@shared/writing/issue'
 import { parseFrameMessage } from '@shared/inline/frame-message'
 import { guardPresses } from './press-guard'
@@ -58,7 +58,7 @@ export type CardModel =
 
 export interface ViewModel {
   readonly badge: { readonly at: Rect; readonly props: FieldBadgeProps } | null
-  /** The Improve chip at its paragraph's right edge. */
+  /** The Improve chip at its paragraph's right edge, anchored by its right side. */
   readonly chip: { readonly at: Rect; readonly props: ImproveChipProps } | null
   readonly card: { readonly at: Rect; readonly key: string; readonly body: CardModel } | null
 }
@@ -156,15 +156,12 @@ function Overlay(props: { readonly store: Store }) {
   return (
     <ScribeRoot injectStyles={false}>
       {badge && (
-        <div
-          className="badge"
-          style={{ right: innerWidth - badge.at.left - badge.at.width, top: badge.at.top }}
-        >
+        <div className="badge" style={anchorRight(badge.at, innerWidth)}>
           <FieldBadge {...badge.props} />
         </div>
       )}
       {chip && (
-        <div className="chip" style={{ left: chip.at.left, top: chip.at.top }}>
+        <div className="chip" style={anchorRight(chip.at, innerWidth)}>
           <ImproveChip {...chip.props} />
         </div>
       )}

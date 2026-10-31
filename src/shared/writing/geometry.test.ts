@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE, badgeRect, cardRect, clipRect, hits } from './geometry'
+import { BADGE, anchorRight, badgeRect, cardRect, clipRect, hits } from './geometry'
 
 const field = { left: 100, top: 100, width: 400, height: 120 }
 
@@ -70,5 +70,16 @@ describe('cardRect', () => {
     expect(
       cardRect({ left: 700, top: 300, width: 30, height: 20 }, size, { view, prefer: 'above' }).left
     ).toBe(494)
+  })
+})
+
+describe('anchorRight', () => {
+  it("puts the element's right edge on the slot's right edge", () => {
+    // The chip's 84px slot ends at 657 in a 900px viewport: a 24px icon draws at 633-657, at
+    // the field's edge, not at the slot's left end over the text.
+    expect(anchorRight({ left: 573, top: 370, width: 84, height: 24 }, 900)).toEqual({
+      right: 243,
+      top: 370
+    })
   })
 })
