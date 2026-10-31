@@ -92,6 +92,18 @@ export type WorkerAnswer = (request: Request) => unknown
 
 const NO_WORKER = 'Could not establish connection. Receiving end does not exist.'
 
+/** This extension's id, as browser.runtime.id answers it. */
+export const EXTENSION_ID = 'a'.repeat(32)
+
+export interface FakeOpenTab {
+  id: number
+  windowId: number
+  url?: string
+  title?: string
+  status?: 'loading' | 'complete'
+  active?: boolean
+}
+
 export interface FakeTab {
   readonly id?: number
   readonly windowId?: number
@@ -119,8 +131,30 @@ function createPanelBrowser() {
     /** What tabs.query answers: the active tab beside the panel. */
     active: [] as FakeTab[],
     /** Tabs the panel asked the browser to open. */
-    created: [] as Array<{ url?: string }>
+    created: [] as Array<{ url?: string }>,
+    /** Every tab the browser has open, by id, for the worker's tabs.get and friends. */
+    open: new Map<number, FakeOpenTab>()
   }
+  /** The worker's side of the browser: its permissions and the scripts it ran in pages. */
+  const page = {
+    /** Whether the person granted access to all sites. */
+    allSites: true,
+    /** Every scripting.executeScript the worker asked for, in order. */
+    scripts: [] as Array<{ target: unknown; args?: unknown[] }>,
+    /** What one executeScript returns: one result per frame it ran in. */
+    script: ((): Array<{ result?: unknown }> => []) as (details: {
+      target: unknown
+      args?: unknown[]
+    }) => Array<{ result?: unknown }>,
+    /** Every tabs.sendMessage to a page's content script: the tab and the request. */
+    messages: [] as Array<{ tabId: number; request: unknown }>,
+    /** The content script's reply payload. Throw to play a page with no content script. */
+    answer: ((): unknown => {
+      throw new Error(NO_WORKER)
+    }) as (tabId: number, request: Request) => unknown
+  }
+  const onUpdated = event<[number, Record<string, unknown>, FakeOpenTab]>()
+  const onRemoved = event<[number]>()
   const browser = {
     runtime: {
       sendMessage: async (message: unknown) => {
@@ -138,27 +172,76 @@ function createPanelBrowser() {
           disconnect: () => undefined
         }
       },
-      getURL: (path: string) => `chrome-extension://offgrid-test/${path}`
+      getURL: (path: string) => `chrome-extension://offgrid-test/${path}`,
+      id: EXTENSION_ID
+    },
+    permissions: {
+      contains: async () => page.allSites,
+      onAdded: event<[unknown]>(),
+      onRemoved: event<[unknown]>()
+    },
+    scripting: {
+      executeScript: async (details: { target: unknown; args?: unknown[] }) => {
+        // The script itself is a function, which cannot be cloned: keep where it ran and its args.
+        const { target, args } = details
+        page.scripts.push(structuredClone(args === undefined ? { target } : { target, args }))
+        return page.script(details)
+      }
+    },
+    alarms: {
+      create: () => undefined,
+      onAlarm: event<[{ name: string }]>()
     },
     storage: { local, session, onChanged: anyChange },
     tabs: {
       getCurrent: async () => tabs.current,
       query: async () => tabs.active,
-      create: async (props: { url?: string }) => {
+      create: async (props: { url?: string; active?: boolean }) => {
         tabs.created.push(props)
-        return { id: 1000 + tabs.created.length, ...props }
+        const tab: FakeOpenTab = {
+          id: 1000 + tabs.created.length,
+          windowId: 1,
+          status: 'complete',
+          active: props.active ?? true,
+          ...props
+        }
+        tabs.open.set(tab.id, tab)
+        return { ...tab }
+      },
+      get: async (id: number) => {
+        const tab = tabs.open.get(id)
+        if (!tab) throw new Error(`No tab with id: ${id}.`)
+        return { ...tab }
+      },
+      update: async (id: number, change: Partial<FakeOpenTab>) => {
+        const tab = tabs.open.get(id)
+        if (!tab) throw new Error(`No tab with id: ${id}.`)
+        Object.assign(tab, change)
+        onUpdated.emit(id, change, { ...tab })
+        return { ...tab }
+      },
+      remove: async (id: number) => {
+        if (tabs.open.delete(id)) onRemoved.emit(id)
+      },
+      sendMessage: async (tabId: number, message: unknown) => {
+        const request = (message as { payload: Request }).payload
+        page.messages.push(structuredClone({ tabId, request }))
+        return { payload: await page.answer(tabId, request) }
       },
       onActivated: event<[{ tabId: number; windowId: number }]>(),
-      onRemoved: event<[number]>()
+      onUpdated,
+      onRemoved
     },
     windows: {
-      get: async (id: number) => ({ id, type: 'normal' as const })
+      get: async (id: number) => ({ id, type: 'normal' as const }),
+      update: async (id: number) => ({ id })
     }
   }
   return {
     browser,
     worker,
     tabs,
+    page,
     /** Forget what the last test sent, stored and opened. Listeners stay, as in a live panel. */
     reset() {
       worker.sent = []
@@ -171,9 +254,21 @@ function createPanelBrowser() {
       tabs.current = undefined
       tabs.active = []
       tabs.created = []
+      tabs.open.clear()
+      page.allSites = true
+      page.scripts = []
+      page.script = () => []
+      page.messages = []
+      page.answer = () => {
+        throw new Error(NO_WORKER)
+      }
     }
   }
 }
 
-/** One browser per test file (the module is loaded once per file). */
-export const panelBrowser = createPanelBrowser()
+/**
+ * One browser per test file. Kept on globalThis so a worker test that resets its modules still
+ * meets the same browser as the test does; reset() it before each test.
+ */
+const holder = globalThis as { offgridTestBrowser?: ReturnType<typeof createPanelBrowser> }
+export const panelBrowser = (holder.offgridTestBrowser ??= createPanelBrowser())

@@ -11,6 +11,8 @@ import type { AddressInfo } from 'node:net'
 import { generateKeyPair } from '../../../src/shared/bridge/protocol'
 import { PREFS_KEY } from '../../../src/shared/prefs/prefs'
 import { createBridgeService, type BridgeData } from '../bridge/service'
+import { createStubDesktopBridge } from '../../../e2e/fixtures/desktop-bridge'
+import type { BridgeFeatures } from '../../../src/shared/bridge/protocol'
 
 /** The desktop's data. Each test gives what it uses; anything else fails loudly if asked. */
 export type DesktopData = Partial<BridgeData>
@@ -132,6 +134,39 @@ export function memoryIndexedDB() {
         })
       }
       return req
+    }
+  }
+}
+
+/**
+ * The stub desktop with its live socket (e2e/fixtures/desktop-bridge.ts) on 127.0.0.1: pairing,
+ * the sealed RPC and the sealed socket the desktop drives this browser's tabs over.
+ */
+export async function startLiveDesktop(features: BridgeFeatures) {
+  let bridge!: Awaited<ReturnType<typeof createStubDesktopBridge>>
+  const server: Server = createServer((req, res) => {
+    if (!bridge.handle(req, res)) {
+      res.writeHead(404).end()
+    }
+  })
+  const upgraded = new Set<import('node:stream').Duplex>()
+  server.on('upgrade', (req, socket, head) => {
+    upgraded.add(socket)
+    if (!bridge.upgrade(req, socket, head)) socket.destroy()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  const address = `http://127.0.0.1:${port}/v1`
+  bridge = await createStubDesktopBridge(features, address)
+  return {
+    bridge,
+    async useAddress(storage: { set(items: Record<string, unknown>): Promise<void> }) {
+      await storage.set({ [PREFS_KEY]: { desktopAddress: address } })
+    },
+    close: () => {
+      server.closeAllConnections()
+      upgraded.forEach((socket) => socket.destroy())
+      return new Promise<void>((resolve) => server.close(() => resolve()))
     }
   }
 }
