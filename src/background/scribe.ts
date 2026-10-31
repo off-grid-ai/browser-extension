@@ -15,9 +15,6 @@ import {
   grammar,
   review,
   rewrite,
-  startRewrite,
-  readRewrite,
-  cancelRewrite,
   teach,
   tone
 } from '@shared/writing/desktop-calls'
@@ -39,6 +36,7 @@ import {
   withSite
 } from '@shared/writing/site-prefs'
 import { scribeStateFor } from '@shared/writing/state'
+import { cancelRewrite, readRewrite, startRewrite } from '@shared/writing/stream-calls'
 import { modelToLoad } from '@shared/writing/improve'
 import { desktop } from './desktop'
 import { liveCheck, liveEngine } from './scribe-check'

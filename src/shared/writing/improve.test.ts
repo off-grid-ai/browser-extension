@@ -62,3 +62,9 @@ describe('improveChipState', () => {
     })
   })
 })
+
+describe('warming up', () => {
+  it('shows Warming up while the model loads, so the press waits instead of failing', () => {
+    expect(improveChipState({ ok: false, reason: 'warming' }, null)).toEqual({ kind: 'warming' })
+  })
+})

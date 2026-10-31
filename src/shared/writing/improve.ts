@@ -23,8 +23,9 @@ export function modelToLoad(inv: ModelsInventoryResponse | null): ModelChoice | 
 }
 
 /**
- * The chip while its paragraph is rewritten: working until the version lands, the one-line
- * no-model state when no model is loaded (never a dead press), idle otherwise.
+ * The chip while its paragraph is rewritten: working until the version lands, warming while the
+ * model loads (the press waits), the one-line no-model state when no model is loaded (never a
+ * dead press), idle otherwise.
  */
 export function improveChipState(
   result: RewriteResult | null | 'working',
@@ -32,6 +33,9 @@ export function improveChipState(
 ): ImproveChipState {
   if (result === 'working') {
     return { kind: 'working' }
+  }
+  if (result && !result.ok && result.reason === 'warming') {
+    return { kind: 'warming' }
   }
   if (result && !result.ok && result.reason === 'no_model') {
     return { kind: 'no-model', model: model?.name ?? 'a model' }

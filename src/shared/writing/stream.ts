@@ -4,7 +4,7 @@
 // worker), so it is tested with a fake worker and a fake clock.
 
 import type { RewriteCall, RewriteResult, WritingFailure } from './contracts'
-import type { RewriteChunk, RewriteStart } from './desktop-calls'
+import type { RewriteChunk, RewriteStart } from './stream-calls'
 
 export const READ_EVERY_MS = 100
 

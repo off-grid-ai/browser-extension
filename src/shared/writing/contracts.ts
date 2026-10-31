@@ -139,7 +139,13 @@ export type ToneResult =
   | { readonly ok: false; readonly reason: WritingFailure }
 
 /** What can stop a desktop writing call, in the words the card shows (./copy.ts). */
-export type WritingFailure = ScribeAway | 'no_model' | 'grammar_downloading' | 'failed'
+export type WritingFailure =
+  | ScribeAway
+  | 'no_model'
+  /** The chat model is loading: a rewrite waits and starts once it is warm. */
+  | 'warming'
+  | 'grammar_downloading'
+  | 'failed'
 
 const BARE = new Set(['scribe.state', 'scribe.load', 'scribe.modelToLoad'])
 const TRUSTED_CLICK = new Set([

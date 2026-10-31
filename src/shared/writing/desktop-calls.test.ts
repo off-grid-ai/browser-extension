@@ -6,11 +6,9 @@ import { NO_SIGNALS } from './signals'
 import { DesktopLinkError, DesktopRequestError } from '../desktop/link'
 import { Unauthorized } from '../desktop/desktop-errors'
 import { unavailableLink } from '../desktop/select'
+import { cancelRewrite, readRewrite, startRewrite } from './stream-calls'
 import {
-  cancelRewrite,
-  readRewrite,
   rewriteParams,
-  startRewrite,
   dictionary,
   feedback,
   grammar,
@@ -260,6 +258,7 @@ describe('writingFailure', () => {
     expect(writingFailure(new DesktopLinkError('not_paired', 'x'))).toBe('not_paired')
     expect(writingFailure(new DesktopLinkError('invalid', 'x'))).toBe('failed')
     expect(writingFailure(new DesktopRequestError('internal'))).toBe('failed')
+    expect(writingFailure(new DesktopRequestError('model-loading'))).toBe('warming')
     expect(writingFailure(new Error('desktop_unavailable'))).toBe('offline')
     expect(writingFailure('nope')).toBe('failed')
   })

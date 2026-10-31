@@ -109,7 +109,7 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
         }
         pending = false
         versions.splice(index)
-        if (u.failure === 'no_model' && target.onResult) {
+        if ((u.failure === 'no_model' || u.failure === 'warming') && target.onResult) {
           // The chip says it, with Load model: no dead card under the paragraph.
           close()
           return

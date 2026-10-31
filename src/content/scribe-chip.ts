@@ -21,8 +21,12 @@ type RewriteSpan = (target: RewriteTarget, mode: 'improve') => void
 const holdsParagraphs = (ctx: ScribeContext) =>
   ctx.field !== null && (ctx.field.kind === 'rich' || ctx.field.el instanceof HTMLTextAreaElement)
 
+/** While the model warms up, the queued press tries again this often. */
+const WARM_RETRY_MS = 1500
+
 export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
   let model: ModelChoice | null = null
+  let retry = 0
 
   /** Typing paused: offer the paragraph under the caret, if it is worth one. */
   const onPause = () => {
@@ -40,9 +44,10 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
     ctx.draw()
   }
 
-  /** Typing again puts the chip away, unless a rewrite is on its way. */
+  /** Typing again puts the chip away (and a queued press), unless a rewrite is on its way. */
   const hide = () => {
     if (ctx.chip && ctx.chip.state.kind !== 'working') {
+      window.clearTimeout(retry)
       ctx.chip = null
     }
   }
@@ -63,6 +68,11 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
   const onResult = (result: RewriteResult | 'working') => {
     if (!ctx.chip) {
       return
+    }
+    // Warming up: the press waits, and goes again once the model has had a moment.
+    if (result !== 'working' && !result.ok && result.reason === 'warming') {
+      window.clearTimeout(retry)
+      retry = window.setTimeout(improve, WARM_RETRY_MS)
     }
     ctx.chip = {
       ...ctx.chip,

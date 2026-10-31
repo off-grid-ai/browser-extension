@@ -33,7 +33,11 @@ const DESKTOP_CODES: Readonly<Record<string, WritingFailure>> = {
   no_model: 'no_model',
   unpaired: 'not_paired',
   'not-running': 'offline',
-  grammar_downloading: 'grammar_downloading'
+  grammar_downloading: 'grammar_downloading',
+  // The model is loading: a rewrite waits for it (the chip shows Warming up and retries).
+  'model-loading': 'warming',
+  warming: 'warming',
+  loading: 'warming'
 }
 
 /** One word for why a call failed. Never the text it carried. */
@@ -264,85 +268,4 @@ export async function teach(
     known?: unknown
   } | null
   return typeof reply?.known === 'boolean' ? reply.known : null
-}
-
-/** A streamed rewrite has started on the desktop, or the answer came whole (an older desktop). */
-export type RewriteStart =
-  | { readonly ok: true; readonly id: string }
-  | { readonly ok: true; readonly whole: RewriteResult }
-  | { readonly ok: false; readonly reason: WritingFailure }
-
-/** A desktop that does not know rewriteStart answers the op as a bad request. */
-const NO_STREAMING = new Set(['bad-request', 'invalid', 'unknown_op', 'method_not_found'])
-
-/**
- * Start one streamed version (the desktop's rewriteStart). On a desktop without streaming, the
- * whole version comes back from the plain rewrite op instead.
- */
-export async function startRewrite(
-  link: WritingLink,
-  call: RewriteCall,
-  surface?: string
-): Promise<RewriteStart> {
-  try {
-    const reply = (await link.writing('rewriteStart', { ...rewriteParams(call, surface) })) as {
-      id?: unknown
-    } | null
-    if (typeof reply?.id === 'string' && reply.id) {
-      return { ok: true, id: reply.id }
-    }
-  } catch (error) {
-    const code = error instanceof DesktopRequestError ? error.code : ''
-    if (!NO_STREAMING.has(code)) {
-      return { ok: false, reason: writingFailure(error) }
-    }
-  }
-  return { ok: true, whole: await rewrite(link, call, surface) }
-}
-
-/** What a read of a streamed version gives: new text since `from` (all of it when done). */
-export interface RewriteChunk {
-  readonly text: string
-  /** Pass as the next read's `from`. */
-  readonly length: number
-  readonly done: boolean
-  /** The version is being redone (its shape changed): drop what was shown. */
-  readonly reset: boolean
-  /** How many times the desktop has restarted this version to keep its shape. */
-  readonly restarts?: number
-  readonly failure?: WritingFailure
-}
-
-/** One rewriteRead reply as a chunk; `from` stands when the reply has no length. */
-export function chunkOf(raw: unknown, from: number): RewriteChunk {
-  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
-  const failure =
-    typeof r.error === 'string' && r.error
-      ? writingFailure(new DesktopRequestError(r.error))
-      : undefined
-  return {
-    text: typeof r.text === 'string' ? r.text : '',
-    length: typeof r.length === 'number' ? r.length : from,
-    done: r.done === true || failure !== undefined,
-    reset: r.reset === true,
-    ...(typeof r.restarts === 'number' ? { restarts: r.restarts } : {}),
-    ...(failure ? { failure } : {})
-  }
-}
-
-export async function readRewrite(
-  link: WritingLink,
-  id: string,
-  from: number
-): Promise<RewriteChunk> {
-  try {
-    return chunkOf(await link.writing('rewriteRead', { id, ...(from ? { from } : {}) }), from)
-  } catch (error) {
-    return { text: '', length: from, done: true, reset: false, failure: writingFailure(error) }
-  }
-}
-
-/** Stop a streamed version: the picker closed or the person typed. */
-export async function cancelRewrite(link: WritingLink, id: string): Promise<void> {
-  await link.writing('rewriteCancel', { id }).catch(() => undefined)
 }
