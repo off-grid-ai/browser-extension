@@ -78,6 +78,40 @@ const intentionalUnusedParameters = {
   }
 }
 
+// Tests fake only what is outside the extension: the browser (webextension-polyfill), the
+// network, the clock. Our own modules run for real, so a test cannot mock one of them.
+// The allow-list is the debt that predates this rule; it only shrinks.
+// A relative path, '@/…' or '@shared/…'. esquery regexes cannot hold '/', so \W stands for it.
+const OWN_MODULE = String.raw`^(\.|@\W|@shared\W)`
+const MOCKS_OWN_MODULE_ALLOWED = [
+  'integration-tests/browser-chat-gate.test.ts',
+  'src/background/agent.test.ts',
+  'src/background/browser-tasks.test.ts',
+  'src/background/chats.test.ts',
+  'src/sidepanel/ComposerAuthority.test.tsx',
+  'src/sidepanel/DesktopOffline.test.tsx',
+  'src/sidepanel/ModelAuthority.test.tsx',
+  'src/sidepanel/SettingsAuthority.test.tsx',
+  'src/sidepanel/useChat-library.test.tsx',
+  'src/sidepanel/useSubmit.test.tsx',
+  'src/sidepanel/vault/VaultTransfer.test.tsx'
+]
+const noMocksOfOurCode = {
+  name: 'no mocks of our own modules',
+  files: ['**/*.test.{ts,tsx}', 'integration-tests/**/*.{ts,tsx}'],
+  ignores: MOCKS_OWN_MODULE_ALLOWED,
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: `CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/] > Literal.arguments:first-child[value=/${OWN_MODULE}/]`,
+        message:
+          'Do not mock our own modules. Fake the boundary instead (webextension-polyfill, the network, the clock) and let our code run.'
+      }
+    ]
+  }
+}
+
 export default [
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'playwright-report/**'] },
   js.configs.recommended,
@@ -132,5 +166,6 @@ export default [
       'max-lines-per-function': 'off',
       'no-console': 'off'
     }
-  }
+  },
+  noMocksOfOurCode
 ]
