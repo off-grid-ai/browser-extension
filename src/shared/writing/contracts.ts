@@ -35,11 +35,8 @@ export type ScribeRequest =
   | { readonly type: 'scribe.load' }
   /** Which chat model "Load model" would load, by name, for the Improve chip's no-model line. */
   | { readonly type: 'scribe.modelToLoad' }
-  /**
-   * The Improve chip appeared for a field: start the chat model now (once per field), or with
-   * `poll`, only ask whether it is still warming.
-   */
-  | { readonly type: 'scribe.warm'; readonly poll: boolean }
+  /** The Improve chip appeared for a field: start the chat model now, and say if it is warming. */
+  | { readonly type: 'scribe.warm' }
   /** "Load model" on the chip: the desktop loads it. `isTrusted` is the click's. */
   | { readonly type: 'scribe.loadModel'; readonly isTrusted: boolean }
   /** The live check (rules and spelling), run by the extension's one checker in the worker. */
@@ -146,7 +143,7 @@ export type ToneResult =
 /** What can stop a desktop writing call, in the words the card shows (./copy.ts). */
 export type WritingFailure = ScribeAway | 'no_model' | 'grammar_downloading' | 'failed'
 
-const BARE = new Set(['scribe.state', 'scribe.load', 'scribe.modelToLoad'])
+const BARE = new Set(['scribe.state', 'scribe.load', 'scribe.modelToLoad', 'scribe.warm'])
 const TRUSTED_CLICK = new Set([
   'scribe.siteOff',
   'scribe.siteOn',
@@ -261,7 +258,6 @@ function streamRequest(p: Record<string, unknown>): ScribeRequest | null {
 
 /** The requests with their own fields; the rest carry text (parseWithText). */
 const PARSERS: Record<string, (p: Record<string, unknown>) => ScribeRequest | null> = {
-  'scribe.warm': (p) => ({ type: 'scribe.warm', poll: p.poll === true }),
   'scribe.feedback': parseFeedback,
   'scribe.teach': parseTeach,
   'scribe.rewriteRead': streamRequest,

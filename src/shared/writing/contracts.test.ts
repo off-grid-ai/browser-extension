@@ -149,8 +149,7 @@ describe('streamed rewrite requests', () => {
 })
 
 describe('warming request', () => {
-  it('starts the model, or only polls', () => {
-    expect(parse({ type: 'scribe.warm' })).toEqual({ type: 'scribe.warm', poll: false })
-    expect(parse({ type: 'scribe.warm', poll: true })).toEqual({ type: 'scribe.warm', poll: true })
+  it('starts the model', () => {
+    expect(parse({ type: 'scribe.warm', poll: true })).toEqual({ type: 'scribe.warm' })
   })
 })

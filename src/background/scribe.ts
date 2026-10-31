@@ -192,7 +192,7 @@ function chatModel(
   req: Extract<ScribeRequest, { type: 'scribe.warm' | 'scribe.modelToLoad' }>
 ): Promise<unknown> {
   return req.type === 'scribe.warm'
-    ? warmModel(desktop, req.poll)
+    ? warmModel(desktop)
     : desktop
         .modelInventory()
         .catch(() => null)

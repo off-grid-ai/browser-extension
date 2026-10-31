@@ -48,7 +48,7 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
     ctx.draw()
     if (ctx.chip && !warmed.has(field.el)) {
       warmed.add(field.el)
-      void warm(false, 0)
+      void warm(0)
     }
   }
 
@@ -56,15 +56,15 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
    * Start the chat model as the chip first shows for a field, and say Warming up while it starts.
    * Once per field; while it warms, ask again now and then, never on a keystroke.
    */
-  const warm = async (poll: boolean, tries: number) => {
-    const warming = await askWorker<boolean>({ type: 'scribe.warm', poll })
+  const warm = async (tries: number) => {
+    const warming = await askWorker<boolean>({ type: 'scribe.warm' })
     // A press has its own warming and working states, from its reads.
     if (!pressed && (ctx.chip?.state.kind === 'idle' || ctx.chip?.state.kind === 'warming')) {
       ctx.chip = { ...ctx.chip, state: { kind: warming ? 'warming' : 'idle' } }
       ctx.draw()
     }
     if (warming && tries < WARM_POLLS) {
-      window.setTimeout(() => void warm(true, tries + 1), WARM_POLL_MS)
+      window.setTimeout(() => void warm(tries + 1), WARM_POLL_MS)
     }
   }
 

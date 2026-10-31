@@ -100,16 +100,9 @@ export async function cancelRewrite(link: WritingLink, id: string): Promise<void
 }
 
 /**
- * Ask the desktop to start the chat model now (its warm op, or status on an older desktop), and
- * whether it is still warming. `poll`: only ask, never start.
+ * Ask the desktop to start the chat model now (its warm op: it starts a set-up model that is not
+ * running, and only once), and whether it is still warming.
  */
-export async function warmModel(link: WritingLink, poll: boolean): Promise<boolean> {
-  if (!poll) {
-    try {
-      return warmingOf(await link.writing('warm', {}))
-    } catch {
-      // An older desktop has no warm op: its status still says whether the model is starting.
-    }
-  }
-  return warmingOf(await link.writing('status', {}).catch(() => null))
+export async function warmModel(link: WritingLink): Promise<boolean> {
+  return warmingOf(await link.writing('warm', {}).catch(() => null))
 }
