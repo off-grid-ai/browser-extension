@@ -96,7 +96,8 @@ export interface BridgeData {
     role: unknown
     modelId: unknown
   }): Promise<{ success: boolean; error?: string }>
-  vault(request: unknown, browser: PairedBrowser): Promise<unknown>
+  /** `kinds`: the item kinds the browser can show, as it sent them. */
+  vault(request: unknown, browser: PairedBrowser, kinds?: unknown): Promise<unknown>
   /** One section of the desktop's settings (settings.ts), as its Settings screen shows it. */
   readSettings(section: SettingsSection): Promise<unknown>
   /** Apply an already-validated patch through the desktop's own setters. */
@@ -295,7 +296,7 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     },
     vault: async (p, browser) => {
       requireFeature('vault')
-      return deps.data.vault(p.request, browser)
+      return deps.data.vault(p.request, browser, p.kinds)
     },
     'settings.get': async (p) => {
       if (!isSettingsSection(p.section)) {

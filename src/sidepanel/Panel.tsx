@@ -62,7 +62,7 @@ export function Panel() {
           </header>
           {/* The composer's place, held while the desktop link is checked: no blank panel. */}
           <div aria-hidden="true" className="og-fade mt-auto px-2.5 pb-2.5">
-            <div className="h-[76px] animate-pulse rounded-md border border-border-light bg-surface/50" />
+            <div className="h-19 animate-pulse rounded-md border border-border-light bg-surface/50" />
           </div>
         </main>
       )

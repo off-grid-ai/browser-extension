@@ -9,14 +9,16 @@ import { AnimatePresence, motion } from 'motion/react'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
 import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/react'
 import type { EntryKind } from '@shared/vault/protocol'
+import { Button } from '../Button'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
-import { ItemRow, KIND_ICON, Locked, ToolsMenu } from './VaultParts'
+import { KIND_ICON, Locked, ToolsMenu } from './VaultParts'
 import { PillTabs, Screen, SectionLabel, TabPanel } from '../ui'
 import { StatusLine, TAP, useArrive } from '../alive-controls'
-import { EmptyNote, SearchField, Working } from '../alive-states'
+import { SearchField, Working } from '../alive-states'
 import { useVault } from './useVault'
 import { VaultItemView } from './VaultItemView'
+import { VaultItemList } from './VaultItemList'
 import { VaultGenerator } from './VaultGenerator'
 import { VaultSecurity } from './VaultSecurity'
 import { VaultTransfer } from './VaultTransfer'
@@ -27,7 +29,8 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'login', label: 'Passwords' },
   { id: 'note', label: 'Notes' },
   { id: 'card', label: 'Cards' },
-  { id: 'identity', label: 'Addresses' }
+  { id: 'identity', label: 'Addresses' },
+  { id: 'authenticator', label: 'Authenticator' }
 ]
 
 type Sub =
@@ -186,14 +189,14 @@ function Unlocked(props: {
                   size={14}
                   className="text-text-muted transition-colors duration-300 group-hover:text-primary"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   onClick={() => props.open(m.uuid)}
                   className="min-w-0 flex-1 truncate text-left text-h3 text-text"
                 >
                   {m.title}
                   <span className="ml-2 text-meta text-text-muted">{m.username}</span>
-                </button>
+                </Button>
                 <motion.button
                   type="button"
                   aria-label={`Fill ${m.title}`}
@@ -232,24 +235,12 @@ function Unlocked(props: {
         </IconButton>
       </div>
       <TabPanel idBase={tabsId} value={props.tab}>
-        <ul aria-label="Vault items" className="flex flex-col">
-          {vault.items.length === 0 && (
-            <li>
-              <EmptyNote icon={<Key size={16} />}>Nothing here yet.</EmptyNote>
-            </li>
-          )}
-          <AnimatePresence initial={false}>
-            {vault.items.map((item, index) => (
-              <ItemRow
-                key={item.uuid}
-                index={index}
-                item={item}
-                query={props.query}
-                onOpen={props.open}
-              />
-            ))}
-          </AnimatePresence>
-        </ul>
+        <VaultItemList
+          listed={vault.listed}
+          items={vault.items}
+          query={props.query}
+          onOpen={props.open}
+        />
       </TabPanel>
     </div>
   )

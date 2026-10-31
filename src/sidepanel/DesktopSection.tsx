@@ -17,7 +17,7 @@ export function DesktopSection<T>(props: {
   if (props.value === undefined) {
     // Shaped like the rows on their way, so the tab settles rather than jumps when they land.
     return (
-      <div>
+      <div aria-busy="true">
         <Working>Reading Off Grid AI Desktop</Working>
         <RowsSkeleton />
       </div>

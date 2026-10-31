@@ -27,3 +27,21 @@ export function isPageFrame(
     /^https?:\/\//.test(sender.url)
   )
 }
+
+/**
+ * One of our pages framed inside a web page's tab (the save offer card, the login picker). Each
+ * gets its own small contract, never the panel's, so it is told apart first. Its URL may carry
+ * the ticket after `#`.
+ */
+export function isFramedPage(
+  sender: SenderLike & { readonly tab?: unknown },
+  extensionId: string,
+  pageUrl: string
+): boolean {
+  return (
+    sender.id === extensionId &&
+    sender.tab !== undefined &&
+    typeof sender.url === 'string' &&
+    (sender.url === pageUrl || sender.url.startsWith(`${pageUrl}#`))
+  )
+}

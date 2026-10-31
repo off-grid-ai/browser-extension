@@ -30,6 +30,8 @@ export async function vaultCall(request: VaultCall): Promise<VaultResponse | nul
 export interface VaultHandle {
   readonly state: VaultGate | 'checking'
   readonly items: readonly ItemSummary[]
+  /** The desktop has answered the item list since the vault unlocked; until then, loading. */
+  readonly listed: boolean
   readonly site: SiteInfo
   readonly matches: readonly MatchEntry[]
   readonly notice: string | null
@@ -47,6 +49,7 @@ const LOCK_CHECK_MS = 3_000
 export function useVault(filter: { kind?: EntryKind; query: string }): VaultHandle {
   const [state, setState] = useState<VaultHandle['state']>('checking')
   const [items, setItems] = useState<ItemSummary[]>([])
+  const [listed, setListed] = useState(false)
   const [site, setSite] = useState<SiteInfo>({ origin: null, forms: [] })
   const [matches, setMatches] = useState<MatchEntry[]>([])
   const [notice, setNotice] = useState<string | null>(null)
@@ -56,6 +59,7 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     setState(gate)
     if (gate !== 'unlocked') {
       setItems([])
+      setListed(false)
       setMatches([])
       return
     }
@@ -65,6 +69,7 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
       ...(filter.query.trim() ? { query: filter.query.trim() } : {})
     })
     setItems(list?.type === 'items' ? [...list.entries] : [])
+    setListed(true)
     const here = await rpc<SiteInfo>({ type: 'vault.site' })
     setSite(here ?? { origin: null, forms: [] })
     if (here?.origin) {
@@ -137,5 +142,5 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     return outcome
   }, [])
 
-  return { state, items, site, matches, notice, setNotice, refresh, unlock, lock, fill }
+  return { state, items, listed, site, matches, notice, setNotice, refresh, unlock, lock, fill }
 }

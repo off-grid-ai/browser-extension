@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUp, Camera, Plus, Stop, X } from '@phosphor-icons/react'
 import { Menu, type MenuItem } from './Menu'
 import { keyAction, takesSuggestion, type KeyAction } from './composer-keys'
+import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
 import { SWAP } from './chat-motion'
@@ -85,14 +86,15 @@ export function Composer(props: ComposerProps) {
                     alt="Screenshot to send"
                     className="h-14 rounded-md border border-border-light object-cover transition-[scale] duration-300 group-hover:scale-[1.03]"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    size="icon"
                     aria-label="Remove screenshot"
+                    title="Remove screenshot"
                     onClick={props.onRemoveImage}
                     className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-text text-background transition-[scale] duration-300 hover:scale-110 active:scale-90"
                   >
                     <X size={10} weight="bold" />
-                  </button>
+                  </Button>
                 </div>
               </motion.div>
             )}
@@ -183,14 +185,16 @@ export function Chip(props: { label: string; icon: ReactNode; onRemove: () => vo
     >
       {props.icon}
       {props.label}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={`Remove ${props.label}`}
+        title={`Remove ${props.label}`}
         onClick={props.onRemove}
         className="grid h-4 w-4 place-items-center rounded-full text-text-muted transition-[scale,color] duration-300 hover:scale-110 hover:text-text active:scale-90"
       >
         <X size={9} weight="bold" />
-      </button>
+      </Button>
     </motion.span>
   )
 }

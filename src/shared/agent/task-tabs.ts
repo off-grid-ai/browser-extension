@@ -26,6 +26,21 @@ export function withoutTab(tabs: unknown, tabId: number): TaskTabs {
   )
 }
 
+/**
+ * The tab Take Over brings forward for the chat in `chatTabId`: the newest tab its task opened,
+ * or the chat's own tab when the task works there. Tab ids only grow, so the highest is newest.
+ */
+export function takeoverTab(tabs: unknown, chatTabId: number): number {
+  if (!isTaskTabs(tabs)) {
+    return chatTabId
+  }
+  const owned = Object.entries(tabs)
+    .filter(([, chat]) => chat === chatTabId)
+    .map(([task]) => Number(task))
+    .filter((id) => Number.isSafeInteger(id))
+  return owned.length ? Math.max(...owned) : chatTabId
+}
+
 function isTaskTabs(v: unknown): v is TaskTabs {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }

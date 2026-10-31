@@ -5,7 +5,8 @@ import {
   offerForAnswer,
   SAVE_OFFER_TTL_MS,
   SaveOffers,
-  shouldOfferSave
+  shouldOfferSave,
+  TICKET
 } from './save-offer'
 
 const SITE = 'https://shop.test'
@@ -58,70 +59,107 @@ describe('offerFor', () => {
 })
 
 describe('SaveOffers', () => {
-  it('tells the page the site and username, never the password', () => {
-    const offers = new SaveOffers()
+  const offersWithTickets = () => new SaveOffers(() => crypto.randomUUID())
+  const ticketOf = (offers: SaveOffers, tabId = 1) =>
+    offers.ticketFor(tabId, SITE, 2000)?.ticket ?? ''
+
+  it('tells the page only a ticket: never the password, the username or the site', () => {
+    const offers = offersWithTickets()
     offers.hold(1, login())
-    const offer = offers.peek(1, SITE, 2000)
-    expect(offer).toEqual({ site: 'shop.test', username: 'sam@offgrid.test' })
-    expect(JSON.stringify(offer)).not.toContain('Gen3rated')
+    const toPage = offers.ticketFor(1, SITE, 2000)
+    expect(Object.keys(toPage ?? {})).toEqual(['ticket'])
+    expect(toPage?.ticket).toMatch(TICKET)
+    const wire = JSON.stringify(toPage)
+    expect(wire).not.toContain('Gen3rated')
+    expect(wire).not.toContain('sam@offgrid.test')
+    expect(wire).not.toContain('shop.test')
   })
 
-  it('tells the page when the offer updates a saved password', () => {
-    const offers = new SaveOffers()
+  it('gives the card the site, username and password for that ticket in that tab', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login())
+    expect(offers.card(1, ticketOf(offers), 2000)).toEqual({
+      site: 'shop.test',
+      username: 'sam@offgrid.test',
+      password: 'Gen3rated!pass'
+    })
+  })
+
+  it('gives the card nothing for a wrong ticket, another tab or a stale login', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login())
+    const ticket = ticketOf(offers)
+    expect(offers.card(1, crypto.randomUUID(), 2000)).toBeNull()
+    expect(offers.card(2, ticket, 2000)).toBeNull()
+    expect(offers.take(2, ticket, 2000)).toBeNull()
+    expect(offers.card(1, ticket, 1001 + SAVE_OFFER_TTL_MS)).toBeNull()
+  })
+
+  it('a newer submit gets a new ticket, and the old one opens nothing', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login({ password: 'first' }))
+    const old = ticketOf(offers)
+    offers.hold(1, login({ password: 'second' }))
+    expect(offers.card(1, old, 2000)).toBeNull()
+    expect(offers.take(1, ticketOf(offers), 2000)?.password).toBe('second')
+  })
+
+  it('asks the same ticket again for a reloaded page', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login())
+    expect(ticketOf(offers)).toBe(ticketOf(offers))
+  })
+
+  it('shows the offer only on the site the login was submitted to', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login())
+    expect(offers.ticketFor(1, 'https://other.test', 2000)).toBeNull()
+    expect(offers.ticketFor(2, SITE, 2000)).toBeNull()
+  })
+
+  it('tells the card when the offer updates a saved password', () => {
+    const offers = offersWithTickets()
     offers.hold(1, login({ update: true }))
-    expect(offers.peek(1, SITE, 2000)).toMatchObject({ update: true })
+    expect(offers.card(1, ticketOf(offers), 2000)).toMatchObject({ update: true })
   })
 
-  it('hands the login over once, then has nothing', () => {
-    const offers = new SaveOffers()
+  it('hands the login over once, without its ticket, then has nothing', () => {
+    const offers = offersWithTickets()
     offers.hold(1, login())
-    expect(offers.take(1, SITE, 2000)?.password).toBe('Gen3rated!pass')
-    expect(offers.take(1, SITE, 2000)).toBeNull()
-    expect(offers.peek(1, SITE, 2000)).toBeNull()
+    const ticket = ticketOf(offers)
+    expect(offers.take(1, ticket, 2000)).toEqual(login())
+    expect(offers.take(1, ticket, 2000)).toBeNull()
+    expect(offers.ticketFor(1, SITE, 2000)).toBeNull()
   })
 
-  it('keeps each tab apart and refuses another site', () => {
-    const offers = new SaveOffers()
+  it('forgets a login after two minutes, or when told not now with its ticket', () => {
+    const offers = offersWithTickets()
     offers.hold(1, login())
-    expect(offers.peek(2, SITE, 2000)).toBeNull()
-    expect(offers.peek(1, 'https://evil.test', 2000)).toBeNull()
-    expect(offers.take(1, 'https://evil.test', 2000)).toBeNull()
-    // Still there for the right site.
-    expect(offers.peek(1, SITE, 2000)).not.toBeNull()
-  })
-
-  it('forgets a login after two minutes, or when told not now', () => {
-    const offers = new SaveOffers()
-    offers.hold(1, login())
-    expect(offers.peek(1, SITE, 1000 + SAVE_OFFER_TTL_MS)).not.toBeNull()
-    expect(offers.peek(1, SITE, 1001 + SAVE_OFFER_TTL_MS)).toBeNull()
-    expect(offers.take(1, SITE, 1000)).toBeNull()
+    expect(offers.ticketFor(1, SITE, 1000 + SAVE_OFFER_TTL_MS)).not.toBeNull()
+    expect(offers.ticketFor(1, SITE, 1001 + SAVE_OFFER_TTL_MS)).toBeNull()
 
     offers.hold(1, login())
-    offers.drop(1)
-    expect(offers.take(1, SITE, 1000)).toBeNull()
+    offers.drop(1, crypto.randomUUID())
+    const ticket = ticketOf(offers)
+    expect(ticket).toMatch(TICKET)
+    offers.drop(1, ticket)
+    expect(offers.take(1, ticket, 1000)).toBeNull()
   })
 
   it('refuses an empty or oversized password and trims a huge username', () => {
-    const offers = new SaveOffers()
+    const offers = offersWithTickets()
     offers.hold(1, login({ password: '' }))
-    expect(offers.peek(1, SITE, 1000)).toBeNull()
+    expect(offers.ticketFor(1, SITE, 1000)).toBeNull()
     offers.hold(1, login({ password: 'x'.repeat(MAX_SECRET_CHARS + 1) }))
-    expect(offers.peek(1, SITE, 1000)).toBeNull()
+    expect(offers.ticketFor(1, SITE, 1000)).toBeNull()
     offers.hold(1, login({ username: 'u'.repeat(5000) }))
-    expect(offers.peek(1, SITE, 1000)?.username).toHaveLength(MAX_SECRET_CHARS)
-  })
-
-  it('a newer submit in the same tab replaces the older one', () => {
-    const offers = new SaveOffers()
-    offers.hold(1, login({ password: 'first' }))
-    offers.hold(1, login({ password: 'second' }))
-    expect(offers.take(1, SITE, 1000)?.password).toBe('second')
+    expect(offers.card(1, ticketOf(offers), 1000)?.username).toHaveLength(MAX_SECRET_CHARS)
   })
 
   it('words an origin it cannot parse as it is', () => {
-    const offers = new SaveOffers()
+    const offers = offersWithTickets()
     offers.hold(1, login({ origin: 'not a url' }))
-    expect(offers.peek(1, 'not a url', 1000)?.site).toBe('not a url')
+    const ticket = offers.ticketFor(1, 'not a url', 1000)?.ticket ?? ''
+    expect(offers.card(1, ticket, 1000)?.site).toBe('not a url')
   })
 })

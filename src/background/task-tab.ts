@@ -4,7 +4,7 @@
 // shared/agent (task-view.ts, capture-guard.ts, foreign-frames.ts).
 
 import browser from 'webextension-polyfill'
-import { TASK_TABS_KEY, chatTabFor } from '@shared/agent/task-tabs'
+import { TASK_TABS_KEY, chatTabFor, takeoverTab } from '@shared/agent/task-tabs'
 import { exclusive } from '@shared/storage/lock'
 import { envelope } from '@shared/messaging/contracts'
 import { foreignFrameExtensions, removeForeignFrames } from '@shared/agent/foreign-frames'
@@ -96,21 +96,64 @@ export const frameLog = createFrameLog()
 /** JPEG at this quality keeps a step's screen well under MAX_FRAME_CHARS. */
 const FRAME_QUALITY = 50
 
+/** Firefox's capture of a tab by id (tabs.captureTab), which Chrome does not have. */
+const captureTab = (
+  browser.tabs as {
+    captureTab?: (tabId: number, options: { format: 'jpeg'; quality: number }) => Promise<string>
+  }
+).captureTab
+
 /**
- * The tab's screen after a step, for a watched task only, and only while the tab is the one
- * showing in its window for the whole capture (captureVisibleTab takes whatever is in front, not
- * a tab by id: capture-guard.ts). Best effort.
+ * A task tab's screen taken by id, in the background too: over its debugger session in Chrome
+ * (set by captureInBackground), with tabs.captureTab in Firefox.
+ */
+let backgroundCapture: (tabId: number) => Promise<string | null> = async (tabId) =>
+  captureTab
+    ? captureTab(tabId, { format: 'jpeg', quality: FRAME_QUALITY }).catch(() => null)
+    : null
+
+/** Where there is a debugger (Chrome), step screens come from it: the tab stays in the back. */
+export function captureInBackground(capture: (tabId: number) => Promise<string | null>): void {
+  backgroundCapture = capture
+}
+
+/**
+ * The tab's screen after a step, for a watched task only. Over the debugger when the tab has
+ * one, so the tab never has to come forward. Otherwise (Firefox, or before the debugger is on)
+ * only while the tab is the one showing in its window for the whole capture
+ * (captureVisibleTab takes whatever is in front, not a tab by id: capture-guard.ts). Best effort.
  */
 export async function captureTaskFrame(tabId: number, label: string): Promise<void> {
   if (!frameLog.watching(tabId)) {
     return
   }
-  const tab = await browser.tabs.get(tabId).catch(() => null)
-  if (!tab?.active || tab.windowId === undefined) {
+  const shot = await backgroundCapture(tabId)
+  const image = shot ?? (await captureFront(tabId))
+  if (image && image.length <= MAX_FRAME_CHARS) {
+    frameLog.push(tabId, { image, label })
+  }
+}
+
+/** The person's Take Over: the task's tab comes forward in its window, and the window too. */
+export async function bringTaskTabForward(chatTabId: number): Promise<void> {
+  const saved = (await browser.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY]
+  const tab = await browser.tabs.get(takeoverTab(saved, chatTabId)).catch(() => null)
+  if (tab?.id === undefined) {
     return
   }
+  await browser.tabs.update(tab.id, { active: true })
+  if (tab.windowId !== undefined) {
+    await browser.windows.update(tab.windowId, { focused: true })
+  }
+}
+
+async function captureFront(tabId: number): Promise<string | null> {
+  const tab = await browser.tabs.get(tabId).catch(() => null)
+  if (!tab?.active || tab.windowId === undefined) {
+    return null
+  }
   const windowId = tab.windowId
-  const image = await captureWhileFront({
+  return captureWhileFront({
     front: async () => (await browser.tabs.get(tabId).catch(() => null))?.active === true,
     capture: () =>
       browser.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: FRAME_QUALITY }),
@@ -124,9 +167,6 @@ export async function captureTaskFrame(tabId: number, label: string): Promise<vo
       return () => browser.tabs.onActivated.removeListener(activated)
     }
   })
-  if (image && image.length <= MAX_FRAME_CHARS) {
-    frameLog.push(tabId, { image, label })
-  }
 }
 
 /** Wait after a debugger step before its screen: the page reacts, and a burst is one step. */

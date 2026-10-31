@@ -93,7 +93,7 @@ export function EmptyState(props: {
             per="word"
             preset="fade-in-blur"
             speedReveal={1.6}
-            className="text-[18px] font-light tracking-tight text-text"
+            className="text-h2 font-light tracking-tight text-text"
           >
             What can I help with?
           </TextEffect>

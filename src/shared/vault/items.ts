@@ -1,8 +1,9 @@
-// Validators for vault item payloads: the four entry kinds, list summaries, match rows.
+// Validators for vault item payloads: the entry kinds, list summaries, match rows.
 // Same discipline as validate.ts: rebuild field by field, null on anything malformed.
 
 import {
   ENTRY_KINDS,
+  type AuthenticatorItem,
   type CardItem,
   type EntryKind,
   type IdentityItem,
@@ -46,6 +47,18 @@ export const IDENTITY_FIELDS = [
 
 export function parseKind(v: unknown): EntryKind | null {
   return ENTRY_KINDS.find((k) => k === v) ?? null
+}
+
+/**
+ * Validate a list of entries, skipping rows whose kind is a string this version does not know.
+ * A newer desktop can add a kind; the rows we know still show. Any other bad row fails the list.
+ */
+export function knownKindsOf<T>(v: unknown, item: (x: unknown) => T | null): T[] | null {
+  const newerKind = (x: unknown): boolean => {
+    const kind = asObject(x)?.kind
+    return typeof kind === 'string' && parseKind(kind) === null
+  }
+  return arrayOf(Array.isArray(v) ? v.filter((x) => !newerKind(x)) : v, item)
 }
 
 interface Base {
@@ -136,11 +149,28 @@ function parseIdentity(o: Obj, base: Base): IdentityItem | null {
   }
 }
 
+function parseAuthenticator(o: Obj, base: Base): AuthenticatorItem | null {
+  const urls = arrayOf(o.urls, stringOrNull)
+  const s = requiredStrings(o, ['issuer', 'account', 'totpSecret'])
+  if (urls === null || s === null || !s.totpSecret.trim()) {
+    return null
+  }
+  return {
+    kind: 'authenticator',
+    ...base,
+    issuer: s.issuer,
+    account: s.account,
+    totpSecret: s.totpSecret,
+    urls
+  }
+}
+
 const ITEM_PARSERS: Record<EntryKind, (o: Obj, base: Base) => VaultItem | null> = {
   login: parseLogin,
   note: parseNote,
   card: parseCard,
-  identity: parseIdentity
+  identity: parseIdentity,
+  authenticator: parseAuthenticator
 }
 
 /** Validate a full item (with secrets). Null for an unknown kind or any bad field. */

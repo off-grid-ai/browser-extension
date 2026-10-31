@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { envelope } from '../messaging/contracts'
-import { filterAccounts, parseInlineRequest } from './contracts'
+import { parseInlineRequest } from './contracts'
 
 describe('parseInlineRequest', () => {
   it('accepts the account requests', () => {
@@ -48,21 +48,29 @@ describe('parseInlineRequest: the suggested password and its save offer', () => 
   })
 
   it('accepts the save offer requests, and a trusted flag on the clicks', () => {
-    for (const type of ['inline.pendingSave', 'inline.discardSave']) {
-      expect(parseInlineRequest(envelope({ type, origin: 'https://evil.test' }))).toEqual({ type })
-    }
-    for (const type of ['inline.save', 'inline.openVault']) {
-      expect(parseInlineRequest(envelope({ type, isTrusted: true }))).toEqual({
-        type,
-        isTrusted: true
-      })
-      expect(parseInlineRequest(envelope({ type }))).toBeNull()
-    }
+    expect(
+      parseInlineRequest(envelope({ type: 'inline.pendingSave', origin: 'https://evil.test' }))
+    ).toEqual({ type: 'inline.pendingSave' })
+    expect(parseInlineRequest(envelope({ type: 'inline.openVault', isTrusted: true }))).toEqual({
+      type: 'inline.openVault',
+      isTrusted: true
+    })
+    expect(parseInlineRequest(envelope({ type: 'inline.openVault' }))).toBeNull()
     expect(
       parseInlineRequest(
         envelope({ type: 'inline.offerSave', username: 'sam', password: 'pw', origin: 'x' })
       )
     ).toEqual({ type: 'inline.offerSave', username: 'sam', password: 'pw' })
+  })
+
+  it('refuses save and not now from the page: only the extension card frame may ask them', () => {
+    for (const payload of [
+      { type: 'inline.save', isTrusted: true },
+      { type: 'inline.save', isTrusted: true, username: 'sam@x.test', password: 'New-pass' },
+      { type: 'inline.discardSave' }
+    ]) {
+      expect(parseInlineRequest(envelope(payload))).toBeNull()
+    }
   })
 
   it('refuses a save offer with no password, a bad shape or an oversized field', () => {
@@ -89,22 +97,5 @@ describe("parseInlineRequest: the desktop vault's real ids", () => {
         isTrusted: true
       })
     }
-  })
-})
-
-describe('filterAccounts', () => {
-  const accounts = [
-    { uuid: '1', title: 'Google', username: 'mac@boringmarketing.test' },
-    { uuid: '2', title: 'Google', username: 'mac@allen.test' }
-  ]
-
-  it('narrows by what was typed, by username or title', () => {
-    expect(filterAccounts(accounts, 'allen').map((a) => a.uuid)).toEqual(['2'])
-    expect(filterAccounts(accounts, '  ')).toBe(accounts)
-    expect(filterAccounts(accounts, 'GOOGLE')).toHaveLength(2)
-  })
-
-  it('shows every account when the field holds an address none of them match', () => {
-    expect(filterAccounts(accounts, 'someone@else.test')).toBe(accounts)
   })
 })

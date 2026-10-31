@@ -20,7 +20,8 @@ export const KIND_ICON: Record<EntryKind, typeof Key> = {
   login: Key,
   note: Note,
   card: CreditCard,
-  identity: UserList
+  identity: UserList,
+  authenticator: ShieldCheck
 }
 
 export function Locked(props: { onUnlock: () => void }) {

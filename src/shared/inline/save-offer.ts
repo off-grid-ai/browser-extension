@@ -3,8 +3,11 @@
 //
 // The submit often navigates away, which ends the content script that saw it. So the worker
 // holds the login in memory for a short while, keyed by tab and site, and the next page in that
-// tab asks whether there is one to offer. The page only ever gets the username and site back,
-// never the password, and nothing reaches the vault until a real click on Save. Pure.
+// tab asks whether there is one to offer. The page only ever gets a ticket back. The card that
+// shows the username and password for editing is an extension page in a frame (src/offer),
+// which trades the ticket for the login with the worker, so neither the plaintext nor the
+// user's keystrokes on it reach the page. Nothing reaches the vault until a real click on
+// Save in that card. Pure.
 
 import type { VaultResponse } from '../vault/protocol'
 
@@ -21,12 +24,20 @@ export interface HeldLogin {
   readonly update?: boolean
 }
 
-/** What the page is told: enough to word the offer, nothing secret. */
-export interface SaveOffer {
+/** What the page's content script is told: that there is an offer, and nothing about it. */
+export interface SaveOfferTicket {
+  readonly ticket: string
+}
+
+/** What the extension's own card frame shows and lets the user edit before saving. */
+export interface OfferCard {
   readonly site: string
   readonly username: string
+  readonly password: string
   readonly update?: boolean
 }
+
+export { TICKET } from './frame-message'
 
 /** Any submitted login with a password may be offered; Desktop then rules out saved ones. */
 export function shouldOfferSave(submitted: { readonly password: string } | null): boolean {
@@ -61,19 +72,26 @@ const siteOf = (origin: string): string => {
   }
 }
 
+interface Held extends HeldLogin {
+  readonly ticket: string
+}
+
 export class SaveOffers {
-  private readonly held = new Map<number, HeldLogin>()
+  private readonly held = new Map<number, Held>()
+
+  constructor(private readonly newTicket: () => string) {}
 
   hold(tabId: number, login: HeldLogin): void {
     if (login.password && login.password.length <= MAX_SECRET_CHARS) {
       this.held.set(tabId, {
         ...login,
-        username: login.username.slice(0, MAX_SECRET_CHARS)
+        username: login.username.slice(0, MAX_SECRET_CHARS),
+        ticket: this.newTicket()
       })
     }
   }
 
-  private live(tabId: number, origin: string, now: number): HeldLogin | null {
+  private live(tabId: number, now: number): Held | null {
     const h = this.held.get(tabId)
     if (!h) {
       return null
@@ -82,27 +100,47 @@ export class SaveOffers {
       this.held.delete(tabId)
       return null
     }
-    return h.origin === origin ? h : null
+    return h
   }
 
-  /** The offer for this tab's page, if it is on the site the login was submitted to. */
-  peek(tabId: number, origin: string, now: number): SaveOffer | null {
-    const h = this.live(tabId, origin, now)
+  private byTicket(tabId: number, ticket: string, now: number): Held | null {
+    const h = this.live(tabId, now)
+    return h?.ticket === ticket ? h : null
+  }
+
+  /** The page's question: is there an offer for this tab on the site the login was sent to? */
+  ticketFor(tabId: number, origin: string, now: number): SaveOfferTicket | null {
+    const h = this.live(tabId, now)
+    return h?.origin === origin ? { ticket: h.ticket } : null
+  }
+
+  /** The card frame's question, in the same tab, with the ticket the page was given. */
+  card(tabId: number, ticket: string, now: number): OfferCard | null {
+    const h = this.byTicket(tabId, ticket, now)
     return h
-      ? { site: siteOf(h.origin), username: h.username, ...(h.update ? { update: true } : {}) }
+      ? {
+          site: siteOf(h.origin),
+          username: h.username,
+          password: h.password,
+          ...(h.update ? { update: true } : {})
+        }
       : null
   }
 
   /** Hand the login over to save, once. */
-  take(tabId: number, origin: string, now: number): HeldLogin | null {
-    const h = this.live(tabId, origin, now)
-    if (h) {
-      this.held.delete(tabId)
+  take(tabId: number, ticket: string, now: number): HeldLogin | null {
+    const h = this.byTicket(tabId, ticket, now)
+    if (!h) {
+      return null
     }
-    return h
+    this.held.delete(tabId)
+    const { ticket: _ticket, ...login } = h
+    return login
   }
 
-  drop(tabId: number): void {
-    this.held.delete(tabId)
+  drop(tabId: number, ticket: string): void {
+    if (this.held.get(tabId)?.ticket === ticket) {
+      this.held.delete(tabId)
+    }
   }
 }

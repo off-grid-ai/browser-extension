@@ -11,7 +11,7 @@ import { type ChatCommand, type ChatEvent } from '@shared/messaging/port'
 import type { ChatRead } from '@shared/bridge/chat'
 import { desktop } from './desktop'
 import { holdLinkFor, tabOffer } from './browser-tasks'
-import { frameLog, showTaskTab, releaseTaskTabs } from './task-tab'
+import { bringTaskTabForward, frameLog, showTaskTab, releaseTaskTabs } from './task-tab'
 import type { OfferHandle } from '@shared/bridge/start-tab'
 import type { TaskControlIntent } from '@shared/agent/task-view'
 import { observeRun } from '@shared/desktop/run-observer'
@@ -21,6 +21,8 @@ type Send = (event: ChatEvent, runId: string) => void
 const addresses = runAddresses(browser.storage.session, exclusive(navigator.locks))
 /** The Desktop run each panel connection is watching, so its task controls reach that run. */
 const watching = new WeakMap<AbortController, string>()
+/** The chat's tab of the run each connection watches, for Take Over. */
+const watchingTab = new WeakMap<AbortController, number>()
 
 /** Guidance for the task of the run this connection watches; Desktop's answer goes back. */
 export async function guideRun(
@@ -45,7 +47,13 @@ export async function controlRun(
   intent: TaskControlIntent
 ): Promise<boolean> {
   const runId = controller ? watching.get(controller) : undefined
-  return runId ? desktop.controlChat(runId, intent).catch(() => false) : false
+  const accepted = runId ? await desktop.controlChat(runId, intent).catch(() => false) : false
+  // The task works in the background; Take Over is the person asking to have it in front.
+  const chatTab = controller ? watchingTab.get(controller) : undefined
+  if (accepted && intent === 'takeover' && chatTab !== undefined) {
+    await bringTaskTabForward(chatTab).catch(() => undefined)
+  }
+  return accepted
 }
 
 async function observe(
@@ -55,6 +63,9 @@ async function observe(
 ): Promise<void> {
   watching.set(controller, snapshot.runId)
   const tabId = snapshot.tabId
+  if (tabId !== undefined) {
+    watchingTab.set(controller, tabId)
+  }
   await observeRun(snapshot, controller.signal, {
     read: (id, cursor) => desktop.readChat(id, cursor),
     stop: (id) => desktop.stopChat(id),

@@ -3,6 +3,7 @@ import { desktopErrorCopy, Unauthorized } from './desktop-errors'
 import { parseTaskState } from './task-state'
 import { parseTool } from './wire'
 import { parseResponse, type VaultRequest, type VaultResponse } from '../vault/protocol'
+import { ENTRY_KINDS } from '../vault/types'
 import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 import type { RpcMethod } from '../bridge/protocol'
 import { parseConversation } from './merge'
@@ -42,7 +43,8 @@ export function bridgeRequests(
         return { id: request.id, type: 'pairing', code: (await pair()).code }
       }
       try {
-        const parsed = parseResponse(await rpc('vault', { request }))
+        // `kinds` tells Desktop which item kinds this version can show, so it sends no others.
+        const parsed = parseResponse(await rpc('vault', { request, kinds: ENTRY_KINDS }))
         return (
           parsed ?? { id: request.id, type: 'error', message: 'Unexpected answer from the vault.' }
         )

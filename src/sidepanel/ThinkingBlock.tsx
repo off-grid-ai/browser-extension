@@ -45,7 +45,7 @@ export function ThinkingBlock(props: { readonly content: string; readonly live: 
       >
         <ChatMarkdown
           content={props.content}
-          className="text-[11px] leading-relaxed text-text-muted"
+          className="text-meta leading-relaxed text-text-muted"
         />
       </div>
     </LiveDisclosure>

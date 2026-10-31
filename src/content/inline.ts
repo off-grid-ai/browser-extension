@@ -1,10 +1,12 @@
 // The in-field vault, LastPass-style: a key icon inside sign-in fields and, on focus or a
-// click, the saved logins for this site. Picking one fills it. On a new-password field the
-// menu suggests a strong password instead (./inline-suggest.ts).
+// click, the saved logins for this site with a search box. Picking one fills it. On a
+// new-password field the menu suggests a strong password instead (./inline-suggest.ts).
 //
 // What keeps this safe on a hostile page:
-//   - The UI is a closed shadow root: the page cannot read the usernames listed or restyle it.
-//   - A pick counts only if the click is real (isTrusted). A script on the page can't fake
+//   - The UI is a closed shadow root: the page cannot read it or restyle it.
+//   - The saved logins and their search box are our extension page in a frame (src/picker):
+//     this script never gets the usernames, and the page never hears the search typed.
+//   - A pick counts only if the press is real (isTrusted). A script on the page can't fake
 //     one, and the safety gate re-checks it at fill time.
 //   - The site is never sent: the worker uses the browser's own record of this frame, and the
 //     desktop re-checks it before revealing a password.
@@ -13,15 +15,18 @@
 
 import browser from 'webextension-polyfill'
 import { newPasswordFields, signInFields } from '@shared/inline/anchors'
-import { filterAccounts, type InlineMatches } from '@shared/inline/contracts'
+import type { InlineMatches } from '@shared/inline/contracts'
+import { PICKER_PATH } from '@shared/inline/picker'
 import { iconRect, listRect, noticeFor, type Rect } from '@shared/inline/view-model'
+import { fillRefusalText } from '@shared/vault/copy'
 import { envelope } from '@shared/messaging/contracts'
 import { createInlineView, type InlineView, type ListContent } from './inline-view'
 import { createSuggester } from './inline-suggest'
 
 const CACHE_MS = 15_000
 const LIST_HEIGHT = 260
-const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
+/** The picker at its tallest: search row, a scrolling list and the footer. */
+const PICKER_HEIGHT = 330
 
 const rectOf = (el: Element): Rect => {
   const r = el.getBoundingClientRect()
@@ -49,6 +54,17 @@ export const inlineTarget = (): HTMLInputElement | null => lastField
 let openMenu = (): boolean => false
 /** Open the account menu at the focused login field, for the fill shortcut. */
 export const openInlineMenu = (): boolean => openMenu()
+let aroundFill: { before(): void; refused(reason: string | undefined): void } = {
+  before: () => undefined,
+  refused: () => undefined
+}
+/**
+ * A login picked in the picker frame is about to be filled. The picker goes first: it sits over
+ * the form, and the fill gate rightly refuses a field something covers.
+ */
+export const beforeInlineFill = (): void => aroundFill.before()
+/** The fill was refused: say why under the field instead of closing silently. */
+export const inlineFillRefused = (reason: string | undefined): void => aroundFill.refused(reason)
 
 export function startInlineVault(): void {
   let fields = new Set<HTMLInputElement>()
@@ -74,7 +90,8 @@ export function startInlineVault(): void {
     active = null
   }
 
-  const render = async (open: boolean, fresh = false) => {
+  /** `focus`: the person asked for the list (key icon, shortcut), so focus goes to its search. */
+  const render = async (open: boolean, fresh = false, focus = false) => {
     if (!active || !view) {
       return
     }
@@ -98,8 +115,15 @@ export function startInlineVault(): void {
     if (!m || !active) {
       return
     }
-    const shown = m.state === 'ready' ? filterAccounts(m.accounts, active.value) : []
-    const content: ListContent = shown.length ? { accounts: shown } : (noticeFor(m) ?? { text: '' })
+    if (m.state === 'ready' && m.ticket) {
+      const tall = listRect(rectOf(active), window.innerHeight, PICKER_HEIGHT)
+      view.showList(tall, { picker: `${browser.runtime.getURL(PICKER_PATH)}#${m.ticket}` })
+      if (focus) {
+        view.focusFirst()
+      }
+      return
+    }
+    const content: ListContent = noticeFor(m) ?? { text: '' }
     view.showList(at, content)
   }
 
@@ -110,8 +134,23 @@ export function startInlineVault(): void {
     }
     active = lastField
     dismissed = false
-    void render(true, true)
+    void render(true, true, true)
     return true
+  }
+
+  aroundFill = {
+    before: () => {
+      dismissed = true
+      // Focus first: removing a frame that holds focus drops it to the page body afterwards.
+      active?.focus()
+      view?.hideList()
+    },
+    refused: (reason) => {
+      if (active && view) {
+        const at = listRect(rectOf(active), window.innerHeight, LIST_HEIGHT)
+        view.showList(at, { text: fillRefusalText(reason) })
+      }
+    }
   }
 
   const suggester = createSuggester({
@@ -125,26 +164,18 @@ export function startInlineVault(): void {
     onIcon: (e) => {
       if (e.isTrusted) {
         dismissed = false
-        void render(!view?.listOpen(), true)
+        const open = !view?.listOpen()
+        void render(open, true, open)
       }
     },
-    onPick: (account, e) => {
-      if (!e.isTrusted) {
-        return
+    // Filled, Esc or closed in the picker: it stays shut until asked again.
+    onPickerClose: (refocus) => {
+      dismissed = true
+      // Focus first: removing a frame that holds focus drops it to the page body afterwards.
+      if (refocus) {
+        active?.focus()
       }
       view?.hideList()
-      const at = active ? listRect(rectOf(active), window.innerHeight, LIST_HEIGHT) : null
-      // A refused fill says why, in place, instead of the list just closing.
-      void ask<{ ok: boolean; reason?: string }>({
-        type: 'inline.fill',
-        uuid: account.uuid,
-        isTrusted: true
-      }).then((r) => {
-        // Never close silently: no answer at all says so too.
-        if (at && (!r || !r.ok)) {
-          view?.showList(at, { text: r?.reason ?? NO_ANSWER })
-        }
-      })
     },
     onUnlock: (e) => {
       if (e.isTrusted) {
@@ -184,33 +215,36 @@ export function startInlineVault(): void {
   }
 
   // Open on focus when there is something useful to say; stay quiet otherwise.
-  document.addEventListener(
-    'focusin',
-    (e) => {
-      const target = e.target as HTMLInputElement
-      if (!fields.has(target)) {
-        return
-      }
-      active = target
-      lastField = target
-      if (newFields.has(target)) {
-        void render(!dismissed)
-        return
-      }
-      void matches().then((m) => {
-        const useful = m?.state === 'ready' ? m.accounts.length > 0 : m?.state === 'locked'
-        void render(Boolean(useful) && !dismissed)
-      })
-    },
-    true
-  )
+  const focused = (target: EventTarget | null) => {
+    if (!fields.has(target as HTMLInputElement)) {
+      return
+    }
+    active = target as HTMLInputElement
+    lastField = active
+    if (newFields.has(active)) {
+      void render(!dismissed)
+      return
+    }
+    void matches().then((m) => {
+      const useful = m?.state === 'ready' ? m.count > 0 : m?.state === 'locked'
+      void render(Boolean(useful) && !dismissed)
+    })
+  }
+  document.addEventListener('focusin', (e) => focused(e.target), true)
   document.addEventListener(
     'focusout',
     (e) => {
-      // The button shows only while its field has focus or its menu is open.
-      if (e.target === active && !view?.owns(e.relatedTarget)) {
-        putAway()
+      // The button shows only while its field has focus or its menu is open. Focus moving into
+      // the picker frame may name no target, so where it went is checked once it has landed.
+      const field = e.target
+      if (field !== active || view?.owns(e.relatedTarget)) {
+        return
       }
+      window.setTimeout(() => {
+        if (active === field && document.activeElement !== field && !view?.hasFocus()) {
+          putAway()
+        }
+      }, 0)
     },
     true
   )
@@ -235,21 +269,13 @@ export function startInlineVault(): void {
     },
     true
   )
-  // Type to filter.
+  // Typing into the page's own field means the person is entering it themselves: the
+  // suggestion or the picker steps aside. The picker has its own search box for filtering.
   document.addEventListener(
     'input',
     (e) => {
-      const field = active
-      if (!field || e.target !== field || !view?.listOpen()) {
-        return
-      }
-      // Typing a password of their own puts the suggestion away; elsewhere it filters.
-      if (newFields.has(field)) {
-        if (e.isTrusted) {
-          view.hideList()
-        }
-      } else {
-        void render(true)
+      if (active && e.target === active && e.isTrusted && view?.listOpen()) {
+        view.hideList()
       }
     },
     true
@@ -264,6 +290,8 @@ export function startInlineVault(): void {
   window.addEventListener('resize', follow, { passive: true })
 
   rescan()
+  // Injected after load (no all-sites access): the person may already be in the field.
+  focused(document.activeElement)
   suggester.showPending()
   let pending = 0
   new MutationObserver((changes) => {

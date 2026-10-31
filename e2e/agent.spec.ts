@@ -15,6 +15,52 @@ test.describe('agent mode', () => {
     await gateway?.close()
   })
 
+  test("Take Over brings the task's tab forward; nothing else moves the person's focus", async () => {
+    gateway = await startStubGateway('agent', 17881)
+    ;({ context } = await launch(null, { grantAllSites: true }))
+    await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
+    const shopUrl = 'http://127.0.0.1:17881/pages/shop.html'
+    const { page: shop, panel } = await pageWithPanel(context, shopUrl)
+    await panel.getByRole('tab', { name: 'General' }).click()
+    await panel.getByLabel('Desktop address').fill(gateway.url)
+    await panel.getByRole('button', { name: 'Save address' }).click()
+    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await pairPanel(panel)
+    gateway.desktop.webTask.scenario.needsUser = true
+    const id = new URL(panel.url()).host
+    const worker = context.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`))!
+    const active = (url: string) =>
+      worker.evaluate(async (u) => {
+        const [tab] = await chrome.tabs.query({ url: u })
+        return tab?.active === true
+      }, url)
+    const loginUrl = 'http://127.0.0.1:17881/pages/login.html'
+
+    await send(panel, 'Search this store for boots')
+    const card = panel.getByTestId('task-chat-card')
+    await expect(card).toContainText('Sign in to continue', { timeout: 20_000 })
+    // The task's page opens its sign-in in a new tab; that tab is the task's too.
+    await shop.evaluate(() => window.open('/pages/login.html', '_blank'))
+    await expect
+      .poll(() =>
+        worker.evaluate(async (u) => (await chrome.tabs.query({ url: u })).length, loginUrl)
+      )
+      .toBe(1)
+    // The person goes back to the chat's tab, where the panel shows the task.
+    await worker.evaluate(async (u) => {
+      const [tab] = await chrome.tabs.query({ url: u })
+      await chrome.tabs.update(tab!.id!, { active: true })
+    }, shopUrl)
+    await expect.poll(() => active(shopUrl)).toBe(true)
+    await expect(card).toContainText('Sign in to continue')
+
+    // Take Over: the person asked for the task's tab, so it comes forward.
+    await card.getByTestId('task-control-takeover').click()
+    await expect.poll(() => active(loginUrl)).toBe(true)
+    // Handed over: the task no longer offers it.
+    await expect(card.getByTestId('task-control-takeover')).toHaveCount(0, { timeout: 20_000 })
+  })
+
   test('with the desktop paired, web_use works in the original tab and keeps its chat', async () => {
     gateway = await startStubGateway('agent', 17880)
     ;({ context } = await launch(null, { grantAllSites: true }))

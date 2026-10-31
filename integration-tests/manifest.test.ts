@@ -6,6 +6,8 @@ import {
   GATEWAY_ORIGINS,
   PERMISSIONS
 } from '../scripts/manifest.shared.mjs'
+import { OFFER_CARD_PATH } from '../src/shared/inline/offer-card'
+import { PICKER_PATH } from '../src/shared/inline/picker'
 
 // The README's privacy claim, asserted. scripts/verify-manifest-permissions.mjs runs the
 // same checks as a standalone gate on pre-push and in CI; this file makes them part of the
@@ -76,6 +78,12 @@ describe.each(TARGETS)('%s manifest', (target) => {
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
   })
 
+  it('lets web pages frame only the save offer card and the login picker, on http(s) pages', () => {
+    expect(m.web_accessible_resources).toEqual([
+      { resources: [OFFER_CARD_PATH, PICKER_PATH], matches: ['http://*/*', 'https://*/*'] }
+    ])
+  })
+
   it('has no popup: the toolbar icon opens the chat panel', () => {
     expect(m.action).toEqual({ default_title: 'Off Grid AI' })
   })
@@ -95,6 +103,17 @@ describe('target differences', () => {
     expect(chrome.background.scripts).toBeUndefined()
     expect(firefox.background.scripts).toEqual(['background.js'])
     expect(firefox.background.service_worker).toBeUndefined()
+  })
+
+  it('declares to AMO what reaches Desktop: page content, the page address, and logins', () => {
+    // Data sent to a local app counts as transmitted for AMO. No usage data is declared: the
+    // extension sends none, and Desktop's analytics are Desktop's own opt-in.
+    expect(firefox.browser_specific_settings.gecko.data_collection_permissions).toEqual({
+      required: ['websiteContent', 'browsingActivity', 'authenticationInfo']
+    })
+    expect(
+      firefox.browser_specific_settings.gecko.data_collection_permissions.optional
+    ).toBeUndefined()
   })
 
   it('gives only Firefox a gecko id', () => {

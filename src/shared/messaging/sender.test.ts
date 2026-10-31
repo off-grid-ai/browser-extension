@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isExtensionPage, isPageFrame } from './sender'
+import { isExtensionPage, isFramedPage, isPageFrame } from './sender'
 
 const ID = 'abcdefghijklmnop'
 const BASE = `chrome-extension://${ID}/`
@@ -35,5 +35,24 @@ describe('isPageFrame', () => {
     expect(isPageFrame({ id: 'other', url: 'https://a.test/', tab: {} }, ID)).toBe(false)
     expect(isPageFrame({ id: ID, url: 'https://a.test/' }, ID)).toBe(false)
     expect(isPageFrame({ id: ID, url: 'file:///etc/passwd', tab: {} }, ID)).toBe(false)
+  })
+})
+
+describe('isFramedPage', () => {
+  const CARD = `${BASE}src/offer/index.html`
+
+  it('accepts our framed page in a tab, with or without its ticket', () => {
+    expect(isFramedPage({ id: ID, url: CARD, tab: {} }, ID, CARD)).toBe(true)
+    expect(isFramedPage({ id: ID, url: `${CARD}#0f8b6a2e`, tab: {} }, ID, CARD)).toBe(true)
+  })
+
+  it('refuses the panel, another of our pages in a tab, a page frame and another extension', () => {
+    expect(isFramedPage({ id: ID, url: CARD }, ID, CARD)).toBe(false)
+    expect(
+      isFramedPage({ id: ID, url: `${BASE}src/sidepanel/index.html`, tab: {} }, ID, CARD)
+    ).toBe(false)
+    expect(isFramedPage({ id: ID, url: `${CARD}.evil`, tab: {} }, ID, CARD)).toBe(false)
+    expect(isFramedPage({ id: ID, url: 'https://shop.test/#x', tab: {} }, ID, CARD)).toBe(false)
+    expect(isFramedPage({ id: 'other', url: CARD, tab: {} }, ID, CARD)).toBe(false)
   })
 })

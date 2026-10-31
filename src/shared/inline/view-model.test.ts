@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  headingFor,
-  iconRect,
-  listRect,
-  noticeFor,
-  saveOfferText,
-  SUGGEST_COPY,
-  SAVE_COPY
-} from './view-model'
+import { iconRect, listRect, noticeFor, saveOfferText, SUGGEST_COPY, SAVE_COPY } from './view-model'
 
 describe('iconRect', () => {
   it('sits inside the right edge, centred', () => {
@@ -38,11 +30,7 @@ describe('listRect', () => {
 describe('noticeFor', () => {
   it('stays quiet when there are accounts to list', () => {
     expect(
-      noticeFor({
-        state: 'ready',
-        site: 'a.test',
-        accounts: [{ uuid: 'u', title: 't', username: 'n' }]
-      })
+      noticeFor({ state: 'ready', site: 'a.test', count: 2, ticket: crypto.randomUUID() })
     ).toBeNull()
   })
 
@@ -61,14 +49,7 @@ describe('noticeFor', () => {
     ] as const) {
       expect(noticeFor({ state })?.text).toMatch(/Off Grid AI/)
     }
-    expect(noticeFor({ state: 'ready', site: 'a.test', accounts: [] })?.text).toMatch(/a\.test/)
-  })
-})
-
-describe('headingFor', () => {
-  it('invites filtering only when there is more than one', () => {
-    expect(headingFor(3)).toBe('3 saved logins. Type to filter')
-    expect(headingFor(1)).toBe('Saved login')
+    expect(noticeFor({ state: 'ready', site: 'a.test', count: 0 })?.text).toMatch(/a\.test/)
   })
 })
 

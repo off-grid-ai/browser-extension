@@ -11,8 +11,10 @@ import { CaretDown, Check, Cloud, Cube, Eye } from '@phosphor-icons/react'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import type { ModelCard, TextModelChoices } from '@shared/gateway/model-cards'
 import { formatBytes } from '@shared/gateway/models'
+import { Button } from './Button'
 import { Spinner } from './ui'
 import { EASE, SHIMMER, staggered } from './chat-motion'
+import { ListSkeleton, Working } from './alive-states'
 
 export interface ModelMenuProps {
   /** Shown on the button: the active model's name, or the runtime's id before choices load. */
@@ -32,8 +34,8 @@ export function ModelMenu(props: ModelMenuProps) {
 
   return (
     <div className="relative min-w-0">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         aria-label={`Model: ${shown}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -52,10 +54,10 @@ export function ModelMenu(props: ModelMenuProps) {
           size={12}
           className={`shrink-0 text-text-muted transition-[rotate,translate] duration-[460ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-y-px ${open ? 'rotate-180' : ''}`}
         />
-      </button>
+      </Button>
       {open && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-label="Close model menu"
           tabIndex={-1}
           className="fixed inset-0 z-20 cursor-default"
@@ -72,11 +74,14 @@ export function ModelMenu(props: ModelMenuProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.15 } }}
             transition={{ duration: 0.3, ease: EASE }}
-            className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-[300px] overflow-y-auto rounded-md border border-border-light bg-surface p-1"
+            className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] w-75 overflow-y-auto rounded-md border border-border-light bg-surface p-1"
             style={{ transformOrigin: 'top left' }}
           >
             {!props.choices && (
-              <p className="px-2.5 py-2 text-meta text-text-muted">Loading models</p>
+              <div aria-busy="true">
+                <Working className="px-2.5 py-2">Loading models</Working>
+                <ListSkeleton rows={3} className="flex flex-col gap-1 pb-1" />
+              </div>
             )}
             {props.choices && (
               <>
@@ -97,8 +102,8 @@ export function ModelMenu(props: ModelMenuProps) {
               </>
             )}
             <div className="mt-1 border-t border-border p-1">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 role="menuitem"
                 onClick={() => {
                   setOpen(false)
@@ -107,7 +112,7 @@ export function ModelMenu(props: ModelMenuProps) {
                 className="w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-surface-light hover:text-text"
               >
                 Manage models
-              </button>
+              </Button>
             </div>
           </motion.div>
         )}

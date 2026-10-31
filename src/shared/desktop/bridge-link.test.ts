@@ -13,6 +13,7 @@ import { createBridgeLink, linkCredentials, type BridgeIdentity } from './bridge
 import { ERROR_COPY } from './desktop-errors'
 import { createStubSettings } from '../../../integration-tests/fixtures/desktop/stub-settings'
 import { isConflict, settled } from './link'
+import { ENTRY_KINDS } from '../vault/types'
 
 const settings = createStubSettings()
 
@@ -34,6 +35,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   const management = createManagementState()
   const pushed: unknown[] = []
   const roles: unknown[] = []
+  const vaultKinds: unknown[] = []
   const data: BridgeData = {
     media: createDesktopMedia(management),
     features: () => opts.features ?? PRO,
@@ -115,11 +117,10 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     },
     readSettings: async (section) => settings.read(section),
     writeSettings: async (section, patch) => settings.write(section, patch),
-    vault: async (request) => ({
-      id: (request as { id: string }).id,
-      type: 'status',
-      state: 'unlocked'
-    })
+    vault: async (request, _browser, kinds) => {
+      vaultKinds.push(kinds)
+      return { id: (request as { id: string }).id, type: 'status', state: 'unlocked' }
+    }
   }
   let confirm: (ok: boolean) => void = () => undefined
   const confirmed = new Promise<boolean>((r) => (confirm = r))
@@ -186,6 +187,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     management,
     pushed,
     roles,
+    vaultKinds,
     approve: () => confirm(opts.approve ?? true),
     identity: () => identity
   }
@@ -444,6 +446,13 @@ describe('BridgeLink against the real bridge service', () => {
       ok: true,
       output: 'ran web_use in tab 42'
     })
+  })
+
+  it('tells Desktop which vault item kinds it can show, so an older one gets none it cannot', async () => {
+    const w = await paired(PRO)
+    await w.link.vault({ id: 'v1', type: 'status' })
+    expect(w.vaultKinds).toEqual([[...ENTRY_KINDS]])
+    expect(ENTRY_KINDS).toContain('authenticator')
   })
 
   it('asks for the latest desktop task over the sealed link, and Free gets none', async () => {

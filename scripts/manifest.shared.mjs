@@ -62,6 +62,37 @@ export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 // No optional API permissions. Chrome refuses some, `debugger` among them, as optional
 // ("cannot be listed as optional") and drops them, so `debugger` is required on Chrome above.
 
+// The pages a web page may frame: the save-password card (src/shared/inline/offer-card.ts) and
+// the saved-logins picker with its search box (src/shared/inline/picker.ts). They are extension
+// pages so that the page they sit in can neither read the logins they show nor hear what the
+// person types into them. Only http(s) pages, where the content script runs, may load them.
+// Their scripts load from the pages themselves, so they need not be listed.
+export const WEB_ACCESSIBLE_RESOURCES = [
+  {
+    resources: ['src/offer/index.html', 'src/picker/index.html'],
+    matches: ['http://*/*', 'https://*/*']
+  }
+]
+
+// AMO's data-collection declaration (Firefox only; Chrome has no such key). Mozilla counts data
+// "handled outside of the add-on or the local browser" as transmitted, and that includes a
+// local app. The extension sends nothing to us or to any third party, but it does send these
+// to the user's own Off Grid AI Desktop, on this computer or a LAN/Tailscale one, for its
+// core features:
+//
+//   websiteContent     — page text and screenshots for chat and browser tasks
+//   browsingActivity   — the page's URL and title with that text, and the site the vault
+//                        matches logins for
+//   authenticationInfo — a submitted username and password, to check and save it in the vault
+//
+// Not declared: technicalAndInteraction. The extension sends no usage, settings or crash data.
+// Desktop's own opt-in analytics counts model runs the extension asked for, with model and
+// timing only; that is Desktop's data under Desktop's consent, which this extension cannot
+// switch on or off.
+export const DATA_COLLECTION = {
+  required: ['websiteContent', 'browsingActivity', 'authenticationInfo']
+}
+
 export const COMMANDS = {
   'open-panel': {
     suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
@@ -108,6 +139,7 @@ export function buildManifest(target) {
     // Chrome allows four suggested keys; these are three. A shortcut press is a user gesture,
     // which is what lets the worker open the panel and treat a fill as user-initiated.
     commands: COMMANDS,
+    web_accessible_resources: WEB_ACCESSIBLE_RESOURCES,
     icons: {
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',
@@ -151,9 +183,7 @@ export function buildManifest(target) {
       gecko: {
         id: 'extension@getoffgridai.co',
         strict_min_version: '128.0',
-        // AMO's data-collection declaration. Nothing is collected or transmitted: the only
-        // gateway destination is the user's selected desktop.
-        data_collection_permissions: { required: ['none'] }
+        data_collection_permissions: DATA_COLLECTION
       }
     }
   }

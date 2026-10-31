@@ -293,6 +293,29 @@ describe('parseResponse', () => {
     expect(JSON.stringify(parsed)).not.toContain('leak')
   })
 
+  it('skips a kind a newer desktop added and keeps the rows it knows', () => {
+    const login = { uuid: 'l', title: 'Shop', username: 'sam', kind: 'login' }
+    const login2 = { uuid: 'l', kind: 'login', title: 'Shop', subtitle: 'sam', favorite: false }
+    const newer = { uuid: 'a', title: 'GitHub', username: 'sam', kind: 'passkey' }
+    const newer2 = {
+      uuid: 'a',
+      kind: 'passkey',
+      title: 'GitHub',
+      subtitle: '',
+      favorite: false
+    }
+    expect(parseResponse({ id: 'a', type: 'matches', entries: [newer, login] })).toEqual({
+      id: 'a',
+      type: 'matches',
+      entries: [login]
+    })
+    expect(parseResponse({ id: 'a', type: 'items', entries: [login2, newer2] })).toEqual({
+      id: 'a',
+      type: 'items',
+      entries: [login2]
+    })
+  })
+
   it.each([
     ['not an object', 'x'],
     ['no id', { type: 'deleted' }],
@@ -304,8 +327,8 @@ describe('parseResponse', () => {
       { id: 'a', type: 'matches', entries: [{ title: 't', username: 'u', kind: 'login' }] }
     ],
     [
-      'match entry bad kind',
-      { id: 'a', type: 'matches', entries: [{ uuid: 'u', title: 't', username: 'u', kind: 'x' }] }
+      'match entry kind not a string',
+      { id: 'a', type: 'matches', entries: [{ uuid: 'u', title: 't', username: 'u', kind: 1 }] }
     ],
     ['match entry not object', { id: 'a', type: 'matches', entries: [null] }],
     ['credential no password', { id: 'a', type: 'credential', username: 'u' }],

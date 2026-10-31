@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react'
 import { formatDuration, formatTime, metricsLine } from '@shared/chat/message-meta'
 import type { Message } from './useChat'
+import { Button } from './Button'
 import { Menu, type MenuItem } from './Menu'
 import { menuPlacement, type MenuPlacement } from '@shared/chat/menu-placement'
 import { EASE } from './chat-motion'
@@ -125,9 +126,11 @@ export function MessageActions(props: {
         <Versions message={message} onVersion={props.handlers.onVersion} />
         {menu.length > 0 && (
           <span className="relative">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="Message actions"
+              title="Message actions"
               aria-expanded={open}
               onClick={(e) => {
                 // Measured as it opens: the chat's scroll area cuts off anything past its edge.
@@ -148,7 +151,7 @@ export function MessageActions(props: {
               className={`rounded-full px-1 text-text-muted transition-[color,background-color,scale] duration-300 hover:bg-surface-light hover:text-text active:scale-90 ${open ? 'bg-surface-light text-text' : ''}`}
             >
               <DotsThree size={18} weight="bold" aria-hidden="true" />
-            </button>
+            </Button>
             {open && (
               <Menu
                 items={menu}
@@ -160,7 +163,7 @@ export function MessageActions(props: {
           </span>
         )}
         {message.createdAt !== undefined && (
-          <span className="text-[11px] tabular-nums text-text-muted">
+          <span className="text-meta tabular-nums text-text-muted">
             {formatTime(message.createdAt)}
             {message.generationMs !== undefined && (
               <span className="ml-2 text-primary">{formatDuration(message.generationMs)}</span>
@@ -168,11 +171,11 @@ export function MessageActions(props: {
           </span>
         )}
         {line && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-expanded={details}
             onClick={() => setDetails((v) => !v)}
-            className="group flex items-center gap-1.5 text-[10px] text-text-muted transition-colors hover:text-text-secondary"
+            className="group flex items-center gap-1.5 text-label text-text-muted transition-colors hover:text-text-secondary"
           >
             <Pulse
               size={12}
@@ -185,14 +188,14 @@ export function MessageActions(props: {
               aria-hidden="true"
               className={`transition-[rotate,translate] duration-[460ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-y-px ${details ? 'rotate-180' : ''}`}
             />
-          </button>
+          </Button>
         )}
         {line && details && (
           <motion.p
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.35, ease: EASE }}
-            className="basis-full border-l border-primary/40 pl-3 text-[10px] tabular-nums text-text-muted [overflow-wrap:anywhere]"
+            className="basis-full border-l border-primary/40 pl-3 text-label tabular-nums text-text-muted [overflow-wrap:anywhere]"
           >
             {line}
           </motion.p>
@@ -217,9 +220,10 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
   const step =
     'grid place-items-center rounded-full p-0.5 transition-[color,scale] duration-300 hover:text-primary active:scale-75 disabled:opacity-30'
   return (
-    <span className="flex items-center gap-1 text-[11px] tabular-nums text-text-muted">
-      <button
-        type="button"
+    <span className="flex items-center gap-1 text-meta tabular-nums text-text-muted">
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Previous answer"
         disabled={!go || variantIndex <= 0}
         onClick={() => go?.(variantIndex - 1)}
@@ -227,7 +231,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         className={step}
       >
         <CaretLeft size={12} weight="bold" aria-hidden="true" />
-      </button>
+      </Button>
       {/* The count slides the way the versions step. */}
       <motion.span
         key={variantIndex}
@@ -238,8 +242,9 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
       >
         {variantIndex + 1}/{count}
       </motion.span>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label="Next answer"
         disabled={!go || variantIndex >= count - 1}
         onClick={() => go?.(variantIndex + 1)}
@@ -247,7 +252,7 @@ function Versions(props: { message: Message; onVersion: ((v: number) => void) | 
         className={step}
       >
         <CaretRight size={12} weight="bold" aria-hidden="true" />
-      </button>
+      </Button>
     </span>
   )
 }

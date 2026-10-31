@@ -9,7 +9,9 @@ import { leaveRun } from '@shared/chat/view-action'
 import { desktop } from './desktop'
 import browser from 'webextension-polyfill'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
-import { isExtensionPage, isPageFrame } from '@shared/messaging/sender'
+import { isExtensionPage, isFramedPage, isPageFrame } from '@shared/messaging/sender'
+import { OFFER_CARD_PATH, parseOfferCardRequest } from '@shared/inline/offer-card'
+import { parsePickerRequest, PICKER_PATH } from '@shared/inline/picker'
 import { parseInlineRequest } from '@shared/inline/contracts'
 import { CHAT_PORT, parseCommand, portFrame, type ChatEvent } from '@shared/messaging/port'
 import { handleRequest } from './requests'
@@ -17,7 +19,7 @@ import { keepAliveWhile } from '@shared/messaging/keep-alive'
 import { controlRun, guideRun, runDesktopChat, resumeDesktopChat } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
-import { handleInline } from './inline'
+import { handleInline, handleOfferCard, handlePicker } from './inline'
 import { registerInlineVault } from './inline-register'
 import { registerBrowserTasks } from './browser-tasks'
 
@@ -35,6 +37,17 @@ const fromOurPages = (sender: browser.Runtime.MessageSender | undefined) =>
 
 browser.runtime.onMessage.addListener(
   async (raw: unknown, sender: browser.Runtime.MessageSender) => {
+    // Our pages framed in a web page: each only its own contract, never the panel's.
+    const framed = (path: string) =>
+      isFramedPage(sender, browser.runtime.id, browser.runtime.getURL(path))
+    if (framed(OFFER_CARD_PATH)) {
+      const card = parseOfferCardRequest(raw)
+      return card ? envelope(await handleOfferCard(card, sender)) : undefined
+    }
+    if (framed(PICKER_PATH)) {
+      const picker = parsePickerRequest(raw)
+      return picker ? envelope(await handlePicker(picker, sender)) : undefined
+    }
     // A page's frame (our content script) may ask only for the in-field vault.
     if (isPageFrame(sender, browser.runtime.id)) {
       const inline = parseInlineRequest(raw)

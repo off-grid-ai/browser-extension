@@ -22,13 +22,16 @@ import type { ReactNode } from 'react'
 import { groupByRecency, type ChatLibrary } from '@shared/chat/library'
 import {
   createHistory,
+  historyLoaded,
   shapeHistoryPage,
   SEARCH_OFFLINE,
   type HistoryRequest,
   type HistoryRow as DesktopHistoryRow,
   type HistoryState
 } from '@shared/chat/history'
+import { listView } from '@shared/load-view'
 import { rpc } from './rpc'
+import { ListSkeleton, Working } from './alive-states'
 import { IconButton } from './IconButton'
 import { HistoryRow } from './HistoryRow'
 import { EASE, PRESS, RISE, SHIMMER, SPRING, staggered } from './chat-motion'
@@ -66,6 +69,8 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
   }, [controller, query, props.library])
   useEffect(() => () => controller.dispose(), [controller])
   const rows: readonly DesktopHistoryRow[] = history.page?.conversations ?? props.library.chats
+  // Nothing cached, or a search not answered yet: wait in a loading state, not "No chats".
+  const waiting = listView(historyLoaded(history, props.library.chats.length), rows.length)
   // Rows cascade in only as the drawer opens; later pages and results arrive at once.
   const [opened, setOpened] = useState(false)
   useEffect(() => {
@@ -76,11 +81,14 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
   // Leaving: the drawer no longer takes clicks or reads as open while it slides away.
   const present = useIsPresent()
   const sections = useMemo(() => {
+    if (waiting === 'loading') {
+      return []
+    }
     if (history.query && history.page) {
       return [{ heading: rows.length ? 'Results' : 'No matches', rows }]
     }
     return groupByRecency(rows, Date.now()).map((g) => ({ heading: g.group, rows: g.chats }))
-  }, [rows, history.query, history.page])
+  }, [rows, history.query, history.page, waiting])
 
   return (
     <div
@@ -94,7 +102,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         animate={{ x: 0 }}
         exit={{ x: '-100%', transition: { duration: 0.25, ease: EASE } }}
         transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-        className="flex w-[85%] max-w-[320px] flex-col border-r border-border bg-surface/85 shadow-[18px_0_40px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl"
+        className="flex w-[85%] max-w-80 flex-col border-r border-border bg-surface/85 shadow-[18px_0_40px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl"
       >
         <div className="flex items-center gap-1 px-2 py-2">
           <IconButton label="Close history" onClick={props.onClose}>
@@ -131,7 +139,13 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
               {SEARCH_OFFLINE}
             </LiveStatus>
           )}
-          {rows.length === 0 && !history.query && (
+          {waiting === 'loading' && (
+            <>
+              <Working className="px-2 pt-3">Loading chats</Working>
+              <ListSkeleton />
+            </>
+          )}
+          {waiting === 'empty' && !history.query && (
             <motion.p
               {...RISE}
               className="flex flex-col items-start gap-2 px-2 py-4 text-meta text-text-muted"
@@ -217,7 +231,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.25 } }}
         transition={{ duration: 0.35, ease: EASE }}
-        className="flex-1 bg-black/30 backdrop-blur-[2px]"
+        className="flex-1 bg-background/50 backdrop-blur-xs"
       />
     </div>
   )

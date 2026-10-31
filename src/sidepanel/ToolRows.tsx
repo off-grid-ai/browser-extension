@@ -80,11 +80,11 @@ function Rows({ steps }: { steps: readonly AgentStep[] }) {
           <div className="flex items-start gap-2">
             <span className="min-w-0 flex-1">
               <span className="block text-meta text-text-secondary">{step.label}</span>
-              <span className="mt-0.5 block text-[10px] leading-relaxed text-text-muted">
+              <span className="mt-0.5 block text-label leading-relaxed text-text-muted">
                 {step.summary ?? (step.status === 'running' ? 'In progress.' : 'Step finished.')}
               </span>
             </span>
-            <span className="shrink-0 text-[9px] tabular-nums text-text-muted">
+            <span className="shrink-0 text-label tabular-nums text-text-muted">
               {step.ms !== undefined ? `${Math.round(step.ms)} ms · ` : ''}
               {STATUS_WORD[step.status]}
             </span>

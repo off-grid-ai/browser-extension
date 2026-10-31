@@ -136,8 +136,14 @@ export function createDesktopChat(options: DesktopChatOptions) {
         : { accepted: false, reason: 'This chat has no running task.' }
     }
     if (request.action === 'control') {
-      // The scripted task only runs or stops; it has nothing to pause or hand over.
-      return request.intent === 'stop' && run.taskId ? options.webTask.stop(run.taskId) : false
+      // The scripted task runs, stops, and hands over when it waits for the person.
+      if (!run.taskId) {
+        return false
+      }
+      if (request.intent === 'stop') {
+        return options.webTask.stop(run.taskId)
+      }
+      return request.intent === 'takeover' ? options.webTask.takeover(run.taskId) : false
     }
     return snapshot(run, request.cursor)
   }

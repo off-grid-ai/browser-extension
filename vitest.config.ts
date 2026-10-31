@@ -30,6 +30,9 @@ export default defineConfig({
     // generous headroom under CI load without masking a genuine hang.
     testTimeout: 15000,
     clearMocks: true,
+    // CSS is stubbed to '' in tests by default, `?raw` included. The in-page UI reads its
+    // colour tokens from tokens.css as text (shared/inline/tokens.ts), so that file is real.
+    css: { include: [/ui\/tokens\.css/] },
     coverage: {
       provider: 'v8',
       // An explicit `include` of the LOGIC surface => every logic file is in the
@@ -44,7 +47,7 @@ export default defineConfig({
       // aren't what the gate measures.
       include: ['src/**/*.ts'],
       // text-summary is the console line, json-summary powers the README badges.
-      reporter: ['text-summary', 'json-summary', 'json'],
+      reporter: ['text', 'text-summary', 'json-summary', 'json'],
       // Excludes: extension-API / DOM-mount shells that CANNOT be covered in-process.
       // Each is deliberately kept dumb (wire only, no branching logic) and is covered by
       // the Playwright e2e instead. If one of these grows a decision, that decision moves
@@ -52,6 +55,9 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
+        // UI (.tsx) is out of the denominator, as `include` above says. Without this, the report
+        // still counted every .tsx a render test mounted, so a new render test lowered the score.
+        'src/**/*.tsx',
         '**/__tests__/**',
         '**/*.d.ts',
         // MV3 context entry points: register listeners. No logic.
@@ -62,6 +68,9 @@ export default defineConfig({
         'src/content/inline-suggest.ts',
         'src/content/inline-suggest-view.ts',
         'src/content/agent-pointer.ts',
+        // The save offer card's frame page: renders offerBody and asks the worker.
+        'src/offer/main.ts',
+        'src/frames/channel.ts',
         // browser.* shells. Their decisions live in shared/ and ARE measured:
         // transport satisfies the Transport seam (a second impl is in the tests),
         // tab-access defers to shared/extract + shared/screenshot,

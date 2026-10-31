@@ -173,3 +173,12 @@ export function openSavedChat(
     })
     .catch(() => undefined)
 }
+
+/**
+ * Whether the drawer has something to show. Cached chats show at once while the desktop's
+ * first page is asked for; only with no cache, or a search whose results are not in yet, does
+ * the drawer wait on the desktop.
+ */
+export function historyLoaded(state: HistoryState, cached: number): boolean {
+  return !(state.loading && !state.page && (state.query !== '' || cached === 0))
+}

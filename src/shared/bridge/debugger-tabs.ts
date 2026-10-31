@@ -3,10 +3,17 @@
 // here). With it the desktop drives the task tab with Playwright over the debugger protocol:
 // trusted clicks and keys, screenshots of a tab in the background, cross-origin frames and file
 // uploads. Chrome shows its "started debugging this browser" bar while a tab is attached.
+//
+// The task tab works in the background: the person's own tab and window never change. A
+// hidden tab draws no frames and holds back input, so Playwright's clicks would wait out their
+// stability check. Focus emulation makes Chrome treat the attached tab as focused and visible
+// (Playwright's extension mode does the same, microsoft/playwright#43658); Chrome drops it
+// when the debugger detaches.
 // Pure: the browser API is passed in, so the logic is tested without a browser.
 
 import type { SocketEvent } from './socket'
 import { extensionNames, isForeignExtensionUrl } from '../agent/foreign-frames'
+import { answeredHere } from './cdp-policy'
 
 /** Attach attempts while clearing other extensions' frames, as playwriter tries. */
 export const ATTACH_TRIES = 3
@@ -25,6 +32,16 @@ const NO_FOREIGN_FRAMES: ForeignFrames = { find: async () => [], clear: async ()
 /** Chrome's refusal while another extension's frame is in the tab. */
 export const FOREIGN_FRAME_REFUSAL =
   'Cannot access a chrome-extension:// URL of different extension'
+
+/**
+ * How long focus emulation or a screenshot may take. A page showing a dialog (confirm(), alert())
+ * can hold a command until the dialog closes; the task must not wait on that here, Desktop sees
+ * the dialog and asks the person.
+ */
+export const QUICK_COMMAND_MS = 2_000
+
+/** Step screens as JPEG at this quality stay well under the frame log's size cap. */
+export const FRAME_QUALITY = 50
 
 /** The protocol version Chrome's debugger API speaks. */
 export const DEBUGGER_PROTOCOL = '1.3'
@@ -55,6 +72,31 @@ export interface DebuggerTabs {
     tabId: number,
     command: { method: string; params: Record<string, unknown>; sessionId?: string }
   ): Promise<unknown>
+  /** The tab's screen as a JPEG data URL, in the background too; null when it cannot be had. */
+  capture(tabId: number): Promise<string | null>
+}
+
+/** The command's answer, or a rejection once `ms` pass without one. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed_out')), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    )
+  })
+}
+
+/** A navigation of the tab's own page (not a frame in it, not a child session). */
+function isTopNavigation(source: DebuggerTarget, method: string, params?: object): boolean {
+  const frame = (params as { frame?: { parentId?: unknown } } | undefined)?.frame
+  return method === 'Page.frameNavigated' && !source.sessionId && frame?.parentId === undefined
 }
 
 /**
@@ -69,10 +111,29 @@ export function createDebuggerTabs(
   const attached = new Set<number>()
   const explain = (tabId: number) => frames.find(tabId)
 
+  /**
+   * Treat the tab as focused and visible. Off, then on: Chrome ignores a request for the state
+   * it believes is set, and a page can drop back to hidden (a new renderer after a cross-site
+   * navigation starts hidden). Best effort and bounded: a dialog on the page must not hang it.
+   */
+  const emulateFocus = async (tabId: number): Promise<void> => {
+    const set = (enabled: boolean) =>
+      within(
+        QUICK_COMMAND_MS,
+        api.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled })
+      )
+    await set(false)
+      .then(() => set(true))
+      .catch(() => undefined)
+  }
+
   api.onEvent.addListener((source, method, params) => {
     const tabId = source.tabId
     if (tabId === undefined || !attached.has(tabId)) {
       return
+    }
+    if (isTopNavigation(source, method, params)) {
+      void emulateFocus(tabId)
     }
     // Another extension's frame as a child target: let it go instead of passing it on, where
     // commands to it would end the whole session (playwriter does the same).
@@ -146,6 +207,7 @@ export function createDebuggerTabs(
         }
       }
       attached.add(tabId)
+      await emulateFocus(tabId)
     },
     async detach(tabId) {
       if (!attached.delete(tabId)) {
@@ -157,7 +219,26 @@ export function createDebuggerTabs(
       if (!attached.has(tabId)) {
         throw new Error('The debugger is not attached to that tab.')
       }
+      // Commands that would take the person's focus are answered here (cdp-policy.ts).
+      const local = answeredHere(method)
+      if (local) {
+        return local
+      }
       return api.sendCommand(sessionId ? { tabId, sessionId } : { tabId }, method, params)
+    },
+    async capture(tabId) {
+      if (!attached.has(tabId)) {
+        return null
+      }
+      const shot = await within(
+        QUICK_COMMAND_MS,
+        api.sendCommand({ tabId }, 'Page.captureScreenshot', {
+          format: 'jpeg',
+          quality: FRAME_QUALITY
+        })
+      ).catch(() => null)
+      const data = (shot as { data?: unknown } | null)?.data
+      return typeof data === 'string' && data ? `data:image/jpeg;base64,${data}` : null
     }
   }
 }

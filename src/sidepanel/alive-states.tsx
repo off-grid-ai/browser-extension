@@ -29,7 +29,7 @@ export function Working(props: { readonly children: string; readonly className?:
 }
 
 const BONE =
-  '[--color-muted:rgb(var(--og-rgb-text)/0.07)] [--color-white:#fff] animate-pulse rounded-md'
+  '[--color-muted:rgb(var(--og-rgb-text)/0.07)] [--color-white:rgb(var(--og-rgb-background))] animate-pulse rounded-md'
 
 /** Placeholder rows shaped like the settings rows about to arrive. */
 export function RowsSkeleton(props: { readonly rows?: number }) {
@@ -63,6 +63,29 @@ export function CardsSkeleton(props: { readonly cards?: number; readonly classNa
         </div>
       ))}
     </div>
+  )
+}
+
+/** Placeholder thin rows shaped like chat history or vault rows: a glyph and a title. */
+export function ListSkeleton(props: { readonly rows?: number; readonly className?: string }) {
+  return (
+    <div aria-hidden="true" className={props.className ?? 'flex flex-col gap-1 pt-2'}>
+      {Array.from({ length: props.rows ?? 4 }, (_, i) => (
+        <div key={i} className="flex items-center gap-2 px-2 py-1.5">
+          <Skeleton className={`${BONE} size-4 shrink-0`} />
+          <Skeleton className={`${BONE} h-3 ${i % 2 ? 'w-1/2' : 'w-3/4'}`} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** A placeholder for one trailing control (a select, a field) whose options are on their way. */
+export function ControlSkeleton(props: { readonly label: string }) {
+  return (
+    <span role="status" aria-busy="true" aria-label={props.label} className="inline-flex">
+      <Skeleton className={`${BONE} h-7 w-28`} />
+    </span>
   )
 }
 

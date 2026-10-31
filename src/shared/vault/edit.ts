@@ -56,6 +56,19 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'cvv', label: 'Security code', secret: true },
     ...SHARED_FIELDS
   ],
+  authenticator: [
+    { key: 'title', label: 'Name' },
+    { key: 'issuer', label: 'Issuer', placeholder: 'GitHub' },
+    { key: 'account', label: 'Account' },
+    {
+      key: 'totpSecret',
+      label: 'Setup key',
+      secret: true,
+      placeholder: 'Setup key or otpauth:// link'
+    },
+    { key: 'urls', label: 'Websites', placeholder: 'https://example.com' },
+    ...SHARED_FIELDS
+  ],
   identity: [
     { key: 'title', label: 'Name' },
     { key: 'fullName', label: 'Full name' },
@@ -78,6 +91,8 @@ export function emptyItem(kind: EntryKind): VaultItem {
       return { kind, title: '', urls: [], username: '', password: '' }
     case 'note':
       return { kind, title: '', body: '' }
+    case 'authenticator':
+      return { kind, title: '', issuer: '', account: '', totpSecret: '', urls: [] }
     case 'card':
       return {
         kind,

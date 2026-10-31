@@ -64,7 +64,7 @@ export function VaultSecurity(props: {
         error ? (
           <p className="p-3 text-meta text-text-muted">{error}</p>
         ) : (
-          <div className="p-3">
+          <div aria-busy="true" className="p-3">
             <Working className="pb-3">Checking</Working>
             <CardsSkeleton cards={2} />
           </div>
@@ -75,7 +75,7 @@ export function VaultSecurity(props: {
             {/* The number rolls up to the score; the label is the score itself. */}
             <span
               aria-label="Security score"
-              className="text-[40px] font-light text-primary drop-shadow-[0_0_18px_rgb(var(--og-rgb-primary)/0.45)]"
+              className="text-h1 font-light text-primary drop-shadow-[0_0_18px_rgb(var(--og-rgb-primary)/0.45)]"
             >
               <AnimatedNumber value={audit.score} springOptions={{ bounce: 0, duration: 1200 }} />
             </span>

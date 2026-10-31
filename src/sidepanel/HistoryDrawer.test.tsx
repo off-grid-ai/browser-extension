@@ -24,11 +24,11 @@ afterEach(() => {
   host.remove()
   vi.useRealTimers()
 })
-async function render(requestPage: HistoryRequest) {
+async function render(requestPage: HistoryRequest, chats = [cached]) {
   await act(async () =>
     root.render(
       <HistoryDrawer
-        library={{ version: 2, chats: [cached] }}
+        library={{ version: 2, chats }}
         activeId={null}
         onOpen={onOpen}
         onDelete={() => undefined}
@@ -107,5 +107,48 @@ describe('Desktop history drawer', () => {
     await search('   ')
     expect(request.mock.calls.every(([params]) => !params.query)).toBe(true)
     expect(host.textContent).not.toContain('Results')
+  })
+
+  describe('loading state', () => {
+    const list = () => host.querySelector('nav [aria-busy]')!
+    function pending() {
+      let answer: (page: { conversations: (typeof hit)[] }) => void = () => undefined
+      const request = vi.fn(
+        () =>
+          new Promise<{ conversations: (typeof hit)[] }>((resolve) => {
+            answer = resolve
+          })
+      )
+      return { request, answer: (rows: (typeof hit)[]) => answer({ conversations: rows }) }
+    }
+    it('shows a loading state, not the empty note, until the first page lands', async () => {
+      const desktop = pending()
+      await render(desktop.request, [])
+      expect(list().getAttribute('aria-busy')).toBe('true')
+      expect(host.textContent).toContain('Loading chats')
+      expect(host.textContent).not.toContain('No cached chats')
+      await act(async () => desktop.answer([hit]))
+      expect(list().getAttribute('aria-busy')).toBe('false')
+      expect(host.textContent).not.toContain('Loading chats')
+      expect(host.textContent).toContain('Desktop chat')
+    })
+    it('shows cached chats at once while the first page is asked for', async () => {
+      const desktop = pending()
+      await render(desktop.request)
+      expect(host.textContent).toContain('Cached chat')
+      expect(host.textContent).not.toContain('Loading chats')
+    })
+    it('waits on a search in a loading state, then shows its results', async () => {
+      const desktop = pending()
+      await render(desktop.request)
+      await act(async () => desktop.answer([]))
+      await search('desk')
+      expect(list().getAttribute('aria-busy')).toBe('true')
+      expect(host.textContent).toContain('Loading chats')
+      expect(host.textContent).not.toContain('Cached chat')
+      await act(async () => desktop.answer([hit]))
+      expect(list().getAttribute('aria-busy')).toBe('false')
+      expect(host.textContent).toContain('Desktop chat')
+    })
   })
 })

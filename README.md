@@ -161,8 +161,16 @@ to stop work. If Desktop is unavailable, the extension reports the connection fa
 **Where data goes depends on your setup.** With Desktop and a local model on this computer,
 inference runs on this computer. With a LAN or Tailscale desktop, page context travels to
 that computer. A remote model configured in Desktop can send prompts and context to its
-model server. The extension has no telemetry or analytics and requires no separate extension
-account.
+model server. The extension itself sends nothing to us or to any third party, and needs no
+separate account.
+
+The extension sends Desktop page text and screenshots, the page's URL and title, and the
+username and password of a login you submit, only for the feature you use. Firefox lists these
+at install as website content, browsing activity and authentication information, because AMO
+counts data sent to a local app as transmitted. If you turn on Anonymous stats in Desktop (off by
+default), Desktop counts a model run the extension asked for as `source: extension`, with the
+model and timing only, never the prompt, page, URL or login. See Desktop's
+[analytics list](https://github.com/off-grid-ai/desktop/blob/main/docs/ANALYTICS.md).
 
 Browser permissions have specific uses:
 

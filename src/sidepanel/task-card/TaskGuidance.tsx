@@ -33,7 +33,7 @@ export function TaskGuidance(props: {
         : props.result.reason || 'The task did not take this.'
   return (
     <form onSubmit={submit} className="flex flex-col gap-1" data-testid="task-guidance">
-      <span className="text-[10px] font-medium tracking-wide text-text-muted">GUIDE THIS TASK</span>
+      <span className="text-label font-medium tracking-wide text-text-muted">GUIDE THIS TASK</span>
       <div className="flex items-center gap-1 rounded-md border border-border-light bg-surface/40 px-2 py-1 transition-[border-color] duration-300 focus-within:border-primary/50">
         <input
           aria-label="Task guidance"
