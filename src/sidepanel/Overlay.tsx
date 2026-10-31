@@ -20,6 +20,8 @@ type OverlayProps = {
   onBack: () => void
   /** The last screen note the worker left: a vault search or a writing review. */
   route: PanelRoute | null
+  /** When Writing was last opened from the nav: newer than the route, it starts fresh. */
+  writingAt: number
   modelsTab: CatalogKind
   onModelsChanged: () => void
   prefs: Prefs
@@ -56,13 +58,7 @@ function OverlayScreen(props: OverlayProps) {
         />
       )
     case 'writing':
-      return (
-        <WritingScreen
-          key={props.route?.at ?? 0}
-          route={props.route?.view === 'writing' ? props.route : null}
-          onBack={props.onBack}
-        />
-      )
+      return <Writing route={props.route} writingAt={props.writingAt} onBack={props.onBack} />
     case 'models':
       return (
         <ModelsScreen
@@ -84,4 +80,17 @@ function OverlayScreen(props: OverlayProps) {
     default:
       return null
   }
+}
+
+/** The page's note when it is newer than the nav press; a fresh screen otherwise. */
+function Writing(props: { route: PanelRoute | null; writingAt: number; onBack: () => void }) {
+  const note =
+    props.route?.view === 'writing' && props.route.at > props.writingAt ? props.route : null
+  return (
+    <WritingScreen
+      key={note ? note.at : `nav:${props.writingAt}`}
+      route={note}
+      onBack={props.onBack}
+    />
+  )
 }

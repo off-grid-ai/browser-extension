@@ -104,6 +104,7 @@ function ChatPanel() {
   // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
   // `at` remounts that screen for a new note.
   const route = usePanelRoute(useCallback((next) => setView(next.view), []))
+  const [writingAt, setWritingAt] = useState(0)
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
@@ -194,6 +195,11 @@ function ChatPanel() {
           setModelsTab('text')
           setView('models')
         },
+        openWriting: () => {
+          // From the nav, the screen starts from the focused field, not an older page's note.
+          setWritingAt(Date.now())
+          setView('writing')
+        },
         openVault: () => setView('vault'),
         openSettings: () => setView('settings')
       }}
@@ -205,6 +211,7 @@ function ChatPanel() {
           view={view}
           onBack={() => setView('chat')}
           route={route}
+          writingAt={writingAt}
           modelsTab={modelsTab}
           onModelsChanged={gateway.refresh}
           prefs={prefs}

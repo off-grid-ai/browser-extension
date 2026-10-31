@@ -1,11 +1,11 @@
-// Models, Vault, Settings and Close: on every surface of the panel, so a person is never one Back
+// Models, Writing, Vault, Settings and Close: on every surface of the panel, so a person is never one Back
 // away from them. The chat header and every secondary screen (ui.tsx Screen) render this one
 // component; Panel provides where each goes through context.
 //
 // The active screen's light glides from button to button as the screens change (NavHighlight).
 
 import { createContext, useContext, type ReactNode } from 'react'
-import { Cube, GearSix, Key, X } from '@phosphor-icons/react'
+import { Cube, GearSix, Key, PenNib, X } from '@phosphor-icons/react'
 import { NavHighlight } from '@offgrid/operator-ui/operator/experience'
 import { closePanel } from './closePanel'
 import { IconButton } from './IconButton'
@@ -14,6 +14,8 @@ export interface PanelNavTargets {
   /** The screen showing now, so its button reads as active. */
   readonly current: 'chat' | 'models' | 'settings' | 'vault' | 'writing'
   readonly openModels: () => void
+  /** Scribe's writing review, as in the desktop app's menu. */
+  readonly openWriting: () => void
   readonly openVault: () => void
   readonly openSettings: () => void
 }
@@ -49,6 +51,9 @@ export function PanelNav() {
         <>
           <NavItem label="Models" active={nav.current === 'models'} onClick={nav.openModels}>
             <Cube size={18} />
+          </NavItem>
+          <NavItem label="Writing" active={nav.current === 'writing'} onClick={nav.openWriting}>
+            <PenNib size={18} />
           </NavItem>
           <NavItem label="Vault" active={nav.current === 'vault'} onClick={nav.openVault}>
             <Key size={18} />
