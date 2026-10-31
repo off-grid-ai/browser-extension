@@ -1,0 +1,40 @@
+# @offgrid/writing (Scribe's writing engine) lives in the off-grid-ai/shared monorepo and resolves
+# from ../shared/packages/writing/dist (vite.siblings.ts, tsconfig.json). This puts shared beside
+# the checkout and builds the package, before npm ci. The same route as desktop and mobile:
+# the matching branch first, then the base branch, then main, so a PR that changes the extension
+# and the engine together is tested against the engine it expects.
+name: Shared writing engine
+description: Check out off-grid-ai/shared beside this repo and build packages/writing
+inputs:
+  token:
+    description: A token with read access to off-grid-ai/shared (CI_CROSS_REPO_TOKEN)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Put shared beside this checkout and build the writing engine
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        BASE_REF: ${{ github.base_ref || 'main' }}
+      run: |
+        # A pasted secret can carry a newline or spaces, which break token authentication.
+        TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+        rm -rf ../shared
+        for ref in "$HEAD_REF" "$BASE_REF" main; do
+          if git clone --quiet --depth 1 --branch "$ref" \
+            "https://x-access-token:${TOKEN}@github.com/off-grid-ai/shared.git" ../shared 2>/dev/null; then
+            echo "off-grid-ai/shared at $ref"
+            break
+          fi
+        done
+        if [ ! -f ../shared/package-lock.json ]; then
+          echo "::error::CI cannot read off-grid-ai/shared - @offgrid/writing cannot resolve. Add a CI_CROSS_REPO_TOKEN secret with read access."
+          exit 1
+        fi
+        # Drop the token from the clone before any project code runs.
+        git -C ../shared remote set-url origin https://github.com/off-grid-ai/shared.git
+        # A locked install at the workspace root: the lockfile and tsup live there, not in the member.
+        npm --prefix ../shared ci
+        npm --prefix ../shared/packages/writing run build

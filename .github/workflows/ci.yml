@@ -40,6 +40,10 @@ jobs:
             echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
+      - name: Shared writing engine
+        uses: ./.github/actions/shared-writing
+        with:
+          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
       - run: npm ci
 
       - name: Typecheck
@@ -101,6 +105,10 @@ jobs:
             echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
+      - name: Shared writing engine
+        uses: ./.github/actions/shared-writing
+        with:
+          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
       - run: npm ci
       - name: Build both targets
         run: npm run build
@@ -151,6 +159,10 @@ jobs:
             echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
             exit 1
           fi
+      - name: Shared writing engine
+        uses: ./.github/actions/shared-writing
+        with:
+          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
