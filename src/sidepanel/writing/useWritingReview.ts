@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { RewriteMode, RewriteResult } from '@shared/writing/contracts'
 import type { Learned } from '@offgrid/writing'
 import { FAILURE_COPY, learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
+import { markdownPlain } from '@shared/writing/markdown'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
@@ -14,13 +15,28 @@ import { writingCall } from './useWriting'
 
 const NOT_APPLIED = 'The text changed in the page. Check again.'
 
+/** One rewrite: as shown (plain), and as the model wrote it (Markdown for a rich box). */
+export interface Version {
+  readonly id: string
+  readonly text: string
+  readonly raw: string
+}
+
+const versionOf = (raw: string, index: number, md: boolean): Version => ({
+  id: String(index),
+  text: md ? markdownPlain(raw) : raw,
+  raw
+})
+
 export function useWritingReview(route: WritingRoute | null) {
   const target = route?.target
   const [text, setText] = useState(route?.text ?? '')
   const [review, setReview] = useState<ReviewResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<RewriteMode>('improve')
-  const [options, setOptions] = useState<readonly string[]>([])
+  // The field as light Markdown (a rich box): shown formatted, rewritten and written back so.
+  const [markdown, setMarkdown] = useState<string | null>(route?.markdown ?? null)
+  const [versions, setVersions] = useState<readonly Version[]>([])
   const [rewriting, setRewriting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [taught, setTaught] = useState<Record<string, string>>({})
@@ -46,28 +62,34 @@ export function useWritingReview(route: WritingRoute | null) {
         : r
     )
 
-  /** Write a change into the page's field when there is one. False when the page refused it. */
-  const write = async (change: FieldChange): Promise<boolean> => {
+  /**
+   * Write a change into the page's field when there is one, in place, so its formatting stays.
+   * Resolves to the field's text afterwards (the local copy when there is no field), or null when
+   * the page refused it.
+   */
+  const write = async (change: FieldChange, local: string): Promise<string | null> => {
     if (!target) {
-      return true
+      return local
     }
     const res = await writingCall<ApplyResult>({ type: 'writing.apply', target, change })
     if (!res?.ok) {
       setNote(NOT_APPLIED)
+      return null
     }
-    return res?.ok === true
+    if (res.markdown !== undefined) {
+      setMarkdown(res.markdown)
+    }
+    return res.text
   }
 
   const fix = async (issue: Issue, replacement: string, current: string) => {
     const expect = current.slice(issue.start, issue.end)
-    const ok = await write({
-      kind: 'span',
-      start: issue.start,
-      end: issue.end,
-      expect,
-      text: replacement
-    })
-    if (ok) {
+    const local = applyFix(current, issue, replacement)
+    const next = await write(
+      { kind: 'span', start: issue.start, end: issue.end, expect, text: replacement },
+      local
+    )
+    if (next !== null) {
       void writingCall({
         type: 'writing.feedback',
         entry: {
@@ -79,7 +101,7 @@ export function useWritingReview(route: WritingRoute | null) {
         }
       })
     }
-    return ok ? applyFix(current, issue, replacement) : null
+    return next
   }
 
   const fixOne = async (issue: Issue, replacement: string) => {
@@ -120,31 +142,47 @@ export function useWritingReview(route: WritingRoute | null) {
     setTaught((t) => ({ ...t, [issue.id]: learnedLine(learned, word) }))
   }
 
-  const rewrite = async (next: RewriteMode = mode) => {
+  /** One version of the field; `more` asks for another beside the ones shown. */
+  const ask = async (next: RewriteMode, more: boolean) => {
     setMode(next)
-    setOptions([])
     setNote(null)
     setRewriting(true)
-    const res = await writingCall<RewriteResult>({ type: 'writing.rewrite', text, mode: next })
+    if (!more) {
+      setVersions([])
+    }
+    const res = await writingCall<RewriteResult>({
+      type: 'writing.rewrite',
+      text: markdown ?? text,
+      mode: next,
+      ...(markdown ? { markdown: true } : {})
+    })
     setRewriting(false)
-    if (res?.ok) {
-      setOptions(res.options)
+    const raw = res?.ok ? res.options[0] : undefined
+    if (raw) {
+      setVersions((v) => [...(more ? v : []), versionOf(raw, v.length, markdown !== null)])
     } else {
-      setNote(FAILURE_COPY[res?.reason ?? 'failed'])
+      setNote(FAILURE_COPY[res?.ok === false ? res.reason : 'failed'])
     }
   }
 
-  /** A rewrite replaces the page's text, or is copied when there is no field to write into. */
-  const use = async (option: string) => {
+  /**
+   * A version replaces the page's text in place: formatted for a rich box (lists and italics stay),
+   * plain for a plain one. With no field to write into, it is copied.
+   */
+  const use = async (version: Version) => {
     if (!target) {
-      await navigator.clipboard.writeText(option).catch(() => undefined)
+      await navigator.clipboard.writeText(version.text).catch(() => undefined)
       setNote('Copied. Paste to replace.')
       return
     }
-    if (await write({ kind: 'all', expect: text, text: option })) {
-      setText(option)
-      setOptions([])
-      void check(option)
+    const change: FieldChange = markdown
+      ? { kind: 'formatted', expect: text, markdown: version.raw }
+      : { kind: 'all', expect: text, text: version.raw }
+    const next = await write(change, version.text)
+    if (next !== null) {
+      setText(next)
+      setVersions([])
+      void check(next)
     }
   }
 
@@ -156,7 +194,8 @@ export function useWritingReview(route: WritingRoute | null) {
     issues,
     busy,
     mode,
-    options,
+    markdown,
+    versions,
     rewriting,
     note,
     taught,
@@ -165,7 +204,9 @@ export function useWritingReview(route: WritingRoute | null) {
     fixAll,
     ignore: (issue: Issue) => drop(issue),
     wrong,
-    rewrite,
+    rewrite: (next: RewriteMode = mode) => ask(next, false),
+    another: () => ask(mode, true),
+    dismiss: () => setVersions([]),
     use
   }
 }

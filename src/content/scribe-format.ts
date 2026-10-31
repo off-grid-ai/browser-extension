@@ -132,3 +132,21 @@ export function writeFormatted(
     return false
   }
 }
+
+/** The whole box rewritten: its contents replaced with formatted HTML, as one undoable edit. */
+export function writeFormattedAll(root: HTMLElement, markdown: string): boolean {
+  const sel = root.ownerDocument.getSelection()
+  if (!sel) {
+    return false
+  }
+  const range = root.ownerDocument.createRange()
+  range.selectNodeContents(root)
+  root.focus()
+  sel.removeAllRanges()
+  sel.addRange(range)
+  try {
+    return document.execCommand('insertHTML', false, markdownHtml(markdown))
+  } catch {
+    return false
+  }
+}

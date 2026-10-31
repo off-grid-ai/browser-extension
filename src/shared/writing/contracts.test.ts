@@ -84,3 +84,36 @@ describe('parseScribeRequest', () => {
     expect(parseScribeRequest(null)).toBeNull()
   })
 })
+
+describe('Review all from a rich box', () => {
+  it('sends the field as Markdown beside its text', () => {
+    expect(parse({ type: 'scribe.review', text: 'a', markdown: '- *a*', isTrusted: true })).toEqual(
+      {
+        type: 'scribe.review',
+        text: 'a',
+        markdown: '- *a*',
+        isTrusted: true
+      }
+    )
+    expect(
+      parse({
+        type: 'scribe.rewrite',
+        text: '- *a*',
+        mode: 'improve',
+        markdown: true,
+        context: 'x'
+      })
+    ).toEqual({
+      type: 'scribe.rewrite',
+      text: '- *a*',
+      mode: 'improve',
+      context: 'x',
+      markdown: true
+    })
+    expect(parse({ type: 'scribe.loadModel', isTrusted: true })).toEqual({
+      type: 'scribe.loadModel',
+      isTrusted: true
+    })
+    expect(parse({ type: 'scribe.modelToLoad' })).toEqual({ type: 'scribe.modelToLoad' })
+  })
+})

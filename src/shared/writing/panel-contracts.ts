@@ -23,6 +23,8 @@ export type FieldChange =
       readonly text: string
     }
   | { readonly kind: 'all'; readonly expect: string; readonly text: string }
+  /** A rich box's whole text, rewritten as light Markdown: it goes back formatted, never flat. */
+  | { readonly kind: 'formatted'; readonly expect: string; readonly markdown: string }
 
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
@@ -43,8 +45,10 @@ export interface ScribeApply {
   readonly change: FieldChange
 }
 
+/** Done, with the box's text (and Markdown, for a rich box) as it is now, or why not. */
 export type ApplyResult =
-  { readonly ok: true } | { readonly ok: false; readonly reason: 'changed' | 'gone' }
+  | { readonly ok: true; readonly text: string; readonly markdown?: string }
+  | { readonly ok: false; readonly reason: 'changed' | 'gone' }
 
 const isText = (v: unknown, min = 1): v is string =>
   typeof v === 'string' && v.length >= min && v.length <= MAX_WRITING_CHARS
@@ -56,6 +60,11 @@ export function parseFieldChange(raw: unknown): FieldChange | null {
     return null
   }
   const c = raw as Record<string, unknown>
+  if (c.kind === 'formatted') {
+    return isText(c.expect, 0) && isText(c.markdown)
+      ? { kind: 'formatted', expect: c.expect, markdown: c.markdown }
+      : null
+  }
   if (!isText(c.expect, 0) || !isText(c.text, 0)) {
     return null
   }

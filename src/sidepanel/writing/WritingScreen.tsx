@@ -20,6 +20,8 @@ import { Button } from '../Button'
 import { Screen } from '../ui'
 import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
+import { FormattedText } from './FormattedText'
+import { markdownPlain } from '@shared/writing/markdown'
 
 const MODES = REWRITE_MODES.map((id) => ({ id, label: REWRITE_LABEL[id] }))
 
@@ -31,13 +33,18 @@ export function WritingScreen(props: {
   return (
     <Screen title="Writing" onBack={props.onBack}>
       <div className="flex flex-col gap-3 p-3">
-        <textarea
-          aria-label="Text to check"
-          value={r.text}
-          onChange={(e) => r.setText(e.target.value)}
-          rows={6}
-          className="w-full resize-y rounded-md border border-border-light bg-surface/60 p-2 text-meta text-text"
-        />
+        {r.target && r.markdown ? (
+          // The field as it looks in the page; fixes and rewrites go into the page itself.
+          <FormattedText markdown={r.markdown} label="Text in the page" />
+        ) : (
+          <textarea
+            aria-label="Text to check"
+            value={r.text}
+            onChange={(e) => r.setText(e.target.value)}
+            rows={6}
+            className="w-full resize-y rounded-md border border-border-light bg-surface/60 p-2 text-meta text-text"
+          />
+        )}
         <div className="flex items-center gap-2">
           <Button
             onClick={() => void r.check(r.text)}
@@ -65,19 +72,25 @@ export function WritingScreen(props: {
 }
 
 function Rewrites({ review: r }: { readonly review: WritingReview }) {
-  if (!r.rewriting && r.options.length === 0) {
+  if (!r.rewriting && r.versions.length === 0) {
     return null
   }
   return (
     <RewritePicker
-      options={r.options.map((text, i) => ({ id: String(i), text }))}
+      options={r.versions}
       pending={r.rewriting}
       modes={MODES}
       mode={r.mode}
+      original={r.markdown ? markdownPlain(r.markdown) : r.text}
       onModeChange={(m) => void r.rewrite(m as RewriteMode)}
-      onApply={(o) => void r.use(o.text)}
-      onDismiss={() => void r.rewrite()}
-      onRetry={() => void r.rewrite()}
+      onApply={(o) => {
+        const version = r.versions.find((v) => v.id === o.id)
+        if (version) {
+          void r.use(version)
+        }
+      }}
+      onDismiss={r.dismiss}
+      {...(r.versions.length < 3 && !r.rewriting ? { onAnother: () => void r.another() } : {})}
       applyLabel={r.target ? 'Replace' : 'Copy'}
     />
   )

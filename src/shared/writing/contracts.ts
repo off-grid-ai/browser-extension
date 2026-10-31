@@ -58,7 +58,13 @@ export type ScribeRequest =
   | { readonly type: 'scribe.siteOff'; readonly isTrusted: boolean }
   | { readonly type: 'scribe.siteOn'; readonly isTrusted: boolean }
   /** Full review of this text in the side panel. `isTrusted` is the click's. */
-  | { readonly type: 'scribe.review'; readonly text: string; readonly isTrusted: boolean }
+  | {
+      readonly type: 'scribe.review'
+      readonly text: string
+      /** The box as light Markdown, for a rich box: the panel shows it formatted. */
+      readonly markdown?: string
+      readonly isTrusted: boolean
+    }
   /** "Open Off Grid": the panel's desktop screen. `isTrusted` is the click's. */
   | { readonly type: 'scribe.openDesktop'; readonly isTrusted: boolean }
 
@@ -176,7 +182,8 @@ function parseWithText(p: Record<string, unknown>): ScribeRequest | null {
     return call ? { type: 'scribe.rewrite', ...call } : null
   }
   if (p.type === 'scribe.review' && typeof p.isTrusted === 'boolean') {
-    return { type: 'scribe.review', text: p.text, isTrusted: p.isTrusted }
+    const markdown = isText(p.markdown) ? { markdown: p.markdown } : {}
+    return { type: 'scribe.review', text: p.text, ...markdown, isTrusted: p.isTrusted }
   }
   return null
 }

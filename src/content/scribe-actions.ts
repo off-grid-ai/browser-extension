@@ -18,11 +18,26 @@ import {
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
+import { writeFormattedAll } from './scribe-format'
+import type { FieldAdapter } from './scribe-fields'
+import { toMarkdown } from '@shared/writing/markdown'
 
 /** The desktop app's own link (desktop core): opens or focuses Off Grid. */
 const OPEN_APP_URL = 'offgrid://open'
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+
+/** A rich box's rewrite goes back formatted; a span or a plain box goes back as text. */
+function writeChange(
+  field: FieldAdapter,
+  change: FieldChange,
+  [start, end]: readonly [number, number]
+): boolean {
+  if (change.kind === 'formatted') {
+    return field.kind === 'rich' && writeFormattedAll(field.el, change.markdown)
+  }
+  return field.replace(start, end, change.text)
+}
 
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
 const UNDO_MS = 5000
@@ -137,7 +152,10 @@ export function createScribeActions(ctx: ScribeContext) {
   }
 
   const review = () => {
-    void askWorker({ type: 'scribe.review', text: text(), isTrusted: trusted() })
+    const field = ctx.field
+    const markdown = field?.kind === 'rich' ? toMarkdown(field.el) : ''
+    const formatted = markdown ? { markdown } : {}
+    void askWorker({ type: 'scribe.review', text: text(), ...formatted, isTrusted: trusted() })
     close()
   }
 
@@ -238,22 +256,28 @@ export function createScribeActions(ctx: ScribeContext) {
     }
   }
 
+  /** A change from the side panel's review, written into the box it was read from. */
   const applyFromPanel = (change: FieldChange): ApplyResult => {
     const field = ctx.lastField
     if (!field?.el.isConnected) {
       return { ok: false, reason: 'gone' }
     }
     const now = field.text()
-    const [start, end] = change.kind === 'all' ? [0, now.length] : [change.start, change.end]
+    const [start, end] = change.kind === 'span' ? [change.start, change.end] : [0, now.length]
     if (now.slice(start, end) !== change.expect) {
       return { ok: false, reason: 'changed' }
     }
-    const ok = field.replace(start, end, change.text)
+    const ok = writeChange(field, change, [start, end])
     if (ok) {
-      ctx.history.record({ field, start, before: change.expect, after: change.text })
+      const after = field.text().slice(start, end + field.text().length - now.length)
+      ctx.history.record({ field, start, before: change.expect, after })
     }
     ctx.refresh()
-    return ok ? { ok: true } : { ok: false, reason: 'changed' }
+    if (!ok) {
+      return { ok: false, reason: 'changed' }
+    }
+    const markdown = field.kind === 'rich' ? { markdown: toMarkdown(field.el) } : {}
+    return { ok: true, text: field.text(), ...markdown }
   }
 
   return { badgeProps, chip, onKey, openAtCaret, openIssue, applyFromPanel, close }

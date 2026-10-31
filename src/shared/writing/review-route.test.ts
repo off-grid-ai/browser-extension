@@ -5,7 +5,7 @@ import { writingRouteFor } from './review-route'
 
 describe('the writing review route', () => {
   it('carries the text and the field to write fixes back into', () => {
-    const route = writingRouteFor('Hi there.', 100, { tabId: 4, frameId: 2 })
+    const route = writingRouteFor('Hi there.', 100, { target: { tabId: 4, frameId: 2 } })
     expect(readPanelRoute(route, 150)).toEqual(route)
   })
 
@@ -27,5 +27,21 @@ describe('the writing review route', () => {
     expect(readPanelRoute(writingRouteFor('a', 1), 2 + PANEL_ROUTE_TTL_MS)).toBeNull()
     expect(readPanelRoute({ view: 'writing', text: '', at: 1 }, 1)).toBeNull()
     expect(readPanelRoute({ view: 'writing', text: 'a', at: 5 }, 1)).toBeNull()
+  })
+})
+
+describe('the review route for a rich box', () => {
+  it('carries the field as Markdown, so the panel shows it formatted', () => {
+    const route = writingRouteFor('Plan:\nScope: fix', 1, {
+      target: { tabId: 1, frameId: 0 },
+      markdown: 'Plan:\n- *Scope:* fix'
+    })
+    expect(readPanelRoute(route, 1)).toEqual(route)
+    expect(readPanelRoute({ ...route, markdown: 7 }, 1)).toEqual({
+      view: 'writing',
+      text: 'Plan:\nScope: fix',
+      target: { tabId: 1, frameId: 0 },
+      at: 1
+    })
   })
 })

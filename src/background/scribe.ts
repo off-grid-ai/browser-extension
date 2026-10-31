@@ -101,12 +101,18 @@ async function loadModel(): Promise<boolean> {
 }
 
 /** Open the panel first, inside the click's gesture; the panel picks the note up as it lands. */
-async function openReview(text: string, sender: browser.Runtime.MessageSender): Promise<null> {
+async function openReview(
+  req: Extract<ScribeRequest, { type: 'scribe.review' }>,
+  sender: browser.Runtime.MessageSender
+): Promise<null> {
   const tabId = sender.tab?.id
   const panel = openPanel(sender.tab?.windowId).catch(() => undefined)
   const target = tabId === undefined ? undefined : { tabId, frameId: sender.frameId ?? 0 }
   await browser.storage.session.set({
-    [PANEL_ROUTE_KEY]: writingRouteFor(text, Date.now(), target)
+    [PANEL_ROUTE_KEY]: writingRouteFor(req.text, Date.now(), {
+      ...(target ? { target } : {}),
+      ...(req.markdown ? { markdown: req.markdown } : {})
+    })
   })
   await panel
   return null
@@ -153,7 +159,7 @@ function clicked(
 ): Promise<unknown> {
   switch (req.type) {
     case 'scribe.review':
-      return openReview(req.text, from.sender)
+      return openReview(req, from.sender)
     case 'scribe.loadModel':
       return loadModel()
     case 'scribe.openDesktop':

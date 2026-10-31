@@ -5,7 +5,8 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { readRichText } from '@shared/writing/rich-text'
 import { adapterFor } from './scribe-fields'
-import { readFormatted, writeFormatted } from './scribe-format'
+import { readFormatted, writeFormatted, writeFormattedAll } from './scribe-format'
+import { toMarkdown } from '@shared/writing/markdown'
 import { createFixHistory } from './scribe-undo'
 
 let stack: Array<{ el: HTMLElement; html: string }> = []
@@ -120,5 +121,27 @@ describe('formatted rewrite of a Gmail list', () => {
     const el = compose(LIST)
     expect(readFormatted(el, 500, 600)).toBeNull()
     expect(writeFormatted(el, { start: 500, end: 600 }, 'x')).toBe(false)
+  })
+})
+
+describe("the side panel's rewrite of the whole field", () => {
+  it('goes back formatted: the list keeps its items and italic labels, and undo restores the HTML', () => {
+    const el = compose(LIST)
+    const before = el.innerHTML
+    const md = toMarkdown(el)
+    expect(md).toBe('Plan:\n- *Scope:* billing fix\n- *Owner:* Sam\n- *When:* Friday\nThanks')
+
+    const rewritten = md.replace('billing fix', 'the billing fix').replace('Friday', 'this Friday')
+    expect(writeFormattedAll(el, rewritten)).toBe(true)
+    expect(el.querySelectorAll('ul > li')).toHaveLength(3)
+    expect(Array.from(el.querySelectorAll('li > em'), (e) => e.textContent)).toEqual([
+      'Scope:',
+      'Owner:',
+      'When:'
+    ])
+    expect(toMarkdown(el)).toBe(rewritten)
+
+    document.execCommand('undo')
+    expect(el.innerHTML).toBe(before)
   })
 })

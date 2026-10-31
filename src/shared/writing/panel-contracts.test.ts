@@ -73,3 +73,15 @@ describe('parseScribeApply', () => {
     expect(parseScribeApply('x')).toBeNull()
   })
 })
+
+describe('a formatted change', () => {
+  it("carries the whole box's rewrite as Markdown, never flattened", () => {
+    expect(parseFieldChange({ kind: 'formatted', expect: 'a', markdown: '- *b*' })).toEqual({
+      kind: 'formatted',
+      expect: 'a',
+      markdown: '- *b*'
+    })
+    expect(parseFieldChange({ kind: 'formatted', expect: 'a', markdown: '' })).toBeNull()
+    expect(parseFieldChange({ kind: 'formatted', expect: 'a' })).toBeNull()
+  })
+})

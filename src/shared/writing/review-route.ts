@@ -16,14 +16,21 @@ export interface WritingRoute {
   readonly text: string
   /** Absent when the text came from a selection the extension cannot write into. */
   readonly target?: FieldTarget
+  /** The box as light Markdown (a rich box): the panel shows it formatted and keeps it so. */
+  readonly markdown?: string
   readonly at: number
 }
 
-export function writingRouteFor(text: string, now: number, target?: FieldTarget): WritingRoute {
+export function writingRouteFor(
+  text: string,
+  now: number,
+  from: { readonly target?: FieldTarget; readonly markdown?: string } = {}
+): WritingRoute {
   return {
     view: 'writing',
     text: text.slice(0, MAX_WRITING_CHARS),
-    ...(target ? { target } : {}),
+    ...(from.target ? { target: from.target } : {}),
+    ...(from.markdown ? { markdown: from.markdown.slice(0, MAX_WRITING_CHARS) } : {}),
     at: now
   }
 }
@@ -50,5 +57,9 @@ export function readWritingRoute(
     return null
   }
   const target = readTarget(r.target)
-  return writingRouteFor(r.text, r.at, target)
+  const markdown = typeof r.markdown === 'string' && r.markdown ? r.markdown : undefined
+  return writingRouteFor(r.text, r.at, {
+    ...(target ? { target } : {}),
+    ...(markdown ? { markdown } : {})
+  })
 }
