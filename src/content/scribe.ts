@@ -11,94 +11,27 @@
 
 import { readTone } from '@offgrid/writing'
 import { isCanvasEditor, scribeField } from '@shared/writing/fields'
-import { badgeRect, clipRect, hits, underlineRect, type Rect } from '@shared/writing/geometry'
+import { badgeRect } from '@shared/writing/geometry'
 import { isLive, mergeIssues, stillValid, type Issue } from '@shared/writing/issue'
-import type { GrammarResult, ScribeState, ToneResult } from '@shared/writing/contracts'
+import type { GrammarResult, ScribeState } from '@shared/writing/contracts'
 import { MAX_WRITING_CHARS } from '@shared/writing/contracts'
 import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
 import { GRAMMAR_PAUSE_MS, grammarDue, LOCAL_PAUSE_MS } from '@shared/writing/schedule'
 import { adapterFor } from './scribe-fields'
+import { askTone, fieldBox, followFocus, followPointer, measure, underlines } from './scribe-dom'
+import { createFixHistory } from './scribe-undo'
+import { setScribeKeys } from './scribe-loader'
 import { createScribeView } from './scribe-view'
 import { createScribeActions, type ScribeActions } from './scribe-actions'
 import { askWorker, ignoreKey, ignoreOnce, type ScribeContext } from './scribe-context'
 
 const STATE_MS = 30_000
-const HOVER_MS = 250
-/** Below this the instant tone reading is a guess: the desktop's model reads it instead. */
-const SURE_TONE = 0.6
 
 /** The running Scribe's actions, for a fix the side panel sends back (content/index.ts). */
 let running: ScribeActions | null = null
 
 export function applyScribeChange(change: FieldChange): ApplyResult {
   return running?.applyFromPanel(change) ?? { ok: false, reason: 'gone' }
-}
-
-const fieldBox = (el: HTMLElement): Rect => {
-  const r = el.getBoundingClientRect()
-  return { left: r.left, top: r.top, width: r.width, height: r.height }
-}
-
-/** Underlines for what was drawn, kept inside the field's box. */
-function underlines(c: ScribeContext, box: Rect) {
-  return c.drawn.flatMap(({ issue, rects }) =>
-    rects
-      .map((r) => underlineRect(r, box))
-      .filter((r): r is Rect => r !== null)
-      .map((rect) => ({ rect, category: issue.category }))
-  )
-}
-
-/** Measure where each issue is drawn now. */
-function measure(c: ScribeContext, box: Rect): void {
-  const field = c.field
-  const rects =
-    field && c.issues.length ? field.rects(c.issues.map((i) => [i.start, i.end] as const)) : []
-  c.drawn = c.issues.map((issue, i) => ({
-    issue,
-    rects: (rects[i] ?? []).map((r) => clipRect(r, box)).filter((r): r is Rect => r !== null)
-  }))
-}
-
-/** A click on a flagged word opens its card; so does resting the pointer on one. */
-function followPointer(
-  context: () => ScribeContext | null,
-  actions: () => ScribeActions | null
-): void {
-  let hoverTimer = 0
-  document.addEventListener(
-    'mouseup',
-    (e) => {
-      if (context()?.field?.el.contains(e.target as Node)) {
-        window.setTimeout(() => actions()?.openAtCaret(), 0)
-      }
-    },
-    true
-  )
-  document.addEventListener(
-    'mousemove',
-    (e) => {
-      window.clearTimeout(hoverTimer)
-      const c = context()
-      if (!c?.drawn.length || c.card) {
-        return
-      }
-      const on = c.drawn.find((d) => hits(d.rects, { x: e.clientX, y: e.clientY }))
-      if (on) {
-        hoverTimer = window.setTimeout(() => actions()?.openIssue(on.issue), HOVER_MS)
-      }
-    },
-    { capture: true, passive: true }
-  )
-}
-
-/** The model's tone when the instant reading is unsure; the instant one stays otherwise. */
-async function askTone(c: ScribeContext, text: string): Promise<void> {
-  if (c.tone && c.tone.confidence >= SURE_TONE) {
-    return
-  }
-  const res = await askWorker<ToneResult>({ type: 'scribe.tone', text })
-  c.tone = res?.ok && res.tone ? res.tone : c.tone
 }
 
 export function startScribe(): void {
@@ -132,11 +65,12 @@ export function startScribe(): void {
     const mine = ++checking
     const local = text.trim() ? await askWorker<Issue[]>({ type: 'scribe.check', text }) : []
     // A newer keystroke's check, or another box, wins: these marks are for text that is gone.
-    if (
-      mine !== checking ||
-      c.field !== field ||
-      field.text().slice(0, MAX_WRITING_CHARS) !== text
-    ) {
+    if (mine !== checking || c.field !== field) {
+      return
+    }
+    // The page changed the text while the check ran (an editor tidying after a fix): again.
+    if (field.text().slice(0, MAX_WRITING_CHARS) !== text) {
+      schedule()
       return
     }
     c.grammar = c.grammar.filter((g) => stillValid(text, g.issue, g.flagged))
@@ -231,6 +165,7 @@ export function startScribe(): void {
       field: null,
       lastField: null,
       view: createScribeView(),
+      history: createFixHistory(),
       state: null,
       issues: [],
       grammar: [],
@@ -289,29 +224,16 @@ export function startScribe(): void {
 
   const inField = (target: EventTarget | null) => Boolean(ctx?.field?.el.contains(target as Node))
 
-  document.addEventListener(
-    'focusin',
-    (e) => {
-      if (!ctx?.view.owns(e.target)) {
-        void attach(e.target)
+  followFocus({
+    attach: (target) => void attach(target),
+    leaves: (left, now) => {
+      const stays = !ctx?.field || ctx.view.owns(now) || ctx.field.el.contains(now)
+      if (ctx?.field?.el === left && !stays) {
+        detach()
       }
     },
-    true
-  )
-  document.addEventListener(
-    'focusout',
-    (e) => {
-      const left = e.target
-      window.setTimeout(() => {
-        const now = document.activeElement
-        const stays = !ctx?.field || ctx.view.owns(now) || ctx.field.el.contains(now)
-        if (ctx?.field?.el === left && !stays) {
-          detach()
-        }
-      }, 0)
-    },
-    true
-  )
+    ours: (target) => Boolean(ctx?.view.owns(target))
+  })
   document.addEventListener('compositionstart', () => (composing = true), true)
   document.addEventListener(
     'compositionend',
@@ -325,6 +247,10 @@ export function startScribe(): void {
     'input',
     (e) => {
       if (inField(e.target) && !composing && ctx) {
+        // The person typed: Cmd+Z is the page's again. Our own fixes are not trusted input.
+        if (e.isTrusted) {
+          ctx.history.forget()
+        }
         // Typing puts a word's card away; the badge's own cards stay.
         if (ctx.card?.key.startsWith('issue:')) {
           ctx.card = null
@@ -335,7 +261,8 @@ export function startScribe(): void {
     },
     true
   )
-  document.addEventListener('keydown', (e) => actions?.onKey(e), true)
+  // At the window, ahead of the page: content.js listens from document_start (scribe-loader).
+  setScribeKeys((e) => actions?.onKey(e))
   followPointer(
     () => ctx,
     () => actions

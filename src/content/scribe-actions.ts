@@ -21,6 +21,8 @@ import { createRewriter } from './scribe-rewrite'
 /** The desktop app's own link (desktop core): opens or focuses Off Grid. */
 const OPEN_APP_URL = 'offgrid://open'
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
 const UNDO_MS = 5000
 
@@ -64,6 +66,7 @@ export function createScribeActions(ctx: ScribeContext) {
     }
     const original = now.slice(issue.start, issue.end)
     if (field.replace(issue.start, issue.end, replacement)) {
+      ctx.history.record({ field, start: issue.start, before: original, after: replacement })
       void askWorker({
         type: 'scribe.feedback',
         rule: issue.rule,
@@ -189,7 +192,16 @@ export function createScribeActions(ctx: ScribeContext) {
   const badgeProps = createBadge(ctx, kit, { openIssue, rewrite, setSite })
 
   /** Tab, Esc and the arrows act on the open issue card while focus stays in the field. */
+  /**
+   * Keys Scribe acts on: undo or redo of its own fix, then Tab, Esc and the arrows on an open
+   * issue card. A key used here is stopped, so the page does not also act on it (Gmail would move
+   * focus out of the message on Tab). Runs at the window, before the page's own handlers.
+   */
   const onKey = (e: KeyboardEvent) => {
+    if (ctx.history.onKey(e, MAC)) {
+      ctx.refresh()
+      return
+    }
     const card = ctx.card?.body()
     const action = card?.kind === 'issue' ? scribeKeyAction(e) : null
     if (!action || card?.kind !== 'issue' || !ctx.field?.el.contains(e.target as Node)) {
@@ -205,6 +217,7 @@ export function createScribeActions(ctx: ScribeContext) {
     }[action]
     if (act) {
       e.preventDefault()
+      e.stopImmediatePropagation()
       act()
     }
   }
@@ -231,6 +244,9 @@ export function createScribeActions(ctx: ScribeContext) {
       return { ok: false, reason: 'changed' }
     }
     const ok = field.replace(start, end, change.text)
+    if (ok) {
+      ctx.history.record({ field, start, before: change.expect, after: change.text })
+    }
     ctx.refresh()
     return ok ? { ok: true } : { ok: false, reason: 'changed' }
   }

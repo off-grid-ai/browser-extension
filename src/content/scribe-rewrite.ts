@@ -44,8 +44,13 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     let options: RewriteOption[] = []
     let result: RewriteResult | null = null
     const apply = (option: RewriteOption) => {
-      if (ctx.field && ctx.field.text().slice(start, end) === source) {
-        ctx.field.replace(start, end, option.text)
+      const field = ctx.field
+      if (
+        field &&
+        field.text().slice(start, end) === source &&
+        field.replace(start, end, option.text)
+      ) {
+        ctx.history.record({ field, start, before: source, after: option.text })
       }
       close()
       ctx.refresh()
