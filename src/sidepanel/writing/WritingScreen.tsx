@@ -19,6 +19,7 @@ import { toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { Button } from '../Button'
 import { Screen } from '../ui'
+import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../field'
 import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
@@ -49,21 +50,24 @@ export function WritingScreen(props: {
             value={r.text}
             onChange={(e) => r.setText(e.target.value)}
             rows={6}
-            className="w-full resize-y rounded-md border border-border-light bg-surface/60 p-2 text-meta text-text"
+            className={`${FIELD} resize-y`}
           />
         )}
         <div className="flex items-center gap-2">
           <Button
             onClick={() => void r.check(r.text)}
             disabled={!r.text.trim() || r.busy}
-            className="rounded-md border border-border-light px-3 py-1 text-meta text-text"
+            // One primary at a time: Check, until the review or a rewrite shows its own.
+            className={
+              r.review || r.rewriting || r.versions.length ? SECONDARY_BUTTON : PRIMARY_BUTTON
+            }
           >
             Check
           </Button>
           <Button
             onClick={() => void r.rewrite()}
             disabled={!r.text.trim() || r.rewriting}
-            className="rounded-md bg-primary px-3 py-1 text-meta text-background"
+            className={SECONDARY_BUTTON}
           >
             {SCRIBE_COPY.rewrite}
           </Button>
