@@ -7,7 +7,9 @@ import {
   MAX_WRITING_CHARS,
   parseFeedback,
   parseRewriteCall,
+  parseStreamRead,
   type RewriteCall,
+  type StreamRead,
   type ScribeRequest
 } from './contracts'
 import type { FieldTarget } from './review-route'
@@ -29,6 +31,9 @@ export type FieldChange =
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
   | ({ readonly type: 'writing.rewrite' } & RewriteCall)
+  | ({ readonly type: 'writing.rewriteStart' } & RewriteCall)
+  | ({ readonly type: 'writing.rewriteRead' } & StreamRead)
+  | { readonly type: 'writing.rewriteCancel'; readonly id: string }
   /** Accepted or Wrong in the review: the same learning as the page's card. */
   | { readonly type: 'writing.feedback'; readonly entry: Feedback }
   | {
@@ -113,6 +118,18 @@ const PANEL_PARSERS: Record<string, (p: Record<string, unknown>) => WritingPanel
   'writing.rewrite': (p) => {
     const call = parseRewriteCall(p)
     return call ? { type: 'writing.rewrite', ...call } : null
+  },
+  'writing.rewriteStart': (p) => {
+    const call = parseRewriteCall(p)
+    return call ? { type: 'writing.rewriteStart', ...call } : null
+  },
+  'writing.rewriteRead': (p) => {
+    const read = parseStreamRead(p)
+    return read ? { type: 'writing.rewriteRead', ...read } : null
+  },
+  'writing.rewriteCancel': (p) => {
+    const read = parseStreamRead(p)
+    return read ? { type: 'writing.rewriteCancel', id: read.id } : null
   },
   'writing.feedback': parseFeedbackRequest,
   'writing.apply': (p) => {

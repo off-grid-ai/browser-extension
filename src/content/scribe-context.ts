@@ -37,6 +37,8 @@ export interface ScribeKit {
 /** The open card: rebuilt on every paint, so it follows its word as the page scrolls. */
 export interface OpenCard {
   readonly key: string
+  /** Runs as the card closes: a streamed rewrite stops. */
+  onClose?(): void
   anchor(): Rect | null
   body(): CardModel
 }

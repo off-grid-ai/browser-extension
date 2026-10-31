@@ -6,14 +6,12 @@
 // write and the request shapes are tested.
 
 import type { RewriteOption } from '@offgrid/operator-ui/scribe'
-import { REWRITE_MODES, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
-import { FAILURE_COPY, REWRITE_LABEL, SCRIBE_COPY } from '@shared/writing/copy'
+import { MAX_VERSIONS, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
+import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
+import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
 import { markdownPlain } from '@shared/writing/markdown'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
 import { readFormatted, writeFormatted } from './scribe-format'
-
-const MODES = REWRITE_MODES.map((id) => ({ id, label: REWRITE_LABEL[id] }))
-const MAX_VERSIONS = 3
 
 /** What to rewrite, and how the picker sits. */
 export interface RewriteTarget {
@@ -99,41 +97,51 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     const versions: Version[] = []
     let pending = true
     let failure: RewriteResult | null = null
+    let stream: { cancel(): void } | null = null
     const shown = source.markdown ? markdownPlain(source.text) : source.text
+    const open = () => ctx.card?.key === key
 
-    const land = (result: RewriteResult) => {
-      pending = false
-      if (result.ok && result.options[0]) {
-        const raw = result.options[0]
-        const text = source.markdown ? markdownPlain(raw) : raw
-        versions.push({ id: String(versions.length), text, raw })
-      } else if (!result.ok && result.reason === 'no_model' && target.onResult) {
-        // The chip says it, with Load model: no dead card under the paragraph.
-        close()
-      } else if (!result.ok) {
-        failure = result
+    /** The version being written grows in place; the first piece shows as soon as it lands. */
+    const update = (index: number, u: StreamUpdate) => {
+      if (u.failure) {
+        if (index === 0) {
+          target.onResult?.({ ok: false, reason: u.failure })
+        }
+        pending = false
+        versions.splice(index)
+        if (u.failure === 'no_model' && target.onResult) {
+          // The chip says it, with Load model: no dead card under the paragraph.
+          close()
+          return
+        }
+        failure = { ok: false, reason: u.failure }
+      } else {
+        const text = source.markdown ? markdownPlain(u.text) : u.text
+        versions[index] = { id: String(index), text, raw: u.text }
+        pending = !u.done
+        if (u.done && index === 0) {
+          target.onResult?.({ ok: true, options: [u.text] })
+        }
       }
       ctx.draw()
     }
 
     const ask = () => {
+      const index = versions.length
       pending = true
       failure = null
       ctx.draw()
       const call = {
-        type: 'scribe.rewrite',
         text: source.text,
         mode,
         ...(target.context ? { context: target.context } : {}),
-        ...(source.markdown ? { markdown: true } : {})
+        ...(source.markdown ? { markdown: true } : {}),
+        ...(index ? { previous: versions.map((v) => v.raw) } : {})
       }
-      void askWorker<RewriteResult>(call).then((res) => {
-        const result: RewriteResult = res ?? { ok: false, reason: 'failed' }
-        if (versions.length === 0) {
-          target.onResult?.(result)
-        }
-        if (ctx.card?.key === key) {
-          land(result)
+      stream?.cancel()
+      stream = streamRewrite(call, { send: askWorker, prefix: 'scribe' }, (u) => {
+        if (open()) {
+          update(index, u)
         }
       })
     }
@@ -142,13 +150,14 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     show({
       key,
       anchor: target.anchor,
+      onClose: () => stream?.cancel(),
       body: () => ({
         kind: 'rewrite',
         ...(target.inline ? { inline: true } : {}),
         props: {
           options: versions,
           pending,
-          modes: MODES,
+          modes: PICKER_MODES,
           mode,
           original: shown,
           variant: target.inline ? 'inline' : 'floating',

@@ -12,8 +12,8 @@ import {
   ScribeRoot,
   type ScribeIssue
 } from '@offgrid/operator-ui/scribe'
-import { REWRITE_MODES, type RewriteMode } from '@shared/writing/contracts'
-import { FAILURE_COPY, REWRITE_LABEL, SCRIBE_COPY } from '@shared/writing/copy'
+import { MAX_VERSIONS, type RewriteMode } from '@shared/writing/contracts'
+import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
 import { toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { Button } from '../Button'
@@ -22,8 +22,6 @@ import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
 import { markdownPlain } from '@shared/writing/markdown'
-
-const MODES = REWRITE_MODES.map((id) => ({ id, label: REWRITE_LABEL[id] }))
 
 export function WritingScreen(props: {
   readonly route: WritingRoute | null
@@ -79,7 +77,7 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
     <RewritePicker
       options={r.versions}
       pending={r.rewriting}
-      modes={MODES}
+      modes={PICKER_MODES}
       mode={r.mode}
       original={r.markdown ? markdownPlain(r.markdown) : r.text}
       onModeChange={(m) => void r.rewrite(m as RewriteMode)}
@@ -90,7 +88,9 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
         }
       }}
       onDismiss={r.dismiss}
-      {...(r.versions.length < 3 && !r.rewriting ? { onAnother: () => void r.another() } : {})}
+      {...(r.versions.length < MAX_VERSIONS && !r.rewriting
+        ? { onAnother: () => void r.another() }
+        : {})}
       applyLabel={r.target ? 'Replace' : 'Copy'}
     />
   )

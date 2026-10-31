@@ -254,9 +254,13 @@ export function startScribe(): void {
     'input',
     (e) => {
       if (inField(e.target) && !composing && ctx) {
-        // The person typed: Cmd+Z is the page's again. Our own fixes are not trusted input.
+        // The person typed: Cmd+Z is the page's again, and a rewrite of the old text stops.
+        // Our own fixes are not trusted input.
         if (e.isTrusted) {
           ctx.history.forget()
+          if (ctx.card?.key.startsWith('rewrite:')) {
+            actions?.close()
+          }
         }
         // Typing puts a word's card away; the badge's own cards stay.
         if (ctx.card?.key.startsWith('issue:')) {

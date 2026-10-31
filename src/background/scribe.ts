@@ -15,6 +15,9 @@ import {
   grammar,
   review,
   rewrite,
+  startRewrite,
+  readRewrite,
+  cancelRewrite,
   teach,
   tone
 } from '@shared/writing/desktop-calls'
@@ -126,6 +129,9 @@ export async function handleScribe(
   if (!site) {
     return req.type === 'scribe.state' ? { state: 'off' } : null
   }
+  if (REWRITING.has(req.type)) {
+    return rewriting(req as Rewriting, site)
+  }
   switch (req.type) {
     case 'scribe.state':
       return state(site)
@@ -137,8 +143,6 @@ export async function handleScribe(
       return modelToLoad(await desktop.modelInventory().catch(() => null))
     case 'scribe.grammar':
       return grammar(desktop, req.text)
-    case 'scribe.rewrite':
-      return rewrite(desktop, req)
     case 'scribe.tone':
       return tone(desktop, req.text)
     case 'scribe.feedback':
@@ -146,7 +150,33 @@ export async function handleScribe(
     case 'scribe.teach':
       return learnWord(req)
     default:
-      return req.isTrusted ? clicked(req, { site, sender }) : null
+      return 'isTrusted' in req && req.isTrusted ? clicked(req as Click, { site, sender }) : null
+  }
+}
+
+type Rewriting = Extract<
+  ScribeRequest,
+  { type: 'scribe.rewrite' | 'scribe.rewriteStart' | 'scribe.rewriteRead' | 'scribe.rewriteCancel' }
+>
+
+const REWRITING = new Set<string>([
+  'scribe.rewrite',
+  'scribe.rewriteStart',
+  'scribe.rewriteRead',
+  'scribe.rewriteCancel'
+])
+
+/** A rewrite for the page: whole, or streamed (start, read, cancel). The site is its surface. */
+function rewriting(req: Rewriting, site: string): Promise<unknown> {
+  switch (req.type) {
+    case 'scribe.rewrite':
+      return rewrite(desktop, req, site)
+    case 'scribe.rewriteStart':
+      return startRewrite(desktop, req, site)
+    case 'scribe.rewriteRead':
+      return readRewrite(desktop, req.id, req.from)
+    default:
+      return cancelRewrite(desktop, req.id).then(() => null)
   }
 }
 
@@ -177,6 +207,12 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
       return review(desktop, req.text)
     case 'writing.rewrite':
       return rewrite(desktop, req)
+    case 'writing.rewriteStart':
+      return startRewrite(desktop, req)
+    case 'writing.rewriteRead':
+      return readRewrite(desktop, req.id, req.from)
+    case 'writing.rewriteCancel':
+      return cancelRewrite(desktop, req.id).then(() => null)
     case 'writing.feedback':
       return feedback(desktop, req.entry)
     case 'writing.apply': {

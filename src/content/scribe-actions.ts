@@ -49,11 +49,16 @@ export function createScribeActions(ctx: ScribeContext) {
   const site = location.hostname
   const badgeAt: Anchor = () => ctx.view.model().badge?.at ?? null
   const close = () => {
+    ctx.card?.onClose?.()
     ctx.card = null
     taught = null
     ctx.draw()
   }
   const show = (card: NonNullable<ScribeContext['card']>) => {
+    // A new card in place of one still streaming stops that stream.
+    if (ctx.card && ctx.card.key !== card.key) {
+      ctx.card.onClose?.()
+    }
     ctx.card = card
     ctx.draw()
   }
@@ -196,14 +201,15 @@ export function createScribeActions(ctx: ScribeContext) {
       anchor,
       body: () => ({
         kind: 'issue',
-        props: issueProps(
-          issue,
-          ctx.issues.findIndex((i) => i.id === issue.id)
-        ),
-        foot: [
-          { label: SCRIBE_COPY.rewrite, act: () => rewrite('improve', anchor) },
-          { label: SCRIBE_COPY.review, act: review }
-        ]
+        props: {
+          ...issueProps(
+            issue,
+            ctx.issues.findIndex((i) => i.id === issue.id)
+          ),
+          // The card's own icon buttons, as in the desktop app and Notes.
+          onRewrite: () => rewrite('improve', anchor),
+          onReviewAll: review
+        }
       })
     })
   }

@@ -85,3 +85,23 @@ describe('a formatted change', () => {
     expect(parseFieldChange({ kind: 'formatted', expect: 'a' })).toBeNull()
   })
 })
+
+describe("the panel's streamed rewrite", () => {
+  it('starts, reads and cancels like the page', () => {
+    expect(parse({ type: 'writing.rewriteStart', text: 'a', mode: 'improve' })).toEqual({
+      type: 'writing.rewriteStart',
+      text: 'a',
+      mode: 'improve'
+    })
+    expect(parse({ type: 'writing.rewriteRead', id: 'r', from: 3 })).toEqual({
+      type: 'writing.rewriteRead',
+      id: 'r',
+      from: 3
+    })
+    expect(parse({ type: 'writing.rewriteCancel', id: 'r' })).toEqual({
+      type: 'writing.rewriteCancel',
+      id: 'r'
+    })
+    expect(parse({ type: 'writing.rewriteRead', id: 7 })).toBeNull()
+  })
+})

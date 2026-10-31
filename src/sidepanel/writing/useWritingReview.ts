@@ -2,14 +2,15 @@
 // back into the page's field. A shell, excluded from coverage: the fix order and span shifts
 // are shared/writing/issue.ts, tested.
 
-import { useCallback, useEffect, useState } from 'react'
-import type { RewriteMode, RewriteResult } from '@shared/writing/contracts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RewriteMode } from '@shared/writing/contracts'
 import type { Learned } from '@offgrid/writing'
 import { FAILURE_COPY, learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
-import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
+import type { ApplyResult, FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
+import { streamRewrite } from '@shared/writing/stream'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { writingCall } from './useWriting'
 
@@ -143,26 +144,36 @@ export function useWritingReview(route: WritingRoute | null) {
   }
 
   /** One version of the field; `more` asks for another beside the ones shown. */
-  const ask = async (next: RewriteMode, more: boolean) => {
+  const stream = useRef<{ cancel(): void } | null>(null)
+  useEffect(() => () => stream.current?.cancel(), [])
+
+  /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
+  const ask = (next: RewriteMode, more: boolean) => {
+    const kept = more ? versions : []
+    const index = kept.length
     setMode(next)
     setNote(null)
     setRewriting(true)
-    if (!more) {
-      setVersions([])
-    }
-    const res = await writingCall<RewriteResult>({
-      type: 'writing.rewrite',
+    setVersions(kept)
+    stream.current?.cancel()
+    const call = {
       text: markdown ?? text,
       mode: next,
-      ...(markdown ? { markdown: true } : {})
-    })
-    setRewriting(false)
-    const raw = res?.ok ? res.options[0] : undefined
-    if (raw) {
-      setVersions((v) => [...(more ? v : []), versionOf(raw, v.length, markdown !== null)])
-    } else {
-      setNote(FAILURE_COPY[res?.ok === false ? res.reason : 'failed'])
+      ...(markdown ? { markdown: true } : {}),
+      ...(index ? { previous: kept.map((v) => v.raw) } : {})
     }
+    const send = (request: Record<string, unknown>) =>
+      writingCall<unknown>(request as unknown as WritingPanelRequest)
+    stream.current = streamRewrite(call, { send, prefix: 'writing' }, (u) => {
+      if (u.failure) {
+        setRewriting(false)
+        setVersions(kept)
+        setNote(FAILURE_COPY[u.failure])
+        return
+      }
+      setRewriting(!u.done)
+      setVersions([...kept, versionOf(u.text, index, markdown !== null)])
+    })
   }
 
   /**
@@ -206,7 +217,11 @@ export function useWritingReview(route: WritingRoute | null) {
     wrong,
     rewrite: (next: RewriteMode = mode) => ask(next, false),
     another: () => ask(mode, true),
-    dismiss: () => setVersions([]),
+    dismiss: () => {
+      stream.current?.cancel()
+      setRewriting(false)
+      setVersions([])
+    },
     use
   }
 }
