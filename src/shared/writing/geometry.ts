@@ -62,23 +62,29 @@ export function hits(
   )
 }
 
-interface Viewport {
-  readonly width: number
-  readonly height: number
+interface Placement {
+  readonly view: { readonly width: number; readonly height: number }
+  /**
+   * Where the card goes when both fit. `above` keeps the line being fixed, and the lines under it,
+   * in view (the issue card); `below` hangs under its paragraph (the inline rewrite picker).
+   */
+  readonly prefer: 'above' | 'below'
 }
 
-/**
- * The card opens under the anchor (the word, or the badge), or above it when there is no room
- * below, and never past the viewport's edges.
- */
+/** The card beside its anchor: on the preferred side when it fits, else the other, inside the view. */
 export function cardRect(
   anchor: Rect,
   size: { width: number; height: number },
-  view: Viewport
+  { view, prefer }: Placement
 ): Rect {
+  const above = anchor.top - size.height - GAP
   const below = anchor.top + anchor.height + GAP
+  const fitsAbove = above >= GAP
+  const fitsBelow = below + size.height <= view.height
   const top =
-    below + size.height > view.height ? Math.max(GAP, anchor.top - size.height - GAP) : below
+    (prefer === 'above' && fitsAbove) || (prefer === 'below' && !fitsBelow && fitsAbove)
+      ? above
+      : below
   const left = Math.min(Math.max(GAP, anchor.left), Math.max(GAP, view.width - size.width - GAP))
   return { left, top, width: size.width, height: size.height }
 }

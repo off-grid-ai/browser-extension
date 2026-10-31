@@ -129,7 +129,8 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
     }
     const place = () => {
       const size = { width, height: node.offsetHeight }
-      const r = cardRect(props.at, size, { width: innerWidth, height: innerHeight })
+      const view = { width: innerWidth, height: innerHeight }
+      const r = cardRect(props.at, size, { view, prefer: inline ? 'below' : 'above' })
       node.style.left = `${Math.round(r.left)}px`
       node.style.top = `${Math.round(r.top)}px`
     }
@@ -137,7 +138,7 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
     const grow = new ResizeObserver(place)
     grow.observe(node)
     return () => grow.disconnect()
-  }, [props.at, width])
+  }, [props.at, width, inline])
   return (
     <div ref={box} className="card" style={{ width }}>
       <CardBody body={props.body} />

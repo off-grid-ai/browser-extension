@@ -54,20 +54,35 @@ describe('cardRect', () => {
   const view = { width: 800, height: 600 }
   const size = { width: 300, height: 150 }
 
-  it('opens under the word', () => {
-    expect(cardRect({ left: 50, top: 100, width: 30, height: 20 }, size, view)).toEqual({
+  it('opens the issue card above the word when there is room, so the lines below stay visible', () => {
+    expect(
+      cardRect({ left: 50, top: 300, width: 30, height: 20 }, size, { view, prefer: 'above' })
+    ).toEqual({
       left: 50,
-      top: 126,
+      top: 144,
       width: 300,
       height: 150
     })
   })
 
-  it('opens above the word when there is no room below', () => {
-    expect(cardRect({ left: 50, top: 500, width: 30, height: 20 }, size, view).top).toBe(344)
+  it('opens it below the word near the top of the window, where there is no room above', () => {
+    expect(
+      cardRect({ left: 50, top: 100, width: 30, height: 20 }, size, { view, prefer: 'above' }).top
+    ).toBe(126)
+  })
+
+  it('hangs the inline picker under its paragraph, and above only when there is no room below', () => {
+    expect(
+      cardRect({ left: 50, top: 100, width: 30, height: 20 }, size, { view, prefer: 'below' }).top
+    ).toBe(126)
+    expect(
+      cardRect({ left: 50, top: 500, width: 30, height: 20 }, size, { view, prefer: 'below' }).top
+    ).toBe(344)
   })
 
   it('stays inside the viewport on the right', () => {
-    expect(cardRect({ left: 700, top: 100, width: 30, height: 20 }, size, view).left).toBe(494)
+    expect(
+      cardRect({ left: 700, top: 300, width: 30, height: 20 }, size, { view, prefer: 'above' }).left
+    ).toBe(494)
   })
 })
