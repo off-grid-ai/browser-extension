@@ -69,7 +69,9 @@ describe('e2e Desktop contract shapes', () => {
       tools: profile.pro,
       connectors: profile.pro,
       vault: profile.pro,
-      browserTasks: false
+      browserTasks: false,
+      // Scribe is Pro: the desktop announces writing only with Pro on.
+      ...(profile.pro ? { writing: true } : {})
     })
     expect(desktopFeatures(profile, 'default_browser').browserTasks).toBe(profile.pro)
   })
