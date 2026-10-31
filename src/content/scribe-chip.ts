@@ -21,22 +21,16 @@ type RewriteSpan = (target: RewriteTarget, mode: 'improve') => void
 const holdsParagraphs = (ctx: ScribeContext) =>
   ctx.field !== null && (ctx.field.kind === 'rich' || ctx.field.el instanceof HTMLTextAreaElement)
 
-/** While the model warms up, the queued press tries again this often. */
-const WARM_RETRY_MS = 1500
-
 export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
   let model: ModelChoice | null = null
-  let retry = 0
+
+  /** A rewrite is on its way: the chip stays put while it warms up or works. */
+  const busy = () => ctx.chip?.state.kind === 'working' || ctx.chip?.state.kind === 'warming'
 
   /** Typing paused: offer the paragraph under the caret, if it is worth one. */
   const onPause = () => {
     const field = ctx.field
-    if (
-      !field ||
-      ctx.state?.state !== 'on' ||
-      !holdsParagraphs(ctx) ||
-      ctx.chip?.state.kind === 'working'
-    ) {
+    if (!field || ctx.state?.state !== 'on' || !holdsParagraphs(ctx) || busy()) {
       return
     }
     const paragraph = paragraphAt(field.text(), field.caret())
@@ -44,10 +38,9 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
     ctx.draw()
   }
 
-  /** Typing again puts the chip away (and a queued press), unless a rewrite is on its way. */
+  /** Typing again puts the chip away, unless a rewrite is on its way. */
   const hide = () => {
-    if (ctx.chip && ctx.chip.state.kind !== 'working') {
-      window.clearTimeout(retry)
+    if (ctx.chip && !busy()) {
       ctx.chip = null
     }
   }
@@ -65,20 +58,13 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
     return last ? { left: box.left, top: last.top, width: box.width, height: last.height } : null
   }
 
-  const onResult = (result: RewriteResult | 'working') => {
+  /** How the rewrite goes: warming while the model starts (the desktop holds the press), then working. */
+  const onResult = (result: RewriteResult | 'working' | 'warming') => {
     if (!ctx.chip) {
       return
     }
-    // Warming up: the press waits, and goes again once the model has had a moment.
-    if (result !== 'working' && !result.ok && result.reason === 'warming') {
-      window.clearTimeout(retry)
-      retry = window.setTimeout(improve, WARM_RETRY_MS)
-    }
-    ctx.chip = {
-      ...ctx.chip,
-      state: improveChipState(result, model),
-      expanded: result !== 'working' && !result.ok && result.reason === 'no_model'
-    }
+    const noModel = typeof result === 'object' && !result.ok && result.reason === 'no_model'
+    ctx.chip = { ...ctx.chip, state: improveChipState(result, model), expanded: noModel }
     if (ctx.chip.state.kind === 'no-model' && !model) {
       // Name the model Load model will load, once the desktop says which.
       void askWorker<ModelChoice | null>({ type: 'scribe.modelToLoad' }).then((pick) => {

@@ -16,6 +16,8 @@ export interface StreamUpdate {
   readonly text: string
   readonly done: boolean
   readonly failure?: WritingFailure
+  /** The chat model is still starting; the version begins once it has. */
+  readonly warming?: boolean
 }
 
 export interface StreamDeps {
@@ -99,7 +101,12 @@ export function streamRewrite(
       restarts = read.restarts ?? restarts
       shown = nextText(shown, read)
       from = read.length
-      onUpdate({ text: shown, done: read.done, ...(read.failure ? { failure: read.failure } : {}) })
+      onUpdate({
+        text: shown,
+        done: read.done,
+        ...(read.failure ? { failure: read.failure } : {}),
+        ...(read.warming ? { warming: true } : {})
+      })
       if (read.done) {
         return
       }

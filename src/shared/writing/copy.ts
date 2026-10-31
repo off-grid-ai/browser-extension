@@ -57,7 +57,6 @@ export const FAILURE_COPY: Record<WritingFailure, string> = {
   not_paired: 'Pair this browser with Off Grid first.',
   pro_required: 'Writing help needs Off Grid Pro.',
   no_model: 'Rewrites need a model. Load one in Off Grid.',
-  warming: 'Warming up…',
   grammar_downloading: 'Grammar checks start after the download.',
   failed: 'That did not work. Try again.'
 }

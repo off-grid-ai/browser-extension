@@ -33,11 +33,7 @@ const DESKTOP_CODES: Readonly<Record<string, WritingFailure>> = {
   no_model: 'no_model',
   unpaired: 'not_paired',
   'not-running': 'offline',
-  grammar_downloading: 'grammar_downloading',
-  // The model is loading: a rewrite waits for it (the chip shows Warming up and retries).
-  'model-loading': 'warming',
-  warming: 'warming',
-  loading: 'warming'
+  grammar_downloading: 'grammar_downloading'
 }
 
 /** One word for why a call failed. Never the text it carried. */

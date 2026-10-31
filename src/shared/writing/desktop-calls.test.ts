@@ -258,7 +258,6 @@ describe('writingFailure', () => {
     expect(writingFailure(new DesktopLinkError('not_paired', 'x'))).toBe('not_paired')
     expect(writingFailure(new DesktopLinkError('invalid', 'x'))).toBe('failed')
     expect(writingFailure(new DesktopRequestError('internal'))).toBe('failed')
-    expect(writingFailure(new DesktopRequestError('model-loading'))).toBe('warming')
     expect(writingFailure(new Error('desktop_unavailable'))).toBe('offline')
     expect(writingFailure('nope')).toBe('failed')
   })
@@ -422,5 +421,20 @@ describe('the review signals', () => {
       wallOfText: [{ start: 0, end: 5, reason: 'long-paragraph', words: 95 }],
       soWhat: []
     })
+  })
+})
+
+describe("a read's warming flag", () => {
+  it('passes the desktop warming flag on, and only when it is true', async () => {
+    const { chunkOf } = await import('./stream-calls')
+    expect(chunkOf({ text: '', length: 0, restarts: 0, warming: true, done: false }, 0)).toEqual({
+      text: '',
+      length: 0,
+      done: false,
+      reset: false,
+      restarts: 0,
+      warming: true
+    })
+    expect(chunkOf({ text: 'a', length: 1, restarts: 0, done: false }, 0).warming).toBeUndefined()
   })
 })

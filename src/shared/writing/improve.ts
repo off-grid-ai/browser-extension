@@ -28,14 +28,11 @@ export function modelToLoad(inv: ModelsInventoryResponse | null): ModelChoice | 
  * dead press), idle otherwise.
  */
 export function improveChipState(
-  result: RewriteResult | null | 'working',
+  result: RewriteResult | null | 'working' | 'warming',
   model: ModelChoice | null
 ): ImproveChipState {
-  if (result === 'working') {
-    return { kind: 'working' }
-  }
-  if (result && !result.ok && result.reason === 'warming') {
-    return { kind: 'warming' }
+  if (result === 'working' || result === 'warming') {
+    return { kind: result }
   }
   if (result && !result.ok && result.reason === 'no_model') {
     return { kind: 'no-model', model: model?.name ?? 'a model' }

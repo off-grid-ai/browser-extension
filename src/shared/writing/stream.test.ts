@@ -138,3 +138,27 @@ describe('a restart to keep the shape', () => {
     ])
   })
 })
+
+describe('warming up', () => {
+  it('says the model is still starting until the first words land', async () => {
+    const { send } = worker({
+      'scribe.rewriteStart': [{ ok: true, id: 'r1' }],
+      'scribe.rewriteRead': [
+        { text: '', length: 0, done: false, reset: false, warming: true },
+        { text: 'Hi', length: 2, done: false, reset: false },
+        { text: 'Hi there.', length: 9, done: true, reset: false }
+      ]
+    })
+    const updates: StreamUpdate[] = []
+    await streamRewrite(
+      { text: 'x', mode: 'improve' },
+      { send, prefix: 'scribe', later: now },
+      (u) => updates.push(u)
+    ).done
+    expect(updates.map((u) => [u.text, u.warming === true])).toEqual([
+      ['', true],
+      ['Hi', false],
+      ['Hi there.', false]
+    ])
+  })
+})

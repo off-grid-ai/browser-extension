@@ -2,6 +2,7 @@
 // worker makes the calls, with the whole-version fallback for an older desktop. Pure apart from
 // the link it is given, so it is tested with a fake bridge.
 
+import type { RewriteReadResponse } from '@offgrid/writing'
 import type { DesktopLink } from '../desktop/link'
 import { DesktopRequestError } from '../desktop/link'
 import type { RewriteCall, RewriteResult, WritingFailure } from './contracts'
@@ -53,12 +54,18 @@ export interface RewriteChunk {
   readonly reset: boolean
   /** How many times the desktop has restarted this version to keep its shape. */
   readonly restarts?: number
+  /** The chat model is still starting: the text begins once it has. */
+  readonly warming?: boolean
   readonly failure?: WritingFailure
 }
 
 /** One rewriteRead reply as a chunk; `from` stands when the reply has no length. */
 export function chunkOf(raw: unknown, from: number): RewriteChunk {
-  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  // The desktop's RewriteReadResponse, checked field by field: it crosses the bridge as JSON.
+  // `reset` is the earlier name for a restart, still read from a desktop that sends it.
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    [K in keyof RewriteReadResponse | 'reset']?: unknown
+  }
   const failure =
     typeof r.error === 'string' && r.error
       ? writingFailure(new DesktopRequestError(r.error))
@@ -69,6 +76,7 @@ export function chunkOf(raw: unknown, from: number): RewriteChunk {
     done: r.done === true || failure !== undefined,
     reset: r.reset === true,
     ...(typeof r.restarts === 'number' ? { restarts: r.restarts } : {}),
+    ...(r.warming === true ? { warming: true } : {}),
     ...(failure ? { failure } : {})
   }
 }

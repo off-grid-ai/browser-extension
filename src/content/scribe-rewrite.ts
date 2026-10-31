@@ -23,7 +23,7 @@ export interface RewriteTarget {
   /** The text around a paragraph, so the version fits what comes before and after. */
   readonly context?: string
   /** Told how the first version went: the chip shows working, then idle or no-model. */
-  onResult?(result: RewriteResult | 'working'): void
+  onResult?(result: RewriteResult | 'working' | 'warming'): void
 }
 
 /** The span as sent: Markdown from a rich box (grown to whole blocks), plain text otherwise. */
@@ -109,7 +109,7 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
         }
         pending = false
         versions.splice(index)
-        if ((u.failure === 'no_model' || u.failure === 'warming') && target.onResult) {
+        if (u.failure === 'no_model' && target.onResult) {
           // The chip says it, with Load model: no dead card under the paragraph.
           close()
           return
@@ -119,6 +119,10 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
         const text = source.markdown ? markdownPlain(u.text) : u.text
         versions[index] = { id: String(index), text, raw: u.text }
         pending = !u.done
+        // The model is still starting: the chip says Warming up until the first words land.
+        if (index === 0 && !u.done) {
+          target.onResult?.(u.warming && !u.text ? 'warming' : 'working')
+        }
         if (u.done && index === 0) {
           target.onResult?.({ ok: true, options: [u.text] })
         }
