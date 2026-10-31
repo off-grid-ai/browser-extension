@@ -2,7 +2,7 @@
 // the pointer and focus, and the tone fallback. A shell, excluded from coverage.
 
 import type { ToneResult } from '@shared/writing/contracts'
-import { badgeRect, hits, underlineRect, clipRect, type Rect } from '@shared/writing/geometry'
+import { badgeRect, hits, clipRect, type Rect } from '@shared/writing/geometry'
 import { chipRect } from '@shared/writing/paragraph'
 import type { ImproveChipProps } from '@offgrid/operator-ui/scribe'
 import { askWorker, type ScribeContext } from './scribe-context'
@@ -20,11 +20,18 @@ export const fieldBox = (el: HTMLElement): Rect => {
 
 /** Underlines for what was drawn, kept inside the field's box. */
 export function underlines(c: ScribeContext, box: Rect) {
+  // The ui-library's underline is a box over the word (already clipped to the field) with its
+  // line along the box's bottom edge.
   return c.drawn.flatMap(({ issue, rects }) =>
     rects
-      .map((r) => underlineRect(r, box))
-      .filter((r): r is Rect => r !== null)
-      .map((rect) => ({ rect, category: issue.category }))
+      .filter((r) => r.width > 0 && r.top + r.height <= box.top + box.height)
+      .map((rect) => ({
+        rect,
+        category: issue.category,
+        // The ui-library marks the word under the pointer and the one whose card is open.
+        hover: c.hoverId === issue.id,
+        active: c.card?.key === `issue:${issue.id}`
+      }))
   )
 }
 
@@ -59,11 +66,16 @@ export function followPointer(
     (e) => {
       window.clearTimeout(hoverTimer)
       const c = context()
-      if (!c?.drawn.length || c.card) {
+      if (!c?.drawn.length) {
         return
       }
       const on = c.drawn.find((d) => hits(d.rects, { x: e.clientX, y: e.clientY }))
-      if (on) {
+      const hoverId = on?.issue.id ?? null
+      if (hoverId !== c.hoverId) {
+        c.hoverId = hoverId
+        c.draw()
+      }
+      if (on && !c.card) {
         hoverTimer = window.setTimeout(() => actions()?.openIssue(on.issue), HOVER_MS)
       }
     },

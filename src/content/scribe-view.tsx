@@ -39,6 +39,10 @@ const CSS = `
 export interface Underline {
   readonly rect: Rect
   readonly category: IssueCategory
+  /** The pointer is on its word. */
+  readonly hover?: boolean
+  /** Its card is open. */
+  readonly active?: boolean
 }
 
 export type CardModel =
@@ -231,7 +235,13 @@ export function createScribeView(): ScribeView {
           const line = document.createElement('div')
           line.className = 'ogs-underline'
           line.dataset.category = toScribeCategory(u.category)
-          placeLine(line, { ...u.rect, height: 0 })
+          if (u.hover) {
+            line.dataset.hover = ''
+          }
+          if (u.active) {
+            line.dataset.active = ''
+          }
+          placeLine(line, u.rect)
           return line
         })
       )

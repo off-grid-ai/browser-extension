@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE, badgeRect, cardRect, clipRect, hits, underlineRect } from './geometry'
+import { BADGE, badgeRect, cardRect, clipRect, hits } from './geometry'
 
 const field = { left: 100, top: 100, width: 400, height: 120 }
 
-describe('clipRect and underlineRect', () => {
+describe('clipRect', () => {
   it('keeps the part of a word inside the field', () => {
     expect(clipRect({ left: 90, top: 110, width: 30, height: 10 }, field)).toEqual({
       left: 100,
@@ -12,20 +12,6 @@ describe('clipRect and underlineRect', () => {
       height: 10
     })
     expect(clipRect({ left: 0, top: 0, width: 10, height: 10 }, field)).toBeNull()
-  })
-
-  it('draws a 2px line along the bottom of the word', () => {
-    expect(underlineRect({ left: 120, top: 110, width: 40, height: 18 }, field)).toEqual({
-      left: 120,
-      top: 126,
-      width: 40,
-      height: 2
-    })
-  })
-
-  it('draws nothing for an empty or scrolled-away word', () => {
-    expect(underlineRect({ left: 120, top: 110, width: 0, height: 18 }, field)).toBeNull()
-    expect(underlineRect({ left: 120, top: 400, width: 40, height: 18 }, field)).toBeNull()
   })
 })
 

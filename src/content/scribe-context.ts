@@ -59,6 +59,8 @@ export interface ScribeContext {
   ignored: Set<string>
   /** Issue rects as last drawn, for hover and click. */
   drawn: Array<{ issue: Issue; rects: Rect[] }>
+  /** The issue under the pointer, for the underline's hover mark. */
+  hoverId: string | null
   tone: ToneReading | null
   /** The grammar model is downloading: rules still run. */
   modelLoading: boolean

@@ -177,6 +177,7 @@ export function startScribe(): void {
       grammar: [],
       ignored: new Set(),
       drawn: [],
+      hoverId: null,
       tone: null,
       modelLoading: false,
       card: null,

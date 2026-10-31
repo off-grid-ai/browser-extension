@@ -7,7 +7,6 @@ export type { Rect }
 
 export const BADGE = 22
 const INSET = 6
-const UNDERLINE = 2
 const GAP = 6
 
 /** The part of `r` inside `clip`, or null when none of it is. */
@@ -19,20 +18,6 @@ export function clipRect(r: Rect, clip: Rect): Rect | null {
   return right > left && bottom > top
     ? { left, top, width: right - left, height: bottom - top }
     : null
-}
-
-/** The underline under one line box of a word, kept inside the field. */
-export function underlineRect(word: Rect, field: Rect): Rect | null {
-  if (word.width <= 0) {
-    return null
-  }
-  const line = {
-    left: word.left,
-    top: word.top + word.height - UNDERLINE,
-    width: word.width,
-    height: UNDERLINE
-  }
-  return clipRect(line, field)
 }
 
 /** The badge sits in the field's bottom-right corner; null when the field is too small for it. */
