@@ -47,6 +47,16 @@ export function writingFailure(error: unknown): WritingFailure {
 const MAX_OPTIONS = 3
 
 /**
+ * Issues without the grammar model's. Its suggestions are off on the desktop (they were junk
+ * fixes); this keeps any that still arrive, from an older desktop, out of the page and the review.
+ */
+export function withoutModel(raw: unknown): unknown[] {
+  return Array.isArray(raw)
+    ? raw.filter((i) => (i as { source?: unknown } | null)?.source !== 'model')
+    : []
+}
+
+/**
  * The text as the grammar model reads it: curly quotes as straight ones, which it was trained on
  * (a curly "what’s" reads to it as an error). One character for one, so every offset holds.
  */
@@ -62,7 +72,7 @@ export async function grammar(link: WritingLink, text: string): Promise<GrammarR
     if (reply?.grammarModel?.state === 'downloading') {
       return { ok: false, reason: 'grammar_downloading' }
     }
-    return { ok: true, issues: parseIssues(reply?.issues, text.length) }
+    return { ok: true, issues: parseIssues(withoutModel(reply?.issues), text.length) }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }
   }
@@ -153,7 +163,7 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
       typeof reply?.score === 'number' && reply.score >= 0 && reply.score <= 100
         ? Math.round(reply.score)
         : null
-    return { ok: true, score, issues: parseIssues(reply?.issues, text.length) }
+    return { ok: true, score, issues: parseIssues(withoutModel(reply?.issues), text.length) }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }
   }

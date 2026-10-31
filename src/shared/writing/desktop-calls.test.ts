@@ -56,7 +56,7 @@ describe('the writing RPC', () => {
             category: 'grammar',
             message: 'Agreement',
             replacements: ['She'],
-            source: 'model'
+            source: 'rules'
           },
           { span: [5, 99], category: 'grammar', message: 'Out of range', replacements: [] }
         ],
@@ -256,5 +256,32 @@ describe('forModel', () => {
       `Tell me what's next, "soon", and we'll go.`
     ])
     expect(sent[0]).toHaveLength(text.length)
+  })
+})
+
+describe('the grammar model, while it is off', () => {
+  it('shows nothing from it in the live check or the review', async () => {
+    const issues = [
+      {
+        span: [0, 3],
+        category: 'grammar',
+        message: 'Model fix',
+        replacements: ['X'],
+        source: 'model'
+      },
+      {
+        span: [4, 7],
+        category: 'spelling',
+        message: 'Spelling',
+        replacements: ['the'],
+        source: 'rules',
+        ruleId: 'spelling'
+      }
+    ]
+    const { link } = desktopAnswering({ grammar: { issues }, review: { issues, score: 70 } })
+    const live = await grammar(link, 'Her teh home.')
+    const full = await review(link, 'Her teh home.')
+    expect(live.ok && live.issues.map((i) => i.rule)).toEqual(['spelling'])
+    expect(full.ok && full.issues.map((i) => i.rule)).toEqual(['spelling'])
   })
 })
