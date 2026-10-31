@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE, anchorRight, badgeRect, cardRect, clipRect, hits } from './geometry'
+import { BADGE, anchorRight, badgeRect, cardRect, centreOf, clipRect, hits } from './geometry'
 
 const field = { left: 100, top: 100, width: 400, height: 120 }
 
@@ -81,5 +81,11 @@ describe('anchorRight', () => {
       right: 243,
       top: 370
     })
+  })
+})
+
+describe('centreOf', () => {
+  it("is the word's centre in viewport px", () => {
+    expect(centreOf({ left: 100, top: 40, width: 40, height: 18 })).toEqual({ x: 120, y: 49 })
   })
 })

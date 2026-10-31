@@ -14,15 +14,19 @@ import {
   SCRIBE_CSS,
   ScribePresence,
   ScribeRoot,
+  scribeConductor,
   type FieldBadgeProps,
   type ImproveChipProps,
   type IssueCardProps,
-  type RewritePickerProps
+  type RewritePickerProps,
+  type ScribeAnchor
 } from '@offgrid/operator-ui/scribe'
-import { anchorRight, cardRect, type Rect } from '@shared/writing/geometry'
-import { toScribeCategory, type IssueCategory } from '@shared/writing/issue'
+import { anchorRight, cardRect, centreOf, type Rect } from '@shared/writing/geometry'
 import { parseFrameMessage } from '@shared/inline/frame-message'
 import { guardPresses } from './press-guard'
+import { createUnderlines, type Underline } from './scribe-underlines'
+
+export type { Underline } from './scribe-underlines'
 
 const CARD_WIDTH = 320
 /** A press or key in our UI counts as the person's for this long (see `gesture`). */
@@ -35,15 +39,6 @@ const CSS = `
 .card { width: ${CARD_WIDTH}px; }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
 `
-
-export interface Underline {
-  readonly rect: Rect
-  readonly category: IssueCategory
-  /** The pointer is on its word. */
-  readonly hover?: boolean
-  /** Its card is open. */
-  readonly active?: boolean
-}
 
 export type CardModel =
   | { readonly kind: 'issue'; readonly props: IssueCardProps }
@@ -78,13 +73,6 @@ export interface ScribeView {
 
 const EMPTY: ViewModel = { badge: null, card: null, chip: null }
 
-const placeLine = (node: HTMLElement, r: Rect) => {
-  node.style.left = `${Math.round(r.left)}px`
-  node.style.top = `${Math.round(r.top)}px`
-  node.style.width = `${Math.round(r.width)}px`
-  node.style.height = `${Math.round(r.height)}px`
-}
-
 function AccessFrame(props: { readonly src: string; readonly onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useLayoutEffect(() => {
@@ -107,12 +95,19 @@ function AccessFrame(props: { readonly src: string; readonly onClose: () => void
   )
 }
 
-export function CardBody({ body }: { readonly body: CardModel }) {
+/** `anchor`: the flagged word's centre, so a floating card grows out of the word. */
+export function CardBody({
+  body,
+  anchor
+}: {
+  readonly body: CardModel
+  readonly anchor?: ScribeAnchor
+}) {
   switch (body.kind) {
     case 'issue':
-      return <IssueCard {...body.props} />
+      return <IssueCard {...body.props} {...(anchor ? { anchor } : {})} />
     case 'rewrite':
-      return <RewritePicker {...body.props} />
+      return <RewritePicker {...body.props} {...(anchor ? { anchor } : {})} />
     case 'access':
       return <AccessFrame src={body.frame} onClose={body.onClose} />
   }
@@ -145,7 +140,7 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
   }, [props.at, width, inline])
   return (
     <div ref={box} className="card" style={{ width }}>
-      <CardBody body={props.body} />
+      <CardBody body={props.body} anchor={centreOf(props.at)} />
     </div>
   )
 }
@@ -220,29 +215,16 @@ export function createScribeView(): ScribeView {
     root.addEventListener(type, (e) => (pressedAt = e.isTrusted ? Date.now() : pressedAt), true)
   }
 
+  // The ui-library's underlines; the issue its card or word lights is marked on the page too.
+  const underlines = createUnderlines(lines)
+  scribeConductor.subscribe((id) => underlines.light(id))
+
   const store = createStore()
   createRoot(ui).render(<Overlay store={store} />)
 
   return {
     mirrorHost: () => measure,
-    underline(next) {
-      lines.replaceChildren(
-        ...next.map((u) => {
-          // The ui-library's underline: solid for correctness, dotted otherwise, never colour-coded.
-          const line = document.createElement('div')
-          line.className = 'ogs-underline'
-          line.dataset.category = toScribeCategory(u.category)
-          if (u.hover) {
-            line.dataset.hover = ''
-          }
-          if (u.active) {
-            line.dataset.active = ''
-          }
-          placeLine(line, u.rect)
-          return line
-        })
-      )
-    },
+    underline: (next) => underlines.draw(next),
     render: (model) => store.set(model),
     model: () => store.get(),
     gesture: () => Date.now() - pressedAt < GESTURE_MS,

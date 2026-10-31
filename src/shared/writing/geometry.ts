@@ -82,3 +82,8 @@ export function cardRect(
 export function anchorRight(at: Rect, viewportWidth: number): { right: number; top: number } {
   return { right: viewportWidth - at.left - at.width, top: at.top }
 }
+
+/** A rect's centre in viewport px: where a floating card about that word grows from. */
+export function centreOf(r: Rect): { x: number; y: number } {
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+}

@@ -26,6 +26,7 @@ export function underlines(c: ScribeContext, box: Rect) {
     rects
       .filter((r) => r.width > 0 && r.top + r.height <= box.top + box.height)
       .map((rect) => ({
+        id: issue.id,
         rect,
         category: issue.category,
         // The ui-library marks the word under the pointer and the one whose card is open.
