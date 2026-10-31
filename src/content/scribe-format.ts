@@ -115,11 +115,10 @@ function htmlFor(mode: Mode, markdown: string): string {
  */
 export function writeFormatted(
   root: HTMLElement,
-  start: number,
-  end: number,
+  span: { readonly start: number; readonly end: number },
   markdown: string
 ): boolean {
-  const g = grownSpan(root, start, end)
+  const g = grownSpan(root, span.start, span.end)
   const sel = root.ownerDocument.getSelection()
   if (!g || !sel) {
     return false

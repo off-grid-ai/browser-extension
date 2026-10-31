@@ -63,7 +63,7 @@ describe('formatted rewrite of a Gmail list', () => {
     const el = compose(LIST)
     const [start, end] = spanOf(el, 'Scope', 'Friday')
     const md = '- *Scope:* the billing fix\n- *Owner:* Sam Lee\n- *When:* this Friday'
-    expect(writeFormatted(el, start, end, md)).toBe(true)
+    expect(writeFormatted(el, { start: start, end: end }, md)).toBe(true)
     expect(el.querySelectorAll('ul > li')).toHaveLength(3)
     expect(el.querySelectorAll('ul ul, li li')).toHaveLength(0)
     expect(Array.from(el.querySelectorAll('li > em'), (e) => e.textContent)).toEqual([
@@ -80,7 +80,7 @@ describe('formatted rewrite of a Gmail list', () => {
     const [start, end] = spanOf(el, 'Sam', 'Sam')
     const got = readFormatted(el, start, end)!
     expect(got.markdown).toBe('*Owner:* Sam')
-    expect(writeFormatted(el, got.start, got.end, '- *Owner:* Sam Lee')).toBe(true)
+    expect(writeFormatted(el, { start: got.start, end: got.end }, '- *Owner:* Sam Lee')).toBe(true)
     expect(el.querySelectorAll('ul > li')).toHaveLength(3)
     expect(el.querySelectorAll('li')[1]!.innerHTML).toBe('<em>Owner:</em> Sam Lee')
   })
@@ -89,7 +89,7 @@ describe('formatted rewrite of a Gmail list', () => {
     const el = compose('<div>First line here.</div><div>Second <b>bold</b> line.</div>')
     const [start, end] = spanOf(el, 'Second', 'line.')
     expect(readFormatted(el, start, end)?.markdown).toBe('Second **bold** line.')
-    expect(writeFormatted(el, start, end, 'A **better** second line.')).toBe(true)
+    expect(writeFormatted(el, { start: start, end: end }, 'A **better** second line.')).toBe(true)
     expect(el.children).toHaveLength(2)
     expect(el.children[1]!.innerHTML).toBe('A <strong>better</strong> second line.')
   })
@@ -101,9 +101,13 @@ describe('formatted rewrite of a Gmail list', () => {
     const history = createFixHistory()
     const [start, end] = spanOf(el, 'Scope', 'Friday')
     const was = field.text().slice(start, end)
-    expect(writeFormatted(el, start, end, '- *Scope:* new\n- *Owner:* new\n- *When:* new')).toBe(
-      true
-    )
+    expect(
+      writeFormatted(
+        el,
+        { start: start, end: end },
+        '- *Scope:* new\n- *Owner:* new\n- *When:* new'
+      )
+    ).toBe(true)
     history.record({ field, start, before: was, after: field.text().slice(start, start + 33) })
 
     const e = new KeyboardEvent('keydown', { key: 'z', metaKey: true, cancelable: true })
@@ -115,6 +119,6 @@ describe('formatted rewrite of a Gmail list', () => {
   it('is null for a span outside the box', () => {
     const el = compose(LIST)
     expect(readFormatted(el, 500, 600)).toBeNull()
-    expect(writeFormatted(el, 500, 600, 'x')).toBe(false)
+    expect(writeFormatted(el, { start: 500, end: 600 }, 'x')).toBe(false)
   })
 })

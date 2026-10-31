@@ -89,7 +89,7 @@ const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(([^)\s]+)\)/g
 export function inlineHtml(md: string): string {
   let out = ''
   let at = 0
-  const raw = md.replace(/\\([\\*_[\]`])/g, (_, c: string) => `\u0000${c.charCodeAt(0)}\u0000`)
+  const raw = md.replace(/\\([\\*_[\]`])/g, (_, c: string) => `\uE000${c.charCodeAt(0)}\uE000`)
   for (const m of raw.matchAll(INLINE)) {
     out += escapeHtml(raw.slice(at, m.index))
     const [, bold, em, em2, label, href] = m
@@ -105,7 +105,7 @@ export function inlineHtml(md: string): string {
     at = m.index + m[0].length
   }
   out += escapeHtml(raw.slice(at))
-  return out.replace(/\u0000(\d+)\u0000/g, (_, code: string) =>
+  return out.replace(/\uE000(\d+)\uE000/g, (_, code: string) =>
     escapeHtml(String.fromCharCode(Number(code)))
   )
 }
