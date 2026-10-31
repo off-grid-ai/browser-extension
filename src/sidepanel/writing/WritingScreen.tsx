@@ -56,7 +56,10 @@ export function WritingScreen(props: {
         <div className="flex items-center gap-2">
           <Button
             onClick={() => void r.check(r.text)}
-            disabled={!r.text.trim() || r.busy}
+            // Running, it shows as loading, still in its own colour: never pale as if off.
+            disabled={!r.text.trim()}
+            loading={r.busy}
+            loadingLabel="Checking"
             // One primary at a time: Check, until the review or a rewrite shows its own.
             className={
               r.review || r.rewriting || r.versions.length ? SECONDARY_BUTTON : PRIMARY_BUTTON
@@ -66,7 +69,9 @@ export function WritingScreen(props: {
           </Button>
           <Button
             onClick={() => void r.rewrite()}
-            disabled={!r.text.trim() || r.rewriting}
+            disabled={!r.text.trim()}
+            loading={r.rewriting}
+            loadingLabel="Rewriting"
             className={SECONDARY_BUTTON}
           >
             {SCRIBE_COPY.rewrite}
