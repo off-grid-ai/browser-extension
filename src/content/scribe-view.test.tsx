@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ScribeRoot } from '@offgrid/operator-ui/scribe'
 import { CardBody } from './scribe-view'
 
@@ -12,9 +12,11 @@ afterEach(() => {
 })
 
 describe('the issue card', () => {
-  it('holds its footer actions inside the same surface as the card, not on the page', async () => {
+  it("offers Rewrite and Review all as the card's own buttons, inside the card", async () => {
     const host = document.body.appendChild(document.createElement('div'))
     const noop = () => undefined
+    const onRewrite = vi.fn()
+    const onReviewAll = vi.fn()
     await act(async () => {
       createRoot(host).render(
         <ScribeRoot injectStyles={false}>
@@ -32,26 +34,25 @@ describe('the issue card', () => {
                 onAccept: noop,
                 onIgnore: noop,
                 onDismiss: noop,
-                onWrong: noop
-              },
-              foot: [
-                { label: 'Rewrite', act: noop },
-                { label: 'Review all', act: noop }
-              ]
+                onWrong: noop,
+                onRewrite,
+                onReviewAll
+              }
             }}
           />
         </ScribeRoot>
       )
     })
-    const surface = host.querySelector('.cardbox')
-    expect(surface?.querySelector('.ogs-card')).not.toBeNull()
-    const rewrite = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Rewrite'
-    )
-    const review = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Review all'
-    )
-    expect(rewrite && surface?.contains(rewrite)).toBe(true)
-    expect(review && surface?.contains(review)).toBe(true)
+    const card = host.querySelector('.ogs-card')!
+    const rewrite = card.querySelector<HTMLButtonElement>('button[aria-label="Rewrite"]')
+    const review = card.querySelector<HTMLButtonElement>('button[aria-label="Review all"]')
+    expect(rewrite).not.toBeNull()
+    expect(review).not.toBeNull()
+    await act(async () => {
+      rewrite!.click()
+      review!.click()
+    })
+    expect(onRewrite).toHaveBeenCalledOnce()
+    expect(onReviewAll).toHaveBeenCalledOnce()
   })
 })

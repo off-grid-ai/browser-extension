@@ -6,7 +6,6 @@
 
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Button } from '@offgrid/operator-ui/operator/button'
 import {
   FieldBadge,
   ImproveChip,
@@ -39,11 +38,6 @@ const CSS = `
 @keyframes og-fade { from { opacity: 0; } }
 .badge, .card, .chip { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
-.cardbox { overflow: hidden; }
-.cardbox > .ogs-card.ogs-surface { box-shadow: none; background: transparent; border-radius: 0;
-  -webkit-backdrop-filter: none; backdrop-filter: none; }
-.foot { display: flex; gap: var(--og-space-xs); justify-content: flex-end;
-  padding: 0 var(--og-space-sm) var(--og-space-sm); border-top: 1px solid var(--og-border); }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
 @media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 `
@@ -53,17 +47,8 @@ export interface Underline {
   readonly category: IssueCategory
 }
 
-export interface FooterButton {
-  readonly label: string
-  readonly act: () => void
-}
-
 export type CardModel =
-  | {
-      readonly kind: 'issue'
-      readonly props: IssueCardProps
-      readonly foot?: readonly FooterButton[]
-    }
+  | { readonly kind: 'issue'; readonly props: IssueCardProps }
   | {
       readonly kind: 'rewrite'
       readonly props: RewritePickerProps
@@ -127,21 +112,7 @@ function AccessFrame(props: { readonly src: string; readonly onClose: () => void
 export function CardBody({ body }: { readonly body: CardModel }) {
   switch (body.kind) {
     case 'issue':
-      return (
-        // One surface holds the card and its footer, so the footer never sits on the page.
-        <div className="cardbox ogs-surface">
-          <IssueCard {...body.props} />
-          {body.foot && (
-            <div className="foot">
-              {body.foot.map((b) => (
-                <Button key={b.label} className="ogs-btn" onClick={b.act}>
-                  {b.label}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-      )
+      return <IssueCard {...body.props} />
     case 'rewrite':
       return <RewritePicker {...body.props} />
     case 'access':
