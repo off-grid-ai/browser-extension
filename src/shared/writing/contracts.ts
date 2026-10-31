@@ -28,6 +28,10 @@ export type ScribeRequest =
   | { readonly type: 'scribe.state' }
   /** A text box got focus here: inject Scribe's bundle into this frame. */
   | { readonly type: 'scribe.load' }
+  /** Which chat model "Load model" would load, by name, for the Improve chip's no-model line. */
+  | { readonly type: 'scribe.modelToLoad' }
+  /** "Load model" on the chip: the desktop loads it. `isTrusted` is the click's. */
+  | { readonly type: 'scribe.loadModel'; readonly isTrusted: boolean }
   /** The live check (rules and spelling), run by the extension's one checker in the worker. */
   | { readonly type: 'scribe.check'; readonly text: string }
   /** The grammar model's issues for finished sentences. */
@@ -98,8 +102,13 @@ export type ToneResult =
 /** What can stop a desktop writing call, in the words the card shows (./copy.ts). */
 export type WritingFailure = ScribeAway | 'no_model' | 'grammar_downloading' | 'failed'
 
-const BARE = new Set(['scribe.state', 'scribe.load'])
-const TRUSTED_CLICK = new Set(['scribe.siteOff', 'scribe.siteOn', 'scribe.openDesktop'])
+const BARE = new Set(['scribe.state', 'scribe.load', 'scribe.modelToLoad'])
+const TRUSTED_CLICK = new Set([
+  'scribe.siteOff',
+  'scribe.siteOn',
+  'scribe.openDesktop',
+  'scribe.loadModel'
+])
 
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_WRITING_CHARS

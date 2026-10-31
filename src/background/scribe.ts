@@ -29,6 +29,7 @@ import {
   withSite
 } from '@shared/writing/site-prefs'
 import { scribeStateFor } from '@shared/writing/state'
+import { modelToLoad } from '@shared/writing/improve'
 import { desktop } from './desktop'
 import { liveCheck, liveEngine } from './scribe-check'
 import { openPanel } from './panel'
@@ -88,6 +89,17 @@ async function load(sender: browser.Runtime.MessageSender): Promise<null> {
   return null
 }
 
+/** The chat model the chip named, loaded by the desktop. */
+async function loadModel(): Promise<boolean> {
+  const pick = modelToLoad(await desktop.modelInventory().catch(() => null))
+  return pick
+    ? desktop.activateModel(pick.id, 'text').then(
+        () => true,
+        () => false
+      )
+    : false
+}
+
 /** Open the panel first, inside the click's gesture; the panel picks the note up as it lands. */
 async function openReview(text: string, sender: browser.Runtime.MessageSender): Promise<null> {
   const tabId = sender.tab?.id
@@ -115,6 +127,8 @@ export async function handleScribe(
       return load(sender)
     case 'scribe.check':
       return liveCheck(req.text)
+    case 'scribe.modelToLoad':
+      return modelToLoad(await desktop.modelInventory().catch(() => null))
     case 'scribe.grammar':
       return grammar(desktop, req.text)
     case 'scribe.rewrite':
@@ -140,6 +154,8 @@ function clicked(
   switch (req.type) {
     case 'scribe.review':
       return openReview(req.text, from.sender)
+    case 'scribe.loadModel':
+      return loadModel()
     case 'scribe.openDesktop':
       // The panel's desktop screen says how to start Off Grid and connects by itself.
       return openPanel(from.sender.tab?.windowId).catch(() => null)
