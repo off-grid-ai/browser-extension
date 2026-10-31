@@ -37,7 +37,11 @@ const CSS = `
 @keyframes og-fade { from { opacity: 0; } }
 .badge, .card { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
-.foot { display: flex; gap: var(--og-space-xs); justify-content: flex-end; margin-top: var(--og-space-xs); }
+.cardbox { overflow: hidden; }
+.cardbox > .ogs-card.ogs-surface { box-shadow: none; background: transparent; border-radius: 0;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.foot { display: flex; gap: var(--og-space-xs); justify-content: flex-end;
+  padding: 0 var(--og-space-sm) var(--og-space-sm); border-top: 1px solid var(--og-border); }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
 @media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 `
@@ -111,11 +115,12 @@ function AccessFrame(props: { readonly src: string; readonly onClose: () => void
   )
 }
 
-function CardBody({ body }: { readonly body: CardModel }) {
+export function CardBody({ body }: { readonly body: CardModel }) {
   switch (body.kind) {
     case 'issue':
       return (
-        <>
+        // One surface holds the card and its footer, so the footer never sits on the page.
+        <div className="cardbox ogs-surface">
           <IssueCard {...body.props} />
           {body.foot && (
             <div className="foot">
@@ -126,7 +131,7 @@ function CardBody({ body }: { readonly body: CardModel }) {
               ))}
             </div>
           )}
-        </>
+        </div>
       )
     case 'rewrite':
       return <RewritePicker {...body.props} />
