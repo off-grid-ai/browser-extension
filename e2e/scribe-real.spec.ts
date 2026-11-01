@@ -20,6 +20,8 @@ const SHOTS = 'docs/pr-screenshots/feature-scribe-notes'
 const TEXT =
   'I think teh plan works. The team has shipped the billing fix, and we will review it on Friday.'
 
+const CLEAN = 'The team shipped the billing fix. We review it on Friday.'
+
 /** Where a word is drawn in the compose box: its first line box. */
 async function wordBox(page: Page, word: string) {
   const box = await page.evaluate((w) => {
@@ -108,11 +110,18 @@ test('the page: underlines, the card growing from the word, accept, and Improve'
   await page.close()
 })
 
-test('the Writing screen: the review and a rewrite', async () => {
+test('the Writing screen: a clean review, issues, and a rewrite', async () => {
   test.setTimeout(180_000)
   await panel.bringToFront()
   await panel.getByRole('button', { name: 'Writing' }).click()
   await expect(panel.getByRole('region', { name: 'Writing', exact: true })).toBeVisible()
+  // Nothing to fix: "Looks good" once, with Rewrite as the next step.
+  await panel.getByRole('textbox', { name: 'Text to check' }).fill(CLEAN)
+  await panel.getByRole('button', { name: 'Check' }).click()
+  await expect(panel.getByText('Looks good').first()).toBeVisible({ timeout: 60_000 })
+  await panel.waitForTimeout(1000)
+  await panel.screenshot({ path: `${SHOTS}/scribe-panel-clean-light.png` })
+
   await panel.getByRole('textbox', { name: 'Text to check' }).fill(TEXT)
   await panel.getByRole('button', { name: 'Check' }).click()
   await expect(panel.getByText(/Reviewing/)).toHaveCount(0, { timeout: 60_000 })
@@ -121,7 +130,7 @@ test('the Writing screen: the review and a rewrite', async () => {
 
   await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
   // While the version streams, the picker's foot says Writing, shimmering.
-  await expect(panel.getByRole('status').filter({ hasText: 'Writing' })).toBeVisible({
+  await expect(panel.getByRole('status').filter({ hasText: /^Writing$/ })).toBeVisible({
     timeout: 60_000
   })
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-writing-light.png` })
