@@ -2,7 +2,7 @@
 // back into the page's field. A shell, excluded from coverage: the fix order and span shifts
 // are shared/writing/issue.ts, tested.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Learned } from '@offgrid/writing'
 import { learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
@@ -11,12 +11,16 @@ import type { ApplyResult, FieldChange, FocusedReply } from '@shared/writing/pan
 import { NO_SIGNALS, soWhatItem } from '@shared/writing/signals'
 import { useRewrites } from './useRewrites'
 import type { FieldTarget, WritingRoute } from '@shared/writing/review-route'
+import type { Selected } from '@shared/writing/selection'
+import { inSpan } from '@shared/writing/span-change'
 import { writingCall } from './useWriting'
 
 const NOT_APPLIED = 'The text changed in the page. Check again.'
 
 export function useWritingReview(route: WritingRoute | null) {
   const [target, setTarget] = useState<FieldTarget | undefined>(route?.target)
+  /** The text is this part of the field (a selection): every change goes back over it alone. */
+  const [span, setSpan] = useState<Selected | undefined>(route?.span)
   const [text, setText] = useState(route?.text ?? '')
   /** Opened from the nav on a site where Scribe is off: the site, to turn it back on. */
   const [offSite, setOffSite] = useState<string | null>(null)
@@ -36,9 +40,14 @@ export function useWritingReview(route: WritingRoute | null) {
     setBusy(false)
   }, [])
 
+  /** "Rewrite" from the right-click menu: the rewrite starts as the screen opens. */
+  const rewriteFirst = useRef(route?.rewrite === true)
+
   useEffect(() => {
     if (route) {
-      void check(route.text)
+      if (!route.rewrite) {
+        void check(route.text)
+      }
       return
     }
     // Opened from the nav: start from the box the person is in on the active tab, if any.
@@ -50,6 +59,7 @@ export function useWritingReview(route: WritingRoute | null) {
       setText(field.text)
       setMarkdown(field.markdown ?? null)
       setTarget(field.target)
+      setSpan(field.span)
       setOffSite(field.off ? field.site : null)
       if (!field.off) {
         void check(field.text)
@@ -77,10 +87,22 @@ export function useWritingReview(route: WritingRoute | null) {
     if (!target) {
       return local
     }
-    const res = await writingCall<ApplyResult>({ type: 'writing.apply', target, change })
+    const res = await writingCall<ApplyResult>({
+      type: 'writing.apply',
+      target,
+      change: inSpan(change, span)
+    })
     if (!res?.ok) {
       setNote(NOT_APPLIED)
       return null
+    }
+    if (span && res.span) {
+      // Still the selection, where it is now.
+      setSpan({ start: res.span.start, end: res.span.end })
+      if (res.span.markdown !== undefined) {
+        setMarkdown(res.span.markdown)
+      }
+      return res.text.slice(res.span.start, res.span.end)
     }
     if (res.markdown !== undefined) {
       setMarkdown(res.markdown)
@@ -174,8 +196,16 @@ export function useWritingReview(route: WritingRoute | null) {
 
   const rw = useRewrites({ text, markdown, target, write, check, setText, setNote, signals })
 
+  useEffect(() => {
+    if (rewriteFirst.current) {
+      rewriteFirst.current = false
+      rw.rewrite()
+    }
+  }, [rw])
+
   return {
     target,
+    span,
     text,
     setText,
     review,

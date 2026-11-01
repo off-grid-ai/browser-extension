@@ -25,7 +25,7 @@ import {
   type ScribeApply,
   type WritingPanelRequest
 } from '@shared/writing/panel-contracts'
-import type { FocusedField } from '@shared/writing/focused'
+import { writableAt, type FocusedField } from '@shared/writing/focused'
 import { envelope } from '@shared/messaging/contracts'
 import { writingRouteFor } from '@shared/writing/review-route'
 import {
@@ -240,21 +240,33 @@ function clicked(
   }
 }
 
+/**
+ * What the page in that frame reports: the box the person is in, or its selection. The content
+ * script goes in first where it is not yet (a right-click grants the tab); it runs once a frame.
+ */
+export async function readField(tabId: number, frameId: number): Promise<FocusedField | null> {
+  await browser.scripting
+    .executeScript({ target: { tabId, frameIds: [frameId] }, files: ['content.js'] })
+    .catch(() => undefined)
+  const reply = (await browser.tabs
+    .sendMessage(tabId, envelope({ type: SCRIBE_FOCUSED }), { frameId })
+    .catch(() => undefined)) as { payload?: FocusedField | null } | undefined
+  return reply?.payload ?? null
+}
+
 /** The box the person is in on the active tab, with where to write back and the site switch. */
 async function focused(): Promise<FocusedReply | null> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true }).catch(() => [])
   if (tab?.id === undefined) {
     return null
   }
-  const reply = (await browser.tabs
-    .sendMessage(tab.id, envelope({ type: SCRIBE_FOCUSED }), { frameId: 0 })
-    .catch(() => undefined)) as { payload?: FocusedField | null } | undefined
-  const field = reply?.payload
+  const field = await readField(tab.id, 0)
   if (!field) {
     return null
   }
   const off = isOff(await offSites(), field.site)
-  return { ...field, off, target: { tabId: tab.id, frameId: 0 } }
+  const { editable: _editable, span: _span, ...read } = field
+  return { ...read, off, ...writableAt(field, { tabId: tab.id, frameId: 0 }) }
 }
 
 /** The panel's review: the desktop's calls, and a fix written back into the page's field. */

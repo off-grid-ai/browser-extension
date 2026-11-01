@@ -13,6 +13,7 @@ import {
   type ScribeRequest
 } from './contracts'
 import type { FieldTarget } from './review-route'
+import type { Selected } from './selection'
 
 /** One change to the field: a span, checked against what it held, or the whole text. */
 export type FieldChange =
@@ -36,6 +37,10 @@ export type FieldChange =
       readonly start?: number
       readonly end?: number
     }
+
+/** A change to part of the box, not all of it. */
+export const isPartChange = (change: FieldChange): boolean =>
+  change.kind === 'span' || (change.kind === 'formatted' && change.start !== undefined)
 
 export type WritingPanelRequest =
   | { readonly type: 'writing.review'; readonly text: string }
@@ -63,9 +68,18 @@ export interface ScribeApply {
   readonly change: FieldChange
 }
 
-/** Done, with the box's text (and Markdown, for a rich box) as it is now, or why not. */
+/**
+ * Done, with the box's text (and Markdown, for a rich box) as it is now, or why not. A change to
+ * part of the box also says where that part is now and, in a rich box, its Markdown: the panel
+ * keeps working on a selection after it is replaced.
+ */
 export type ApplyResult =
-  | { readonly ok: true; readonly text: string; readonly markdown?: string }
+  | {
+      readonly ok: true
+      readonly text: string
+      readonly markdown?: string
+      readonly span?: { readonly start: number; readonly end: number; readonly markdown?: string }
+    }
   | { readonly ok: false; readonly reason: 'changed' | 'gone' }
 
 const isText = (v: unknown, min = 1): v is string =>
@@ -187,11 +201,15 @@ export function isScribeFocused(raw: unknown): boolean {
   return env.source === MESSAGE_SOURCE && env.payload?.type === SCRIBE_FOCUSED
 }
 
-/** What the Writing screen gets: the focused box, where to write back, and whether Scribe is off there. */
+/**
+ * What the Writing screen gets: the focused box (or its selection, with its span), where to write
+ * back (absent for page text outside a box), and whether Scribe is off there.
+ */
 export interface FocusedReply {
   readonly text: string
   readonly markdown?: string
   readonly site: string
   readonly off: boolean
-  readonly target: FieldTarget
+  readonly target?: FieldTarget
+  readonly span?: Selected
 }

@@ -1,8 +1,9 @@
 // Scribe's full review in the side panel: the ui-library's ReviewPanel (every category, a score,
 // Fix all, inline cards) and RewritePicker, the same components as the page, the desktop
 // overlays and Notes. Opened from "Review all" in the page's card (fixes go back into that
-// field) or from "Rewrite with Off Grid AI" in the right-click menu (Google Docs and any
-// selection: the panel copies, since it cannot write there). Text can also be pasted in.
+// field), from "Rewrite with Off Grid AI" in the right-click menu (the selection, rewritten at
+// once, Replace writes it back over the selection; page text outside a box is copied instead),
+// or from the nav (the box the person is in, or its selection). Text can also be pasted in.
 
 import { useState } from 'react'
 import {
@@ -43,7 +44,10 @@ export function WritingScreen(props: {
         )}
         {r.target && r.markdown ? (
           // The field as it looks in the page; fixes and rewrites go into the page itself.
-          <FormattedText markdown={r.markdown} label="Text in the page" />
+          <FormattedText
+            markdown={r.markdown}
+            label={r.span ? 'Selected text in the page' : 'Text in the page'}
+          />
         ) : (
           <textarea
             aria-label="Text to check"

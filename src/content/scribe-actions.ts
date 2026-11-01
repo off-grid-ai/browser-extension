@@ -6,7 +6,7 @@
 import { scribeKeyAction } from '@offgrid/operator-ui/scribe'
 import { SCRIBE_COPY } from '@shared/writing/copy'
 import { stillValid, toScribeIssue, type Issue } from '@shared/writing/issue'
-import type { ApplyResult, FieldChange } from '@shared/writing/panel-contracts'
+import { isPartChange, type ApplyResult, type FieldChange } from '@shared/writing/panel-contracts'
 import {
   askWorker,
   ignoreKey,
@@ -19,7 +19,7 @@ import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
 import { issueKeyAct } from './scribe-keys'
-import { writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
+import { readFormatted, writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
 import type { FieldAdapter } from './scribe-fields'
 import { toMarkdown } from '@shared/writing/markdown'
 
@@ -54,6 +54,28 @@ function writeChange(
       : writeFormatted(field.el, { start, end }, change.markdown)
   }
   return field.replace(start, end, change.text)
+}
+
+/**
+ * The box after a change from the panel: its text and Markdown, and for a change to part of it,
+ * where that part is now with its Markdown, so the panel goes on with the selection.
+ */
+function applied(
+  field: FieldAdapter,
+  change: FieldChange,
+  span: { readonly start: number; readonly end: number }
+): ApplyResult {
+  const rich = field.kind === 'rich'
+  const markdown = rich ? { markdown: toMarkdown(field.el) } : {}
+  const part = rich ? readFormatted(field.el, span.start, span.end) : null
+  return {
+    ok: true,
+    text: field.text(),
+    ...markdown,
+    ...(isPartChange(change)
+      ? { span: { ...span, ...(part ? { markdown: part.markdown } : {}) } }
+      : {})
+  }
 }
 
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
@@ -291,16 +313,18 @@ export function createScribeActions(ctx: ScribeContext) {
       return { ok: false, reason: 'changed' }
     }
     const ok = writeChange(field, change, [start, end])
+    const after = field.text()
+    const span = { start, end: end + after.length - now.length }
     if (ok) {
-      const after = field.text().slice(start, end + field.text().length - now.length)
-      ctx.history.record({ field, start, before: change.expect, after })
+      ctx.history.record({
+        field,
+        start,
+        before: change.expect,
+        after: after.slice(start, span.end)
+      })
     }
     ctx.refresh()
-    if (!ok) {
-      return { ok: false, reason: 'changed' }
-    }
-    const markdown = field.kind === 'rich' ? { markdown: toMarkdown(field.el) } : {}
-    return { ok: true, text: field.text(), ...markdown }
+    return ok ? applied(field, change, span) : { ok: false, reason: 'changed' }
   }
 
   return { badgeProps, chip, onKey, openAtCaret, openIssue, applyFromPanel, close }

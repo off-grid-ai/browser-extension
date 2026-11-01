@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PANEL_ROUTE_TTL_MS, readPanelRoute } from '../inline/panel-route'
 import { MAX_WRITING_CHARS } from './contracts'
-import { writingRouteFor } from './review-route'
+import { rewriteRouteFor, writingRouteFor } from './review-route'
 
 describe('the writing review route', () => {
   it('carries the text and the field to write fixes back into', () => {
@@ -43,5 +43,68 @@ describe('the review route for a rich box', () => {
       target: { tabId: 1, frameId: 0 },
       at: 1
     })
+  })
+})
+
+describe('the route from "Rewrite with Off Grid AI"', () => {
+  it('carries the selection, its span in the field, and rewrites at once', () => {
+    const route = writingRouteFor('Build: We ship.', 1, {
+      target: { tabId: 3, frameId: 0 },
+      markdown: '- *Build:* We ship.',
+      span: { start: 40, end: 55 },
+      rewrite: true
+    })
+    expect(readPanelRoute(route, 1)).toEqual(route)
+  })
+
+  it('drops a span with no field, or a bad span, and anything but a true rewrite', () => {
+    expect(writingRouteFor('a', 1, { span: { start: 0, end: 1 } }).span).toBeUndefined()
+    const route = { view: 'writing', text: 'a', at: 1, target: { tabId: 1, frameId: 0 } }
+    expect(readPanelRoute({ ...route, span: { start: 5, end: 5 }, rewrite: 'yes' }, 1)).toEqual(
+      route
+    )
+    expect(readPanelRoute({ ...route, span: 'x' }, 1)).toEqual(route)
+  })
+})
+
+describe('rewriteRouteFor', () => {
+  const at = { tabId: 9, frameId: 2 }
+
+  it("takes the box's formatted selection and its span, to Replace over it", () => {
+    const read = {
+      text: 'Build: We ship.',
+      markdown: '- *Build:* We ship.',
+      site: 'mail.google.com',
+      span: { start: 4, end: 19 }
+    }
+    expect(rewriteRouteFor(read, { text: 'Build: We ship.', at, now: 1 })).toEqual({
+      view: 'writing',
+      text: 'Build: We ship.',
+      markdown: '- *Build:* We ship.',
+      target: at,
+      span: { start: 4, end: 19 },
+      rewrite: true,
+      at: 1
+    })
+  })
+
+  it('has no field for page text outside a box, so the panel copies', () => {
+    const read = { text: 'A page.', site: 'example.com', editable: false as const }
+    expect(rewriteRouteFor(read, { text: 'A page.', at, now: 1 })).toEqual({
+      view: 'writing',
+      text: 'A page.',
+      rewrite: true,
+      at: 1
+    })
+  })
+
+  it("falls back to the menu's text when the page told nothing (Google Docs), else nothing", () => {
+    expect(rewriteRouteFor(null, { text: 'Docs text', at, now: 1 })).toEqual({
+      view: 'writing',
+      text: 'Docs text',
+      rewrite: true,
+      at: 1
+    })
+    expect(rewriteRouteFor({ text: '  ', site: 'x' }, { text: '', at, now: 1 })).toBeNull()
   })
 })

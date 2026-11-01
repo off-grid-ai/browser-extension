@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { envelope } from '../messaging/contracts'
-import { parseFieldChange, parseScribeApply, parseWritingPanelRequest } from './panel-contracts'
+import {
+  isPartChange,
+  parseFieldChange,
+  parseScribeApply,
+  parseWritingPanelRequest
+} from './panel-contracts'
 
 const parse = (payload: unknown) => parseWritingPanelRequest(envelope(payload))
 
@@ -124,5 +129,16 @@ describe('a formatted passage', () => {
       expect: 'a',
       markdown: '- a'
     })
+  })
+})
+
+describe('isPartChange', () => {
+  it('is true for a span or a formatted passage, false for the whole box', () => {
+    expect(isPartChange({ kind: 'span', start: 0, end: 1, expect: 'a', text: 'b' })).toBe(true)
+    expect(isPartChange({ kind: 'formatted', expect: 'a', markdown: 'b', start: 0, end: 1 })).toBe(
+      true
+    )
+    expect(isPartChange({ kind: 'formatted', expect: 'a', markdown: 'b' })).toBe(false)
+    expect(isPartChange({ kind: 'all', expect: 'a', text: 'b' })).toBe(false)
   })
 })

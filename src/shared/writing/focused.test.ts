@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
-import { focusedField } from './focused'
+import { focusedField, writableAt } from './focused'
 
 // jsdom has no isContentEditable; browsers do. This stands in for the browser's own rule.
 beforeAll(() => {
@@ -85,5 +85,17 @@ describe('focusedField', () => {
     expect(focusedField(document)).toBeNull()
     ;(document.activeElement as HTMLElement).blur()
     expect(focusedField(document)).toBeNull()
+  })
+})
+
+describe('writableAt', () => {
+  it('sends a result back to the box, over its selection when there is one', () => {
+    const at = { tabId: 1, frameId: 0 }
+    expect(writableAt({ text: 'a', site: 's' }, at)).toEqual({ target: at })
+    expect(writableAt({ text: 'a', site: 's', span: { start: 1, end: 2 } }, at)).toEqual({
+      target: at,
+      span: { start: 1, end: 2 }
+    })
+    expect(writableAt({ text: 'a', site: 's', editable: false }, at)).toEqual({})
   })
 })

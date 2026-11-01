@@ -78,3 +78,11 @@ export function focusedField(doc: Document): FocusedField | null {
     ? plainSelection(found.el as TextBox, site)
     : richSelection(found.el, site)
 }
+
+/** Where a result goes back to: the box's frame, or nowhere for page text outside a box. */
+export function writableAt<T extends object>(
+  field: FocusedField,
+  at: T
+): { readonly target?: T; readonly span?: Selected } {
+  return field.editable === false ? {} : { target: at, ...(field.span ? { span: field.span } : {}) }
+}
