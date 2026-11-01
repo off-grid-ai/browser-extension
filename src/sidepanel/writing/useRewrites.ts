@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { IMPROVE, LAY_OUT, rewriteCall, type RewriteParts } from '@shared/writing/contracts'
 import { FAILURE_COPY } from '@shared/writing/copy'
+import { markdownToHtml } from '@offgrid/writing'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
 import type { FieldTarget } from '@shared/writing/review-route'
@@ -44,6 +45,11 @@ export function useRewrites(deps: RewriteDeps) {
   /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
   /** The passage being rewritten, when it is not the whole field (a wall of text). */
   const [passage, setPassage] = useState<Span | null>(null)
+  /**
+   * Versions come back as Markdown for a rich box, and for text to copy (Google Docs, a page): the
+   * copy is formatted, so a list pasted into Docs is a list.
+   */
+  const formatted = markdown !== null || !target
 
   const ask = (next: RewriteParts, more: boolean, only: Span | null = more ? passage : null) => {
     const kept = more ? versions : []
@@ -56,7 +62,7 @@ export function useRewrites(deps: RewriteDeps) {
     stream.current?.cancel()
     // A passage goes as its text; the whole field as its Markdown, so its shape comes back.
     const call = rewriteCall(only ? text.slice(only.start, only.end) : (markdown ?? text), next, {
-      ...(markdown ? { markdown: true } : {}),
+      ...(formatted ? { markdown: true } : {}),
       ...(index ? { previous: kept.map((v) => v.raw) } : {})
     })
     if (!call) {
@@ -108,10 +114,14 @@ export function useRewrites(deps: RewriteDeps) {
    */
   const use = async (version: Version) => {
     if (!target) {
-      // Copied as plain text: Markdown symbols would show wherever it is pasted.
-      const plain = markdown ? markdownPlain(version.raw) : version.raw
-      await navigator.clipboard.writeText(plain).catch(() => undefined)
-      setNote('Copied. Paste to replace.')
+      // Copied formatted (lists, bold, italics, links) for editors such as Google Docs, and as
+      // plain text without Markdown symbols for everywhere else.
+      const item = new ClipboardItem({
+        'text/html': new Blob([markdownToHtml(version.raw)], { type: 'text/html' }),
+        'text/plain': new Blob([markdownPlain(version.raw)], { type: 'text/plain' })
+      })
+      await navigator.clipboard.write([item]).catch(() => undefined)
+      setNote('Copied with its formatting. Paste to replace.')
       return
     }
     const next = await write(changeFor(version), version.text)
@@ -123,6 +133,7 @@ export function useRewrites(deps: RewriteDeps) {
   }
 
   return {
+    formatted,
     parts,
     versions,
     rewriting,

@@ -192,13 +192,27 @@ test('a textarea: Replace writes over the selection only', async () => {
   expect(value.startsWith('Hi team, I think the new report is good')).toBe(true)
 })
 
-test('page text outside a box is rewritten and copied, since there is no box to write into', async () => {
+test('page text outside a box is rewritten and copied with its formatting, as for Google Docs', async () => {
   const { page, panel } = await setUp('textarea.html')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.evaluate(() => {
-    document.getSelection()!.selectAllChildren(document.querySelector('p')!)
+    document.getSelection()!.selectAllChildren(document.querySelector('#notes')!)
   })
   await rewriteFromMenu('textarea.html')
   await panel.bringToFront()
-  await expect(panel.getByRole('button', { name: /Copy/ })).toBeEnabled()
+  const copy = panel.getByRole('button', { name: /Copy/ })
+  await expect(copy).toBeEnabled()
   await expect(panel.getByRole('button', { name: /Replace/ })).toHaveCount(0)
+  await copy.click()
+  await expect(panel.getByRole('status')).toContainText('Copied with its formatting')
+  // On the clipboard as a real list for editors that take HTML, and as plain text.
+  const copied = await panel.evaluate(async () => {
+    const [item] = await navigator.clipboard.read()
+    const html = await (await item!.getType('text/html')).text()
+    const plain = await (await item!.getType('text/plain')).text()
+    return { html, plain }
+  })
+  expect(copied.html).toContain('<li>')
+  expect(copied.plain).toContain('Ship the report on Friday')
+  expect(copied.plain).not.toContain('- ')
 })

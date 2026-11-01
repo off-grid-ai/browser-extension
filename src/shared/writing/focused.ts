@@ -5,6 +5,7 @@
 // outside any box (a page being read), its text alone: the panel copies, as it cannot write
 // there. Only a box Scribe checks; never a password or card field. Pure DOM reads, tested on jsdom.
 
+import { htmlToMarkdown } from '@offgrid/writing'
 import { scribeField } from './fields'
 import { readFormatted } from './formatted'
 import { toMarkdown } from './markdown'
@@ -62,10 +63,27 @@ function richSelection(el: HTMLElement, site: string): FocusedField {
   return { text, markdown: toMarkdown(el), site }
 }
 
-/** Selected text on the page itself, outside any box. */
+/** The selection's HTML, inside its list when it is list items, so a list stays a list. */
+function selectionHtml(range: Range): string {
+  const box = range.startContainer.ownerDocument!.createElement('div')
+  box.append(range.cloneContents())
+  const at = range.commonAncestorContainer
+  const list = (at instanceof Element ? at : at.parentElement)?.closest('ul, ol')
+  const items = box.firstElementChild?.tagName === 'LI'
+  return list && items
+    ? `<${list.tagName.toLowerCase()}>${box.innerHTML}</${list.tagName.toLowerCase()}>`
+    : box.innerHTML
+}
+
+/** Selected text on the page itself, outside any box, with its formatting as Markdown. */
 function pageSelection(doc: Document, site: string): FocusedField | null {
-  const text = doc.getSelection()?.toString().trim() ?? ''
-  return selectionWorth(text, [0, text.length]) ? { text, site, editable: false } : null
+  const sel = doc.getSelection()
+  const text = sel?.toString().trim() ?? ''
+  if (!sel?.rangeCount || !selectionWorth(text, [0, text.length])) {
+    return null
+  }
+  const markdown = htmlToMarkdown(selectionHtml(sel.getRangeAt(0))).trim()
+  return { text, ...(markdown ? { markdown } : {}), site, editable: false }
 }
 
 export function focusedField(doc: Document): FocusedField | null {

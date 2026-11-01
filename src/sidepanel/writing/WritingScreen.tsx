@@ -107,7 +107,7 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
       tones={TONE_OPTIONS}
       request={pickerRequest(r.parts)}
       original={r.markdown ?? r.text}
-      {...(r.markdown ? { format: 'markdown' as const, markdownBlocks } : {})}
+      {...(r.formatted ? { format: 'markdown' as const, markdownBlocks } : {})}
       onRequestChange={(next) => r.rewrite(partsFrom(next))}
       onApply={(o) => {
         const version = r.versions.find((v) => v.id === o.id)

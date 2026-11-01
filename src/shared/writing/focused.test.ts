@@ -75,9 +75,17 @@ describe('focusedField', () => {
     document.getSelection()!.selectAllChildren(p)
     expect(focusedField(document)).toEqual({
       text: 'A page someone is reading.',
+      markdown: 'A page someone is reading.',
       site: 'localhost',
       editable: false
     })
+  })
+
+  it('reads selected list items on a page as a Markdown list, so a copy pastes as a list', () => {
+    document.body.innerHTML =
+      '<ul id="l"><li><em>Scope:</em> the fix</li><li>Ship on Friday</li></ul>'
+    document.getSelection()!.selectAllChildren(document.getElementById('l')!)
+    expect(focusedField(document)?.markdown).toBe('- *Scope:* the fix\n- Ship on Friday')
   })
 
   it('reads nothing from a password field, or when no box has focus', () => {
