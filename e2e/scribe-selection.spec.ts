@@ -1,0 +1,169 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import type { StubGateway } from './fixtures/gateway'
+import { extensionId, launch, pageWithPanel, pairPanel } from './fixtures/extension'
+
+// Scribe on what the person selected, against the stub desktop, on pages that copy real editors:
+// Gmail's compose (a list of italic labels), a plain textarea, and page text outside any box.
+// Writing picks the selection up, "Rewrite with Off Grid AI" rewrites it at once, and Replace
+// writes over the selection only, formatted, as one undoable edit.
+
+const PAGES = 'http://127.0.0.1:7878/pages'
+const BODY = '[aria-label="Message Body"]'
+
+let context: BrowserContext
+let gateway: StubGateway | null
+
+test.afterEach(async () => {
+  await context?.close()
+  await gateway?.close()
+})
+
+/** Select from the start of `from` to the end of `to` inside `box`, as a drag would. */
+async function selectIn(page: Page, box: string, from: string, to: string): Promise<void> {
+  await page.evaluate(
+    ([sel, a, b]: readonly [string, string, string]) => {
+      const root = document.querySelector(sel) as HTMLElement
+      root.focus()
+      if (root instanceof HTMLTextAreaElement) {
+        root.setSelectionRange(root.value.indexOf(a), root.value.indexOf(b) + b.length)
+        return
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent ?? ''
+        if (text.includes(a) && range.collapsed) {
+          range.setStart(n, text.indexOf(a))
+        }
+        if (text.includes(b)) {
+          range.setEnd(n, text.indexOf(b) + b.length)
+        }
+      }
+      document.getSelection()!.removeAllRanges()
+      document.getSelection()!.addRange(range)
+    },
+    [box, from, to] as const
+  )
+}
+
+async function setUp(page: string): Promise<{ page: Page; panel: Page }> {
+  ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+  const opened = await pageWithPanel(context, `${PAGES}/${page}`)
+  const pairing = opened.panel.getByRole('button', { name: 'Pair with desktop' })
+  await expect(pairing.or(opened.panel.getByRole('textbox', { name: 'Message' }))).toBeVisible()
+  if (await pairing.isVisible()) {
+    await pairPanel(opened.panel)
+  }
+  // The content script is registered for every page once the worker is up: load it again.
+  await opened.page.reload()
+  await opened.page.setViewportSize({ width: 1000, height: 640 })
+  return opened
+}
+
+/**
+ * What "Rewrite with Off Grid AI" does in the worker (background/shortcuts.ts): read the
+ * selection from the frame the menu opened in, then hand the panel its route. Playwright cannot
+ * open the browser's own context menu, so the worker is asked the same way here.
+ */
+async function rewriteFromMenu(page: string): Promise<void> {
+  const id = await extensionId(context)
+  const worker = context.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`))!
+  await worker.evaluate(async (file) => {
+    const [tab] = await chrome.tabs.query({ url: `*://*/pages/${file}` })
+    const reply = (await chrome.tabs.sendMessage(
+      tab!.id!,
+      { source: 'offgrid', payload: { type: 'scribe.focused' } },
+      { frameId: 0 }
+    )) as { payload: { text: string; markdown?: string; span?: object; editable?: false } }
+    const read = reply.payload
+    await chrome.storage.session.set({
+      'offgrid.panel-route.v1': {
+        view: 'writing',
+        text: read.text,
+        markdown: read.markdown,
+        ...(read.editable === false
+          ? {}
+          : { target: { tabId: tab!.id, frameId: 0 }, span: read.span }),
+        rewrite: true,
+        at: Date.now()
+      }
+    })
+  }, page)
+}
+
+test('Gmail: Writing picks up the selected items and Replace keeps the list and its labels', async () => {
+  const { page, panel } = await setUp('gmail.html')
+  await page.getByRole('textbox', { name: 'Message Body' }).click()
+  await expect(page.locator('offgrid-scribe')).toHaveCount(1)
+  await selectIn(page, BODY, 'We get specific', 'held to.')
+
+  await panel.bringToFront()
+  await panel.getByRole('button', { name: 'Writing' }).click()
+  const selected = panel.getByRole('region', { name: 'Selected text in the page' })
+  await expect(selected).toBeVisible()
+  // The selection only, grown to its whole items, still a list with italic labels.
+  await expect(selected.locator('li')).toHaveCount(2)
+  await expect(selected.locator('em, i')).toHaveCount(2)
+  await expect(selected).not.toContainText('Discovery')
+
+  await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+  const replace = panel.getByRole('button', { name: /Replace/ })
+  await expect(replace).toBeEnabled()
+  await replace.click()
+
+  const items = page.locator(`${BODY} li`)
+  await expect(items).toHaveCount(4)
+  await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
+  // Outside the selection nothing moved.
+  await expect(items.first()).toContainText('We run workshops to show')
+  await expect(items.last()).toContainText('We ship in production')
+  await expect(page.locator(BODY)).toContainText('Hi Sam,')
+})
+
+test('Rewrite with Off Grid AI rewrites the selection at once, and Replace is one undo', async () => {
+  const { page, panel } = await setUp('gmail.html')
+  await page.getByRole('textbox', { name: 'Message Body' }).click()
+  const before = await page.locator(BODY).innerHTML()
+  await selectIn(page, BODY, 'We ship in production', 'built in.')
+  await rewriteFromMenu('gmail.html')
+
+  await panel.bringToFront()
+  // No Check first: the version is on its way as the screen opens.
+  const replace = panel.getByRole('button', { name: /Replace/ })
+  await expect(replace).toBeEnabled()
+  await expect(panel.getByRole('region', { name: 'Selected text in the page' })).toContainText(
+    'Build in sprints'
+  )
+  await replace.click()
+  await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
+
+  await page.bringToFront()
+  await page.locator(BODY).focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => page.locator(BODY).innerHTML()).toBe(before)
+})
+
+test('a textarea: Replace writes over the selection only', async () => {
+  const { page, panel } = await setUp('textarea.html')
+  await page.getByRole('textbox', { name: 'Message' }).click()
+  await selectIn(page, '#msg', 'We should maybe', 'see it.')
+  await rewriteFromMenu('textarea.html')
+
+  await panel.bringToFront()
+  const replace = panel.getByRole('button', { name: /Replace/ })
+  await expect(replace).toBeEnabled()
+  await replace.click()
+  const value = await page.locator('#msg').inputValue()
+  expect(value.startsWith('Hi team, I think the new report is good')).toBe(true)
+})
+
+test('page text outside a box is rewritten and copied, since there is no box to write into', async () => {
+  const { page, panel } = await setUp('textarea.html')
+  await page.evaluate(() => {
+    document.getSelection()!.selectAllChildren(document.querySelector('p')!)
+  })
+  await rewriteFromMenu('textarea.html')
+  await panel.bringToFront()
+  await expect(panel.getByRole('button', { name: /Copy/ })).toBeEnabled()
+  await expect(panel.getByRole('button', { name: /Replace/ })).toHaveCount(0)
+})

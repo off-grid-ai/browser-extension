@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic Gmail compose</title>
+    <!--
+      A copy of the markup Gmail's compose window uses, for end-to-end tests. Demo text only.
+      What matters to Scribe: the body is a contenteditable div with role=textbox and
+      aria-label "Message Body"; each line is a div dir=ltr; a bulleted list is a ul of li with
+      style margin-left; italic labels are <i>; spaces after a label are &nbsp;. The To field is
+      a combobox (never checked), the subject a plain text input.
+    -->
+    <style>
+      body {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 14px;
+        margin: 0;
+        background: #f6f8fc;
+        color: #1f1f1f;
+      }
+      .nH {
+        max-width: 760px;
+        margin: 24px auto;
+        background: #fff;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      }
+      .aYF {
+        background: #f2f6fc;
+        padding: 10px 16px;
+        border-radius: 8px 8px 0 0;
+        font-weight: 500;
+      }
+      .aoD {
+        border-bottom: 1px solid #e0e0e0;
+        padding: 8px 16px;
+      }
+      .aoD input {
+        border: 0;
+        outline: 0;
+        width: 100%;
+        font: inherit;
+      }
+      .Am {
+        padding: 12px 16px;
+        min-height: 320px;
+        line-height: 1.45;
+        outline: 0;
+      }
+      .Am ul {
+        margin: 0;
+        padding-left: 25px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="nH" role="dialog" aria-label="New Message">
+      <div class="aYF">New Message</div>
+      <div class="aoD">
+        <input
+          role="combobox"
+          aria-label="To recipients"
+          placeholder="To"
+          value="sam@example.com"
+        />
+      </div>
+      <div class="aoD">
+        <input
+          name="subjectbox"
+          type="text"
+          aria-label="Subject"
+          placeholder="Subject"
+          value="What we do"
+        />
+      </div>
+      <div
+        id=":r1"
+        class="Am aiL Al editable LW-avf tS-tW"
+        hidefocus="true"
+        aria-label="Message Body"
+        g_editable="true"
+        role="textbox"
+        aria-multiline="true"
+        contenteditable="true"
+        tabindex="1"
+        spellcheck="false"
+        style="direction: ltr"
+      >
+        <div dir="ltr">Hi Sam,</div>
+        <div dir="ltr"><br /></div>
+        <div dir="ltr">What we do:</div>
+        <ul>
+          <li style="margin-left: 15px">
+            <i>Discovery &amp; use-case identification:</i>&nbsp;We run workshops to show what's
+            possible, then find the use cases where AI moves the top line.
+          </li>
+          <li style="margin-left: 15px">
+            <i>Problem definition:</i>&nbsp;We get specific about the problem and what a real win
+            looks like.
+          </li>
+          <li style="margin-left: 15px">
+            <i>Plan for execution:</i>&nbsp;We map what has to change, in what order, and the
+            outcome we'll be held to.
+          </li>
+          <li style="margin-left: 15px">
+            <i>Build in sprints:</i>&nbsp;We ship in production, with governance and data protection
+            built in.
+          </li>
+        </ul>
+        <div dir="ltr"><br /></div>
+        <div dir="ltr">Thanks,</div>
+        <div dir="ltr">Ali</div>
+      </div>
+    </div>
+  </body>
+</html>

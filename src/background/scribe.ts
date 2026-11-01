@@ -256,7 +256,17 @@ export async function readField(tabId: number, frameId: number): Promise<Focused
 
 /** The box the person is in on the active tab, with where to write back and the site switch. */
 async function focused(): Promise<FocusedReply | null> {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true }).catch(() => [])
+  // The browser window last used, never a popup (a panel detached into its own window).
+  const win = await browser.windows
+    // Chrome and Firefox both take windowTypes here; the polyfill's types lag.
+    .getLastFocused({ windowTypes: ['normal'] } as browser.Windows.GetInfo)
+    .catch(() => undefined)
+  const [tab] = await browser.tabs
+    .query({
+      active: true,
+      ...(win?.id === undefined ? { currentWindow: true } : { windowId: win.id })
+    })
+    .catch(() => [])
   if (tab?.id === undefined) {
     return null
   }
