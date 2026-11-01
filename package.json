@@ -37,7 +37,7 @@
     "knip": "knip --no-gitignore"
   },
   "dependencies": {
-    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#a9144a20bb5e59852204d1cb472da628ec4d442e",
+    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#7a3727187101ae181b08a05428602e1ead03c3c4",
     "@phosphor-icons/react": "^2.1.10",
     "motion": "14.1.0",
     "react": "^19.0.0",
