@@ -25,7 +25,8 @@ export function selectionWorth(
   return { start, end }
 }
 
-export const SELECTION_CHIP = { width: 32, height: 28 } as const
+/** The ui-library's chip: its mark, "Rewrite" and the shortcut, one control high. */
+export const SELECTION_CHIP = { width: 132, height: 34 } as const
 const GAP = 6
 
 /**

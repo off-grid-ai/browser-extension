@@ -19,6 +19,7 @@ import {
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
+import { createSelectionChip } from './scribe-selection'
 import { issueKeyAct } from './scribe-keys'
 import { readFormatted, writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
 import type { FieldAdapter } from './scribe-fields'
@@ -119,6 +120,7 @@ export function createScribeActions(ctx: ScribeContext) {
   const kit: ScribeKit = { text, site, badgeAt, close, show, openDesktop }
   const { rewrite, rewriteSpan } = createRewriter(ctx, kit)
   const chip = createChip(ctx, rewriteSpan)
+  const selected = createSelectionChip(ctx, rewriteSpan)
 
   const fix = (issue: Issue, replacement: string) => {
     const field = ctx.field
@@ -272,7 +274,7 @@ export function createScribeActions(ctx: ScribeContext) {
       ctx.refresh()
       return
     }
-    if (chip.onKey(e)) {
+    if (chip.onKey(e) || selected.onKey(e)) {
       return
     }
     const card = ctx.card?.body()
@@ -328,7 +330,7 @@ export function createScribeActions(ctx: ScribeContext) {
     return ok ? applied(field, change, span) : { ok: false, reason: 'changed' }
   }
 
-  return { badgeProps, chip, onKey, openAtCaret, openIssue, applyFromPanel, close }
+  return { badgeProps, chip, selected, onKey, openAtCaret, openIssue, applyFromPanel, close }
 }
 
 export type ScribeActions = ReturnType<typeof createScribeActions>

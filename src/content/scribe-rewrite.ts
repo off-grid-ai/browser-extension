@@ -27,6 +27,8 @@ export interface RewriteTarget {
   readonly anchor: Anchor
   /** Under the paragraph, as wide as the box (the Improve chip), not a floating card. */
   readonly inline?: boolean
+  /** Focus the picker as it opens (from the selection chip): Enter replaces, Esc closes. */
+  readonly focus?: boolean
   /** The text around a paragraph, so the version fits what comes before and after. */
   readonly context?: string
   /** Told how the first version went: the chip shows working, then idle or no-model. */
@@ -174,6 +176,7 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           original: source.text,
           ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),
           variant: target.inline ? 'inline' : 'floating',
+          ...(target.focus ? { autoFocus: true } : {}),
           // Any part changed: the versions so far were for the old request, so start again.
           onRequestChange: (next) => rewriteSpan(target, partsFrom(next)),
           onApply: (option) => {

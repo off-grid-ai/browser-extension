@@ -91,6 +91,39 @@ async function rewriteFromMenu(page: string): Promise<void> {
   }, page)
 }
 
+/** Where the selection's last line ends, in the page's pixels: the chip sits just past it. */
+async function selectionEnd(page: Page): Promise<{ x: number; y: number }> {
+  return page.evaluate(() => {
+    const rects = document.getSelection()!.getRangeAt(0).getClientRects()
+    const last = rects[rects.length - 1]!
+    return { x: last.right, y: last.top + last.height / 2 }
+  })
+}
+
+test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the list is kept', async () => {
+  const { page } = await setUp('gmail.html')
+  await page.bringToFront()
+  await page.getByRole('textbox', { name: 'Message Body' }).click()
+  await expect(page.locator('offgrid-scribe')).toHaveCount(1)
+  const before = await page.locator(BODY).innerHTML()
+  await selectIn(page, BODY, 'We get specific', 'held to.')
+  await page.mouse.up()
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: 'e2e/screenshots/scribe-selection-chip-light.png' })
+
+  // The chip is in a closed shadow root: pressed where it draws, just past the selection's end.
+  const end = await selectionEnd(page)
+  await page.mouse.click(end.x + 6 + 40, end.y)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'e2e/screenshots/scribe-selection-picker-light.png' })
+  // The picker has focus and the stub's version is in: Enter replaces.
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.locator(BODY).innerHTML()).not.toBe(before)
+  await expect(page.locator(`${BODY} li`)).toHaveCount(4)
+  await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
+  await expect(page.locator(`${BODY} li`).first()).toContainText('We run workshops to show')
+})
+
 test('Gmail: Writing picks up the selected items and Replace keeps the list and its labels', async () => {
   const { page, panel } = await setUp('gmail.html')
   await page.getByRole('textbox', { name: 'Message Body' }).click()

@@ -121,6 +121,7 @@ export default defineConfig({
         'src/content/scribe-loader.ts',
         'src/content/scribe-dom.ts',
         'src/content/scribe-chip.ts',
+        'src/content/scribe-selection.ts',
         'src/content/scribe-entry.ts',
         'src/content/press-guard.ts',
         'src/scribe-access/**',

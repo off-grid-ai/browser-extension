@@ -133,7 +133,7 @@ export function startScribe(): void {
     const box = live ? fieldBox(live.el) : null
     if (!box) {
       c.view.underline([])
-      c.view.render({ badge: null, card: null, chip: null })
+      c.view.render({ badge: null, card: null, chip: null, selection: null })
       return
     }
     measure(c, box)
@@ -182,6 +182,7 @@ export function startScribe(): void {
       modelLoading: false,
       card: null,
       chip: null,
+      selection: null,
       refresh: () => {
         // Back on after "Not on this site": ask the worker again before checking.
         if (ctx && !ctx.state) {
@@ -206,6 +207,7 @@ export function startScribe(): void {
     edits.disconnect()
     ctx.field = null
     ctx.issues = []
+    ctx.selection = null
     ctx.card = null
     draw()
   }

@@ -134,6 +134,13 @@ function chipModel(
   return at ? { at, props: near.props } : null
 }
 
+/** The selection chip, with no card open. */
+function selectionModel(c: ScribeContext, actions: ScribeActions | null): ViewModel['selection'] {
+  const at = c.card ? null : (actions?.selected.at() ?? null)
+  const props = at ? (actions?.selected.props() ?? null) : null
+  return at && props ? { at, props } : null
+}
+
 /** What the view draws for the box as it is now: badge, open card and chip. */
 export function viewFor(c: ScribeContext, box: Rect, actions: ScribeActions | null): ViewModel {
   const at = badgeRect(box)
@@ -141,11 +148,14 @@ export function viewFor(c: ScribeContext, box: Rect, actions: ScribeActions | nu
   const anchor = c.card?.anchor() ?? null
   // The chip steps aside while its versions are open under the paragraph.
   const versionsOpen = c.card?.key.startsWith('rewrite:') ?? false
+  const selection = selectionModel(c, actions)
   return {
     badge: at && props ? { at, props } : null,
     card: c.card && anchor ? { at: anchor, key: c.card.key, body: c.card.body() } : null,
-    chip: versionsOpen
-      ? null
-      : chipModel(c, box, { badge: at, props: actions?.chip.chipProps() ?? null })
+    chip:
+      versionsOpen || selection
+        ? null
+        : chipModel(c, box, { badge: at, props: actions?.chip.chipProps() ?? null }),
+    selection
   }
 }

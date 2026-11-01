@@ -65,6 +65,8 @@ export interface ScribeContext {
   /** The grammar model is downloading: rules still run. */
   modelLoading: boolean
   card: OpenCard | null
+  /** A selection worth a rewrite, for the selection chip; null while none or dismissed. */
+  selection: { readonly start: number; readonly end: number } | null
   /** The Improve chip on the paragraph under the caret, and its state. */
   chip: { paragraph: Paragraph; state: ImproveChipState; expanded: boolean } | null
   refresh(): void

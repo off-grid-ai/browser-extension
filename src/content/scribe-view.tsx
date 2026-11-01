@@ -12,6 +12,7 @@ import {
   IssueCard,
   RewritePicker,
   SCRIBE_CSS,
+  SelectionChip,
   ScribePresence,
   ScribeRoot,
   scribeConductor,
@@ -19,6 +20,7 @@ import {
   type ImproveChipProps,
   type IssueCardProps,
   type RewritePickerProps,
+  type SelectionChipProps,
   type ScribeAnchor
 } from '@offgrid/operator-ui/scribe'
 import { anchorRight, cardRect, centreOf, type Rect } from '@shared/writing/geometry'
@@ -35,7 +37,7 @@ const GESTURE_MS = 1500
 const CSS = `
 :host { all: initial; }
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483646; }
-.badge, .card, .chip { position: fixed; pointer-events: auto; }
+.badge, .card, .chip, .selchip { position: fixed; pointer-events: auto; }
 .card { width: ${CARD_WIDTH}px; }
 .access { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
 `
@@ -55,6 +57,8 @@ export interface ViewModel {
   readonly badge: { readonly at: Rect; readonly props: FieldBadgeProps } | null
   /** The Improve chip at its paragraph's right edge, anchored by its right side. */
   readonly chip: { readonly at: Rect; readonly props: ImproveChipProps } | null
+  /** "Rewrite" by the selection's end, while text is selected in the box. */
+  readonly selection: { readonly at: Rect; readonly props: SelectionChipProps } | null
   readonly card: { readonly at: Rect; readonly key: string; readonly body: CardModel } | null
 }
 
@@ -71,7 +75,7 @@ export interface ScribeView {
   follow(url: string): void
 }
 
-const EMPTY: ViewModel = { badge: null, card: null, chip: null }
+const EMPTY: ViewModel = { badge: null, card: null, chip: null, selection: null }
 
 function AccessFrame(props: { readonly src: string; readonly onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -147,7 +151,7 @@ function Card(props: { readonly at: Rect; readonly body: CardModel }) {
 
 function Overlay(props: { readonly store: Store }) {
   const model = useSyncExternalStore(props.store.subscribe, props.store.get)
-  const { badge, card, chip } = model
+  const { badge, card, chip, selection } = model
   return (
     <ScribeRoot injectStyles={false}>
       {badge && (
@@ -161,6 +165,15 @@ function Overlay(props: { readonly store: Store }) {
         </div>
       )}
       <ScribePresence>
+        {selection && (
+          <div
+            key="selection"
+            className="selchip"
+            style={{ left: selection.at.left, top: selection.at.top }}
+          >
+            <SelectionChip {...selection.props} />
+          </div>
+        )}
         {card && <Card key={card.key} at={card.at} body={card.body} />}
       </ScribePresence>
     </ScribeRoot>
