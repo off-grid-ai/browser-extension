@@ -11,7 +11,7 @@ import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
 import { markdownBlocks } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
-import { readFormatted, writeFormatted } from './scribe-format'
+import { readFormatted, writeFormatted } from '@shared/writing/formatted'
 
 /** What to rewrite, and how the picker sits. */
 export interface RewriteTarget {

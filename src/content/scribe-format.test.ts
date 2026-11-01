@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { readRichText } from '@shared/writing/rich-text'
 import { adapterFor } from './scribe-fields'
-import { readFormatted, writeFormatted, writeFormattedAll } from './scribe-format'
+import { readFormatted, writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
 import { toMarkdown } from '@shared/writing/markdown'
 import { createFixHistory } from './scribe-undo'
 

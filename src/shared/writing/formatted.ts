@@ -3,8 +3,8 @@
 // list item rewrites the item, and a rewrite of every item replaces the list. The write is one
 // insertHTML, the browser's own undoable edit. Pure DOM, tested on jsdom.
 
-import { listItemsHtml, markdownHtml, inlineHtml, toMarkdown } from '@shared/writing/markdown'
-import { rangeFor, readRichText, type RichText } from '@shared/writing/rich-text'
+import { listItemsHtml, markdownHtml, inlineHtml, toMarkdown } from './markdown'
+import { rangeFor, readRichText, type RichText } from './rich-text'
 
 /** A span of the box, grown to whole blocks, with its Markdown. */
 export interface Formatted {

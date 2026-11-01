@@ -37,6 +37,49 @@ describe('focusedField', () => {
     })
   })
 
+  it('reads only the selection in a textarea, with its span', () => {
+    const el = focus('<textarea id="f">Hi there, Sam</textarea>') as HTMLTextAreaElement
+    el.setSelectionRange(3, 8)
+    expect(focusedField(document)).toEqual({
+      text: 'there',
+      site: 'localhost',
+      span: { start: 3, end: 8 }
+    })
+  })
+
+  it('reads a selection inside a list as its whole items, formatted, with their span', () => {
+    const el = focus(
+      `<div id="f" contenteditable="true"><div>What we do:</div><ul><li><i>Discovery:</i> We run workshops.</li><li><i>Build:</i> We ship.</li></ul><div>Thanks</div></div>`
+    )
+    const items = el.querySelectorAll('li')
+    const range = document.createRange()
+    range.setStart(items[0]!.lastChild!, 3)
+    range.setEnd(items[1]!.lastChild!, 4)
+    document.getSelection()!.removeAllRanges()
+    document.getSelection()!.addRange(range)
+    const got = focusedField(document)!
+    expect(got.markdown).toBe('- *Discovery:* We run workshops.\n- *Build:* We ship.')
+    expect(got.text).toBe('Discovery: We run workshops.\nBuild: We ship.')
+    expect(got.span).toEqual({ start: 12, end: 12 + got.text.length })
+  })
+
+  it('reads the whole box when the selection is collapsed or only spaces', () => {
+    const el = focus('<textarea id="f">Hi   there</textarea>') as HTMLTextAreaElement
+    el.setSelectionRange(2, 5)
+    expect(focusedField(document)).toEqual({ text: 'Hi   there', site: 'localhost' })
+  })
+
+  it('reads selected page text outside any box as not editable', () => {
+    document.body.innerHTML = '<p id="p">A page someone is reading.</p>'
+    const p = document.getElementById('p')!
+    document.getSelection()!.selectAllChildren(p)
+    expect(focusedField(document)).toEqual({
+      text: 'A page someone is reading.',
+      site: 'localhost',
+      editable: false
+    })
+  })
+
   it('reads nothing from a password field, or when no box has focus', () => {
     focus('<input id="f" type="password" value="secret">')
     expect(focusedField(document)).toBeNull()

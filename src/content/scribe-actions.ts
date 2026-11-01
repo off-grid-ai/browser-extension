@@ -19,7 +19,7 @@ import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
 import { issueKeyAct } from './scribe-keys'
-import { writeFormatted, writeFormattedAll } from './scribe-format'
+import { writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
 import type { FieldAdapter } from './scribe-fields'
 import { toMarkdown } from '@shared/writing/markdown'
 
