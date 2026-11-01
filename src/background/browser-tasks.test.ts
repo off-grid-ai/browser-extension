@@ -12,6 +12,15 @@ import {
 // Outside the extension only: the browser, Chrome's debugger, IndexedDB and a Pro desktop that
 // drives this browser's tabs over the real sealed live socket. The worker's browser-tasks,
 // task-tab and debugger code run for real, paired the way a person pairs.
+// The worker names this browser from navigator.userAgent when it loads. Node 20 (CI) has no
+// navigator global, so the test gives it the one a Chromium browser has.
+vi.hoisted(() => {
+  vi.stubGlobal('navigator', {
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+  })
+})
+
 vi.mock('webextension-polyfill', async () => ({
   default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
     .browser
