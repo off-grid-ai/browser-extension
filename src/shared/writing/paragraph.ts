@@ -1,57 +1,7 @@
-// The paragraph around the caret, for the Improve chip: which one, whether it is worth a
-// rewrite, the text around it for context, and where the chip sits. Pure.
+// Where the Improve chip sits by its paragraph. Which paragraph, whether it is worth a rewrite and
+// the text around it are @offgrid/writing's (paragraphAt, contextAround). Pure.
 
 import type { Rect } from './geometry'
-
-export interface Paragraph {
-  readonly start: number
-  readonly end: number
-  readonly text: string
-}
-
-/** A paragraph worth one tap: two or more sentences, or a long single one. */
-export const MIN_SENTENCES = 2
-export const MIN_WORDS = 25
-/** How much text on each side of the paragraph goes along as context. */
-export const CONTEXT_CHARS = 600
-
-const SENTENCE_END = /[.!?…]["'”’)\]]*(?=\s|$)/g
-
-export function sentenceCount(text: string): number {
-  const trimmed = text.trim()
-  if (!trimmed) {
-    return 0
-  }
-  const ends = [...trimmed.matchAll(SENTENCE_END)]
-  const last = ends.at(-1)
-  const tail = last ? trimmed.slice(last.index + last[0].length).trim() : trimmed
-  return ends.length + (tail ? 1 : 0)
-}
-
-export const wordCount = (text: string): number =>
-  text.match(/\p{L}[\p{L}\p{M}'’-]*/gu)?.length ?? 0
-
-/** The line the caret sits in, without its outer spaces, when it is worth improving. */
-export function paragraphAt(text: string, caret: number): Paragraph | null {
-  if (caret < 0 || caret > text.length) {
-    return null
-  }
-  const lineStart = text.lastIndexOf('\n', caret - 1) + 1
-  const nextBreak = text.indexOf('\n', caret)
-  const lineEnd = nextBreak === -1 ? text.length : nextBreak
-  const line = text.slice(lineStart, lineEnd)
-  const lead = line.length - line.trimStart().length
-  const body = line.trim()
-  const worth = sentenceCount(body) >= MIN_SENTENCES || wordCount(body) >= MIN_WORDS
-  return worth ? { start: lineStart + lead, end: lineStart + lead + body.length, text: body } : null
-}
-
-/** The text on each side of the paragraph, so a rewrite keeps to what comes before and after. */
-export function contextAround(text: string, p: Paragraph): string {
-  const before = text.slice(Math.max(0, p.start - CONTEXT_CHARS), p.start)
-  const after = text.slice(p.end, p.end + CONTEXT_CHARS)
-  return `${before}[…]${after}`.trim()
-}
 
 export const CHIP = { width: 84, height: 24 } as const
 const INSET = 6

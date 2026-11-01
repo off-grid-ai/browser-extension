@@ -7,7 +7,7 @@
 import type { ImproveChipProps } from '@offgrid/operator-ui/scribe'
 import { IMPROVE, type RewriteParts, type RewriteResult } from '@shared/writing/contracts'
 import { improveChipState, type ModelChoice } from '@shared/writing/improve'
-import { contextAround, paragraphAt } from '@shared/writing/paragraph'
+import { contextAround, paragraphAt } from '@offgrid/writing'
 import type { Rect } from '@shared/writing/geometry'
 import { askWorker, type ScribeContext } from './scribe-context'
 import type { RewriteTarget } from './scribe-rewrite'

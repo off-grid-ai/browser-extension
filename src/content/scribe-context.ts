@@ -11,7 +11,7 @@ import type { FieldAdapter } from './scribe-fields'
 import type { CardModel, ScribeView } from './scribe-view'
 import type { FixHistory } from './scribe-undo'
 import type { ImproveChipState } from '@offgrid/operator-ui/scribe'
-import type { Paragraph } from '@shared/writing/paragraph'
+import type { RewriteSpan as Paragraph } from '@offgrid/writing'
 
 export async function askWorker<T>(payload: unknown): Promise<T | null> {
   try {

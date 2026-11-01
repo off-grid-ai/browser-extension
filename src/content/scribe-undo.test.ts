@@ -3,7 +3,7 @@
 // execCommand is faked as a browser's: insertText types and joins the undo stack; undo pops it.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { adapterFor } from './scribe-fields'
-import { paragraphAt } from '@shared/writing/paragraph'
+import { paragraphAt } from '@offgrid/writing'
 import { createFixHistory, historyKey } from './scribe-undo'
 
 let stack: Array<{ el: HTMLElement; html: string }> = []
