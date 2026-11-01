@@ -93,6 +93,7 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
   }
   return (
     <RewritePicker
+      brand="none"
       options={r.versions}
       pending={r.rewriting}
       modes={PICKER_MODES}
@@ -149,8 +150,8 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onUseSoWhat={(item) => void r.useSoWhat(item.id)}
       wallOfText={r.signals.wallOfText.map((w, i) => wallItem(r.text, w, i))}
       onStructure={(item) => r.structure(item.id)}
-      // A clean review offers the next step: Improve on the draft.
-      onRewrite={() => void r.rewrite()}
+      // Inside Off Grid's own panel: no mark, and no second Rewrite (the screen has one).
+      brand="none"
     />
   )
 }

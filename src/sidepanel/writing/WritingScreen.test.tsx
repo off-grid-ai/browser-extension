@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // While a check runs, Check reads as busy in its own colour, not faded as if it were off; there is
-// no review before a check, and a clean one offers Rewrite.
+// no review before a check, and a clean one says so once, without a second Rewrite or the mark.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -89,16 +89,20 @@ describe('the review', () => {
     expect(reviewRegion()).not.toBeNull()
   })
 
-  it('offers Rewrite when it finds nothing, and Rewrite starts one', async () => {
+  it('says Looks good once, with no mark and no second Rewrite beside the screen own', async () => {
     worker.review = { ok: true, score: 100, issues: [], signals: NO_SIGNALS }
     await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
     await typeText('I think the plan works.')
     await act(async () => check().click())
-    const rewrite = [...reviewRegion()!.querySelectorAll('button')].find((b) =>
+    const region = reviewRegion()!
+    expect(region.textContent).toContain('Looks good')
+    expect(
+      [...region.querySelectorAll('button')].some((b) => b.textContent?.includes('Rewrite'))
+    ).toBe(false)
+    expect(region.querySelector('[aria-label="Off Grid AI Scribe"]')).toBeNull()
+    const rewrites = [...host.querySelectorAll('button')].filter((b) =>
       b.textContent?.includes('Rewrite')
     )
-    expect(rewrite).toBeDefined()
-    await act(async () => rewrite!.click())
-    expect(worker.asked).toContain('writing.rewriteStart')
+    expect(rewrites).toHaveLength(1)
   })
 })
