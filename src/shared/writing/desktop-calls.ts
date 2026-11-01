@@ -20,7 +20,7 @@ import type {
   WritingFailure
 } from './contracts'
 import { parseIssues, type Issue, type IssueCategory } from './issue'
-import { parseSignals, type Signals } from './signals'
+import { parseReviewSignals, type Signals } from './signals'
 
 type WritingLink = Pick<DesktopLink, 'writing'>
 
@@ -188,7 +188,7 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
       score,
       clean: typeof reply?.clean === 'boolean' ? reply.clean : null,
       issues: parseIssues(withoutModel(reply?.issues), text.length),
-      signals: parseSignals(reply?.signals, text.length)
+      signals: parseReviewSignals(reply?.signals, text.length)
     }
   } catch (error) {
     return { ok: false, reason: writingFailure(error) }

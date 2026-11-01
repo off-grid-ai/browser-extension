@@ -9,7 +9,7 @@ import { markdownToHtml } from '@offgrid/writing'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
 import type { FieldTarget } from '@shared/writing/review-route'
-import { wallItem, type Signals, type Span } from '@shared/writing/signals'
+import { spanOf, wallItem, type Signals, type Span } from '@shared/writing/signals'
 import { streamRewrite } from '@shared/writing/stream'
 import { writingCall } from './useWriting'
 
@@ -104,7 +104,7 @@ export function useRewrites(deps: RewriteDeps) {
   const structure = (id: string) => {
     const found = signals.wallOfText.find((w, i) => wallItem(text, w, i).id === id)
     if (found) {
-      ask(LAY_OUT, false, { start: found.start, end: found.end })
+      ask(LAY_OUT, false, spanOf(found.span))
     }
   }
 

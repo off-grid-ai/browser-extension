@@ -32,14 +32,18 @@ describe('mergeReview', () => {
 
   it("keeps the desktop's own finding at a place both found, and its signals", () => {
     const desktop = { ...spelling(7, 14, 'receive'), id: 'desktop', rule: 'model-free' }
-    const signals = { youWe: { you: 3, we: 1 }, wallOfText: [], soWhat: [] }
+    const signals = {
+      youWe: { you: 3, we: 1, ratio: 3, target: 2, meetsTarget: true },
+      wallOfText: [],
+      soWhat: []
+    }
     const merged = mergeReview(
       { ok: true, score: 90, clean: false, issues: [desktop], signals },
       LOCAL,
       TEXT
     )
     expect(merged.ok && merged.issues.map((i) => i.id)).toEqual(['desktop', 'spelling:25:32'])
-    expect(merged.ok && merged.signals).toBe(signals)
+    expect(merged.ok && merged.signals).toEqual(signals)
   })
 
   it('still shows the live check when the desktop is not running or failed', () => {
@@ -67,7 +71,13 @@ describe('mergeReview', () => {
   })
 
   it('is never clean beside a wall of text, even with no issues (one story)', () => {
-    const wall = { start: 0, end: 14, reason: 'inline-list', words: 3 } as const
+    const wall = {
+      span: [0, 14] as [number, number],
+      reason: 'inline-list' as const,
+      words: 3,
+      items: 3,
+      suggest: 'structure' as const
+    }
     const signals = { ...NO_SIGNALS, wallOfText: [wall] }
     for (const clean of [false, null]) {
       const merged = mergeReview(

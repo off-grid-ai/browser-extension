@@ -8,7 +8,7 @@ import { learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
 import type { ApplyResult, FieldChange, FocusedReply } from '@shared/writing/panel-contracts'
-import { NO_SIGNALS, soWhatItem } from '@shared/writing/signals'
+import { NO_SIGNALS, soWhatItem, spanOf } from '@shared/writing/signals'
 import { useRewrites } from './useRewrites'
 import type { FieldTarget, WritingRoute } from '@shared/writing/review-route'
 import type { Selected } from '@shared/writing/selection'
@@ -175,11 +175,11 @@ export function useWritingReview(route: WritingRoute | null) {
 
   /** "So what?": the paragraph rewritten benefit first, in place of the paragraph. */
   const useSoWhat = async (id: string) => {
-    const found = signals.soWhat.find((s, i) => soWhatItem(s, i).id === id)
+    const found = (signals.soWhat ?? []).find((s, i) => soWhatItem(s, i).id === id)
     if (!found?.rewrite) {
       return
     }
-    const { start, end } = found.paragraph
+    const { start, end } = spanOf(found.paragraphSpan)
     const change: FieldChange = {
       kind: 'span',
       start,

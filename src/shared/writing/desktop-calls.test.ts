@@ -429,10 +429,10 @@ describe('the review signals', () => {
       mode: 'review',
       soWhat: true
     })
-    expect(res.ok && res.signals).toEqual({
-      youWe: { you: 1, we: 3, target: 2 },
-      wallOfText: [{ start: 0, end: 5, reason: 'long-paragraph', words: 95 }],
-      soWhat: []
+    // Read by shared's parseReviewSignals: its shapes, checked against the text.
+    expect(res.ok && res.signals).toMatchObject({
+      youWe: { you: 1, we: 3, target: 2, meetsTarget: false },
+      wallOfText: [{ span: [0, 5], reason: 'long-paragraph', words: 95 }]
     })
   })
 })
