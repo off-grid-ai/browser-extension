@@ -55,7 +55,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Labels of the merged PR
         id: labels
         env:
@@ -90,7 +90,7 @@ jobs:
           ref: main
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - id: bump
         env:
           BUMP: ${{ needs.plan.outputs.bump }}
@@ -115,7 +115,7 @@ jobs:
           ref: ${{ needs.bump.outputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
       # package installed from git. Without read access npm ci fails, so say so plainly first.
@@ -189,7 +189,7 @@ jobs:
           ref: ${{ needs.bump.outputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           name: extension-packages

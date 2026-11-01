@@ -2,7 +2,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { TasksSettings } from './TasksSettings'
 import { RemoteSettings } from './RemoteSettings'
@@ -10,18 +9,23 @@ import { TaskLineups } from './TaskLineups'
 import { createStubSettings } from '../../integration-tests/fixtures/desktop/stub-settings'
 import type { TextSettings as Text, TasksSettings as Tasks } from '@shared/bridge/settings'
 import { UPDATE_DESKTOP } from '@shared/desktop/settings-options'
+import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
 
-vi.mock('./rpc', () => ({ rpc: vi.fn() }))
-vi.mock('webextension-polyfill', () => ({ default: {} }))
-vi.mock('./BrowserTasksRow', () => ({ BrowserTasksRow: () => null }))
+// The browser is the boundary: the settings screens' real rpc asks the worker through it
+// (panelBrowser.worker.answer plays the worker's replies), and the real BrowserTasksRow asks it
+// for site access.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
+    .browser
+}))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
+  panelBrowser.reset()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  vi.mocked(rpc).mockReset()
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -61,7 +65,7 @@ const text: Text = {
 
 describe('Text choices and corrected saves over the bridge', () => {
   it('shows only Desktop budgets, mode labels and disabled flags', async () => {
-    vi.mocked(rpc).mockResolvedValue(text)
+    panelBrowser.worker.answer = () => text
     await render(<TextSettings />)
     expect([...select('Thinking budget').options].map((option) => option.value)).toEqual([
       '0',
@@ -73,7 +77,7 @@ describe('Text choices and corrected saves over the bridge', () => {
     expect(select('Speculative decoding').options[1]?.disabled).toBe(true)
   })
   it('sends only the chosen mode and displays Desktop corrected mode, budget and draft', async () => {
-    vi.mocked(rpc).mockImplementation(async (request) =>
+    panelBrowser.worker.answer = (request) =>
       request.type === 'desktop.settings.set'
         ? {
             ok: true,
@@ -85,10 +89,9 @@ describe('Text choices and corrected saves over the bridge', () => {
             }
           }
         : text
-    )
     await render(<TextSettings />)
     await choose('Speculative decoding', 'draft')
-    expect(rpc).toHaveBeenLastCalledWith({
+    expect(panelBrowser.worker.requests().at(-1)).toEqual({
       type: 'desktop.settings.set',
       section: 'text',
       patch: { speculativeDecoding: 'draft' }
@@ -102,15 +105,14 @@ describe('Text choices and corrected saves over the bridge', () => {
   })
   it('uses Desktop draft choices and accepts the corrected saved draft', async () => {
     const draft = { ...text, speculativeDecoding: 'draft' }
-    vi.mocked(rpc).mockImplementation(async (request) =>
+    panelBrowser.worker.answer = (request) =>
       request.type === 'desktop.settings.set'
         ? { ok: true, value: { ...draft, draftModel: 'desktop.gguf' } }
         : draft
-    )
     await render(<TextSettings />)
     expect(select('Draft model').options[0]?.textContent).toBe('Desktop draft model')
     await choose('Draft model', 'desktop.gguf')
-    expect(rpc).toHaveBeenLastCalledWith({
+    expect(panelBrowser.worker.requests().at(-1)).toEqual({
       type: 'desktop.settings.set',
       section: 'text',
       patch: { draftModel: 'desktop.gguf' }
@@ -118,18 +120,17 @@ describe('Text choices and corrected saves over the bridge', () => {
     expect(select('Draft model').value).toBe('desktop.gguf')
   })
   it('does not lower a budget when Max output changes; Desktop corrects it', async () => {
-    vi.mocked(rpc).mockImplementation(async (request) =>
+    panelBrowser.worker.answer = (request) =>
       request.type === 'desktop.settings.set'
         ? { ok: true, value: { ...text, maxTokens: 128, reasoningBudget: 0 } }
         : text
-    )
     await render(<TextSettings />)
     const input = host.querySelector<HTMLInputElement>('[aria-label="Max output"]')!
     await act(async () => {
       input.value = '128'
       input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
     })
-    expect(rpc).toHaveBeenLastCalledWith({
+    expect(panelBrowser.worker.requests().at(-1)).toEqual({
       type: 'desktop.settings.set',
       section: 'text',
       patch: { maxTokens: 128 }
@@ -138,7 +139,7 @@ describe('Text choices and corrected saves over the bridge', () => {
     expect(host.querySelector<HTMLInputElement>('[aria-label="Max output"]')?.value).toBe('128')
   })
   it('disables old-Desktop choices and shows only their current values', async () => {
-    vi.mocked(rpc).mockResolvedValue({
+    panelBrowser.worker.answer = () => ({
       reasoningBudget: 123,
       speculativeDecoding: 'draft',
       draftModel: 'old.gguf'
@@ -157,18 +158,17 @@ describe('Text choices and corrected saves over the bridge', () => {
     }
   })
   it('shows save refusal and the last saved settings', async () => {
-    vi.mocked(rpc).mockImplementation(async (request) =>
+    panelBrowser.worker.answer = (request) =>
       request.type === 'desktop.settings.set'
         ? { ok: false, error: 'Desktop refused this choice.' }
         : text
-    )
     await render(<TextSettings />)
     await choose('Thinking budget', '0')
     expect(host.textContent).toContain('Desktop refused this choice.')
     expect(select('Thinking budget').value).toBe('777')
   })
   it('asks for pairing when Desktop returns no section', async () => {
-    vi.mocked(rpc).mockResolvedValue(null)
+    panelBrowser.worker.answer = () => null
     await render(<TextSettings />)
     expect(host.textContent).toContain('Pair with Off Grid AI Desktop')
   })
@@ -210,7 +210,7 @@ describe('Task choices and role availability', () => {
         decisionModelId: 'desktop-choice'
       }
     }
-    vi.mocked(rpc).mockResolvedValue(value)
+    panelBrowser.worker.answer = () => value
     await render(<TasksSettings />)
     expect(select('Web Use model strategy').options[0]?.disabled).toBe(true)
     expect(select('Web Use model strategy').options[0]?.title).toBe('No active text model.')
@@ -233,7 +233,7 @@ describe('Task choices and role availability', () => {
       strategies: _strategies,
       ...value
     } = createStubSettings().read('tasks')
-    vi.mocked(rpc).mockResolvedValue(value)
+    panelBrowser.worker.answer = () => value
     await render(<TasksSettings />)
     for (const control of host.querySelectorAll('select')) {
       expect(control.disabled).toBe(true)
@@ -309,7 +309,7 @@ describe('Task choices and role availability', () => {
 
 describe('Remote server availability', () => {
   it('uses Desktop flags and reasons regardless of the model name', async () => {
-    vi.mocked(rpc).mockResolvedValue({
+    panelBrowser.worker.answer = () => ({
       active: false,
       activeServerId: null,
       servers: [
@@ -333,7 +333,7 @@ describe('Remote server availability', () => {
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[aria-label="Use remote server"]')!.click()
     )
-    expect(rpc).toHaveBeenLastCalledWith({
+    expect(panelBrowser.worker.requests().at(-1)).toEqual({
       type: 'desktop.settings.set',
       section: 'remote',
       patch: { use: 'allowed' }

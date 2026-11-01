@@ -4,11 +4,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatComposer, type ChatComposerProps } from './ChatComposer'
 import { NO_FEATURES } from '@shared/features'
+import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
 
-vi.mock('webextension-polyfill', () => ({ default: {} }))
-vi.mock('./rpc', () => ({ rpc: vi.fn() }))
-vi.mock('./useRecorder', () => ({
-  useRecorder: () => ({ state: 'idle', error: null, start: vi.fn(), stop: vi.fn() })
+// The browser is the boundary: the composer's real rpc and recorder run against it, and the
+// worker is asked for nothing while the controls only render.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
+    .browser
 }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
@@ -29,6 +31,7 @@ const props: ChatComposerProps = {
   onSendQueuedNow: vi.fn()
 }
 beforeEach(() => {
+  panelBrowser.reset()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -36,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  expect(panelBrowser.worker.sent).toEqual([])
 })
 async function render(features: ChatComposerProps['features']) {
   await act(async () => root.render(<ChatComposer {...props} features={features} />))

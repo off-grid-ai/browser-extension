@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
       # package installed from git. Without read access npm ci fails, so say so plainly first.
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
       # package installed from git. Without read access npm ci fails, so say so plainly first.
@@ -130,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       # @offgrid/operator-ui (the side panel's skin, controls and motion) is a private Wednesday
       # package installed from git. Without read access npm ci fails, so say so plainly first.

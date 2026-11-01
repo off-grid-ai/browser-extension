@@ -36,10 +36,15 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   const pushed: unknown[] = []
   const roles: unknown[] = []
   const vaultKinds: unknown[] = []
+  // What the desktop reports about itself. A test may change it later, as a desktop update would.
+  const desktop: { features: unknown; name: unknown } = {
+    features: opts.features ?? PRO,
+    name: 'Off Grid AI Desktop'
+  }
   const data: BridgeData = {
     media: createDesktopMedia(management),
-    features: () => opts.features ?? PRO,
-    desktopName: () => 'Off Grid AI Desktop',
+    features: () => desktop.features as BridgeFeatures,
+    desktopName: () => desktop.name as string,
     listConversations: async () => [
       {
         id: 'conv-12345678',
@@ -178,7 +183,7 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
   })
   return {
     link,
-    data,
+    desktop,
     fail: (value: typeof failure) => {
       failure = value
     },
@@ -228,8 +233,8 @@ describe('BridgeLink against the real bridge service', () => {
   it('drops invalid features and uses the default name from a malformed desktop state', async () => {
     const w = await paired()
     // Invalid values at the desktop boundary still arrive over the real sealed transport.
-    vi.spyOn(w.data, 'features').mockReturnValue({ pro: 'yes' } as unknown as BridgeFeatures)
-    vi.spyOn(w.data, 'desktopName').mockReturnValue(42 as unknown as string)
+    w.desktop.features = { pro: 'yes' }
+    w.desktop.name = 42
     const state = await w.link.state()
     expect(state).toMatchObject({
       definitive: true,
