@@ -89,8 +89,8 @@ describe('the review', () => {
     expect(reviewRegion()).not.toBeNull()
   })
 
-  it('says Looks good once, with no mark and no second Rewrite beside the screen own', async () => {
-    worker.review = { ok: true, score: 100, issues: [], signals: NO_SIGNALS }
+  it('says Looks good once, with no mark and one Rewrite: the review own next step', async () => {
+    worker.review = { ok: true, score: 100, clean: true, issues: [], signals: NO_SIGNALS }
     await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
     await typeText('I think the plan works.')
     await act(async () => check().click())
@@ -98,7 +98,7 @@ describe('the review', () => {
     expect(region.textContent).toContain('Looks good')
     expect(
       [...region.querySelectorAll('button')].some((b) => b.textContent?.includes('Rewrite'))
-    ).toBe(false)
+    ).toBe(true)
     expect(region.querySelector('[aria-label="Off Grid AI Scribe"]')).toBeNull()
     const rewrites = [...host.querySelectorAll('button')].filter((b) =>
       b.textContent?.includes('Rewrite')

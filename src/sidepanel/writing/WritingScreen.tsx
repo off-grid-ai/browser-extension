@@ -14,7 +14,7 @@ import {
   badgeNotice,
   type ScribeIssue
 } from '@offgrid/operator-ui/scribe'
-import { MAX_VERSIONS, partsFrom, pickerRequest } from '@shared/writing/contracts'
+import { IMPROVE, MAX_VERSIONS, partsFrom, pickerRequest } from '@shared/writing/contracts'
 import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import { toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { WritingRoute } from '@shared/writing/review-route'
@@ -71,15 +71,18 @@ export function WritingScreen(props: {
           >
             Check
           </Button>
-          <Button
-            onClick={() => void r.rewrite()}
-            disabled={!r.text.trim()}
-            loading={r.rewriting}
-            loadingLabel="Rewriting"
-            className={SECONDARY_BUTTON}
-          >
-            {SCRIBE_COPY.rewrite}
-          </Button>
+          {/* Once the review shows, its "Rewrite draft" is the next step: one Rewrite at a time. */}
+          {!r.review?.ok && (
+            <Button
+              onClick={() => void r.rewrite()}
+              disabled={!r.text.trim()}
+              loading={r.rewriting}
+              loadingLabel="Rewriting"
+              className={SECONDARY_BUTTON}
+            >
+              {SCRIBE_COPY.rewrite}
+            </Button>
+          )}
         </div>
         <ScribeRoot>
           <Rewrites review={r} />
@@ -140,7 +143,8 @@ function Review({ review: r }: { readonly review: WritingReview }) {
   return (
     <ReviewPanel
       issues={r.issues.map((i) => toScribeIssue(i, r.text))}
-      {...(r.review?.ok && r.review.score !== null ? { score: r.review.score } : {})}
+      {...(r.review?.ok && !r.busy && r.review.clean !== null ? { clean: r.review.clean } : {})}
+      onRewrite={() => r.rewrite(IMPROVE)}
       {...(r.busy ? { pending: ['correctness', 'clarity', 'style', 'tone'] as const } : {})}
       {...(active ? { activeIssueId: active } : {})}
       onActiveIssueChange={setActive}
@@ -155,7 +159,7 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onUseSoWhat={(item) => void r.useSoWhat(item.id)}
       wallOfText={r.signals.wallOfText.map((w, i) => wallItem(r.text, w, i))}
       onStructure={(item) => r.structure(item.id)}
-      // Inside Off Grid's own panel: no mark, and no second Rewrite (the screen has one).
+      // Inside Off Grid's own panel: no mark.
       brand="none"
     />
   )

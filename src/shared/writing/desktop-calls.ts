@@ -163,6 +163,8 @@ export type ReviewResult =
   | {
       readonly ok: true
       readonly score: number | null
+      /** The desktop's verdict: nothing at all found. Null from a desktop that predates it. */
+      readonly clean: boolean | null
       readonly issues: readonly Issue[]
       /** The writing standard's signals: you:we, "So what?", walls of text. */
       readonly signals: Signals
@@ -176,7 +178,7 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
       text: forModel(text),
       mode: 'review',
       soWhat: true
-    })) as { score?: unknown; issues?: unknown; signals?: unknown } | null
+    })) as { score?: unknown; clean?: unknown; issues?: unknown; signals?: unknown } | null
     const score =
       typeof reply?.score === 'number' && reply.score >= 0 && reply.score <= 100
         ? Math.round(reply.score)
@@ -184,6 +186,7 @@ export async function review(link: WritingLink, text: string): Promise<ReviewRes
     return {
       ok: true,
       score,
+      clean: typeof reply?.clean === 'boolean' ? reply.clean : null,
       issues: parseIssues(withoutModel(reply?.issues), text.length),
       signals: parseSignals(reply?.signals, text.length)
     }

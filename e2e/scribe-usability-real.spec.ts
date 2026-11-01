@@ -83,7 +83,7 @@ test('Gmail: select part of the list, Writing picks it up, Rewrite, Replace keep
   await panel.waitForTimeout(2500)
   await panel.screenshot({ path: `${SHOTS}/audit-panel-writing-light.png` })
   await expect(panel.getByRole('region', { name: 'Selected text in the page' })).toBeVisible()
-  await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+  await panel.getByRole('button', { name: 'Rewrite draft' }).click()
   const replace = panel.getByRole('button', { name: /Replace/ })
   await expect(replace).toBeEnabled({ timeout: 120_000 })
   await panel.screenshot({ path: `${SHOTS}/audit-panel-selection-rewrite-light.png` })

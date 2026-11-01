@@ -103,7 +103,7 @@ test.describe('Scribe', () => {
       await page.mouse.click(card.left + card.width - 46, card.bottom - 18)
       await panel.bringToFront()
       await expect(panel.getByRole('region', { name: 'Text in the page' })).toBeVisible()
-      await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+      await panel.getByRole('button', { name: 'Rewrite draft' }).click()
       const replace = panel.getByRole('button', { name: /Replace/ })
       await expect(replace).toBeVisible()
       await panel.screenshot({ path: `${SHOTS}/scribe-panel-replace-${scheme}.png` })
@@ -129,7 +129,7 @@ test.describe('Scribe', () => {
       await panel.screenshot({ path: `${SHOTS}/scribe-panel-review-${scheme}.png` })
 
       // One version, streamed by the stub desktop, shown against the original.
-      await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+      await panel.getByRole('button', { name: 'Rewrite draft' }).click()
       await panel.waitForTimeout(800)
       await panel.screenshot({ path: `${SHOTS}/scribe-panel-rewrite-${scheme}.png` })
     })

@@ -128,7 +128,7 @@ test('the Writing screen: a clean review, issues, and a rewrite', async () => {
   await panel.waitForTimeout(1000)
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-review-light.png` })
 
-  await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+  await panel.getByRole('button', { name: 'Rewrite draft' }).click()
   // While the version streams, the picker's foot says Writing, shimmering.
   // A warm model streams in a second or two, so wait without polling gaps.
   await panel

@@ -139,7 +139,7 @@ test('Gmail: Writing picks up the selected items and Replace keeps the list and 
   await expect(selected.locator('em, i')).toHaveCount(2)
   await expect(selected).not.toContainText('Discovery')
 
-  await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
+  await panel.getByRole('button', { name: 'Rewrite draft' }).click()
   const replace = panel.getByRole('button', { name: /Replace/ })
   await expect(replace).toBeEnabled()
   await replace.click()
@@ -168,6 +168,8 @@ test('Rewrite with Off Grid AI rewrites the selection at once, and Replace is on
     'Build in sprints'
   )
   await replace.click()
+  // Replaced: the box changed, and the list still has its four italic labels.
+  await expect.poll(() => page.locator(BODY).innerHTML()).not.toBe(before)
   await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
 
   await page.bringToFront()

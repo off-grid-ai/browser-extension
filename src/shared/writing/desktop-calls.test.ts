@@ -186,10 +186,11 @@ describe('the writing RPC', () => {
   })
 
   it('reviews with a score kept within 0 to 100', async () => {
-    const { link, calls } = desktopAnswering({ review: { issues: [], score: 82.6 } })
+    const { link, calls } = desktopAnswering({ review: { issues: [], score: 82.6, clean: false } })
     expect(await review(link, 'Text.')).toEqual({
       ok: true,
       score: 83,
+      clean: false,
       issues: [],
       signals: NO_SIGNALS
     })
@@ -199,9 +200,11 @@ describe('the writing RPC', () => {
       mode: 'review',
       soWhat: true
     })
+    // A desktop that predates `clean` says nothing either way.
     expect(await review(desktopAnswering({ review: { score: 140 } }).link, 'T.')).toEqual({
       ok: true,
       score: null,
+      clean: null,
       issues: [],
       signals: NO_SIGNALS
     })

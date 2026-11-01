@@ -37,10 +37,15 @@ export function mergeReview(
   const issues = mergeIssues(found, local)
   const ours = scoreText(text, issues.map(toEngine))
   const score = desktop.ok && desktop.score !== null ? Math.min(desktop.score, ours) : ours
+  const signals = desktop.ok ? desktop.signals : NO_SIGNALS
+  // Clean only when the desktop says so and the live check found nothing either: one story.
+  const quiet = signals.wallOfText.length === 0 && signals.soWhat.length === 0
+  const desktopClean = desktop.ok && desktop.clean !== null ? desktop.clean : quiet
   return {
     ok: true,
     score: Math.round(score),
+    clean: issues.length === 0 && desktopClean,
     issues,
-    signals: desktop.ok ? desktop.signals : NO_SIGNALS
+    signals
   }
 }

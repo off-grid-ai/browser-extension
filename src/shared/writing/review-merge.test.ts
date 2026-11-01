@@ -18,7 +18,7 @@ const LOCAL = [spelling(7, 14, 'receive'), spelling(25, 32, 'tomorrow')]
 describe('mergeReview', () => {
   it('never reads clean while the live check finds misspellings the desktop did not', () => {
     const merged = mergeReview(
-      { ok: true, score: 100, issues: [], signals: NO_SIGNALS },
+      { ok: true, score: 100, clean: true, issues: [], signals: NO_SIGNALS },
       LOCAL,
       TEXT
     )
@@ -27,12 +27,17 @@ describe('mergeReview', () => {
       'tomorow'
     ])
     expect(merged.ok && merged.score).toBeLessThan(100)
+    expect(merged.ok && merged.clean).toBe(false)
   })
 
   it("keeps the desktop's own finding at a place both found, and its signals", () => {
     const desktop = { ...spelling(7, 14, 'receive'), id: 'desktop', rule: 'model-free' }
     const signals = { youWe: { you: 3, we: 1 }, wallOfText: [], soWhat: [] }
-    const merged = mergeReview({ ok: true, score: 90, issues: [desktop], signals }, LOCAL, TEXT)
+    const merged = mergeReview(
+      { ok: true, score: 90, clean: false, issues: [desktop], signals },
+      LOCAL,
+      TEXT
+    )
     expect(merged.ok && merged.issues.map((i) => i.id)).toEqual(['desktop', 'spelling:25:32'])
     expect(merged.ok && merged.signals).toBe(signals)
   })
@@ -53,10 +58,24 @@ describe('mergeReview', () => {
 
   it('scores clean text at the top', () => {
     const merged = mergeReview(
-      { ok: true, score: null, issues: [], signals: NO_SIGNALS },
+      { ok: true, score: null, clean: null, issues: [], signals: NO_SIGNALS },
       [],
       'All good here.'
     )
     expect(merged.ok && merged.score).toBe(100)
+    expect(merged.ok && merged.clean).toBe(true)
+  })
+
+  it('is never clean beside a wall of text, even with no issues (one story)', () => {
+    const wall = { start: 0, end: 14, reason: 'inline-list', words: 3 } as const
+    const signals = { ...NO_SIGNALS, wallOfText: [wall] }
+    for (const clean of [false, null]) {
+      const merged = mergeReview(
+        { ok: true, score: 100, clean, issues: [], signals },
+        [],
+        'All good here.'
+      )
+      expect(merged.ok && merged.clean).toBe(false)
+    }
   })
 })
