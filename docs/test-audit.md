@@ -40,21 +40,21 @@ The worker tests pair the way a person pairs: the real desktop link pairs, and t
 
 ## What changed, per file
 
-| File | Removed | Runs for real now |
-|---|---|---|
-| `src/sidepanel/HistoryDrawer.test.tsx` | `./rpc` and a test-only `requestPage` prop | rpc and the page shaper; a malformed reply reads as offline |
-| `src/shared/desktop/bridge-link.test.ts` | 2 spies on the fake desktop's data | the desktop's state changes as a desktop update would |
-| `src/sidepanel/DesktopOffline.test.tsx` | `./closePanel` | `closePanel` closes the side panel |
-| `src/sidepanel/ComposerAuthority.test.tsx` | `./rpc`, `./useRecorder` | rpc and the recorder |
-| `src/sidepanel/useSubmit.test.tsx` | `./rpc` | the chat hook, rpc and the library store |
-| `src/sidepanel/ModelAuthority.test.tsx` | `./rpc` | rpc |
-| `src/sidepanel/SettingsAuthority.test.tsx` | `./rpc`, `./BrowserTasksRow` | rpc and the browser-tasks row |
-| `src/sidepanel/useChat-library.test.tsx` | `./useActiveTab`, `./library-store` | the worker's request handler, chat cache and desktop link, against a paired desktop |
-| `src/sidepanel/vault/VaultTransfer.test.tsx` | `../rpc`, `../closePanel` | the vault call and rpc |
-| `src/background/chats.test.ts` | `./desktop` | the worker's chat cache, on its real desktop link |
-| `integration-tests/browser-chat-gate.test.ts` | `./desktop`, `./browser-tasks`, `./task-tab` | a Free desktop blocks a browser chat. A desktop that can chat changes the result, so the test proves the gate. |
-| `src/background/browser-tasks.test.ts` | `./desktop`, `./transport`, a spy on `createDebuggerTabs` | a desktop drives a tab over the live socket; the worker clears other extensions' frames with its own id, and passes on only its own frames |
-| `src/background/agent.test.ts` | `./desktop`, `./browser-tasks`, `./task-tab`, 7 spies | browser chats against a desktop that scripts its chat answers. Tab offers, frame watching, page release and run addresses are read from the real modules and the browser. |
+| File                                          | Removed                                                   | Runs for real now                                                                                                                                                         |
+| --------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/sidepanel/HistoryDrawer.test.tsx`        | `./rpc` and a test-only `requestPage` prop                | rpc and the page shaper; a malformed reply reads as offline                                                                                                               |
+| `src/shared/desktop/bridge-link.test.ts`      | 2 spies on the fake desktop's data                        | the desktop's state changes as a desktop update would                                                                                                                     |
+| `src/sidepanel/DesktopOffline.test.tsx`       | `./closePanel`                                            | `closePanel` closes the side panel                                                                                                                                        |
+| `src/sidepanel/ComposerAuthority.test.tsx`    | `./rpc`, `./useRecorder`                                  | rpc and the recorder                                                                                                                                                      |
+| `src/sidepanel/useSubmit.test.tsx`            | `./rpc`                                                   | the chat hook, rpc and the library store                                                                                                                                  |
+| `src/sidepanel/ModelAuthority.test.tsx`       | `./rpc`                                                   | rpc                                                                                                                                                                       |
+| `src/sidepanel/SettingsAuthority.test.tsx`    | `./rpc`, `./BrowserTasksRow`                              | rpc and the browser-tasks row                                                                                                                                             |
+| `src/sidepanel/useChat-library.test.tsx`      | `./useActiveTab`, `./library-store`                       | the worker's request handler, chat cache and desktop link, against a paired desktop                                                                                       |
+| `src/sidepanel/vault/VaultTransfer.test.tsx`  | `../rpc`, `../closePanel`                                 | the vault call and rpc                                                                                                                                                    |
+| `src/background/chats.test.ts`                | `./desktop`                                               | the worker's chat cache, on its real desktop link                                                                                                                         |
+| `integration-tests/browser-chat-gate.test.ts` | `./desktop`, `./browser-tasks`, `./task-tab`              | a Free desktop blocks a browser chat. A desktop that can chat changes the result, so the test proves the gate.                                                            |
+| `src/background/browser-tasks.test.ts`        | `./desktop`, `./transport`, a spy on `createDebuggerTabs` | a desktop drives a tab over the live socket; the worker clears other extensions' frames with its own id, and passes on only its own frames                                |
+| `src/background/agent.test.ts`                | `./desktop`, `./browser-tasks`, `./task-tab`, 7 spies     | browser chats against a desktop that scripts its chat answers. Tab offers, frame watching, page release and run addresses are read from the real modules and the browser. |
 
 ## Spies that stay (all on fakes or the DOM)
 
