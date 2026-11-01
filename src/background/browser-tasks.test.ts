@@ -12,8 +12,8 @@ import {
 // Outside the extension only: the browser, Chrome's debugger, IndexedDB and a Pro desktop that
 // drives this browser's tabs over the real sealed live socket. The worker's browser-tasks,
 // task-tab and debugger code run for real, paired the way a person pairs.
-// The worker names this browser from navigator.userAgent when it loads. Node 20 (CI) has no
-// navigator global, so the test gives it the one a Chromium browser has.
+// The worker names this browser from navigator.userAgent when it loads. Node's navigator names
+// Node, not a browser, so the test gives it the one a Chromium browser has.
 vi.hoisted(() => {
   vi.stubGlobal('navigator', {
     userAgent:
