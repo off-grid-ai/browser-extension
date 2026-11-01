@@ -15,7 +15,6 @@ import { Unauthorized } from '../desktop/desktop-errors'
 import type {
   GrammarResult,
   RewriteCall,
-  RewriteMode,
   RewriteResult,
   ToneResult,
   WritingFailure
@@ -84,34 +83,22 @@ export async function grammar(link: WritingLink, text: string): Promise<GrammarR
   }
 }
 
-/** Each way to rewrite, as the desktop's rewrite action (shared's writing standard). */
-const REWRITE_REQUEST: Record<RewriteMode, Pick<RewriteApiRequest, 'action' | 'tone'>> = {
-  improve: { action: 'improve' },
-  clearer: { action: 'simplify' },
-  shorter: { action: 'shorten' },
-  formal: { action: 'tone', tone: 'formal' },
-  casual: { action: 'tone', tone: 'friendly' },
-  persuasive: { action: 'persuasive' },
-  structure: { action: 'structure' },
-  softer: { action: 'tone', tone: 'softer' }
-}
-
 /**
- * The desktop's RewriteApiRequest for one version. `surface` is the site: it picks the style
- * guide and, for Structure, the format (shared's formatTargetFor). A rich box's Markdown always
- * comes back as Markdown, since the extension writes it back as formatted HTML.
+ * The desktop's RewriteApiRequest for one version: the composed request as it came, one option.
+ * `surface` is the site: it picks the style guide and, for a laid-out result, the format
+ * (shared's formatTargetFor). A rich box's Markdown always comes back as Markdown, since the
+ * extension writes it back as formatted HTML.
  */
 export function rewriteParams(call: RewriteCall, surface?: string): RewriteApiRequest {
-  const format = call.markdown ? 'markdown' : formatTargetFor(surface)
+  const { markdown, ...request } = call
+  const laidOut = call.layout === 'lay-out' || call.action === 'structure'
   return {
-    text: call.text,
+    ...request,
+    ...(request.previous ? { previous: [...request.previous] } : {}),
     options: 1,
-    ...REWRITE_REQUEST[call.mode],
     ...(surface ? { surface } : {}),
-    ...(call.mode === 'structure' || call.markdown ? { format } : {}),
-    ...(call.previous?.length ? { previous: [...call.previous] } : {}),
-    ...(call.context ? { context: call.context } : {})
-  } as RewriteApiRequest
+    ...(markdown || laidOut ? { format: markdown ? 'markdown' : formatTargetFor(surface) } : {})
+  }
 }
 
 /** One version at a time: quicker to the first word; "Another version" asks again. */

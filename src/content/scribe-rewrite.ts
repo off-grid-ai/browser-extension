@@ -6,10 +6,17 @@
 // write and the request shapes are tested.
 
 import type { RewriteOption } from '@offgrid/operator-ui/scribe'
-import { MAX_VERSIONS, type RewriteMode, type RewriteResult } from '@shared/writing/contracts'
-import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
+import {
+  MAX_VERSIONS,
+  partsFrom,
+  pickerRequest,
+  rewriteCall,
+  type RewriteParts,
+  type RewriteResult
+} from '@shared/writing/contracts'
+import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
-import { markdownBlocks } from '@offgrid/writing'
+import { markdownBlocks, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
 import { readFormatted, writeFormatted } from '@shared/writing/formatted'
 
@@ -88,7 +95,7 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     ctx.refresh()
   }
 
-  const rewriteSpan = (target: RewriteTarget, mode: RewriteMode) => {
+  const rewriteSpan = (target: RewriteTarget, parts: RewriteParts) => {
     const source = sourceOf(ctx, target.start, target.end)
     if (!source) {
       return
@@ -134,14 +141,15 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
       pending = true
       failure = null
       ctx.draw()
-      const call = {
-        text: source.text,
-        mode,
+      const call = rewriteCall(source.text, parts, {
         ...(target.context ? { context: target.context } : {}),
         ...(source.markdown ? { markdown: true } : {}),
         ...(index ? { previous: versions.map((v) => v.raw) } : {})
-      }
+      })
       stream?.cancel()
+      if (!call) {
+        return
+      }
       stream = streamRewrite(call, { send: askWorker, prefix: 'scribe' }, (u) => {
         if (open()) {
           update(index, u)
@@ -160,12 +168,14 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
         props: {
           options: versions,
           pending,
-          modes: PICKER_MODES,
-          mode,
+          actions: WORDING_OPTIONS,
+          tones: TONE_OPTIONS,
+          request: pickerRequest(parts),
           original: source.text,
           ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),
           variant: target.inline ? 'inline' : 'floating',
-          onModeChange: (m) => rewriteSpan(target, m as RewriteMode),
+          // Any part changed: the versions so far were for the old request, so start again.
+          onRequestChange: (next) => rewriteSpan(target, partsFrom(next)),
           onApply: (option) => {
             const version = versions.find((v) => v.id === option.id)
             if (version) {
@@ -182,13 +192,13 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
   }
 
   /** The selection, or the whole box when nothing is selected. */
-  const rewrite = (mode: RewriteMode, anchor: Anchor) => {
+  const rewrite = (parts: RewriteParts, anchor: Anchor) => {
     const field = ctx.field
     if (!field) {
       return
     }
     const [start, end] = field.selection() ?? [0, field.text().length]
-    rewriteSpan({ start, end, anchor }, mode)
+    rewriteSpan({ start, end, anchor }, parts)
   }
 
   return { rewrite, rewriteSpan }

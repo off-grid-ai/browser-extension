@@ -14,8 +14,8 @@ import {
   badgeNotice,
   type ScribeIssue
 } from '@offgrid/operator-ui/scribe'
-import { MAX_VERSIONS, type RewriteMode } from '@shared/writing/contracts'
-import { FAILURE_COPY, PICKER_MODES, SCRIBE_COPY } from '@shared/writing/copy'
+import { MAX_VERSIONS, partsFrom, pickerRequest } from '@shared/writing/contracts'
+import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import { toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { Button } from '../Button'
@@ -24,7 +24,7 @@ import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../field'
 import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
-import { markdownBlocks } from '@offgrid/writing'
+import { markdownBlocks, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { soWhatItem, wallItem } from '@shared/writing/signals'
 
 export function WritingScreen(props: {
@@ -100,11 +100,12 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
       brand="none"
       options={r.versions}
       pending={r.rewriting}
-      modes={PICKER_MODES}
-      mode={r.mode}
+      actions={WORDING_OPTIONS}
+      tones={TONE_OPTIONS}
+      request={pickerRequest(r.parts)}
       original={r.markdown ?? r.text}
       {...(r.markdown ? { format: 'markdown' as const, markdownBlocks } : {})}
-      onModeChange={(m) => void r.rewrite(m as RewriteMode)}
+      onRequestChange={(next) => r.rewrite(partsFrom(next))}
       onApply={(o) => {
         const version = r.versions.find((v) => v.id === o.id)
         if (version) {

@@ -5,7 +5,7 @@
 // context, the chip's place and its states are shared/writing, all tested.
 
 import type { ImproveChipProps } from '@offgrid/operator-ui/scribe'
-import type { RewriteResult } from '@shared/writing/contracts'
+import { IMPROVE, type RewriteParts, type RewriteResult } from '@shared/writing/contracts'
 import { improveChipState, type ModelChoice } from '@shared/writing/improve'
 import { contextAround, paragraphAt } from '@shared/writing/paragraph'
 import type { Rect } from '@shared/writing/geometry'
@@ -15,7 +15,7 @@ import type { RewriteTarget } from './scribe-rewrite'
 /** Typing pauses this long before the chip shows. */
 export const CHIP_PAUSE_MS = 1500
 
-type RewriteSpan = (target: RewriteTarget, mode: 'improve') => void
+type RewriteSpan = (target: RewriteTarget, parts: RewriteParts) => void
 
 /** A box that holds paragraphs: a textarea or a rich editor, never a one-line input. */
 const holdsParagraphs = (ctx: ScribeContext) =>
@@ -130,7 +130,7 @@ export function createChip(ctx: ScribeContext, rewriteSpan: RewriteSpan) {
       context: contextAround(field.text(), chip.paragraph),
       onResult
     }
-    rewriteSpan(target, 'improve')
+    rewriteSpan(target, IMPROVE)
   }
 
   const loadModel = () => {

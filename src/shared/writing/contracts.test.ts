@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { envelope } from '../messaging/contracts'
-import { MAX_WRITING_CHARS, parseScribeRequest } from './contracts'
+import {
+  IMPROVE,
+  LAY_OUT,
+  MAX_WRITING_CHARS,
+  parseScribeRequest,
+  partsFrom,
+  pickerRequest,
+  rewriteCall,
+  SOFTER
+} from './contracts'
 
 const parse = (payload: unknown) => parseScribeRequest(envelope(payload))
 
@@ -35,12 +44,24 @@ describe('parseScribeRequest', () => {
       text: 'Hi.'
     })
     expect(parse({ type: 'scribe.tone', text: 'Hi' })).toEqual({ type: 'scribe.tone', text: 'Hi' })
-    expect(parse({ type: 'scribe.rewrite', text: 'Hi', mode: 'softer' })).toEqual({
+    // Action, tone and layout together, as the picker composes them.
+    expect(
+      parse({
+        type: 'scribe.rewrite',
+        text: 'Hi',
+        action: 'simplify',
+        tone: 'formal',
+        layout: 'lay-out'
+      })
+    ).toEqual({
       type: 'scribe.rewrite',
       text: 'Hi',
-      mode: 'softer'
+      action: 'simplify',
+      tone: 'formal',
+      layout: 'lay-out'
     })
-    expect(parse({ type: 'scribe.rewrite', text: 'Hi', mode: 'evil' })).toBeNull()
+    expect(parse({ type: 'scribe.rewrite', text: 'Hi', action: 'evil' })).toBeNull()
+    expect(parse({ type: 'scribe.rewrite', text: 'Hi', mode: 'improve' })).toBeNull()
     expect(parse({ type: 'scribe.check', text: '' })).toBeNull()
     expect(parse({ type: 'scribe.check', text: 'x'.repeat(MAX_WRITING_CHARS + 1) })).toBeNull()
     expect(parse({ type: 'scribe.review', text: 'Hi', isTrusted: true })).toEqual({
@@ -99,14 +120,14 @@ describe('Review all from a rich box', () => {
       parse({
         type: 'scribe.rewrite',
         text: '- *a*',
-        mode: 'improve',
+        action: 'improve',
         markdown: true,
         context: 'x'
       })
     ).toEqual({
       type: 'scribe.rewrite',
       text: '- *a*',
-      mode: 'improve',
+      action: 'improve',
       context: 'x',
       markdown: true
     })
@@ -121,11 +142,11 @@ describe('Review all from a rich box', () => {
 describe('streamed rewrite requests', () => {
   it('start like a rewrite, read by id and offset, and cancel by id', () => {
     expect(
-      parse({ type: 'scribe.rewriteStart', text: 'a', mode: 'structure', previous: ['b', 3] })
+      parse({ type: 'scribe.rewriteStart', text: 'a', action: 'structure', previous: ['b', 3] })
     ).toEqual({
       type: 'scribe.rewriteStart',
       text: 'a',
-      mode: 'structure',
+      action: 'structure',
       previous: ['b']
     })
     expect(parse({ type: 'scribe.rewriteRead', id: 'r-1', from: 12 })).toEqual({
@@ -144,12 +165,29 @@ describe('streamed rewrite requests', () => {
     })
     expect(parse({ type: 'scribe.rewriteRead', id: '../x', from: 1 })).toBeNull()
     expect(parse({ type: 'scribe.rewriteRead', id: 'r', from: -1 })).toBeNull()
-    expect(parse({ type: 'scribe.rewriteStart', text: 'a', mode: 'simplify' })).toBeNull()
+    expect(parse({ type: 'scribe.rewriteStart', text: 'a' })).toBeNull()
   })
 })
 
 describe('warming request', () => {
   it('starts the model', () => {
     expect(parse({ type: 'scribe.warm', poll: true })).toEqual({ type: 'scribe.warm' })
+  })
+})
+
+describe("the picker's request", () => {
+  it('goes to the ui-library picker and back as the same three parts', () => {
+    const parts = { action: 'shorten', tone: 'formal', layout: 'lay-out' } as const
+    expect(pickerRequest(parts)).toEqual(parts)
+    expect(partsFrom(pickerRequest(parts))).toEqual(parts)
+    expect(pickerRequest(LAY_OUT)).toEqual({ layout: 'lay-out' })
+    expect(partsFrom({ layout: 'keep' })).toEqual({ action: null, tone: null, layout: 'keep' })
+  })
+
+  it('starts from Improve, with Softer and Make a list as their own requests', () => {
+    expect(rewriteCall('x', IMPROVE)).toEqual({ text: 'x', action: 'improve' })
+    expect(rewriteCall('x', SOFTER)?.action).toBe('tone')
+    expect(rewriteCall('x', LAY_OUT)?.action).toBe('structure')
+    expect(rewriteCall('x', IMPROVE, { previous: ['a', 'b', 'c', 'd'] })?.previous).toHaveLength(3)
   })
 })

@@ -26,7 +26,7 @@ describe('streamRewrite', () => {
     })
     const updates: StreamUpdate[] = []
     const s = streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       { send, prefix: 'scribe', later: now },
       (u) => updates.push(u)
     )
@@ -60,7 +60,7 @@ describe('streamRewrite', () => {
     })
     const updates: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       { send, prefix: 'writing', later: now },
       (u) => updates.push(u)
     ).done
@@ -70,7 +70,7 @@ describe('streamRewrite', () => {
   it('reports no model, a failed read, and an unreachable worker', async () => {
     const noModel: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       {
         send: worker({ 'scribe.rewriteStart': [{ ok: false, reason: 'no_model' }] }).send,
         prefix: 'scribe',
@@ -82,7 +82,7 @@ describe('streamRewrite', () => {
 
     const broke: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       {
         send: worker({ 'scribe.rewriteStart': [{ ok: true, id: 'r' }] }).send,
         prefix: 'scribe',
@@ -94,7 +94,7 @@ describe('streamRewrite', () => {
 
     const away: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       { send: worker({}).send, prefix: 'scribe', later: now },
       (u) => away.push(u)
     ).done
@@ -109,7 +109,7 @@ describe('streamRewrite', () => {
     })
     const updates: StreamUpdate[] = []
     const s = streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       { send, prefix: 'scribe', later: (fn) => (release = fn) },
       (u) => updates.push(u)
     )
@@ -135,7 +135,7 @@ describe('a restart to keep the shape', () => {
     })
     const updates: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'structure' },
+      { text: 'x', action: 'structure' },
       { send, prefix: 'scribe', later: now },
       (u) => updates.push(u)
     ).done
@@ -158,7 +158,7 @@ describe('warming up', () => {
     })
     const updates: StreamUpdate[] = []
     await streamRewrite(
-      { text: 'x', mode: 'improve' },
+      { text: 'x', action: 'improve' },
       { send, prefix: 'scribe', later: now },
       (u) => updates.push(u)
     ).done

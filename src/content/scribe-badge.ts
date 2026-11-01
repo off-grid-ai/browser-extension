@@ -5,7 +5,7 @@
 import browser from 'webextension-polyfill'
 import type { FieldBadgeProps } from '@offgrid/operator-ui/scribe'
 import { badgeStateFor, glyphTone } from '@shared/writing/badge'
-import { SCRIBE_ACCESS_PATH, type RewriteMode } from '@shared/writing/contracts'
+import { IMPROVE, SCRIBE_ACCESS_PATH, SOFTER, type RewriteParts } from '@shared/writing/contracts'
 import type { Issue } from '@shared/writing/issue'
 import type { Anchor, ScribeContext, ScribeKit } from './scribe-context'
 
@@ -13,7 +13,7 @@ const ACCESS_ASKED_KEY = 'offgrid.scribe.access-asked.v1'
 
 export interface BadgeActions {
   openIssue(issue: Issue): void
-  rewrite(mode: RewriteMode, anchor: Anchor): void
+  rewrite(parts: RewriteParts, anchor: Anchor): void
   setSite(off: boolean): void
 }
 
@@ -53,7 +53,7 @@ export function createBadge(ctx: ScribeContext, kit: ScribeKit, act: BadgeAction
     if (first) {
       openIssue(first)
     } else {
-      rewrite('improve', badgeAt)
+      rewrite(IMPROVE, badgeAt)
     }
   }
 
@@ -73,7 +73,7 @@ export function createBadge(ctx: ScribeContext, kit: ScribeKit, act: BadgeAction
       ...(tone ? { tone } : {}),
       onOpen: onBadgeOpen,
       // A harsh draft gets a one-tap softer version. It never blocks sending.
-      onTone: () => (ctx.tone?.harsh ? rewrite('softer', badgeAt) : undefined),
+      onTone: () => (ctx.tone?.harsh ? rewrite(SOFTER, badgeAt) : undefined),
       onAction: () => (state.kind === 'off' ? setSite(false) : openDesktop())
     }
   }

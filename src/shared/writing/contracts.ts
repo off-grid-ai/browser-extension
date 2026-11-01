@@ -6,27 +6,19 @@
 // Text goes only to the paired desktop over the sealed bridge, and is never logged.
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
-import type { ToneReading } from '@offgrid/writing'
+import {
+  composeRewriteRequest,
+  parseRewriteApiRequest,
+  softerRequest,
+  type RewriteApiRequest,
+  type RewriteLayout,
+  type ToneReading,
+  type WordingAction
+} from '@offgrid/writing'
 import { ISSUE_CATEGORIES, type Issue, type IssueCategory } from './issue'
 
 /** The most text one request may carry: a long email, not a whole page. */
 export const MAX_WRITING_CHARS = 20_000
-
-/**
- * The ways to rewrite, by the ids the ui-library's PARAGRAPH_MODES uses (the same in the desktop
- * app and Notes), plus Softer for the tone glyph's one tap.
- */
-export const REWRITE_MODES = [
-  'improve',
-  'clearer',
-  'shorter',
-  'formal',
-  'casual',
-  'persuasive',
-  'structure',
-  'softer'
-] as const
-export type RewriteMode = (typeof REWRITE_MODES)[number]
 
 export type ScribeRequest =
   /** May Scribe run in this frame, and is the desktop there? */
@@ -80,17 +72,84 @@ export type ScribeRequest =
   | { readonly type: 'scribe.openDesktop'; readonly isTrusted: boolean }
 
 /**
- * One rewrite. `context` is the text around a paragraph, so the version fits what comes before
- * and after. `markdown`: the text is light Markdown (./markdown.ts) from a rich box, and the
- * version must keep its lists, bold, italics and links.
+ * What a picker asks for: what to do, in which tone, with which layout. The three combine; the
+ * ids are @offgrid/writing's, the same the ui-library's picker reports.
  */
-export interface RewriteCall {
-  readonly text: string
-  readonly mode: RewriteMode
-  readonly context?: string
-  readonly markdown?: boolean
-  /** "Another version": the versions already shown, so the next one differs. */
-  readonly previous?: readonly string[]
+export interface RewriteParts {
+  readonly action?: WordingAction | null
+  readonly tone?: string | null
+  readonly layout?: RewriteLayout
+}
+
+/** The ui-library picker's request for a choice, and back: the same three parts. */
+export function pickerRequest(parts: RewriteParts): {
+  action?: string
+  tone?: string
+  layout: RewriteLayout
+} {
+  return {
+    ...(parts.action ? { action: parts.action } : {}),
+    ...(parts.tone ? { tone: parts.tone } : {}),
+    layout: parts.layout ?? 'keep'
+  }
+}
+
+export function partsFrom(request: {
+  readonly action?: string
+  readonly tone?: string
+  readonly layout: RewriteLayout
+}): RewriteParts {
+  // The worker's parse (shared's) refuses an action it does not know.
+  return {
+    action: (request.action as WordingAction | undefined) ?? null,
+    tone: request.tone ?? null,
+    layout: request.layout
+  }
+}
+
+/** Rewrite, the chip and the Improve chip start here; the picker changes any part. */
+export const IMPROVE: RewriteParts = { action: 'improve', layout: 'keep' }
+/** The tone glyph's one tap on a harsh draft: the same point, said more kindly (shared's own). */
+export const SOFTER: RewriteParts = { tone: softerRequest('').tone ?? null, layout: 'keep' }
+/** "Make a list" on a wall of text: laid out in the person's own words, never reworded. */
+export const LAY_OUT: RewriteParts = { layout: 'lay-out' }
+
+/**
+ * One rewrite: shared's request (action, tone and layout composed by composeRewriteRequest, the
+ * text around a paragraph as `context`, the versions already shown as `previous`), plus
+ * `markdown`: the text is light Markdown from a rich box, and the version comes back so.
+ */
+export type RewriteCall = Pick<
+  RewriteApiRequest,
+  'text' | 'action' | 'tone' | 'layout' | 'context' | 'previous'
+> & { readonly markdown?: boolean }
+
+/** The call for a picker's choice, or null when it asks for nothing. */
+export function rewriteCall(
+  text: string,
+  parts: RewriteParts,
+  more: Pick<RewriteCall, 'context' | 'previous' | 'markdown'> = {}
+): RewriteCall | null {
+  const req = composeRewriteRequest({
+    text,
+    action: parts.action ?? null,
+    tone: parts.tone ?? null,
+    ...(parts.layout ? { layout: parts.layout } : {}),
+    ...(more.context ? { context: more.context } : {}),
+    ...(more.previous?.length ? { previous: [...more.previous] } : {})
+  })
+  return req ? { ...pickCall(req), ...(more.markdown ? { markdown: true } : {}) } : null
+}
+
+function pickCall(r: RewriteApiRequest): RewriteCall {
+  return {
+    text: r.text,
+    action: r.action,
+    ...(r.tone ? { tone: r.tone } : {}),
+    ...(r.layout ? { layout: r.layout } : {}),
+    ...(r.context ? { context: r.context } : {}),
+    ...(r.previous?.length ? { previous: r.previous.slice(0, MAX_VERSIONS) } : {})
+  }
 }
 
 /** One read of a streamed version: its id and the length already shown. */
@@ -154,9 +213,6 @@ const TRUSTED_CLICK = new Set([
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_WRITING_CHARS
 
-const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
-  typeof v === 'string' && (list as readonly string[]).includes(v)
-
 /** A flagged span or its fix: one word or a short phrase, never a paragraph. */
 const isSpan = (v: unknown): v is string => typeof v === 'string' && v.length <= 200
 
@@ -190,21 +246,29 @@ function parseTeach(p: Record<string, unknown>): ScribeRequest | null {
     : null
 }
 
-/** The rewrite fields of a request, or null; shared with the panel's contract. */
+/**
+ * The rewrite fields of a request, or null; shared with the panel's contract. Shared's parser
+ * checks the request itself, so an unknown action or a bad tone never reaches the desktop.
+ */
 export function parseRewriteCall(p: Record<string, unknown>): RewriteCall | null {
-  if (!isText(p.text) || !oneOf(REWRITE_MODES, p.mode)) {
+  if (!isText(p.text)) {
     return null
   }
   const context =
     typeof p.context === 'string' && p.context.length <= MAX_WRITING_CHARS ? p.context : undefined
-  const previous = Array.isArray(p.previous) ? p.previous.filter(isText).slice(0, MAX_VERSIONS) : []
-  return {
+  const previous = Array.isArray(p.previous) ? p.previous.filter(isText) : []
+  const parsed = parseRewriteApiRequest({
     text: p.text,
-    mode: p.mode,
+    action: p.action,
+    tone: p.tone,
+    layout: p.layout,
     ...(context ? { context } : {}),
-    ...(p.markdown === true ? { markdown: true } : {}),
     ...(previous.length ? { previous } : {})
+  })
+  if ('error' in parsed) {
+    return null
   }
+  return { ...pickCall(parsed.request), ...(p.markdown === true ? { markdown: true } : {}) }
 }
 
 function parseWithText(p: Record<string, unknown>): ScribeRequest | null {

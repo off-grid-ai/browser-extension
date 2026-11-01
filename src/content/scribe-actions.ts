@@ -4,6 +4,7 @@
 // order, span shifts and request shapes are shared/writing, all tested.
 
 import { scribeKeyAction } from '@offgrid/operator-ui/scribe'
+import { IMPROVE } from '@shared/writing/contracts'
 import { SCRIBE_COPY } from '@shared/writing/copy'
 import { stillValid, toScribeIssue, type Issue } from '@shared/writing/issue'
 import { isPartChange, type ApplyResult, type FieldChange } from '@shared/writing/panel-contracts'
@@ -250,7 +251,7 @@ export function createScribeActions(ctx: ScribeContext) {
           ),
           acceptRequest,
           // The card's own icon buttons, as in the desktop app and Notes.
-          onRewrite: () => rewrite('improve', anchor),
+          onRewrite: () => rewrite(IMPROVE, anchor),
           onReviewAll: review
         }
       })

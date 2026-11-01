@@ -15,12 +15,13 @@ describe('parseWritingPanelRequest', () => {
       type: 'writing.review',
       text: 'Hi.'
     })
-    expect(parse({ type: 'writing.rewrite', text: 'Hi', mode: 'formal' })).toEqual({
+    expect(parse({ type: 'writing.rewrite', text: 'Hi', action: 'tone', tone: 'formal' })).toEqual({
       type: 'writing.rewrite',
       text: 'Hi',
-      mode: 'formal'
+      action: 'tone',
+      tone: 'formal'
     })
-    expect(parse({ type: 'writing.rewrite', text: 'Hi', mode: 'loud' })).toBeNull()
+    expect(parse({ type: 'writing.rewrite', text: 'Hi', action: 'loud' })).toBeNull()
   })
 
   it('sends a fix to one frame, checked against what the span held', () => {
@@ -93,10 +94,10 @@ describe('a formatted change', () => {
 
 describe("the panel's streamed rewrite", () => {
   it('starts, reads and cancels like the page', () => {
-    expect(parse({ type: 'writing.rewriteStart', text: 'a', mode: 'improve' })).toEqual({
+    expect(parse({ type: 'writing.rewriteStart', text: 'a', action: 'improve' })).toEqual({
       type: 'writing.rewriteStart',
       text: 'a',
-      mode: 'improve'
+      action: 'improve'
     })
     expect(parse({ type: 'writing.rewriteRead', id: 'r', from: 3 })).toEqual({
       type: 'writing.rewriteRead',

@@ -3,7 +3,7 @@
 // A shell, excluded from coverage: the stream is shared/writing/stream.ts, tested.
 
 import { useEffect, useRef, useState } from 'react'
-import type { RewriteMode } from '@shared/writing/contracts'
+import { IMPROVE, LAY_OUT, rewriteCall, type RewriteParts } from '@shared/writing/contracts'
 import { FAILURE_COPY } from '@shared/writing/copy'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
@@ -35,7 +35,7 @@ export interface RewriteDeps {
 
 export function useRewrites(deps: RewriteDeps) {
   const { text, markdown, target, write, check, setText, setNote, signals } = deps
-  const [mode, setMode] = useState<RewriteMode>('improve')
+  const [parts, setParts] = useState<RewriteParts>(IMPROVE)
   const [versions, setVersions] = useState<readonly Version[]>([])
   const [rewriting, setRewriting] = useState(false)
   const stream = useRef<{ cancel(): void } | null>(null)
@@ -45,21 +45,23 @@ export function useRewrites(deps: RewriteDeps) {
   /** The passage being rewritten, when it is not the whole field (a wall of text). */
   const [passage, setPassage] = useState<Span | null>(null)
 
-  const ask = (next: RewriteMode, more: boolean, only: Span | null = more ? passage : null) => {
+  const ask = (next: RewriteParts, more: boolean, only: Span | null = more ? passage : null) => {
     const kept = more ? versions : []
     const index = kept.length
     setPassage(only)
-    setMode(next)
+    setParts(next)
     setNote(null)
     setRewriting(true)
     setVersions(kept)
     stream.current?.cancel()
-    const call = {
-      // A passage goes as its text; the whole field as its Markdown, so its shape comes back.
-      text: only ? text.slice(only.start, only.end) : (markdown ?? text),
-      mode: next,
+    // A passage goes as its text; the whole field as its Markdown, so its shape comes back.
+    const call = rewriteCall(only ? text.slice(only.start, only.end) : (markdown ?? text), next, {
       ...(markdown ? { markdown: true } : {}),
       ...(index ? { previous: kept.map((v) => v.raw) } : {})
+    })
+    if (!call) {
+      setRewriting(false)
+      return
     }
     const send = (request: Record<string, unknown>) =>
       writingCall<unknown>(request as unknown as WritingPanelRequest)
@@ -92,11 +94,11 @@ export function useRewrites(deps: RewriteDeps) {
       : { kind: 'all', expect: text, text: version.raw }
   }
 
-  /** A wall of text: the Structure rewrite of that passage only. */
+  /** A wall of text: "Make a list" lays that passage out, in its own words. */
   const structure = (id: string) => {
     const found = signals.wallOfText.find((w, i) => wallItem(text, w, i).id === id)
     if (found) {
-      ask('structure', false, { start: found.start, end: found.end })
+      ask(LAY_OUT, false, { start: found.start, end: found.end })
     }
   }
 
@@ -121,12 +123,12 @@ export function useRewrites(deps: RewriteDeps) {
   }
 
   return {
-    mode,
+    parts,
     versions,
     rewriting,
     structure,
-    rewrite: (next: RewriteMode = mode) => ask(next, false),
-    another: () => ask(mode, true),
+    rewrite: (next: RewriteParts = parts) => ask(next, false),
+    another: () => ask(parts, true),
     use,
     dismiss: () => {
       stream.current?.cancel()
