@@ -18,6 +18,7 @@ import {
 import { createBadge } from './scribe-badge'
 import { createRewriter } from './scribe-rewrite'
 import { createChip } from './scribe-chip'
+import { issueKeyAct } from './scribe-keys'
 import { writeFormatted, writeFormattedAll } from './scribe-format'
 import type { FieldAdapter } from './scribe-fields'
 import { toMarkdown } from '@shared/writing/markdown'
@@ -209,6 +210,9 @@ export function createScribeActions(ctx: ScribeContext) {
     }
   }
 
+  /** Bumped by Tab: the open card morphs the word into the fix, then accepts it once. */
+  let acceptRequest = 0
+
   function openIssue(issue: Issue): void {
     const anchor: Anchor = () =>
       ctx.drawn.find((d) => d.issue.id === issue.id)?.rects[0] ?? badgeAt()
@@ -222,6 +226,7 @@ export function createScribeActions(ctx: ScribeContext) {
             issue,
             ctx.issues.findIndex((i) => i.id === issue.id)
           ),
+          acceptRequest,
           // The card's own icon buttons, as in the desktop app and Notes.
           onRewrite: () => rewrite('improve', anchor),
           onReviewAll: review
@@ -252,14 +257,10 @@ export function createScribeActions(ctx: ScribeContext) {
     if (!action || card?.kind !== 'issue' || !ctx.field?.el.contains(e.target as Node)) {
       return
     }
-    const props = card.props
-    const first = props.issue.replacements[0]
-    const act = {
-      accept: first === undefined ? undefined : () => props.onAccept(first),
-      dismiss: props.onDismiss,
-      previous: props.onPrevious,
-      next: props.onNext
-    }[action]
+    const act = issueKeyAct(action, card.props, () => {
+      acceptRequest += 1
+      ctx.draw()
+    })
     if (act) {
       e.preventDefault()
       e.stopImmediatePropagation()

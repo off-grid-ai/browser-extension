@@ -1,20 +1,31 @@
 // @vitest-environment jsdom
-// While a check runs, Check reads as busy in its own colour, not faded as if it were off.
+// While a check runs, Check reads as busy in its own colour, not faded as if it were off; there is
+// no review before a check, and a clean one offers Rewrite.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WritingScreen } from './WritingScreen'
 import { PRIMARY_BUTTON } from '../field'
+import { NO_SIGNALS } from '@shared/writing/signals'
 
-// The worker holds the review open; everything else answers with nothing.
+// The device boundary: the worker. It holds the review open unless a test sets its reply, and
+// records what the panel asked for.
+const worker = vi.hoisted(() => ({
+  review: null as unknown,
+  asked: [] as string[]
+}))
 vi.mock('webextension-polyfill', () => ({
   default: {
     runtime: {
-      sendMessage: vi.fn((m: { payload?: { type?: string } }) =>
-        m.payload?.type === 'writing.review'
-          ? new Promise(() => undefined)
-          : Promise.resolve({ payload: null })
-      )
+      sendMessage: vi.fn((m: { payload?: { type?: string } }) => {
+        worker.asked.push(m.payload?.type ?? '')
+        if (m.payload?.type === 'writing.review') {
+          return worker.review === null
+            ? new Promise(() => undefined)
+            : Promise.resolve({ payload: worker.review })
+        }
+        return Promise.resolve({ payload: null })
+      })
     }
   }
 }))
@@ -23,6 +34,8 @@ vi.mock('webextension-polyfill', () => ({
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
+  worker.review = null
+  worker.asked = []
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })
@@ -62,5 +75,30 @@ describe('the Check button', () => {
     expect(PRIMARY_BUTTON).toContain('[&:disabled:not([data-loading])]:opacity-40')
     expect(PRIMARY_BUTTON).not.toMatch(/(^|\s)disabled:opacity/)
     expect(PRIMARY_BUTTON).not.toContain('shadow')
+  })
+})
+
+const reviewRegion = () => host.querySelector('[aria-label="Writing review"]')
+
+describe('the review', () => {
+  it('is not there before a check, so it never calls unread text clean', async () => {
+    await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
+    await typeText('I think the plan works.')
+    expect(reviewRegion()).toBeNull()
+    await act(async () => check().click())
+    expect(reviewRegion()).not.toBeNull()
+  })
+
+  it('offers Rewrite when it finds nothing, and Rewrite starts one', async () => {
+    worker.review = { ok: true, score: 100, issues: [], signals: NO_SIGNALS }
+    await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
+    await typeText('I think the plan works.')
+    await act(async () => check().click())
+    const rewrite = [...reviewRegion()!.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Rewrite')
+    )
+    expect(rewrite).toBeDefined()
+    await act(async () => rewrite!.click())
+    expect(worker.asked).toContain('writing.rewriteStart')
   })
 })

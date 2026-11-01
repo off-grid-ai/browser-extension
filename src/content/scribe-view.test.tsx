@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Root } from 'react-dom/client'
 import { ScribeRoot } from '@offgrid/operator-ui/scribe'
 import { CardBody } from './scribe-view'
 
@@ -100,5 +101,53 @@ describe('the card grows from its word', () => {
   it('leaves the origin alone without an anchor', async () => {
     const card = await renderCard()
     expect(card.style.transformOrigin).toBe('')
+  })
+})
+
+describe('Tab on an open card', () => {
+  it('shows the fix in the card, then accepts it once', async () => {
+    vi.useFakeTimers()
+    try {
+      const onAccept = vi.fn()
+      const host = document.body.appendChild(document.createElement('div'))
+      let root: Root | null = null
+      const render = (acceptRequest: number) =>
+        act(async () => {
+          root ??= createRoot(host)
+          root.render(
+            <ScribeRoot injectStyles={false}>
+              <CardBody
+                body={{ ...issueBody, props: { ...issueBody.props, onAccept, acceptRequest } }}
+              />
+            </ScribeRoot>
+          )
+        })
+      await render(0)
+      const card = host.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(card.dataset.state).toBeUndefined()
+
+      // The host's Tab: one new request.
+      await render(1)
+      expect(card.dataset.state).toBe('accepted')
+      const morphed = card.querySelector('.ogs-morphed')?.textContent ?? ''
+      expect(morphed).toContain('the')
+      expect(morphed).not.toContain('teh')
+      expect(onAccept).not.toHaveBeenCalled()
+
+      await act(async () => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(onAccept).toHaveBeenCalledOnce()
+      expect(onAccept).toHaveBeenCalledWith('the')
+
+      // The same request again accepts nothing more.
+      await render(1)
+      await act(async () => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(onAccept).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

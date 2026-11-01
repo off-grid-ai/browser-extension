@@ -117,6 +117,10 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
 
 function Review({ review: r }: { readonly review: WritingReview }) {
   const [active, setActive] = useState<string | undefined>()
+  // No review before a check: an empty one would say "looks good" about text never read.
+  if (!r.review && !r.busy) {
+    return null
+  }
   if (r.review && !r.review.ok) {
     return <ScribeNotice message={FAILURE_COPY[r.review.reason]} />
   }
@@ -145,6 +149,8 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onUseSoWhat={(item) => void r.useSoWhat(item.id)}
       wallOfText={r.signals.wallOfText.map((w, i) => wallItem(r.text, w, i))}
       onStructure={(item) => r.structure(item.id)}
+      // A clean review offers the next step: Improve on the draft.
+      onRewrite={() => void r.rewrite()}
     />
   )
 }
