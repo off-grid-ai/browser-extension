@@ -5,7 +5,7 @@
 
 import { scribeKeyAction } from '@offgrid/operator-ui/scribe'
 import { IMPROVE } from '@shared/writing/contracts'
-import { SCRIBE_COPY } from '@shared/writing/copy'
+import { learnedWord } from '@shared/writing/copy'
 import { stillValid, toScribeIssue, type Issue } from '@shared/writing/issue'
 import { isPartChange, type ApplyResult, type FieldChange } from '@shared/writing/panel-contracts'
 import {
@@ -148,7 +148,7 @@ export function createScribeActions(ctx: ScribeContext) {
   const learned = (issue: Issue, word: string, undo: () => void) => {
     taught = {
       id: issue.id,
-      line: SCRIBE_COPY.learned(word),
+      line: learnedWord(word),
       undo: () => {
         undo()
         close()

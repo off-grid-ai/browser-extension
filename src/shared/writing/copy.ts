@@ -1,8 +1,8 @@
-// Every word Scribe shows on a page or in the panel, in one place. Brand voice: short, plain,
-// no exclamation marks, no em dashes.
+// Scribe's words. The ones every surface shares (failures, what "Wrong" taught, Rewrite) are
+// @offgrid/writing's; only the page's own lines live here (the badge, the all-sites ask, the
+// site switch). Brand voice: short, plain, no exclamation marks, no em dashes.
 
-import type { Learned } from '@offgrid/writing'
-import type { IssueCategory } from './issue'
+import { ERROR_COPY, learnedLine, SCRIBE_COPY as SHARED_COPY, type Learned } from '@offgrid/writing'
 import type { ScribeAway, WritingFailure } from './contracts'
 
 export const SCRIBE_COPY = {
@@ -14,43 +14,25 @@ export const SCRIBE_COPY = {
   allSitesWhy: 'Text is checked by Off Grid on this computer. Nothing goes anywhere else.',
   notHere: 'Not on this site',
   offHere: 'Off on this site. Turn it back on in Settings.',
-  wrong: 'Wrong',
-  addWord: 'Add to dictionary',
-  learned: (word: string) => `Won't flag "${word}" again`,
-  mutedRule: "Won't flag this again",
-  review: 'Review all',
-  fixAll: (count: number) => `Fix ${count}`,
-  rewrite: 'Rewrite',
-  rewriting: 'Rewriting',
+  rewrite: SHARED_COPY.rewrite,
   tryAgain: 'Try again',
-  noFix: 'No one-tap fix',
   canvas: "Can't check text here. Select text and right-click to rewrite it."
 } as const
 
-export const CATEGORY_LABEL: Record<IssueCategory, string> = {
-  spelling: 'Spelling',
-  grammar: 'Grammar',
-  punctuation: 'Punctuation',
-  'word-choice': 'Word choice',
-  clarity: 'Clarity',
-  style: 'Style',
-  tone: 'Tone'
-}
-
+/** Each failure the extension names, in shared's words for its error code. */
 export const FAILURE_COPY: Record<WritingFailure, string> = {
-  offline: "Off Grid isn't running.",
-  not_paired: 'Pair this browser with Off Grid first.',
-  pro_required: 'Writing help needs Off Grid Pro.',
-  no_model: 'Rewrites need a model. Load one in Off Grid.',
-  grammar_downloading: 'Grammar checks start after the download.',
-  failed: 'That did not work. Try again.'
+  offline: ERROR_COPY['not-running'],
+  not_paired: ERROR_COPY.unpaired,
+  pro_required: ERROR_COPY['not-pro'],
+  no_model: ERROR_COPY['no-model'],
+  grammar_downloading: SHARED_COPY.grammarDownloading,
+  failed: ERROR_COPY.internal
 }
 
-/** The card's line for what "Wrong" taught; the word itself when the desktop named nothing. */
-export const learnedLine = (learned: Learned | null, word: string): string =>
-  learned?.kind === 'rule-muted'
-    ? SCRIBE_COPY.mutedRule
-    : SCRIBE_COPY.learned(learned?.term ?? word)
+/** The line for a word just taught, before the desktop says what it learned. */
+export const learnedWord = (word: string): string => learnedLine({ kind: 'term', term: word })
+
+export { learnedLine, type Learned }
 
 /** The badge's line while the desktop part is away: open the app, pair it, or get Pro. */
 export const awayLine = (reason: ScribeAway): string =>

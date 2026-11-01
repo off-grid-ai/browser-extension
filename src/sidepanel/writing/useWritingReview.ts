@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Learned } from '@offgrid/writing'
-import { learnedLine, SCRIBE_COPY } from '@shared/writing/copy'
+import { learnedLine, learnedWord } from '@shared/writing/copy'
 import type { ReviewResult } from '@shared/writing/desktop-calls'
 import { applyFix, fixAllOrder, shiftIssues, type Issue } from '@shared/writing/issue'
 import type { ApplyResult, FieldChange, FocusedReply } from '@shared/writing/panel-contracts'
@@ -155,7 +155,7 @@ export function useWritingReview(route: WritingRoute | null) {
 
   const wrong = async (issue: Issue) => {
     const word = text.slice(issue.start, issue.end)
-    setTaught((t) => ({ ...t, [issue.id]: SCRIBE_COPY.learned(word) }))
+    setTaught((t) => ({ ...t, [issue.id]: learnedWord(word) }))
     // The desktop says what it learned: a word, or the rule muted.
     const learned = await writingCall<Learned | null>({
       type: 'writing.feedback',
@@ -167,7 +167,7 @@ export function useWritingReview(route: WritingRoute | null) {
         accepted: false
       }
     })
-    setTaught((t) => ({ ...t, [issue.id]: learnedLine(learned, word) }))
+    setTaught((t) => ({ ...t, [issue.id]: learned ? learnedLine(learned) : learnedWord(word) }))
   }
 
   /** One version of the field; `more` asks for another beside the ones shown. */
