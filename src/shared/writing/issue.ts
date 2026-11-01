@@ -4,7 +4,12 @@
 // same fields flattened, with a stable id and the rule that found it, because every underline,
 // card and fix here works on offsets. `fromEngine` is the one place the two meet.
 
-import { MODE_CATEGORIES, type Issue as EngineIssue, type IssueCategory } from '@offgrid/writing'
+import {
+  issueGroup,
+  MODE_CATEGORIES,
+  type Issue as EngineIssue,
+  type IssueCategory
+} from '@offgrid/writing'
 import type { ScribeCategory, ScribeIssue } from '@offgrid/operator-ui/scribe'
 
 export type { IssueCategory }
@@ -37,26 +42,14 @@ export function fromEngine(e: EngineIssue): Issue {
   }
 }
 
-/** The UI's four groups: spelling, grammar and punctuation are all "correctness". */
-const SCRIBE_CATEGORY: Record<IssueCategory, ScribeCategory> = {
-  spelling: 'correctness',
-  grammar: 'correctness',
-  punctuation: 'correctness',
-  clarity: 'clarity',
-  style: 'style',
-  'word-choice': 'style',
-  tone: 'tone'
-}
-
-/** The UI's group for an engine category. */
-export const toScribeCategory = (category: IssueCategory): ScribeCategory =>
-  SCRIBE_CATEGORY[category]
+/** The UI's group for an engine category: shared's issueGroup. */
+export const toScribeCategory = (category: IssueCategory): ScribeCategory => issueGroup(category)
 
 /** The issue as the ui-library card and review panel draw it. */
 export function toScribeIssue(issue: Issue, text: string): ScribeIssue {
   return {
     id: issue.id,
-    category: SCRIBE_CATEGORY[issue.category],
+    category: issueGroup(issue.category),
     original: text.slice(issue.start, issue.end),
     replacements: issue.replacements,
     reason: issue.message,
