@@ -2,12 +2,22 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { rpc } from '../rpc'
 import { VaultTransfer } from './VaultTransfer'
+import type { Request } from '@shared/messaging/contracts'
+import { panelBrowser } from '../../../integration-tests/fixtures/browser/panel-browser'
 
-// Worker messaging and the extension close action are browser boundaries.
-vi.mock('../rpc', () => ({ rpc: vi.fn() }))
-vi.mock('../closePanel', () => ({ closePanel: vi.fn() }))
+// The browser is the boundary: the panel's real vault call and rpc ask the worker through it,
+// and panelBrowser.worker.answer plays the worker's reply to the vault request.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('../../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
+    .browser
+}))
+
+/** The worker answers the vault request it was sent with `reply`, under that request's id. */
+function workerReplies(reply: Record<string, unknown>) {
+  panelBrowser.worker.answer = (request: Request) =>
+    request.type === 'vault' ? { ...reply, id: request.request.id } : null
+}
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -15,6 +25,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  panelBrowser.reset()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -46,15 +57,14 @@ describe('VaultTransfer', () => {
       expect.arrayContaining([expect.stringMatching(/export/i)])
     )
     expect(host.querySelector('a[download]')).toBeNull()
-    expect(rpc).not.toHaveBeenCalled()
+    expect(panelBrowser.worker.requests()).toEqual([])
   })
 
   it('keeps the CSV picker and sends import data to Desktop', async () => {
     const input = host.querySelector<HTMLInputElement>('input[aria-label="LastPass CSV"]')!
     expect(input.type).toBe('file')
     expect(input.accept).toBe('.csv,text/csv')
-    vi.mocked(rpc).mockResolvedValue({
-      id: 'a',
+    workerReplies({
       type: 'imported',
       saved: 2,
       skipped: 1,
@@ -63,10 +73,12 @@ describe('VaultTransfer', () => {
       skipReasons: { duplicate: 1 }
     })
     await chooseCsv(500_000)
-    expect(rpc).toHaveBeenCalledExactlyOnceWith({
-      type: 'vault',
-      request: { id: expect.any(String), type: 'importCsv', text: 'synthetic csv' }
-    })
+    expect(panelBrowser.worker.requests()).toEqual([
+      {
+        type: 'vault',
+        request: { id: expect.any(String), type: 'importCsv', text: 'synthetic csv' }
+      }
+    ])
     await vi.waitFor(() =>
       expect(host.querySelector('[role="status"]')?.textContent).toBe(
         'Imported 2 items. Skipped 1: 1 already in your vault.'
@@ -75,7 +87,7 @@ describe('VaultTransfer', () => {
   })
 
   it('shows a singular imported count when no rows were skipped', async () => {
-    vi.mocked(rpc).mockResolvedValue({ id: 'a', type: 'imported', saved: 1, skipped: 0, failed: 0 })
+    workerReplies({ type: 'imported', saved: 1, skipped: 0, failed: 0 })
     await chooseCsv(20)
     await vi.waitFor(() =>
       expect(host.querySelector('[role="status"]')?.textContent).toBe('Imported 1 item.')
@@ -84,7 +96,7 @@ describe('VaultTransfer', () => {
 
   it('keeps the import size limit without sending oversized data', async () => {
     await chooseCsv(500_001)
-    expect(rpc).not.toHaveBeenCalled()
+    expect(panelBrowser.worker.requests()).toEqual([])
     await vi.waitFor(() =>
       expect(host.querySelector('[role="status"]')?.textContent).toBe(
         'Choose a CSV smaller than 500 KB.'
@@ -93,8 +105,7 @@ describe('VaultTransfer', () => {
   })
 
   it('keeps the Desktop import error message', async () => {
-    vi.mocked(rpc).mockResolvedValue({
-      id: 'a',
+    workerReplies({
       type: 'error',
       message: 'The CSV could not be read.'
     })

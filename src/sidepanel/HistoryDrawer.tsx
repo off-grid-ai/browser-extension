@@ -25,7 +25,6 @@ import {
   historyLoaded,
   shapeHistoryPage,
   SEARCH_OFFLINE,
-  type HistoryRequest,
   type HistoryRow as DesktopHistoryRow,
   type HistoryState
 } from '@shared/chat/history'
@@ -37,7 +36,6 @@ import { HistoryRow } from './HistoryRow'
 import { EASE, PRESS, RISE, SHIMMER, SPRING, staggered } from './chat-motion'
 
 export interface HistoryDrawerProps {
-  readonly requestPage?: HistoryRequest
   readonly library: ChatLibrary
   readonly activeId: string | null
   /** Where each chat started; chats from the desktop or phone are labelled. */
@@ -60,10 +58,7 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
     loading: false,
     offline: false
   })
-  const controller = useMemo(
-    () => createHistory(props.requestPage ?? requestHistoryPage, setHistory),
-    [props.requestPage]
-  )
+  const controller = useMemo(() => createHistory(requestHistoryPage, setHistory), [])
   useEffect(() => {
     controller.query(query)
   }, [controller, query, props.library])

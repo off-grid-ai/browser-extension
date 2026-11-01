@@ -1,79 +1,115 @@
 // @vitest-environment jsdom
-import browser from 'webextension-polyfill'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LIBRARY_KEY } from '@shared/chat/library'
+import type Browser from 'webextension-polyfill'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LIBRARY_KEY, type ChatLibrary } from '@shared/chat/library'
 import { DELETE_CHAT_ERROR } from '@shared/desktop/chat-sync'
-import { library, question, setup } from '@shared/desktop/__tests__/chat-sync-fixtures'
-import { desktop } from './desktop'
-import { changeChats, pullChats } from './chats'
+import { question } from '@shared/desktop/__tests__/chat-sync-fixtures'
+import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
+import {
+  memoryIndexedDB,
+  startDesktop
+} from '../../integration-tests/fixtures/browser/worker-desktop'
 
-vi.mock('webextension-polyfill', () => ({
-  default: { storage: { local: { get: vi.fn(), set: vi.fn(), remove: vi.fn() } } }
-}))
-vi.mock('./desktop', () => ({
-  desktop: {
-    state: vi.fn(),
-    listConversations: vi.fn(),
-    putConversation: vi.fn(),
-    deleteConversation: vi.fn()
-  }
+// Outside the extension only: the browser (storage), IndexedDB (the bridge identity) and the
+// desktop, which is the real bridge service on a local HTTP server. The worker's desktop link,
+// transport and chat cache run for real, paired the way a person pairs.
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
+    .browser
 }))
 
-let mem: ReturnType<typeof setup>['mem']
-const row = {
-  ...library({ id: 'a', turns: [question], at: 10 }).chats[0]!,
+/** What the desktop was asked, by method. */
+const asked = { list: 0, put: 0, deleted: [] as string[] }
+let deleteFails = false
+let desk: Awaited<ReturnType<typeof startDesktop>>
+const fromDesktop = {
+  id: 'a',
   title: 'Title from Desktop',
-  origin: 'desktop' as const
+  createdAt: 1,
+  updatedAt: 10,
+  origin: 'desktop',
+  turns: [question]
 }
 
-beforeEach(() => {
-  mem = setup({ [LIBRARY_KEY]: library({ id: 'a', turns: [question], at: 10 }) }).mem
-  vi.mocked(browser.storage.local.get).mockImplementation(
-    mem.store.get as typeof browser.storage.local.get
-  )
-  vi.mocked(browser.storage.local.set).mockImplementation(mem.store.set)
-  vi.mocked(browser.storage.local.remove).mockImplementation(
-    mem.store.remove as typeof browser.storage.local.remove
-  )
-  vi.mocked(desktop.state).mockResolvedValue({
-    mode: 'sync',
-    definitive: true,
-    paired: true,
-    deviceName: 'Browser',
-    desktopName: 'Desktop'
+/** The browser the worker sees: each test starts a fresh worker, so a fresh browser too. */
+let browser: Browser.Browser
+
+async function worker() {
+  vi.resetModules()
+  browser = (await import('webextension-polyfill')).default
+  await desk.useAddress(browser.storage.local)
+  const { desktop } = await import('./desktop')
+  const chats = await import('./chats')
+  await desktop.pair()
+  await expect.poll(async () => (await desktop.state()).paired).toBe(true)
+  return chats
+}
+
+beforeEach(async () => {
+  panelBrowser.reset()
+  vi.stubGlobal('indexedDB', memoryIndexedDB())
+  deleteFails = false
+  desk = await startDesktop({
+    listConversations: async () => {
+      asked.list += 1
+      return [fromDesktop]
+    },
+    putConversation: async () => {
+      asked.put += 1
+    },
+    deleteConversation: async (id) => {
+      asked.deleted.push(id)
+      if (deleteFails) throw new Error('offline')
+    }
   })
-  vi.mocked(desktop.listConversations).mockResolvedValue([row])
-  vi.mocked(desktop.deleteConversation).mockResolvedValue()
 })
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await desk.close()
+})
+
+/** The cache as the browser holds it. */
+async function cache(): Promise<ChatLibrary> {
+  return (await browser.storage.local.get(LIBRARY_KEY))[LIBRARY_KEY] as ChatLibrary
+}
+
+/** Pair, cache chat "a" the way the panel saves it, then forget what the desktop was asked. */
+async function withCachedChat() {
+  const chats = await worker()
+  await chats.changeChats({ kind: 'save', id: 'a', turns: [question], at: 10 })
+  Object.assign(asked, { list: 0, put: 0, deleted: [] })
+  return chats
+}
 
 describe('worker cache changes', () => {
   it('returns the Desktop title after a save without uploading cached turns', async () => {
-    const next = await changeChats({ kind: 'save', id: 'a', turns: [question], at: 20 })
-    expect(next.chats[0]?.title).toBe(row.title)
-    expect(desktop.listConversations).toHaveBeenCalledOnce()
-    expect(desktop.putConversation).not.toHaveBeenCalled()
-    expect(desktop.deleteConversation).not.toHaveBeenCalled()
+    const chats = await withCachedChat()
+    const next = await chats.changeChats({ kind: 'save', id: 'a', turns: [question], at: 20 })
+    expect(next.chats[0]?.title).toBe('Title from Desktop')
+    expect(asked).toEqual({ list: 1, put: 0, deleted: [] })
   })
 
   it('waits for one live delete before returning the cleared cache entry', async () => {
-    expect((await changeChats({ kind: 'remove', id: 'a' })).chats).toEqual([])
-    expect(desktop.deleteConversation).toHaveBeenCalledExactlyOnceWith('a')
-    expect(desktop.listConversations).not.toHaveBeenCalled()
+    const chats = await withCachedChat()
+    expect((await chats.changeChats({ kind: 'remove', id: 'a' })).chats).toEqual([])
+    expect(asked).toEqual({ list: 0, put: 0, deleted: ['a'] })
+    expect((await cache()).chats).toEqual([])
   })
 
   it('returns a failed delete to the panel and never replays it', async () => {
-    vi.mocked(desktop.deleteConversation).mockRejectedValue(new Error('offline'))
-    await expect(changeChats({ kind: 'remove', id: 'a' })).rejects.toThrow(DELETE_CHAT_ERROR)
-    expect(mem.library().chats[0]?.id).toBe('a')
-    await pullChats()
-    expect(desktop.deleteConversation).toHaveBeenCalledOnce()
+    const chats = await withCachedChat()
+    deleteFails = true
+    await expect(chats.changeChats({ kind: 'remove', id: 'a' })).rejects.toThrow(DELETE_CHAT_ERROR)
+    expect((await cache()).chats[0]?.id).toBe('a')
+    await chats.pullChats()
+    expect(asked.deleted).toEqual(['a'])
   })
 
   it('clears the cache with no Desktop request', async () => {
-    expect((await changeChats({ kind: 'clear' })).chats).toEqual([])
-    expect(desktop.state).not.toHaveBeenCalled()
-    expect(desktop.listConversations).not.toHaveBeenCalled()
-    expect(desktop.putConversation).not.toHaveBeenCalled()
-    expect(desktop.deleteConversation).not.toHaveBeenCalled()
+    const chats = await withCachedChat()
+    const requests = desk.requests()
+    expect((await chats.changeChats({ kind: 'clear' })).chats).toEqual([])
+    expect(desk.requests()).toBe(requests)
+    expect(asked).toEqual({ list: 0, put: 0, deleted: [] })
   })
 })
