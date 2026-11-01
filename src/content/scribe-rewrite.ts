@@ -16,7 +16,13 @@ import {
 } from '@shared/writing/contracts'
 import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
-import { markdownBlocks, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
+import {
+  LAYOUT_LABELS,
+  markdownBlocks,
+  SAME_TONE_LABEL,
+  TONE_OPTIONS,
+  WORDING_OPTIONS
+} from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
 import { readFormatted, writeFormatted } from '@shared/writing/formatted'
 
@@ -66,17 +72,16 @@ interface Version extends RewriteOption {
 export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
   const { close, show, openDesktop } = kit
 
-  const failureNotice = (res: RewriteResult | null) => {
+  /** Why no version came, with the next step: open the app, or try again. Never a dead end. */
+  const failureNotice = (res: RewriteResult | null, retry: () => void) => {
     if (!res || res.ok) {
       return {}
     }
-    const next = res.reason === 'offline' || res.reason === 'no_model'
-    return {
-      notice: {
-        message: FAILURE_COPY[res.reason],
-        ...(next ? { actionLabel: SCRIBE_COPY.openApp, onAction: openDesktop } : {})
-      }
-    }
+    const inApp = res.reason === 'offline' || res.reason === 'no_model'
+    const next = inApp
+      ? { actionLabel: SCRIBE_COPY.openApp, onAction: openDesktop }
+      : { actionLabel: SCRIBE_COPY.tryAgain, onAction: retry }
+    return { notice: { message: FAILURE_COPY[res.reason], ...next } }
   }
 
   /** Swap the source for a version, if the box still holds the source. */
@@ -172,6 +177,8 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           pending,
           actions: WORDING_OPTIONS,
           tones: TONE_OPTIONS,
+          sameToneLabel: SAME_TONE_LABEL,
+          layOutLabel: LAYOUT_LABELS['lay-out'],
           request: pickerRequest(parts),
           original: source.text,
           ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),
@@ -187,7 +194,7 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           },
           onDismiss: close,
           ...(versions.length < MAX_VERSIONS && !pending ? { onAnother: ask } : {}),
-          ...failureNotice(failure)
+          ...failureNotice(failure, ask)
         }
       })
     })

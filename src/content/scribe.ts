@@ -228,6 +228,8 @@ export function startScribe(): void {
       edits.observe(found.el, { childList: true, subtree: true, characterData: true })
     }
     await loadState(c)
+    // A selection made while the state loaded gets its chip now.
+    actions?.selected.onChange()
     void check()
     void askDesktop()
   }

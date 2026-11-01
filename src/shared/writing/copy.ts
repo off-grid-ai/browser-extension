@@ -22,6 +22,7 @@ export const SCRIBE_COPY = {
   fixAll: (count: number) => `Fix ${count}`,
   rewrite: 'Rewrite',
   rewriting: 'Rewriting',
+  tryAgain: 'Try again',
   noFix: 'No one-tap fix',
   canvas: "Can't check text here. Select text and right-click to rewrite it."
 } as const

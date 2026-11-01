@@ -56,7 +56,8 @@ async function setUp(page: string): Promise<{ page: Page; panel: Page }> {
   }
   // The content script is registered for every page once the worker is up: load it again.
   await opened.page.reload()
-  await opened.page.setViewportSize({ width: 1000, height: 640 })
+  // Wide enough for the chip's gutter beside the field (the ui-library's placement).
+  await opened.page.setViewportSize({ width: 1280, height: 640 })
   return opened
 }
 
@@ -111,9 +112,11 @@ test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the
   await page.waitForTimeout(700)
   await page.screenshot({ path: 'e2e/screenshots/scribe-selection-chip-light.png' })
 
-  // The chip is in a closed shadow root: pressed where it draws, just past the selection's end.
+  // The chip is in a closed shadow root: pressed where it draws, beside the field (the
+  // ui-library's placement), level with the line the selection ends on.
   const end = await selectionEnd(page)
-  await page.mouse.click(end.x + 6 + 40, end.y)
+  const field = (await page.locator(BODY).boundingBox())!
+  await page.mouse.click(field.x + field.width + 8 + 40, end.y)
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'e2e/screenshots/scribe-selection-picker-light.png' })
   // The picker has focus and the stub's version is in: Enter replaces.

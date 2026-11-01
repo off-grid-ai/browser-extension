@@ -4,12 +4,15 @@
 // it away until the selection changes. A shell, excluded from coverage: which selections count and
 // where the chip sits are shared/writing/selection.ts, tested.
 
-import type { SelectionChipProps } from '@offgrid/operator-ui/scribe'
+import { placeSelectionChip, type SelectionChipProps } from '@offgrid/operator-ui/scribe'
 import { IMPROVE, type RewriteParts } from '@shared/writing/contracts'
 import type { Rect } from '@shared/writing/geometry'
-import { selectionChipRect, selectionWorth, type Selected } from '@shared/writing/selection'
+import { selectionWorth, type Selected } from '@shared/writing/selection'
 import type { ScribeContext } from './scribe-context'
 import type { RewriteTarget } from './scribe-rewrite'
+
+/** The ui-library chip's size: its mark, "Rewrite" and the shortcut, one control high. */
+const SELECTION_CHIP = { width: 132, height: 34 } as const
 
 /** The selection settles this long before the chip shows: no flicker while extending it. */
 const SETTLE_MS = 200
@@ -70,10 +73,24 @@ export function createSelectionChip(ctx: ScribeContext, rewriteSpan: RewriteSpan
     rewriteSpan({ start: s.start, end: s.end, anchor, focus: true }, IMPROVE)
   }
 
-  /** Where the chip sits now, or null when there is none or the selection is out of view. */
+  /**
+   * Where the chip sits now (the ui-library's placement: beside the field, level with the line the
+   * selection ends on, never over words), or null when the selection is out of view.
+   */
   const at = (): Rect | null => {
     const s = ctx.selection
-    return s ? selectionChipRect(lines(s), { width: innerWidth, height: innerHeight }) : null
+    const end = s ? lines(s).at(-1) : null
+    const field = ctx.field?.el.getBoundingClientRect()
+    if (!end || !field) {
+      return null
+    }
+    const placed = placeSelectionChip({
+      selectionEnd: { ...end, right: end.left + end.width, bottom: end.top + end.height },
+      field,
+      chip: SELECTION_CHIP,
+      viewport: { width: innerWidth, height: innerHeight }
+    })
+    return { left: placed.left, top: placed.top, ...SELECTION_CHIP }
   }
 
   const props = (): SelectionChipProps | null => {
@@ -107,7 +124,7 @@ export function createSelectionChip(ctx: ScribeContext, rewriteSpan: RewriteSpan
     return true
   }
 
-  return { at, props, onKey, open }
+  return { at, props, onKey, open, onChange }
 }
 
 export type SelectionChip = ReturnType<typeof createSelectionChip>

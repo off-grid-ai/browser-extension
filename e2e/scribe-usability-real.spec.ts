@@ -62,53 +62,92 @@ async function worker(ctx: BrowserContext): Promise<Worker> {
   return ctx.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`))!
 }
 
-test('Gmail: select part of the list, Writing picks it up, Rewrite, Replace keeps the list', async () => {
-  test.setTimeout(240_000)
-  const { page, panel } = await pageWithPanel(context, `${PAGES}/gmail.html`)
-  await page.setViewportSize({ width: 1000, height: 720 })
+const BODY = '[aria-label="Message Body"]'
+
+/** A page beside a detached panel, both light, the content script loaded. */
+async function open(file: string): Promise<{ page: Page; panel: Page }> {
+  const { page, panel } = await pageWithPanel(context, `${PAGES}/${file}`)
+  await page.setViewportSize({ width: 1280, height: 640 })
   await page.emulateMedia({ colorScheme: 'light' })
   await panel.emulateMedia({ colorScheme: 'light' })
   // The content script is registered for every page once the worker is up: load the page again.
   await page.reload()
   await page.bringToFront()
+  return { page, panel }
+}
+
+/** Press the selection chip where the ui-library places it: beside the field, level with the end. */
+async function pressChip(page: Page, field: string): Promise<void> {
+  const end = await page.evaluate(() => {
+    const rects = document.getSelection()!.getRangeAt(0).getClientRects()
+    const last = rects[rects.length - 1]!
+    return last.top + last.height / 2
+  })
+  const box = (await page.locator(field).boundingBox())!
+  await page.mouse.click(box.x + box.width + 8 + 40, end)
+}
+
+test('Gmail: select, Rewrite by the selection, the version streams formatted, Enter replaces', async () => {
+  test.setTimeout(240_000)
+  const { page } = await open('gmail.html')
   await page.getByRole('textbox', { name: 'Message Body' }).click()
   await expect(page.locator('offgrid-scribe')).toHaveCount(1)
-  await selectText(page, '[aria-label="Message Body"]', 'We get specific', 'held to.')
+  // The badge and the checks settle first, as they do for a person reading their draft.
+  await page.waitForTimeout(4000)
+  const before = await page.locator(BODY).innerHTML()
+  await selectText(page, BODY, 'We get specific', 'held to.')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `${SHOTS}/scribe-selection-chip-light.png` })
+  await pressChip(page, BODY)
   await page.waitForTimeout(1500)
-  await page.screenshot({ path: `${SHOTS}/audit-gmail-selected-light.png` })
+  await page.screenshot({ path: `${SHOTS}/scribe-selection-picker-streaming-light.png` })
+  // The real model: wait for the version, then Enter replaces (the picker has focus).
+  await page.waitForTimeout(25_000)
+  await page.screenshot({ path: `${SHOTS}/scribe-selection-picker-light.png` })
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.locator(BODY).innerHTML(), { timeout: 30_000 }).not.toBe(before)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${SHOTS}/scribe-selection-replaced-light.png` })
+  await expect(page.locator(`${BODY} li`)).toHaveCount(4)
+  await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
+  await expect(page.locator(`${BODY} li`).first()).toContainText('We run workshops')
+})
 
-  // Writing from the panel's top row, with the selection still in the page.
+test('Writing from the panel picks up the selection, formatted', async () => {
+  test.setTimeout(240_000)
+  const { page, panel } = await open('gmail.html')
+  await page.getByRole('textbox', { name: 'Message Body' }).click()
+  await selectText(page, BODY, 'We run workshops', 'held to.')
   await panel.bringToFront()
   await panel.getByRole('button', { name: 'Writing' }).click()
-  await panel.waitForTimeout(2500)
-  await panel.screenshot({ path: `${SHOTS}/audit-panel-writing-light.png` })
   await expect(panel.getByRole('region', { name: 'Selected text in the page' })).toBeVisible()
-  await panel.getByRole('button', { name: 'Rewrite draft' }).click()
-  const replace = panel.getByRole('button', { name: /Replace/ })
-  await expect(replace).toBeEnabled({ timeout: 120_000 })
-  await panel.screenshot({ path: `${SHOTS}/audit-panel-selection-rewrite-light.png` })
-  await replace.click()
-  await page.bringToFront()
-  await page.waitForTimeout(500)
-  await page.screenshot({ path: `${SHOTS}/audit-gmail-replaced-light.png` })
-  // Written over the selection only: four items, each with its italic label.
-  await expect(page.locator('[aria-label="Message Body"] li')).toHaveCount(4)
-  await expect(
-    page.locator('[aria-label="Message Body"] li > i, [aria-label="Message Body"] li > em')
-  ).toHaveCount(4)
-  await expect(page.locator('[aria-label="Message Body"] li').first()).toContainText(
-    'We run workshops'
-  )
+  await panel.waitForTimeout(8000)
+  await panel.screenshot({ path: `${SHOTS}/scribe-panel-selection-review-light.png` })
+})
+
+test('Notion and a plain textarea: the chip shows by a selection there too', async () => {
+  test.setTimeout(120_000)
+  const notion = await open('notion.html')
+  const block = '[aria-label="Text block"]'
+  await notion.page.locator(block).click()
+  await selectText(notion.page, block, 'honestly there is', 'not final')
+  await notion.page.waitForTimeout(1200)
+  await notion.page.screenshot({ path: `${SHOTS}/scribe-selection-chip-notion-light.png` })
+  const plain = await open('textarea.html')
+  await plain.page.locator('#msg').click()
+  await plain.page.evaluate(() => {
+    const el = document.querySelector<HTMLTextAreaElement>('#msg')!
+    el.focus()
+    el.setSelectionRange(el.value.indexOf('We should'), el.value.length)
+  })
+  await plain.page.mouse.up()
+  await plain.page.waitForTimeout(1200)
+  await plain.page.screenshot({ path: `${SHOTS}/scribe-selection-chip-textarea-light.png` })
 })
 
 test('Right-click Rewrite: the panel rewrites the formatted selection at once, Replace in place', async () => {
   test.setTimeout(240_000)
-  const { page, panel } = await pageWithPanel(context, `${PAGES}/gmail.html`)
-  await page.setViewportSize({ width: 1000, height: 720 })
-  await page.emulateMedia({ colorScheme: 'light' })
-  await panel.emulateMedia({ colorScheme: 'light' })
-  await page.reload()
-  await page.bringToFront()
+  const { page, panel } = await open('gmail.html')
   await page.getByRole('textbox', { name: 'Message Body' }).click()
   await selectText(page, '[aria-label="Message Body"]', 'We ship in production', 'built in.')
   // What the menu click does (shortcuts.ts): read the selection from its frame, then the route.
@@ -137,17 +176,16 @@ test('Right-click Rewrite: the panel rewrites the formatted selection at once, R
   const replace = panel.getByRole('button', { name: /Replace/ })
   await expect(replace).toBeVisible({ timeout: 30_000 })
   await panel.waitForTimeout(400)
-  await panel.screenshot({ path: `${SHOTS}/audit-panel-rightclick-writing-light.png` })
+  await panel.screenshot({ path: `${SHOTS}/scribe-panel-rightclick-streaming-light.png` })
   await expect(replace).toBeEnabled({ timeout: 120_000 })
-  await panel.screenshot({ path: `${SHOTS}/audit-panel-rightclick-light.png` })
+  await panel.screenshot({ path: `${SHOTS}/scribe-panel-rightclick-light.png` })
   await replace.click()
   await page.bringToFront()
-  await page.screenshot({ path: `${SHOTS}/audit-gmail-rightclick-replaced-light.png` })
+  await page.screenshot({ path: `${SHOTS}/scribe-panel-rightclick-replaced-light.png` })
   await expect(page.locator('[aria-label="Message Body"] li')).toHaveCount(4)
-  await expect(
-    page.locator('[aria-label="Message Body"] li > i, [aria-label="Message Body"] li > em')
-  ).toHaveCount(4)
+  await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
   // One edit: Cmd+Z puts the item back.
+  await page.locator(BODY).focus()
   await page.keyboard.press('ControlOrMeta+z')
   await expect(page.locator('[aria-label="Message Body"] li').last()).toContainText(
     'We ship in production, with governance and data protection built in.'
