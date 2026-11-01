@@ -130,9 +130,11 @@ test('the Writing screen: a clean review, issues, and a rewrite', async () => {
 
   await panel.getByRole('button', { name: 'Rewrite', exact: true }).click()
   // While the version streams, the picker's foot says Writing, shimmering.
-  await expect(panel.getByRole('status').filter({ hasText: /^Writing$/ })).toBeVisible({
-    timeout: 60_000
-  })
+  // A warm model streams in a second or two, so wait without polling gaps.
+  await panel
+    .getByRole('status')
+    .filter({ hasText: /^Writing$/ })
+    .waitFor({ state: 'visible', timeout: 60_000 })
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-writing-light.png` })
   // Pasted text has no field to write back to, so the version offers Copy.
   await expect(panel.getByRole('group', { name: 'Version 1 of 1' })).toBeVisible({
