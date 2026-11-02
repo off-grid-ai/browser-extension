@@ -1,7 +1,7 @@
 // The selection chip: select text in a box Scribe checks and "Rewrite" sits by the selection's end.
 // One press (or Alt+Shift+R) opens the picker on the selection, rewriting it at once; Replace is
 // one undoable edit. It waits for the drag to end, steps aside while a picker is open, and Esc puts
-// it away until the selection changes. A shell, excluded from coverage: which selections count and
+// it away until the selection changes. A shell, behaviour-tested: which selections count and
 // where the chip sits are shared/writing/selection.ts, tested.
 
 import { placeSelectionChip, type SelectionChipProps } from '@offgrid/operator-ui/scribe'

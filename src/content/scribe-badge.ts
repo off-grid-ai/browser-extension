@@ -1,6 +1,6 @@
 // Scribe's badge in the page: its state in the ui-library's terms, the tone glyph, and what a
-// press on it opens (the all-sites ask once, the first issue, or a rewrite). A shell, excluded
-// from coverage.
+// press on it opens (the all-sites ask once, the first issue, or a rewrite). A shell,
+// behaviour-tested.
 
 import browser from 'webextension-polyfill'
 import type { FieldBadgeProps } from '@offgrid/operator-ui/scribe'

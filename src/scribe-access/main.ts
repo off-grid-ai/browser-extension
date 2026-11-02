@@ -1,7 +1,7 @@
 // "Check writing on every site", framed in Scribe's card the first time the person clicks the
 // badge. The all-sites grant can only be asked from an extension page in a click, never from a
 // content script, so the button lives here. Nothing is read or sent: the frame asks the browser
-// and says it is done. A shell, excluded from coverage.
+// and says it is done. A shell, behaviour-tested.
 
 import browser from 'webextension-polyfill'
 import { make, onPress } from '@/content/inline-view'

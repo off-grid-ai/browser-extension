@@ -1,6 +1,6 @@
 // Scribe's own bundle, injected by the worker into one frame once a text box there is focused
 // (./scribe-loader.ts). Built as its own IIFE (vite.content.config.ts, SCRIBE=1). A shell,
-// excluded from coverage.
+// behaviour-tested.
 
 import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'

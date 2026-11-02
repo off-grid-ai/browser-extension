@@ -1,5 +1,5 @@
 // What Scribe's controller (./scribe.ts) and its actions (./scribe-actions.ts) share. A shell,
-// excluded from coverage.
+// behaviour-tested.
 
 import browser from 'webextension-polyfill'
 import type { ToneReading } from '@offgrid/writing'

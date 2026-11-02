@@ -1,7 +1,7 @@
 // The extension's one live checker: `@offgrid/writing` in live mode, in the worker, so the word
 // list and its suggestion index (~22 MB once a word is misspelt) exist once, not once per tab.
 // Every page's Scribe sends its box's text here after a pause in typing; nothing leaves the
-// extension. A shell, excluded from coverage: the engine is shared/writing/engine.ts.
+// extension. A shell, behaviour-tested: the engine is shared/writing/engine.ts.
 
 import browser from 'webextension-polyfill'
 import { setEnglishDictionarySource } from '@offgrid/writing'

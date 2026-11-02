@@ -1,4 +1,4 @@
-// The writing review's calls to the worker. A shell, excluded from coverage: the request shapes
+// The writing review's calls to the worker. A shell, behaviour-tested: the request shapes
 // are shared/writing/panel-contracts.ts, the answers shared/writing/desktop-calls.ts.
 
 import browser from 'webextension-polyfill'

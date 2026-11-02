@@ -1,6 +1,6 @@
 // The writing review's rewrites: one streamed version at a time with Another version, of the
 // whole field or of one passage (a wall of text), written back in place, formatted in a rich box.
-// A shell, excluded from coverage: the stream is shared/writing/stream.ts, tested.
+// A shell, behaviour-tested: the stream is shared/writing/stream.ts, tested.
 
 import { useEffect, useRef, useState } from 'react'
 import { IMPROVE, LAY_OUT, rewriteCall, type RewriteParts } from '@shared/writing/contracts'

@@ -1,6 +1,6 @@
 // What a press in Scribe's card does: apply a fix, ignore it, mark it Wrong, learn a word, open
 // the full review, turn Scribe off or on here, and the card's keys. The badge is
-// ./scribe-badge.ts, rewrites ./scribe-rewrite.ts. A shell, excluded from coverage: the fix
+// ./scribe-badge.ts, rewrites ./scribe-rewrite.ts. A shell, behaviour-tested: the fix
 // order, span shifts and request shapes are shared/writing, all tested.
 
 import { scribeKeyAction } from '@offgrid/operator-ui/scribe'

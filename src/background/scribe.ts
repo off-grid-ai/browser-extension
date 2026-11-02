@@ -1,5 +1,5 @@
 // Scribe's worker side: answers the content script's writing requests for the exact frame that
-// asked, and the panel's review. A shell, excluded from coverage: the request contract is
+// asked, and the panel's review. A shell, behaviour-tested: the request contract is
 // shared/writing/contracts.ts, the desktop calls and their failures shared/writing/desktop-calls.ts,
 // the site switch shared/writing/site-prefs.ts, all pure.
 //

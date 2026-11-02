@@ -1,7 +1,7 @@
 // The Improve chip: after a pause in typing, at the right edge of a paragraph worth rewriting
 // (two sentences or 25 words), one tap or Alt+Enter rewrites that paragraph in place, with the
 // versions under it. One chip at a time, only in boxes that hold paragraphs. With no model loaded
-// it says so in one line with "Load model". A shell, excluded from coverage: the paragraph, its
+// it says so in one line with "Load model". A shell, behaviour-tested: the paragraph, its
 // context, the chip's place and its states are shared/writing, all tested.
 
 import type { ImproveChipProps } from '@offgrid/operator-ui/scribe'

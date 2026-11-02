@@ -58,6 +58,8 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
+        // Test support beside the tests it serves, not product code.
+        '**/*.fixture.ts',
         // UI (.tsx) is out of the denominator, as `include` above says. Without this, the report
         // still counted every .tsx a render test mounted, so a new render test lowered the score.
         'src/**/*.tsx',
@@ -108,26 +110,6 @@ export default defineConfig({
         'src/sidepanel/closePanel.ts',
         'src/ui/applyTheme.ts',
         'src/permissions/**',
-        // Scribe's shells: they wire browser.*, the page's events and React to the decisions in
-        // src/shared/writing/**, which ARE measured (state, badge, mirror, fields, offsets,
-        // geometry, contracts, desktop calls). src/content/scribe-fields.ts is tested directly.
-        'src/background/scribe.ts',
-        'src/background/scribe-check.ts',
-        'src/content/scribe.ts',
-        'src/content/scribe-actions.ts',
-        'src/content/scribe-badge.ts',
-        'src/content/scribe-rewrite.ts',
-        'src/content/scribe-context.ts',
-        'src/content/scribe-loader.ts',
-        'src/content/scribe-dom.ts',
-        'src/content/scribe-chip.ts',
-        'src/content/scribe-selection.ts',
-        'src/content/scribe-entry.ts',
-        'src/content/press-guard.ts',
-        'src/scribe-access/**',
-        'src/sidepanel/writing/useWriting.ts',
-        'src/sidepanel/writing/useWritingReview.ts',
-        'src/sidepanel/writing/useRewrites.ts',
         // Thin `browser.*` wrappers — storage/runtime/tabs adapters. The policy they
         // enforce lives in shared/ and IS measured.
         'src/shared/platform/**'

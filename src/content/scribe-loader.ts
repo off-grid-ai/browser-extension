@@ -1,7 +1,7 @@
 // Scribe's bundle (the 82k-word list, the engine and its React UI) is too big to run in every
 // frame of every page. This small watcher stays in the content script: the first time a box
 // Scribe checks gets focus here, it asks the worker to inject `scribe.js` into this frame. A
-// shell, excluded from coverage: which boxes count is shared/writing/fields.ts, tested.
+// shell, behaviour-tested: which boxes count is shared/writing/fields.ts, tested.
 
 import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
