@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page, type Worker } from '@playwright/test'
 import { extensionId, launch, pageWithPanel } from './fixtures/extension'
+import { locateInShadow, namesInShadow, pressInShadow } from './fixtures/closed-shadow'
 
 // Scribe used the way a person uses it, on pages that copy real editors (Gmail's compose,
 // Notion's blocks, a plain textarea), against a real Off Grid AI Desktop on 7878 with its chat
@@ -8,6 +9,7 @@ import { extensionId, launch, pageWithPanel } from './fixtures/extension'
 //   OFFGRID_REAL_SCRIBE=1                   run these at all
 //   OFFGRID_REAL_PAGES=http://127.0.0.1:N   e2e/fixtures/pages served on another loopback port
 //   OFFGRID_REAL_PROFILE=<dir>              a browser profile already paired with the desktop
+//                                           (scribe-real-pair.spec.ts pairs one)
 //   OFFGRID_SHOTS=<dir>                     where the screenshots go (default the PR folder)
 
 test.describe.configure({ mode: 'serial' })
@@ -76,41 +78,38 @@ async function open(file: string): Promise<{ page: Page; panel: Page }> {
   return { page, panel }
 }
 
-/** Press the selection chip where the ui-library places it: beside the field, level with the end. */
-async function pressChip(page: Page, field: string): Promise<void> {
-  const end = await page.evaluate(() => {
-    const rects = document.getSelection()!.getRangeAt(0).getClientRects()
-    const last = rects[rects.length - 1]!
-    return last.top + last.height / 2
-  })
-  const box = (await page.locator(field).boundingBox())!
-  await page.mouse.click(box.x + box.width + 8 + 40, end)
-}
-
 test('Gmail: select, Rewrite by the selection, the version streams formatted, Enter replaces', async () => {
   test.setTimeout(240_000)
   const { page } = await open('gmail.html')
   await page.getByRole('textbox', { name: 'Message Body' }).click()
   await expect(page.locator('offgrid-scribe')).toHaveCount(1)
   // The badge and the checks settle first, as they do for a person reading their draft.
-  await page.waitForTimeout(4000)
+  await expect
+    .poll(
+      async () =>
+        (await namesInShadow(page, 'button')).some((n) => /writing issues?$|^No issues$/.test(n)),
+      { timeout: 4000 }
+    )
+    .toBe(true)
   const before = await page.locator(BODY).innerHTML()
   await selectText(page, BODY, 'We get specific', 'held to.')
-  await page.waitForTimeout(1200)
+  await expect.poll(() => locateInShadow(page, 'button', 'Rewrite selection')).not.toBeNull()
   await page.screenshot({ path: `${SHOTS}/scribe-selection-chip-light.png` })
-  await pressChip(page, BODY)
-  await page.waitForTimeout(1500)
+  await pressInShadow(page, 'button', 'Rewrite selection')
+  await expect.poll(() => locateInShadow(page, 'dialog', 'Rewrite')).not.toBeNull()
   await page.screenshot({ path: `${SHOTS}/scribe-selection-picker-streaming-light.png` })
   // The real model: wait for the version, then Enter replaces (the picker has focus).
-  await page.waitForTimeout(25_000)
+  await expect
+    .poll(() => locateInShadow(page, 'group', 'Version 1 of 1'), { timeout: 25_000 })
+    .not.toBeNull()
   await page.screenshot({ path: `${SHOTS}/scribe-selection-picker-light.png` })
   await page.keyboard.press('Enter')
   await expect.poll(() => page.locator(BODY).innerHTML(), { timeout: 30_000 }).not.toBe(before)
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: `${SHOTS}/scribe-selection-replaced-light.png` })
   await expect(page.locator(`${BODY} li`)).toHaveCount(4)
   await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
   await expect(page.locator(`${BODY} li`).first()).toContainText('We run workshops')
+  await expect.poll(() => locateInShadow(page, 'dialog', 'Rewrite')).toBeNull()
+  await page.screenshot({ path: `${SHOTS}/scribe-selection-replaced-light.png` })
 })
 
 test('Writing from the panel picks up the selection, formatted', async () => {
@@ -120,8 +119,15 @@ test('Writing from the panel picks up the selection, formatted', async () => {
   await selectText(page, BODY, 'We run workshops', 'held to.')
   await panel.bringToFront()
   await panel.getByRole('button', { name: 'Writing' }).click()
-  await expect(panel.getByRole('region', { name: 'Selected text in the page' })).toBeVisible()
-  await panel.waitForTimeout(8000)
+  const selected = panel.getByRole('region', { name: 'Selected text in the page' })
+  await expect(selected).toBeVisible()
+  // The selection only, grown to its whole items, still a list.
+  await expect(selected.locator('li').first()).toContainText('We run workshops')
+  await expect(selected).not.toContainText('Discovery')
+  // Reviewed: the summary was busy and is done.
+  await expect(panel.getByTestId('scribe-review-summary')).toHaveAttribute('aria-busy', 'false', {
+    timeout: 8000
+  })
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-selection-review-light.png` })
 })
 
@@ -131,7 +137,7 @@ test('Notion and a plain textarea: the chip shows by a selection there too', asy
   const block = '[aria-label="Text block"]'
   await notion.page.locator(block).click()
   await selectText(notion.page, block, 'honestly there is', 'not final')
-  await notion.page.waitForTimeout(1200)
+  await expect.poll(() => locateInShadow(notion.page, 'button', 'Rewrite selection')).not.toBeNull()
   await notion.page.screenshot({ path: `${SHOTS}/scribe-selection-chip-notion-light.png` })
   const plain = await open('textarea.html')
   await plain.page.locator('#msg').click()
@@ -141,7 +147,7 @@ test('Notion and a plain textarea: the chip shows by a selection there too', asy
     el.setSelectionRange(el.value.indexOf('We should'), el.value.length)
   })
   await plain.page.mouse.up()
-  await plain.page.waitForTimeout(1200)
+  await expect.poll(() => locateInShadow(plain.page, 'button', 'Rewrite selection')).not.toBeNull()
   await plain.page.screenshot({ path: `${SHOTS}/scribe-selection-chip-textarea-light.png` })
 })
 
@@ -175,7 +181,7 @@ test('Right-click Rewrite: the panel rewrites the formatted selection at once, R
   await panel.bringToFront()
   const replace = panel.getByRole('button', { name: /Replace/ })
   await expect(replace).toBeVisible({ timeout: 30_000 })
-  await panel.waitForTimeout(400)
+  await expect(panel.getByRole('status', { name: /^Writing/ }).first()).toBeVisible()
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-rightclick-streaming-light.png` })
   await expect(replace).toBeEnabled({ timeout: 120_000 })
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-rightclick-light.png` })
