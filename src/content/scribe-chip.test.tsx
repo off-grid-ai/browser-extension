@@ -6,8 +6,14 @@
 // timer (scribe.ts), so these tests call the chip's onPause as that timer does.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
-import { asked, type DeskScript } from './scribe-desk.fixture'
-import { closePages, installBrowserPage, openPage, UNDO, type Page } from './scribe-page.fixture'
+import { asked, type DeskScript } from '../../integration-tests/fixtures/scribe/desk'
+import {
+  closePages,
+  installBrowserPage,
+  openPage,
+  UNDO,
+  type Page
+} from '../../integration-tests/fixtures/scribe/page'
 
 vi.mock('webextension-polyfill', async () => ({
   default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser

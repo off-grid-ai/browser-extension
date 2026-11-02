@@ -6,7 +6,7 @@
 import type { ScribeState, WritingFailure } from '@shared/writing/contracts'
 import type { RewriteChunk, RewriteStart } from '@shared/writing/stream-calls'
 import type { Issue } from '@shared/writing/issue'
-import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
+import { panelBrowser } from '../browser/panel-browser'
 
 export const worker = panelBrowser.worker
 

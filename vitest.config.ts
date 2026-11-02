@@ -58,8 +58,6 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
-        // Test support beside the tests it serves, not product code.
-        '**/*.fixture.ts',
         // UI (.tsx) is out of the denominator, as `include` above says. Without this, the report
         // still counted every .tsx a render test mounted, so a new render test lowered the score.
         'src/**/*.tsx',

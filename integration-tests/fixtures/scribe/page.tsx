@@ -15,13 +15,18 @@ import { ImproveChip, ScribeRoot, SelectionChip } from '@offgrid/operator-ui/scr
 import type { ScribeState } from '@shared/writing/contracts'
 import type { Issue } from '@shared/writing/issue'
 import { isLive, mergeIssues } from '@shared/writing/issue'
-import { playDesk, type DeskScript } from './scribe-desk.fixture'
-import { askWorker, ignoreKey, ignoreOnce, type ScribeContext } from './scribe-context'
-import { createScribeActions, type ScribeActions } from './scribe-actions'
-import { fieldBox, measure, viewFor } from './scribe-dom'
-import { adapterFor } from './scribe-fields'
-import { createFixHistory } from './scribe-undo'
-import { CardBody, type ScribeView, type ViewModel } from './scribe-view'
+import { playDesk, type DeskScript } from './desk'
+import {
+  askWorker,
+  ignoreKey,
+  ignoreOnce,
+  type ScribeContext
+} from '../../../src/content/scribe-context'
+import { createScribeActions, type ScribeActions } from '../../../src/content/scribe-actions'
+import { fieldBox, measure, viewFor } from '../../../src/content/scribe-dom'
+import { adapterFor } from '../../../src/content/scribe-fields'
+import { createFixHistory } from '../../../src/content/scribe-undo'
+import { CardBody, type ScribeView, type ViewModel } from '../../../src/content/scribe-view'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

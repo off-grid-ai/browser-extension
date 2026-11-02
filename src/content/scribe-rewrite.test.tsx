@@ -5,7 +5,7 @@
 // (./scribe-page.fixture.tsx); the worker, layout, editing commands and clock are fakes.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
-import { asked, type DeskScript } from './scribe-desk.fixture'
+import { asked, type DeskScript } from '../../integration-tests/fixtures/scribe/desk'
 import {
   closePages,
   installBrowserPage,
@@ -13,7 +13,7 @@ import {
   openPage,
   UNDO,
   type Page
-} from './scribe-page.fixture'
+} from '../../integration-tests/fixtures/scribe/page'
 
 vi.mock('webextension-polyfill', async () => ({
   default: (await import('../../integration-tests/fixtures/browser/panel-browser')).panelBrowser
