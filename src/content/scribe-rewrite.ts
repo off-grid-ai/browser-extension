@@ -2,7 +2,7 @@
 // version" for the next (up to three), each shown against the original. It rewrites a span: the
 // selection, the whole box, or the paragraph the Improve chip offers. In a rich box the span goes
 // as Markdown and comes back as formatted HTML, so lists, bold and links survive; Replace is one
-// undoable edit that Cmd+Z reverts. A shell, excluded from coverage: the Markdown, the formatted
+// undoable edit that Cmd+Z reverts. A shell, behaviour-tested: the Markdown, the formatted
 // write and the request shapes are tested.
 
 import type { RewriteOption } from '@offgrid/operator-ui/scribe'
@@ -112,6 +112,8 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     let pending = true
     let failure: RewriteResult | null = null
     let stream: { cancel(): void } | null = null
+    // The version the arrows moved to, kept until another version lands: then the newest shows.
+    let pick: { readonly id: string; readonly of: number } | null = null
     const open = () => ctx.card?.key === key
 
     /** The version being written grows in place; the first piece shows as soon as it lands. */
@@ -184,6 +186,11 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),
           variant: target.inline ? 'inline' : 'floating',
           ...(target.focus ? { autoFocus: true } : {}),
+          ...(pick?.of === versions.length ? { selectedId: pick.id } : {}),
+          onSelect: (id) => {
+            pick = { id, of: versions.length }
+            ctx.draw()
+          },
           // Any part changed: the versions so far were for the old request, so start again.
           onRequestChange: (next) => rewriteSpan(target, partsFrom(next)),
           onApply: (option) => {
