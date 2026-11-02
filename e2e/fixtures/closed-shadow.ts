@@ -53,10 +53,27 @@ export async function locateInShadow(
   }
 }
 
+/** The accessible names of every control with this role, closed shadow roots included. */
+export async function namesInShadow(page: Page, role: string): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { root } = (await cdp.send('DOM.getDocument', { depth: -1, pierce: true })) as {
+      root: { backendNodeId: number }
+    }
+    const { nodes } = (await cdp.send('Accessibility.queryAXTree', {
+      backendNodeId: root.backendNodeId,
+      role
+    })) as { nodes: (AXNode & { readonly name?: { readonly value?: string } })[] }
+    return nodes.flatMap((node) => (node.ignored || !node.name?.value ? [] : [node.name.value]))
+  } finally {
+    await cdp.detach()
+  }
+}
+
 export async function pressInShadow(page: Page, role: string, name: string): Promise<void> {
   const at = await locateInShadow(page, role, name)
   if (!at) {
-    throw new Error(`no ${role} "${name}" in the in-field vault`)
+    throw new Error(`no ${role} "${name}" in a closed shadow root`)
   }
   await page.mouse.click(at.x, at.y)
 }

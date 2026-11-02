@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { extensionId, launch, pageWithPanel, pairPanel } from './fixtures/extension'
+import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
 
 // Scribe on what the person selected, against the stub desktop, on pages that copy real editors:
 // Gmail's compose (a list of italic labels), a plain textarea, and page text outside any box.
@@ -92,15 +93,6 @@ async function rewriteFromMenu(page: string): Promise<void> {
   }, page)
 }
 
-/** Where the selection's last line ends, in the page's pixels: the chip sits just past it. */
-async function selectionEnd(page: Page): Promise<{ x: number; y: number }> {
-  return page.evaluate(() => {
-    const rects = document.getSelection()!.getRangeAt(0).getClientRects()
-    const last = rects[rects.length - 1]!
-    return { x: last.right, y: last.top + last.height / 2 }
-  })
-}
-
 test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the list is kept', async () => {
   const { page } = await setUp('gmail.html')
   await page.bringToFront()
@@ -109,17 +101,16 @@ test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the
   const before = await page.locator(BODY).innerHTML()
   await selectIn(page, BODY, 'We get specific', 'held to.')
   await page.mouse.up()
-  await page.waitForTimeout(700)
+  await expect.poll(() => locateInShadow(page, 'button', 'Rewrite selection')).not.toBeNull()
   await page.screenshot({ path: 'e2e/screenshots/scribe-selection-chip-light.png' })
 
-  // The chip is in a closed shadow root: pressed where it draws, beside the field (the
-  // ui-library's placement), level with the line the selection ends on.
-  const end = await selectionEnd(page)
-  const field = (await page.locator(BODY).boundingBox())!
-  await page.mouse.click(field.x + field.width + 8 + 40, end.y)
-  await page.waitForTimeout(1500)
+  // The chip is in a closed shadow root: pressed by role and name, through the browser's
+  // accessibility tree, with a real mouse.
+  await pressInShadow(page, 'button', 'Rewrite selection')
+  // The stub's version is in.
+  await expect.poll(() => locateInShadow(page, 'group', 'Version 1 of 1')).not.toBeNull()
   await page.screenshot({ path: 'e2e/screenshots/scribe-selection-picker-light.png' })
-  // The picker has focus and the stub's version is in: Enter replaces.
+  // The picker has focus: Enter replaces.
   await page.keyboard.press('Enter')
   await expect.poll(() => page.locator(BODY).innerHTML()).not.toBe(before)
   await expect(page.locator(`${BODY} li`)).toHaveCount(4)
