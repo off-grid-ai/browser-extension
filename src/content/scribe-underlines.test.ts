@@ -31,6 +31,7 @@ describe('underlines kept across updates', () => {
     layer.draw([line('a', 4), line('b', 80)])
     expect(lines('a')[0]).toBe(first)
     expect(first.dataset.drawn).toBe('')
+    // Placement is this layer's whole output, not styling: a kept line moves with its word.
     expect(first.style.left).toBe('4px')
     expect(lines('b')[0]!.dataset.drawn).toBeUndefined()
   })

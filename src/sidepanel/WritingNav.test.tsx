@@ -74,8 +74,9 @@ describe('the Writing button', () => {
     expect(host.querySelector('textarea[aria-label="Text to check"]')).not.toBeNull()
     expect(button('Writing')?.getAttribute('aria-pressed') ?? 'true').toBe('true')
 
-    const back = Array.from(host.querySelectorAll('button')).find((b) =>
-      /Back/.test(b.textContent ?? '')
+    // The screen's Back: a button whose accessible name (its text) is Back.
+    const back = Array.from(host.querySelectorAll('button')).find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === 'Back'
     )
     await act(async () => back!.click())
     // The screen slides back out the way it came, then it is gone.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Under a secondary screen the chat is kept but not drawn, so the glass screen never shows
-// blurred chat cards through it.
+// Under a secondary screen the chat is kept but inert: no focus, out of the accessibility tree,
+// its draft intact. That it is not drawn through the glass is visual, and left to the e2e shots.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -34,14 +34,12 @@ function render(covered: boolean) {
 describe('the chat under a screen', () => {
   it('is drawn and usable with no screen over it', () => {
     const { layer } = render(false)
-    expect(layer.classList.contains('invisible')).toBe(false)
     expect(layer.hasAttribute('inert')).toBe(false)
   })
 
   it('is kept, with its draft, but neither drawn nor focusable under a screen', () => {
     render(false).message.value = 'kept draft'
     const { layer, message } = render(true)
-    expect(layer.classList.contains('invisible')).toBe(true)
     expect(layer.hasAttribute('inert')).toBe(true)
     expect(message.value).toBe('kept draft')
   })

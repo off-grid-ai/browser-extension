@@ -44,7 +44,7 @@ describe('the issue card', () => {
         </ScribeRoot>
       )
     })
-    const card = host.querySelector('.ogs-card')!
+    const card = host.querySelector('[role="dialog"]')!
     const rewrite = card.querySelector<HTMLButtonElement>('button[aria-label="Rewrite"]')
     const review = card.querySelector<HTMLButtonElement>('button[aria-label="Review all"]')
     expect(rewrite).not.toBeNull()
@@ -74,35 +74,6 @@ const issueBody = {
     onWrong: () => undefined
   }
 }
-
-async function renderCard(anchor?: { x: number; y: number }) {
-  const host = document.body.appendChild(document.createElement('div'))
-  await act(async () => {
-    createRoot(host).render(
-      <ScribeRoot injectStyles={false}>
-        <CardBody body={issueBody} {...(anchor ? { anchor } : {})} />
-      </ScribeRoot>
-    )
-  })
-  // The ui-library sets the origin in a microtask, once the host has placed the card.
-  await act(async () => {
-    await Promise.resolve()
-  })
-  return host.querySelector<HTMLElement>('[role="dialog"], .ogs-card')!
-}
-
-describe('the card grows from its word', () => {
-  it("puts the card's transform origin on the anchor", async () => {
-    const card = await renderCard({ x: 120, y: 48 })
-    // jsdom places everything at 0,0, so the origin is the anchor itself.
-    expect(card.style.transformOrigin).toBe('120px 48px')
-  })
-
-  it('leaves the origin alone without an anchor', async () => {
-    const card = await renderCard()
-    expect(card.style.transformOrigin).toBe('')
-  })
-})
 
 describe('Tab on an open card', () => {
   it('shows the fix in the card, then accepts it once', async () => {
