@@ -1,5 +1,5 @@
 // The writing review's state: the text, the desktop's review of it, rewrites, and fixes written
-// back into the page's field. A shell, excluded from coverage: the fix order and span shifts
+// back into the page's field. A shell, behaviour-tested: the fix order and span shifts
 // are shared/writing/issue.ts, tested.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -111,7 +111,9 @@ export function useWritingReview(route: WritingRoute | null) {
   }
 
   const fix = async (issue: Issue, replacement: string, current: string) => {
-    const expect = current.slice(issue.start, issue.end)
+    // What the review read there, never the page's latest text: the page refuses the fix when the
+    // person has changed the word since. Fix all runs back to front, so these offsets still hold.
+    const expect = text.slice(issue.start, issue.end)
     const local = applyFix(current, issue, replacement)
     const next = await write(
       { kind: 'span', start: issue.start, end: issue.end, expect, text: replacement },
