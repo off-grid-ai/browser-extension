@@ -101,9 +101,12 @@ export function WritingScreen(props: {
 }
 
 function Rewrites({ review: r }: { readonly review: WritingReview }) {
+  // The version the arrows moved to, kept until another version lands: then the newest shows.
+  const [pick, setPick] = useState<{ readonly id: string; readonly of: number }>()
   if (!r.rewriting && r.versions.length === 0) {
     return null
   }
+  const selectedId = pick?.of === r.versions.length ? pick.id : undefined
   return (
     <RewritePicker
       brand="none"
@@ -116,6 +119,8 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
       request={pickerRequest(r.parts)}
       original={r.markdown ?? r.text}
       {...(r.formatted ? { format: 'markdown' as const, markdownBlocks } : {})}
+      {...(selectedId ? { selectedId } : {})}
+      onSelect={(id) => setPick({ id, of: r.versions.length })}
       onRequestChange={(next) => r.rewrite(partsFrom(next))}
       onApply={(o) => {
         const version = r.versions.find((v) => v.id === o.id)
