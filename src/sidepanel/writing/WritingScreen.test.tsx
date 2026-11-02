@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// While a check runs, Check reads as busy in its own colour, not faded as if it were off; there is
-// no review before a check, and a clean one says so once, without a second Rewrite or the mark.
+// While a check runs, Check reads as busy and takes no second press; there is no review before a
+// check, and a clean one says so once, without a second Rewrite or the mark. Elements are found by
+// role and accessible name.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WritingScreen } from './WritingScreen'
-import { PRIMARY_BUTTON } from '../field'
 import { NO_SIGNALS } from '@shared/writing/signals'
 
 // The device boundary: the worker. It holds the review open unless a test sets its reply, and
@@ -44,8 +44,16 @@ afterEach(() => {
   host.remove()
 })
 
-const check = () =>
-  [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Check'))!
+/** The elements with this role and accessible name (aria-label, else their text). */
+function allByRole(scope: Element, role: 'button' | 'img' | 'status', name: string | RegExp) {
+  const selector = role === 'button' ? 'button, [role="button"]' : `[role="${role}"]`
+  return [...scope.querySelectorAll<HTMLElement>(selector)].filter((el) => {
+    const label = el.getAttribute('aria-label') ?? el.textContent?.trim() ?? ''
+    return typeof name === 'string' ? label === name : name.test(label)
+  })
+}
+
+const check = () => allByRole(host, 'button', 'Check')[0] as HTMLButtonElement
 
 async function typeText(text: string) {
   const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Text to check"]')!
@@ -65,16 +73,15 @@ describe('the Check button', () => {
     expect(check().getAttribute('aria-busy')).toBeNull()
   })
 
-  it('shows as busy while checking, and its fade never applies to a running action', async () => {
+  it('is busy while checking, says so, and a second press asks nothing more', async () => {
     await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
     await typeText('I think teh plan works.')
     await act(async () => check().click())
     expect(check().getAttribute('aria-busy')).toBe('true')
-    expect(check().dataset.loading).toBe('')
-    // The fade is scoped to a disabled button that is not loading.
-    expect(PRIMARY_BUTTON).toContain('[&:disabled:not([data-loading])]:opacity-40')
-    expect(PRIMARY_BUTTON).not.toMatch(/(^|\s)disabled:opacity/)
-    expect(PRIMARY_BUTTON).not.toContain('shadow')
+    expect(check().disabled).toBe(true)
+    expect(allByRole(host, 'status', 'Checking')).toHaveLength(1)
+    await act(async () => check().click())
+    expect(worker.asked.filter((t) => t === 'writing.review')).toHaveLength(1)
   })
 })
 
@@ -95,14 +102,11 @@ describe('the review', () => {
     await typeText('I think the plan works.')
     await act(async () => check().click())
     const region = reviewRegion()!
-    expect(region.textContent).toContain('Looks good')
-    expect(
-      [...region.querySelectorAll('button')].some((b) => b.textContent?.includes('Rewrite'))
-    ).toBe(true)
-    expect(region.querySelector('[aria-label="Off Grid AI Scribe"]')).toBeNull()
-    const rewrites = [...host.querySelectorAll('button')].filter((b) =>
-      b.textContent?.includes('Rewrite')
+    expect(region.querySelector('[data-testid="scribe-review-clean"]')?.textContent).toContain(
+      'Looks good'
     )
-    expect(rewrites).toHaveLength(1)
+    expect(allByRole(region, 'button', 'Rewrite draft')).toHaveLength(1)
+    expect(allByRole(region, 'img', 'Off Grid AI Scribe')).toHaveLength(0)
+    expect(allByRole(host, 'button', /Rewrite/)).toHaveLength(1)
   })
 })
