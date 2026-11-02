@@ -1,5 +1,5 @@
 // Scribe in the page: underlines as the person types, a badge with the count and tone, a card on
-// hover or click. A shell (excluded from coverage): which fields, the checks, the offsets and the
+// hover or click. A shell (behaviour-tested): which fields, the checks, the offsets and the
 // geometry are shared/writing and `@offgrid/writing`; this file only wires page events to them.
 //
 // What keeps it safe and quiet:
@@ -9,7 +9,6 @@
 //     editor fields (shared/writing/fields.ts).
 //   - The UI is a closed shadow root that takes no pointer events except on the badge and card.
 
-import { readTone } from '@offgrid/writing'
 import { isCanvasEditor, scribeField } from '@shared/writing/fields'
 import { isLive, mergeIssues, stillValid, type Issue } from '@shared/writing/issue'
 import type { GrammarResult, ScribeState } from '@shared/writing/contracts'
@@ -19,6 +18,8 @@ import { GRAMMAR_PAUSE_MS, grammarDue, LOCAL_PAUSE_MS } from '@shared/writing/sc
 import { adapterFor } from './scribe-fields'
 import {
   askTone,
+  toneFor,
+  type ModelTone,
   viewFor,
   fieldBox,
   followFocus,
@@ -56,6 +57,7 @@ export function startScribe(): void {
   let chipTimer = 0
   let frame = 0
   let lastSent = ''
+  let modelTone: ModelTone | null = null
 
   let checking = 0
 
@@ -90,8 +92,7 @@ export function startScribe(): void {
       const word = text.slice(i.start, i.end)
       return isLive(i) && !c.ignored.has(ignoreKey(i, word)) && !c.ignored.has(ignoreOnce(i, word))
     })
-    const tone = readTone(text)
-    c.tone = tone ?? null
+    c.tone = toneFor(text, modelTone)
     c.draw()
   }
 
@@ -108,7 +109,7 @@ export function startScribe(): void {
     if (res?.ok) {
       c.grammar = res.issues.map((issue) => ({ issue, flagged: due.slice(issue.start, issue.end) }))
     }
-    await askTone(c, due)
+    modelTone = await askTone(due)
     void check()
   }
 

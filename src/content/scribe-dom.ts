@@ -1,6 +1,7 @@
 // Scribe's page wiring that needs no controller state: measuring the drawn issues, following
-// the pointer and focus, and the tone fallback. A shell, excluded from coverage.
+// the pointer and focus, and the tone fallback. A shell, behaviour-tested.
 
+import { readTone, type ToneReading } from '@offgrid/writing'
 import type { ToneResult } from '@shared/writing/contracts'
 import { badgeRect, hits, clipRect, type Rect } from '@shared/writing/geometry'
 import { chipRect } from '@shared/writing/paragraph'
@@ -84,13 +85,28 @@ export function followPointer(
   )
 }
 
-/** The model's tone when the instant reading is unsure; the instant one stays otherwise. */
-export async function askTone(c: ScribeContext, text: string): Promise<void> {
-  if (c.tone && c.tone.confidence >= SURE_TONE) {
-    return
+/** The desktop model's tone, with the text it read. */
+export interface ModelTone {
+  readonly text: string
+  readonly tone: ToneReading
+}
+
+const sureTone = (tone: ToneReading | null): boolean =>
+  tone !== null && tone.confidence >= SURE_TONE
+
+/** The model's tone of `text` when the instant reading is unsure; null when it is sure or none came. */
+export async function askTone(text: string): Promise<ModelTone | null> {
+  if (sureTone(readTone(text) ?? null)) {
+    return null
   }
   const res = await askWorker<ToneResult>({ type: 'scribe.tone', text })
-  c.tone = res?.ok && res.tone ? res.tone : c.tone
+  return res?.ok && res.tone ? { text, tone: res.tone } : null
+}
+
+/** The instant reading, or the model's while the instant one is unsure and its text still there. */
+export function toneFor(text: string, model: ModelTone | null): ToneReading | null {
+  const instant = readTone(text) ?? null
+  return !sureTone(instant) && model && text.startsWith(model.text) ? model.tone : instant
 }
 
 /** Attach on focus into a box; let the controller decide on focus leaving. */
