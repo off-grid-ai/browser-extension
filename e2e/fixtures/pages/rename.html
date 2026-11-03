@@ -7,7 +7,7 @@
       Copies of the inline rename boxes on Notion, Google Drive and Trello, for tests of where
       Scribe helps. Demo text only. What matters: Notion's page title is a contenteditable leaf in
       an h1 with a placeholder and no label; Drive's rename dialog is a single text input holding
-      the file's name; Trello's card title is a textarea in the card's h2. The comment box at the
+      the file's name, with OK off until it is edited; Trello's card title is a textarea in the card's h2. The comment box at the
       end is a page's own prose.
     -->
     <style>
@@ -44,7 +44,7 @@
     <div role="dialog" aria-labelledby="rename-title">
       <h2 id="rename-title">Rename</h2>
       <input id="drive-rename" type="text" value="Q3 board report draft.docx" />
-      <button type="button">OK</button>
+      <button type="button" id="drive-ok" disabled>OK</button>
     </div>
     <div role="dialog" aria-label="Card details">
       <h2 id="js-dialog-title">
@@ -54,5 +54,11 @@ Fix the export button</textarea>
       <label for="comment">Comment</label>
       <textarea id="comment" name="comment" rows="4"></textarea>
     </div>
+    <script>
+      // Drive turns OK on once the name is edited.
+      document.getElementById('drive-rename').addEventListener('input', () => {
+        document.getElementById('drive-ok').disabled = false
+      })
+    </script>
   </body>
 </html>
