@@ -50,6 +50,18 @@ describe('scribeFieldKind', () => {
     ).toBeNull()
   })
 
+  it('stays out of a box in a heading: a page or card title, however it is named', () => {
+    expect(
+      scribeFieldKind(
+        at('<h1><div id="f" contenteditable="true" placeholder="New page">Launch</div></h1>')
+      )
+    ).toBeNull()
+    expect(scribeFieldKind(at('<h2><textarea id="f">Fix the export</textarea></h2>'))).toBeNull()
+    expect(
+      scribeFieldKind(at('<div role="heading"><div id="f" contenteditable="true">x</div></div>'))
+    ).toBeNull()
+  })
+
   it('stays out of a rich box too small to write in, unless it says it is a text box', () => {
     expect(scribeFieldKind(sized(at('<span id="f" contenteditable>Draft</span>'), 22))).toBeNull()
     expect(scribeFieldKind(sized(at('<div id="f" contenteditable>Hi</div>'), 120))).toBe('rich')

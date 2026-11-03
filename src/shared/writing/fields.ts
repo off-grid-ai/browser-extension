@@ -36,12 +36,15 @@ const CODE_OR_GRID = [
 
 const SEARCH = '[role=search], search'
 
+const HEADING = 'h1, h2, h3, h4, h5, h6, [role=heading]'
+
 type TextBox = HTMLTextAreaElement | HTMLInputElement
 
 const isTextBox = (el: Element): el is TextBox =>
   el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
 
-/** Everything that names the field: its attributes, the labels that point at it, its <label>. */
+/** Everything that names the field: its attributes, the labels that point at it, its <label>,
+ *  and the heading it sits in. */
 function labelsOf(el: HTMLElement): string[] {
   const attrs = ['name', 'id', 'aria-label', 'placeholder', 'aria-placeholder']
   const named = attrs.map((a) => el.getAttribute(a) ?? '')
@@ -49,7 +52,9 @@ function labelsOf(el: HTMLElement): string[] {
     .split(/\s+/)
     .map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
   const own = isTextBox(el) ? Array.from(el.labels ?? [], (l) => l.textContent ?? '') : []
-  return [...named, ...by, ...own].map((t) => t.trim()).filter(Boolean)
+  // A box in a heading is a title (Notion's page title, a card title), whatever it is called.
+  const heading = el.closest(HEADING) ? ['title'] : []
+  return [...named, ...by, ...own, ...heading].map((t) => t.trim()).filter(Boolean)
 }
 
 /** True when the nearest element carrying any of `attrs` sets it off, so spellcheck="true"-style
