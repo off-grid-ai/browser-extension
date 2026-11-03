@@ -38,8 +38,11 @@ const STATE_MS = 30_000
 
 /** The running Scribe's actions, for a fix the side panel sends back (content/index.ts). */
 let running: ScribeActions | null = null
+/** Starts Scribe's context in this frame: a fix can come for a box Scribe never attached to. */
+let start: (() => unknown) | null = null
 
 export function applyScribeChange(change: FieldChange): ApplyResult {
+  start?.()
   return running?.applyFromPanel(change) ?? { ok: false, reason: 'gone' }
 }
 
@@ -199,6 +202,7 @@ export function startScribe(): void {
     running = actions
     return ctx
   }
+  start = context
 
   const detach = () => {
     if (!ctx?.field) {
