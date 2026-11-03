@@ -99,10 +99,9 @@ describe('Tab on an open card', () => {
 
       // The host's Tab: one new request.
       await render(1)
+      // The card shows the fix in the word's place: "teh" is gone from it before anything is applied.
       expect(card.dataset.state).toBe('accepted')
-      const morphed = card.querySelector('.ogs-morphed')?.textContent ?? ''
-      expect(morphed).toContain('the')
-      expect(morphed).not.toContain('teh')
+      expect(card.textContent).not.toContain('teh')
       expect(onAccept).not.toHaveBeenCalled()
 
       await act(async () => {

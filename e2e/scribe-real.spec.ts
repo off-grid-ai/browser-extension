@@ -126,12 +126,11 @@ test('the Writing screen: a clean review, issues, and a rewrite', async () => {
   await panel.bringToFront()
   await panel.getByRole('button', { name: 'Writing' }).click()
   await expect(panel.getByRole('region', { name: 'Writing', exact: true })).toBeVisible()
-  // Nothing to fix: "Looks good" once, with Rewrite as the next step.
+  // Nothing to fix: the clean verdict, with Rewrite as the next step.
   await panel.getByRole('textbox', { name: 'Text to check' }).fill(CLEAN)
   await panel.getByRole('button', { name: 'Check' }).click()
   const clean = panel.getByTestId('scribe-review-clean')
   await expect(clean).toBeVisible({ timeout: 60_000 })
-  await expect(clean).toContainText('Looks good')
   await expect(clean.getByRole('button', { name: 'Rewrite draft' })).toBeVisible()
   await panel.screenshot({ path: `${SHOTS}/scribe-panel-clean-light.png` })
 

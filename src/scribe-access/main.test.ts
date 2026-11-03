@@ -66,8 +66,12 @@ async function heard(count: number) {
   }
 }
 
-const allow = () =>
-  [...document.querySelectorAll('button')].find((b) => b.textContent === SCRIBE_COPY.allSites)!
+/** The frame's one button: by role, the only one there is. */
+const allow = () => {
+  const buttons = document.querySelectorAll<HTMLButtonElement>('button')
+  expect(buttons).toHaveLength(1)
+  return buttons[0]!
+}
 
 describe('the all-sites frame', () => {
   it('offers one button and says nothing leaves the computer', () => {

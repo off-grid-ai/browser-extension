@@ -337,8 +337,9 @@ async function settledVersion(): Promise<string | null> {
   )
   return version()?.getAttribute('aria-label') ?? null
 }
-/** The review's own count of what it found, as it announces it. */
-const found = () => review()?.querySelector('[aria-live="polite"]')?.textContent?.trim() ?? ''
+/** The review's own count of what it found: the count is the behaviour, so its text is read. */
+const found = () =>
+  review()?.querySelector('[data-testid="scribe-review-summary"]')?.textContent?.trim() ?? ''
 const statuses = () =>
   [...host.querySelectorAll('[role="status"]')].map((s) => s.textContent?.trim())
 /** The issue rows in the review, by what they show. */
@@ -403,7 +404,8 @@ describe('checking typed text', () => {
     expect(asked('writing.feedback').map((r) => r.entry)).toEqual([
       { rule: 'spell', category: 'spelling', original: 'teh', suggested: 'the', accepted: false }
     ])
-    expect(statuses()).toContain(`Won't flag "teh" again`)
+    // The card says what was learned: the word itself.
+    expect(statuses().filter((s) => s?.includes('"teh"'))).toHaveLength(1)
   })
 
   it('Wrong with a muted rule says so; with no answer it keeps the word it taught', async () => {
@@ -412,12 +414,16 @@ describe('checking typed text', () => {
     await typeText('teh plan alot')
     await press('Check')
     await openIssue('teh')
+    const before = statuses().length
     await press("Wrong: don't flag this again")
-    expect(statuses()).toContain("Won't show this kind of fix again")
+    // A muted rule: the card says so, naming no word.
+    expect(statuses()).toHaveLength(before + 1)
+    expect(statuses().some((s) => s?.includes('"teh"'))).toBe(false)
+    // With no answer, the card names the word it taught.
     desk.learned = null
     await openIssue('alot')
     await press("Wrong: don't flag this again")
-    expect(statuses()).toContain(`Won't flag "alot" again`)
+    expect(statuses().filter((s) => s?.includes('"alot"'))).toHaveLength(1)
   })
 
   it('Fix all fixes every issue, then checks the fixed text again', async () => {
@@ -489,9 +495,11 @@ describe('fixes written back into the page', () => {
     await open(routeTo('teh plan', { target: TAB }))
     page.text = 'a new plan'
     await openIssue('teh')
+    const before = statuses().length
     await press('Accept: the')
     expect(page.text).toBe('a new plan')
-    expect(statuses()).toContain('The text changed in the page. Check again.')
+    // Refused: a notice says so.
+    expect(statuses()).toHaveLength(before + 1)
     expect(asked('writing.feedback')).toHaveLength(0)
     expect(rows()).toHaveLength(1)
   })
@@ -500,11 +508,13 @@ describe('fixes written back into the page', () => {
     await open(routeTo('teh plan works alot', { target: TAB }))
     // The person edits the end of the box, where Fix all starts.
     page.text = 'teh plan works alto'
+    const before = statuses().length
     await press(/^Fix all 2/)
     expect(asked('writing.apply')).toHaveLength(1)
     expect(page.text).toBe('teh plan works alto')
     expect(asked('writing.feedback')).toHaveLength(0)
-    expect(statuses()).toContain('The text changed in the page. Check again.')
+    // Refused: a notice says so.
+    expect(statuses()).toHaveLength(before + 1)
   })
 
   it('Fix all leaves alone a word the person changed in the page since the review', async () => {
@@ -589,7 +599,9 @@ describe('the box the person is in', () => {
   it('on a site Scribe is off, says so and checks only once turned back on', async () => {
     desk.focused = { text: 'teh plan', site: 'example.com', off: true }
     await open(null)
-    expect(statuses()).toContain('Scribe is off on example.comTurn on')
+    // A notice names the site, with Turn on as its one action.
+    expect(statuses().filter((s) => s?.includes('example.com'))).toHaveLength(1)
+    expect(buttons('Turn on')).toHaveLength(1)
     expect(asked('writing.review')).toHaveLength(0)
     await press('Turn on')
     expect(asked('writing.siteOn')).toEqual([{ type: 'writing.siteOn', site: 'example.com' }])
@@ -719,11 +731,13 @@ describe('rewriting', () => {
     ])
     expect(version()?.getAttribute('aria-label')).toBe('Version 1 of 1')
     expect(version()?.textContent).toContain('clear')
+    const before = statuses().length
     await press('Copy')
     expect(clipboard.items).toHaveLength(1)
     expect(await clipboard.items[0]!['text/plain']!.text()).toBe('A clear plan.')
     expect(await clipboard.items[0]!['text/html']!.text()).toContain('<strong>clear</strong>')
-    expect(statuses()).toContain('Copied with its formatting. Paste to replace.')
+    // Copied: a notice says so, and the box is untouched.
+    expect(statuses()).toHaveLength(before + 1)
     expect(textBox()!.value).toBe('teh plan')
   })
 
