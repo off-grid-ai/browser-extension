@@ -16,13 +16,7 @@ import {
 } from '@shared/writing/contracts'
 import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
-import {
-  LAYOUT_LABELS,
-  markdownBlocks,
-  SAME_TONE_LABEL,
-  TONE_OPTIONS,
-  WORDING_OPTIONS
-} from '@offgrid/writing'
+import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
 import { readFormatted, writeFormatted } from '@shared/writing/formatted'
 
@@ -180,7 +174,6 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
           actions: WORDING_OPTIONS,
           tones: TONE_OPTIONS,
           sameToneLabel: SAME_TONE_LABEL,
-          layOutLabel: LAYOUT_LABELS['lay-out'],
           request: pickerRequest(parts),
           original: source.text,
           ...(source.markdown ? { format: 'markdown' as const, markdownBlocks } : {}),

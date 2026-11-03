@@ -698,24 +698,6 @@ describe('the review signals', () => {
       markdown: '- tents\n- food'
     })
   })
-
-  it('turning Lay out off on a list asks for nothing and stops', async () => {
-    const text = 'Intro. Bring tents, food, water and maps.'
-    desk.signals = {
-      youWe: null,
-      wallOfText: [
-        { span: [7, text.length], reason: 'long-paragraph', words: 95, suggest: 'structure' }
-      ]
-    }
-    await open(routeTo(text, { target: TAB }))
-    await press(/^Make a list: Bring tents/)
-    const started = asked('writing.rewriteStart').length
-    const layOut = picker()!.querySelector<HTMLButtonElement>('[role="switch"]')!
-    expect(layOut.getAttribute('aria-checked')).toBe('true')
-    await act(async () => layOut.click())
-    await settle()
-    expect(asked('writing.rewriteStart')).toHaveLength(started)
-  })
 })
 
 // --- Rewrites ------------------------------------------------------------------------------------

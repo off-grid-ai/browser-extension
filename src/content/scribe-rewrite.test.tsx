@@ -120,17 +120,17 @@ describe('the rewrite picker', () => {
 
   it('a changed request starts over with it, stopping the version on its way', async () => {
     const page = await rewriteFromCard(TEXT, {
-      versions: [['Half ', 'done.'], ['- We shipped the fix\n- It is live']]
+      versions: [['Half ', 'done.'], ['We have shipped the fix.']]
     })
     await page.settle(50)
-    await page.press(/Lay out/, 'switch')
+    await page.press('Formal')
     expect(asked('scribe.rewriteCancel')).toEqual([expect.objectContaining({ id: 'v0' })])
     expect(asked('scribe.rewriteStart')[1]).toEqual(
-      expect.objectContaining({ text: TEXT, layout: 'lay-out' })
+      expect.objectContaining({ text: TEXT, tone: 'formal', layout: 'auto' })
     )
     await page.settle(100)
     await page.press('Replace')
-    expect(page.text()).toBe('- We shipped the fix\n- It is live')
+    expect(page.text()).toBe('We have shipped the fix.')
   })
 
   it('rewrites only the selection when text is selected', async () => {

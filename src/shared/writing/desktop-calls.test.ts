@@ -93,7 +93,15 @@ describe('the writing RPC', () => {
     await ask(LAY_OUT)
     await ask(IMPROVE)
     expect(calls.map((c) => c.params?.request)).toEqual([
-      { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: softerRequest('').tone },
+      {
+        op: 'rewrite',
+        text: 'hey',
+        options: 1,
+        action: 'tone',
+        tone: softerRequest('').tone,
+        layout: 'auto',
+        format: 'plain'
+      },
       {
         op: 'rewrite',
         text: 'hey',
@@ -105,7 +113,7 @@ describe('the writing RPC', () => {
       },
       { op: 'rewrite', text: 'hey', options: 1, action: 'tone', tone: 'casual' },
       { op: 'rewrite', text: 'hey', options: 1, action: 'structure', format: 'plain' },
-      { op: 'rewrite', text: 'hey', options: 1, action: 'improve' }
+      { op: 'rewrite', text: 'hey', options: 1, action: 'improve', layout: 'auto', format: 'plain' }
     ])
   })
 

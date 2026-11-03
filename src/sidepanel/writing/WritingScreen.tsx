@@ -24,13 +24,7 @@ import { FIELD, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../field'
 import { StatusLine } from '../alive-controls'
 import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
-import {
-  LAYOUT_LABELS,
-  markdownBlocks,
-  SAME_TONE_LABEL,
-  TONE_OPTIONS,
-  WORDING_OPTIONS
-} from '@offgrid/writing'
+import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { soWhatItem, wallItem, youWeCount } from '@shared/writing/signals'
 
 export function WritingScreen(props: {
@@ -115,7 +109,6 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
       actions={WORDING_OPTIONS}
       tones={TONE_OPTIONS}
       sameToneLabel={SAME_TONE_LABEL}
-      layOutLabel={LAYOUT_LABELS['lay-out']}
       request={pickerRequest(r.parts)}
       original={r.markdown ?? r.text}
       {...(r.formatted ? { format: 'markdown' as const, markdownBlocks } : {})}

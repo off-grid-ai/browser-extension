@@ -185,7 +185,7 @@ describe("the picker's request", () => {
   })
 
   it('starts from Improve, with Softer and Make a list as their own requests', () => {
-    expect(rewriteCall('x', IMPROVE)).toEqual({ text: 'x', action: 'improve' })
+    expect(rewriteCall('x', IMPROVE)).toEqual({ text: 'x', action: 'improve', layout: 'auto' })
     expect(rewriteCall('x', SOFTER)?.action).toBe('tone')
     expect(rewriteCall('x', LAY_OUT)?.action).toBe('structure')
     expect(rewriteCall('x', IMPROVE, { previous: ['a', 'b', 'c', 'd'] })?.previous).toHaveLength(3)

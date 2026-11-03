@@ -90,7 +90,7 @@ export function pickerRequest(parts: RewriteParts): {
   return {
     ...(parts.action ? { action: parts.action } : {}),
     ...(parts.tone ? { tone: parts.tone } : {}),
-    layout: parts.layout ?? 'keep'
+    layout: parts.layout ?? 'auto'
   }
 }
 
@@ -108,9 +108,9 @@ export function partsFrom(request: {
 }
 
 /** Rewrite, the chip and the Improve chip start here; the picker changes any part. */
-export const IMPROVE: RewriteParts = { action: 'improve', layout: 'keep' }
+export const IMPROVE: RewriteParts = { action: 'improve', layout: 'auto' }
 /** The tone glyph's one tap on a harsh draft: the same point, said more kindly (shared's own). */
-export const SOFTER: RewriteParts = { tone: softerRequest('').tone ?? null, layout: 'keep' }
+export const SOFTER: RewriteParts = { tone: softerRequest('').tone ?? null, layout: 'auto' }
 /** "Make a list" on a wall of text: laid out in the person's own words, never reworded. */
 export const LAY_OUT: RewriteParts = { layout: 'lay-out' }
 

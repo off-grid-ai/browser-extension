@@ -91,7 +91,8 @@ export async function grammar(link: WritingLink, text: string): Promise<GrammarR
  */
 export function rewriteParams(call: RewriteCall, surface?: string): RewriteApiRequest {
   const { markdown, ...request } = call
-  const laidOut = call.layout === 'lay-out' || call.action === 'structure'
+  // 'auto' lays out a wall of text, so it needs the field's format as much as 'lay-out' does.
+  const laidOut = call.layout === 'lay-out' || call.layout === 'auto' || call.action === 'structure'
   return {
     ...request,
     ...(request.previous ? { previous: [...request.previous] } : {}),
