@@ -47,6 +47,18 @@ describe('focusedField', () => {
     })
   })
 
+  it('reads a selection in a box Scribe stays out of unasked: the person asked', () => {
+    const el = focus(
+      '<input id="f" aria-label="Rename" value="Q3 report draft">'
+    ) as HTMLInputElement
+    el.setSelectionRange(3, 9)
+    expect(focusedField(document)).toEqual({
+      text: 'report',
+      site: 'localhost',
+      span: { start: 3, end: 9 }
+    })
+  })
+
   it('reads a selection inside a list as its whole items, formatted, with their span', () => {
     const el = focus(
       `<div id="f" contenteditable="true"><div>What we do:</div><ul><li><i>Discovery:</i> We run workshops.</li><li><i>Build:</i> We ship.</li></ul><div>Thanks</div></div>`
@@ -88,8 +100,10 @@ describe('focusedField', () => {
     expect(focusedField(document)?.markdown).toBe('- *Scope:* the fix\n- Ship on Friday')
   })
 
-  it('reads nothing from a password field, or when no box has focus', () => {
+  it('reads nothing from a secret field, or when no box has focus', () => {
     focus('<input id="f" type="password" value="secret">')
+    expect(focusedField(document)).toBeNull()
+    focus('<input id="f" aria-label="Card number" value="4242 4242">')
     expect(focusedField(document)).toBeNull()
     ;(document.activeElement as HTMLElement).blur()
     expect(focusedField(document)).toBeNull()

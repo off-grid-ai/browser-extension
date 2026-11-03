@@ -3,7 +3,8 @@
 // With a selection in the box, only the selection, grown to whole blocks in a rich box so a list
 // keeps its bullets, with its span so the panel writes the result back over it. With a selection
 // outside any box (a page being read), its text alone: the panel copies, as it cannot write
-// there. Only a box Scribe checks; never a password or card field. Pure DOM reads, tested on jsdom.
+// there. The person asked, so any box but a secret or an opted-out one (a rename box too), not
+// only the boxes Scribe checks unasked. Pure DOM reads, tested on jsdom.
 
 import { htmlToMarkdown } from '@offgrid/writing'
 import { scribeField } from './fields'
@@ -88,7 +89,7 @@ function pageSelection(doc: Document, site: string): FocusedField | null {
 
 export function focusedField(doc: Document): FocusedField | null {
   const site = doc.location?.hostname ?? ''
-  const found = scribeField(doc.activeElement)
+  const found = scribeField(doc.activeElement, { invoked: true })
   if (!found) {
     return pageSelection(doc, site)
   }
