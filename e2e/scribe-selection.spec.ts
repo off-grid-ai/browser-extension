@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { extensionId, launch, pageWithPanel, pairPanel } from './fixtures/extension'
+import { openScribePage, rewriteFromMenu as menuRewrite, selectIn } from './fixtures/scribe'
 import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
 
 // Scribe on what the person selected, against the stub desktop, on pages that copy real editors:
@@ -8,7 +8,6 @@ import { locateInShadow, pressInShadow } from './fixtures/closed-shadow'
 // Writing picks the selection up, "Rewrite with Off Grid AI" rewrites it at once, and Replace
 // writes over the selection only, formatted, as one undoable edit.
 
-const PAGES = 'http://127.0.0.1:7878/pages'
 const BODY = '[aria-label="Message Body"]'
 
 let context: BrowserContext
@@ -19,79 +18,13 @@ test.afterEach(async () => {
   await gateway?.close()
 })
 
-/** Select from the start of `from` to the end of `to` inside `box`, as a drag would. */
-async function selectIn(page: Page, box: string, from: string, to: string): Promise<void> {
-  await page.evaluate(
-    ([sel, a, b]: readonly [string, string, string]) => {
-      const root = document.querySelector(sel) as HTMLElement
-      root.focus()
-      if (root instanceof HTMLTextAreaElement) {
-        root.setSelectionRange(root.value.indexOf(a), root.value.indexOf(b) + b.length)
-        return
-      }
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      const range = document.createRange()
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = n.textContent ?? ''
-        if (text.includes(a) && range.collapsed) {
-          range.setStart(n, text.indexOf(a))
-        }
-        if (text.includes(b)) {
-          range.setEnd(n, text.indexOf(b) + b.length)
-        }
-      }
-      document.getSelection()!.removeAllRanges()
-      document.getSelection()!.addRange(range)
-    },
-    [box, from, to] as const
-  )
-}
-
-async function setUp(page: string): Promise<{ page: Page; panel: Page }> {
-  ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
-  const opened = await pageWithPanel(context, `${PAGES}/${page}`)
-  const pairing = opened.panel.getByRole('button', { name: 'Pair with desktop' })
-  await expect(pairing.or(opened.panel.getByRole('textbox', { name: 'Message' }))).toBeVisible()
-  if (await pairing.isVisible()) {
-    await pairPanel(opened.panel)
-  }
-  // The content script is registered for every page once the worker is up: load it again.
-  await opened.page.reload()
-  // Wide enough for the chip's gutter beside the field (the ui-library's placement).
-  await opened.page.setViewportSize({ width: 1280, height: 640 })
+async function setUp(file: string): Promise<{ page: Page; panel: Page }> {
+  const opened = await openScribePage(file)
+  ;({ context, gateway } = opened)
   return opened
 }
 
-/**
- * What "Rewrite with Off Grid AI" does in the worker (background/shortcuts.ts): read the
- * selection from the frame the menu opened in, then hand the panel its route. Playwright cannot
- * open the browser's own context menu, so the worker is asked the same way here.
- */
-async function rewriteFromMenu(page: string): Promise<void> {
-  const id = await extensionId(context)
-  const worker = context.serviceWorkers().find((w) => w.url().includes(`${id}/background.js`))!
-  await worker.evaluate(async (file) => {
-    const [tab] = await chrome.tabs.query({ url: `*://*/pages/${file}` })
-    const reply = (await chrome.tabs.sendMessage(
-      tab!.id!,
-      { source: 'offgrid', payload: { type: 'scribe.focused' } },
-      { frameId: 0 }
-    )) as { payload: { text: string; markdown?: string; span?: object; editable?: false } }
-    const read = reply.payload
-    await chrome.storage.session.set({
-      'offgrid.panel-route.v1': {
-        view: 'writing',
-        text: read.text,
-        markdown: read.markdown,
-        ...(read.editable === false
-          ? {}
-          : { target: { tabId: tab!.id, frameId: 0 }, span: read.span }),
-        rewrite: true,
-        at: Date.now()
-      }
-    })
-  }, page)
-}
+const rewriteFromMenu = (file: string) => menuRewrite(context, file)
 
 test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the list is kept', async () => {
   const { page } = await setUp('gmail.html')
