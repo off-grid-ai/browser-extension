@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic chat</title>
+    <!--
+      A copy of the message composer Slack and Discord draw, for tests of where Scribe helps.
+      Demo text only. What matters: the composer is a contenteditable role=textbox, aria-multiline,
+      with aria-autocomplete=list for @-mentions, one line tall until someone types.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+      }
+      .messages {
+        padding: 1rem;
+        min-height: 300px;
+      }
+      .composer {
+        margin: 0 1rem 1rem;
+        padding: 11px 16px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+      .ql-editor {
+        line-height: 22px;
+        outline: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="messages" role="log" aria-label="Messages in general">
+      <p>Sam: are the slides ready?</p>
+    </div>
+    <div class="composer">
+      <div
+        class="ql-editor"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
+        aria-autocomplete="list"
+        aria-label="Message #general"
+        data-placeholder="Message #general"
+        spellcheck="true"
+      ></div>
+    </div>
+  </body>
+</html>

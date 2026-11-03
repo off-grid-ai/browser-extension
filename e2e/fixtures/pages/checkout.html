@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic checkout</title>
+    <!--
+      A copy of the markup a Shopify checkout uses, for tests of where Scribe helps. Demo data only.
+      What matters: each field has a <label for>, a name and a shipping autocomplete token; the
+      phone is type=tel; the card fields carry cc- tokens; the order note is a textarea.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        max-width: 36rem;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 0.75rem;
+      }
+      input,
+      textarea {
+        font: inherit;
+        padding: 0.6rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Checkout</h1>
+      <form id="checkout" onsubmit="event.preventDefault()">
+        <h2>Contact</h2>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="shipping email" />
+        </div>
+        <h2>Delivery</h2>
+        <div class="field">
+          <label for="TextField0">First name (optional)</label>
+          <input
+            id="TextField0"
+            name="firstName"
+            type="text"
+            autocomplete="shipping given-name"
+            placeholder="First name (optional)"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField1">Last name</label>
+          <input
+            id="TextField1"
+            name="lastName"
+            type="text"
+            autocomplete="shipping family-name"
+            placeholder="Last name"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField2">Company (optional)</label>
+          <input
+            id="TextField2"
+            name="company"
+            type="text"
+            autocomplete="shipping organization"
+            placeholder="Company (optional)"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField3">Address</label>
+          <input
+            id="TextField3"
+            name="address1"
+            type="text"
+            autocomplete="shipping address-line1"
+            placeholder="Address"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField4">Apartment, suite, etc. (optional)</label>
+          <input
+            id="TextField4"
+            name="address2"
+            type="text"
+            autocomplete="shipping address-line2"
+            placeholder="Apartment, suite, etc. (optional)"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField5">City</label>
+          <input
+            id="TextField5"
+            name="city"
+            type="text"
+            autocomplete="shipping address-level2"
+            placeholder="City"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField6">Postal code</label>
+          <input
+            id="TextField6"
+            name="postalCode"
+            type="text"
+            autocomplete="shipping postal-code"
+            placeholder="Postal code"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="field">
+          <label for="TextField7">Phone</label>
+          <input
+            id="TextField7"
+            name="phone"
+            type="tel"
+            autocomplete="shipping tel"
+            placeholder="Phone"
+          />
+        </div>
+        <h2>Payment</h2>
+        <div class="field">
+          <label for="number">Card number</label>
+          <input
+            id="number"
+            name="number"
+            type="text"
+            autocomplete="cc-number"
+            inputmode="numeric"
+            placeholder="Card number"
+          />
+        </div>
+        <div class="field">
+          <label for="expiry">Expiration date (MM / YY)</label>
+          <input
+            id="expiry"
+            name="expiry"
+            type="text"
+            autocomplete="cc-exp"
+            placeholder="Expiration date (MM / YY)"
+          />
+        </div>
+        <div class="field">
+          <label for="verification_value">Security code</label>
+          <input
+            id="verification_value"
+            name="verification_value"
+            type="text"
+            autocomplete="cc-csc"
+            placeholder="Security code"
+          />
+        </div>
+        <div class="field">
+          <label for="name">Name on card</label>
+          <input
+            id="name"
+            name="name"
+            type="text"
+            autocomplete="cc-name"
+            placeholder="Name on card"
+          />
+        </div>
+        <h2>Order note</h2>
+        <div class="field">
+          <label for="note">Add a note to your order</label>
+          <textarea id="note" name="note" rows="4"></textarea>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

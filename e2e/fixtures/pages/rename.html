@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic rename boxes</title>
+    <!--
+      Copies of the inline rename boxes on Notion, Google Drive and Trello, for tests of where
+      Scribe helps. Demo text only. What matters: Notion's page title is a contenteditable leaf in
+      an h1 with a placeholder and no label; Drive's rename dialog is a single text input holding
+      the file's name; Trello's card title is a textarea in the card's h2. The comment box at the
+      end is a page's own prose.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        max-width: 40rem;
+      }
+      h1 div {
+        font-size: 40px;
+        line-height: 1.2;
+        padding: 3px 2px;
+      }
+      textarea,
+      input {
+        font: inherit;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="notion-page-content">
+      <h1 class="notion-page-block">
+        <div
+          spellcheck="true"
+          placeholder="New page"
+          data-content-editable-leaf="true"
+          contenteditable="true"
+        >
+          Launch notes
+        </div>
+      </h1>
+    </div>
+    <div role="dialog" aria-labelledby="rename-title">
+      <h2 id="rename-title">Rename</h2>
+      <input id="drive-rename" type="text" value="Q3 board report draft.docx" />
+      <button type="button">OK</button>
+    </div>
+    <div role="dialog" aria-label="Card details">
+      <h2 id="js-dialog-title">
+        <textarea class="mod-card-back-title" data-testid="card-back-title-input" rows="1">
+Fix the export button</textarea>
+      </h2>
+      <label for="comment">Comment</label>
+      <textarea id="comment" name="comment" rows="4"></textarea>
+    </div>
+  </body>
+</html>
