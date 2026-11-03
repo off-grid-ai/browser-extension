@@ -14,19 +14,20 @@ The rule follows the writing tools people already know:
 
 ## What the extension reads from a field
 
-| Fact           | From the page                                                                                                                                                         |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kind           | `textarea`, `input` (with its `type`), or `rich` (the topmost contenteditable)                                                                                        |
-| labels         | `name`, `id`, `aria-label`, `aria-labelledby` text, `placeholder`, `aria-placeholder`, the `<label>` text, and "title" for a box inside a heading                     |
-| autocomplete   | the `autocomplete` attribute                                                                                                                                          |
-| role           | the `role` attribute                                                                                                                                                  |
-| inPicker       | `aria-autocomplete` on a single-line field (a multi-line composer with @-mentions is still prose)                                                                     |
-| inSearch       | inside `role=search` or a `<search>` element                                                                                                                          |
-| inCodeOrGrid   | inside Monaco, CodeMirror, Ace, an xterm terminal, or `role=grid`, `treegrid`, `gridcell`                                                                             |
-| optedOut       | the nearest `data-scribe`, `data-gramm`, `data-gramm_editor`, `data-enable-grammarly` or `data-lt-active` attribute says off: refused even when asked                 |
-| suggestionsOff | the nearest `writingsuggestions` attribute says `false`: no automatic help, but an explicit ask still works                                                           |
-| readOnly       | `readonly`, `disabled` or `aria-readonly="true"`                                                                                                                      |
-| size           | the field's box on screen. Not sent for a rich box that declares `role=textbox`: the page says it is a text box, and a chat composer is one line tall until you type. |
+| Fact           | From the page                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kind           | `textarea`, `input` (with its `type`), or `rich` (the topmost contenteditable)                                                                                         |
+| labels         | `name`, `id`, `aria-label`, `aria-labelledby` text, `placeholder`, `aria-placeholder`, the `<label>` text                                                              |
+| autocomplete   | the `autocomplete` attribute                                                                                                                                           |
+| role           | the `role` attribute                                                                                                                                                   |
+| inPicker       | `aria-autocomplete`. The shared rule refuses it on one line only: on a multi-line composer it is an @-mention list, still prose                                        |
+| inHeading      | inside `h1`-`h6` or `role=heading`: a title                                                                                                                            |
+| inSearch       | inside `role=search` or a `<search>` element                                                                                                                           |
+| inCodeOrGrid   | inside Monaco, CodeMirror, Ace, an xterm terminal, or `role=grid`, `treegrid`, `gridcell`                                                                              |
+| optedOut       | the nearest `data-scribe`, `data-gramm`, `data-gramm_editor`, `data-enable-grammarly` or `data-lt-active` attribute says off: refused even when asked                  |
+| suggestionsOff | the nearest `writingsuggestions` attribute says `false`: no automatic help, but an explicit ask still works                                                            |
+| readOnly       | `readonly`, `disabled` or `aria-readonly="true"`                                                                                                                       |
+| size           | the field's box on screen, when it is drawn. The shared rule skips it for a textarea and a `role=textbox` editor: a chat composer is one line tall until someone types |
 
 ## Field audit
 

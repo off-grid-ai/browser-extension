@@ -123,7 +123,7 @@ describe('scribeFieldKind', () => {
       scribeFieldKind(at('<form role="search"><textarea id="f"></textarea></form>'))
     ).toBeNull()
     expect(
-      scribeFieldKind(at('<div id="f" contenteditable aria-autocomplete="list">x</div>'))
+      scribeFieldKind(at('<input id="f" aria-autocomplete="list" aria-label="Subject">'))
     ).toBeNull()
     expect(scribeFieldKind(at('<textarea id="f" readonly></textarea>'))).toBeNull()
     expect(scribeFieldKind(at('<textarea id="f" disabled></textarea>'))).toBeNull()

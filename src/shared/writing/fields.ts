@@ -43,8 +43,7 @@ type TextBox = HTMLTextAreaElement | HTMLInputElement
 const isTextBox = (el: Element): el is TextBox =>
   el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
 
-/** Everything that names the field: its attributes, the labels that point at it, its <label>,
- *  and the heading it sits in. */
+/** Everything that names the field: its attributes, the labels that point at it, its <label>. */
 function labelsOf(el: HTMLElement): string[] {
   const attrs = ['name', 'id', 'aria-label', 'placeholder', 'aria-placeholder']
   const named = attrs.map((a) => el.getAttribute(a) ?? '')
@@ -52,9 +51,7 @@ function labelsOf(el: HTMLElement): string[] {
     .split(/\s+/)
     .map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
   const own = isTextBox(el) ? Array.from(el.labels ?? [], (l) => l.textContent ?? '') : []
-  // A box in a heading is a title (Notion's page title, a card title), whatever it is called.
-  const heading = el.closest(HEADING) ? ['title'] : []
-  return [...named, ...by, ...own, ...heading].map((t) => t.trim()).filter(Boolean)
+  return [...named, ...by, ...own].map((t) => t.trim()).filter(Boolean)
 }
 
 /** True when the nearest element carrying any of `attrs` sets it off, so spellcheck="true"-style
@@ -65,18 +62,8 @@ function setOff(el: HTMLElement, attrs: readonly (readonly [string, string])[]):
   )
 }
 
-/** A box that holds lines: a textarea, or a text box marked aria-multiline. A composer with
- *  @-mentions sets aria-autocomplete and is still a place to write, not a picker. */
-function multiline(el: HTMLElement): boolean {
-  return el instanceof HTMLTextAreaElement || el.getAttribute('aria-multiline') === 'true'
-}
-
-/** Its size on screen, where it is drawn. Not for a rich box that declares role=textbox: the
- *  page says it is a text box, and a chat composer is one line tall until someone types. */
-function sizeOf(el: HTMLElement, kind: FieldFacts['kind']): FieldFacts['size'] {
-  if (kind === 'rich' && el.getAttribute('role') === 'textbox') {
-    return undefined
-  }
+/** Its size on screen, where it is drawn; nothing for a box that is not. */
+function sizeOf(el: HTMLElement): FieldFacts['size'] {
   const { width, height } = el.getBoundingClientRect()
   return width || height ? { width, height } : undefined
 }
@@ -98,7 +85,7 @@ export function factsOf(el: HTMLElement): FieldFacts {
   const kind = kindOf(el)
   const role = el.getAttribute('role')
   const autocomplete = el.getAttribute('autocomplete')
-  const size = sizeOf(el, kind)
+  const size = sizeOf(el)
   return {
     kind,
     ...(kind === 'input' ? { inputType: el.getAttribute('type') ?? '' } : {}),
@@ -108,7 +95,8 @@ export function factsOf(el: HTMLElement): FieldFacts {
     labels: labelsOf(el),
     inCodeOrGrid: el.closest(CODE_OR_GRID) !== null,
     inSearch: el.closest(SEARCH) !== null,
-    inPicker: el.hasAttribute('aria-autocomplete') && !multiline(el),
+    inPicker: el.hasAttribute('aria-autocomplete'),
+    inHeading: el.closest(HEADING) !== null,
     optedOut: setOff(el, OPT_OUT_ATTRIBUTES),
     suggestionsOff: setOff(el, QUIET_ATTRIBUTES),
     readOnly: readOnly(el)
