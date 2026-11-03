@@ -1,40 +1,113 @@
-// Which boxes Scribe checks, and how it reads each. Pure DOM reads, tested on jsdom.
+// Which boxes Scribe checks, and how it reads each. A DOM adapter, tested on jsdom: it reads the
+// element into the shared FieldFacts and asks the shared rule, `isProseField` (@offgrid/writing),
+// the one rule the desktop and the phone use too. Scribe helps where people write sentences and
+// stays out of form data, secrets, search, names of things, grids and code
+// (docs/SCRIBE_PROSE_FIELDS.md).
 //
 // Two kinds, one adapter each in the content script: `plain` (textarea, text input) keeps its
 // value in a property and needs a mirror to find where a word is drawn; `rich` (contenteditable,
 // role=textbox) is real DOM text, measured with Range.getClientRects.
-//
-// Never checked: passwords, card and one-time-code fields, anything read-only or disabled, and
-// code editors (Monaco, CodeMirror, Ace), where a "fix" would break someone's code.
+
+import {
+  isProseField,
+  OPT_OUT_ATTRIBUTES,
+  QUIET_ATTRIBUTES,
+  type FieldFacts
+} from '@offgrid/writing'
 
 export type FieldKind = 'plain' | 'rich'
 
-/** Input types that hold prose. `search` and `email` hold queries and addresses, not prose. */
-const PROSE_INPUTS = new Set(['text', ''])
-
-/** autocomplete tokens that mark a secret or a card field. */
-const SECRET_AUTOCOMPLETE = /\b(?:cc-|one-time-code|current-password|new-password)/i
-
-/** Names and labels that mark card numbers, codes and the like even without autocomplete. */
-const SECRET_NAME =
-  /(?:^|[^a-z])(?:card|cvc|cvv|ccnum|otp|one.?time|2fa|totp|passcode|pin|iban|ssn)(?:[^a-z]|$)/i
-
-const CODE_EDITOR = '.monaco-editor, .cm-editor, .CodeMirror, .ace_editor'
-
-function secretLike(el: Element): boolean {
-  const attr = (name: string) => el.getAttribute(name) ?? ''
-  if (SECRET_AUTOCOMPLETE.test(attr('autocomplete'))) {
-    return true
-  }
-  const named = `${attr('name')} ${attr('id')} ${attr('aria-label')} ${attr('placeholder')}`
-  return SECRET_NAME.test(named) || attr('inputmode') === 'numeric'
+/** The person asked (the right-click menu, the shortcut, the panel): any field but a secret. */
+export interface FieldAsk {
+  readonly invoked?: boolean
 }
 
-/** Search and pick-from-list boxes hold queries, not prose. */
-function queryBox(el: Element): boolean {
-  return (
-    /^(?:combobox|searchbox)$/.test(el.getAttribute('role') ?? '') || !!el.closest('[role=search]')
+/** Hosts where a "fix" would break someone's work: code editors, terminals and grids. */
+const CODE_OR_GRID = [
+  '.monaco-editor',
+  '.cm-editor',
+  '.CodeMirror',
+  '.ace_editor',
+  '.xterm',
+  '[role=grid]',
+  '[role=treegrid]',
+  '[role=gridcell]'
+].join(', ')
+
+const SEARCH = '[role=search], search'
+
+type TextBox = HTMLTextAreaElement | HTMLInputElement
+
+const isTextBox = (el: Element): el is TextBox =>
+  el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
+
+/** Everything that names the field: its attributes, the labels that point at it, its <label>. */
+function labelsOf(el: HTMLElement): string[] {
+  const attrs = ['name', 'id', 'aria-label', 'placeholder', 'aria-placeholder']
+  const named = attrs.map((a) => el.getAttribute(a) ?? '')
+  const by = (el.getAttribute('aria-labelledby') ?? '')
+    .split(/\s+/)
+    .map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
+  const own = isTextBox(el) ? Array.from(el.labels ?? [], (l) => l.textContent ?? '') : []
+  return [...named, ...by, ...own].map((t) => t.trim()).filter(Boolean)
+}
+
+/** True when the nearest element carrying any of `attrs` sets it off, so spellcheck="true"-style
+ *  values on the field win over the page around it. */
+function setOff(el: HTMLElement, attrs: readonly (readonly [string, string])[]): boolean {
+  return attrs.some(
+    ([attr, off]) => el.closest(`[${attr}]`)?.getAttribute(attr)?.toLowerCase() === off
   )
+}
+
+/** A box that holds lines: a textarea, or a text box marked aria-multiline. A composer with
+ *  @-mentions sets aria-autocomplete and is still a place to write, not a picker. */
+function multiline(el: HTMLElement): boolean {
+  return el instanceof HTMLTextAreaElement || el.getAttribute('aria-multiline') === 'true'
+}
+
+/** Its size on screen, where it is drawn. Not for a rich box that declares role=textbox: the
+ *  page says it is a text box, and a chat composer is one line tall until someone types. */
+function sizeOf(el: HTMLElement, kind: FieldFacts['kind']): FieldFacts['size'] {
+  if (kind === 'rich' && el.getAttribute('role') === 'textbox') {
+    return undefined
+  }
+  const { width, height } = el.getBoundingClientRect()
+  return width || height ? { width, height } : undefined
+}
+
+function kindOf(el: HTMLElement): FieldFacts['kind'] {
+  if (el instanceof HTMLTextAreaElement) {
+    return 'textarea'
+  }
+  return el instanceof HTMLInputElement ? 'input' : 'rich'
+}
+
+function readOnly(el: HTMLElement): boolean {
+  const locked = isTextBox(el) && (el.readOnly || el.disabled)
+  return locked || el.getAttribute('aria-readonly') === 'true'
+}
+
+/** What the shared rule needs to know about the field. */
+export function factsOf(el: HTMLElement): FieldFacts {
+  const kind = kindOf(el)
+  const role = el.getAttribute('role')
+  const autocomplete = el.getAttribute('autocomplete')
+  const size = sizeOf(el, kind)
+  return {
+    kind,
+    ...(kind === 'input' ? { inputType: el.getAttribute('type') ?? '' } : {}),
+    ...(autocomplete ? { autocomplete } : {}),
+    ...(role ? { role } : {}),
+    ...(size ? { size } : {}),
+    labels: labelsOf(el),
+    inCodeOrGrid: el.closest(CODE_OR_GRID) !== null,
+    inSearch: el.closest(SEARCH) !== null,
+    inPicker: el.hasAttribute('aria-autocomplete') && !multiline(el),
+    optedOut: setOff(el, OPT_OUT_ATTRIBUTES),
+    suggestionsOff: setOff(el, QUIET_ATTRIBUTES),
+    readOnly: readOnly(el)
+  }
 }
 
 /** The editable root that owns `el`: the topmost contenteditable ancestor, or el itself. */
@@ -48,36 +121,27 @@ export function editableRoot(el: Element): HTMLElement | null {
   return root
 }
 
-function richKind(el: HTMLElement): FieldKind | null {
+/** The element Scribe reads: the editable root for rich text, the box itself otherwise. */
+function fieldOf(el: HTMLElement): { el: HTMLElement; kind: FieldKind } | null {
+  if (isTextBox(el)) {
+    return { el, kind: 'plain' }
+  }
   const root = editableRoot(el)
-  return root && !root.closest(CODE_EDITOR) ? 'rich' : null
+  return root ? { el: root, kind: 'rich' } : null
+}
+
+/** The box to attach to for a focused element, or null where Scribe must stay out. */
+export function scribeField(
+  el: Element | null,
+  ask: FieldAsk = {}
+): { el: HTMLElement; kind: FieldKind } | null {
+  const found = el instanceof HTMLElement ? fieldOf(el) : null
+  return found && isProseField(factsOf(found.el), ask) ? found : null
 }
 
 /** What kind of box this is for Scribe, or null when it must not be checked. */
-export function scribeFieldKind(el: Element | null): FieldKind | null {
-  if (!(el instanceof HTMLElement) || secretLike(el) || queryBox(el) || el.closest(CODE_EDITOR)) {
-    return null
-  }
-  if (el instanceof HTMLTextAreaElement) {
-    return el.readOnly || el.disabled ? null : 'plain'
-  }
-  if (el instanceof HTMLInputElement) {
-    return PROSE_INPUTS.has(el.getAttribute('type')?.toLowerCase() ?? '') &&
-      !el.readOnly &&
-      !el.disabled
-      ? 'plain'
-      : null
-  }
-  return richKind(el)
-}
-
-/** The box to attach to for a focused element: the editable root for rich text. */
-export function scribeField(el: Element | null): { el: HTMLElement; kind: FieldKind } | null {
-  const kind = scribeFieldKind(el)
-  if (!kind || !(el instanceof HTMLElement)) {
-    return null
-  }
-  return { el: kind === 'rich' ? (editableRoot(el) ?? el) : el, kind }
+export function scribeFieldKind(el: Element | null, ask: FieldAsk = {}): FieldKind | null {
+  return scribeField(el, ask)?.kind ?? null
 }
 
 /** Google Docs draws its text on a canvas: nothing to read, so only rewrite-from-selection. */
