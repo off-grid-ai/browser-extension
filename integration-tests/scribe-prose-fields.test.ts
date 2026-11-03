@@ -112,9 +112,17 @@ describe('Gmail compose', () => {
   })
 })
 
+/** Lay the field out one line tall, as a browser draws an empty composer; jsdom draws nothing. */
+function oneRow(selector: string): void {
+  const el = field(selector) as HTMLElement
+  el.getBoundingClientRect = () => ({ width: 600, height: 22 }) as DOMRect
+}
+
 describe('a chat composer', () => {
-  it('helps in the composer, @-mentions and all', () => {
+  it('helps in every composer though each is one line tall: @-mentions, a prompt, a reply', () => {
     open('chat.html')
-    expect(helps('[aria-label="Message #general"]')).toBe(true)
+    const composers = ['[aria-label="Message #general"]', '#prompt-textarea', 'textarea']
+    composers.forEach(oneRow)
+    expect(composers.filter((c) => !helps(c))).toEqual([])
   })
 })

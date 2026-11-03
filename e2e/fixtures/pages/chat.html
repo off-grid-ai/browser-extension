@@ -4,9 +4,11 @@
     <meta charset="UTF-8" />
     <title>Synthetic chat</title>
     <!--
-      A copy of the message composer Slack and Discord draw, for tests of where Scribe helps.
-      Demo text only. What matters: the composer is a contenteditable role=textbox, aria-multiline,
-      with aria-autocomplete=list for @-mentions, one line tall until someone types.
+      Copies of the message composers Slack, Discord and ChatGPT draw, for tests of where Scribe
+      helps. Demo text only. What matters: Slack's and Discord's composer is a contenteditable
+      role=textbox, aria-multiline, with aria-autocomplete=list for @-mentions; ChatGPT's is a
+      ProseMirror contenteditable with id prompt-textarea and no role; the thread reply is a
+      textarea one row tall. Each is one line tall until someone types.
     -->
     <style>
       body {
@@ -22,6 +24,15 @@
         padding: 11px 16px;
         border: 1px solid #ccc;
         border-radius: 8px;
+      }
+      .ProseMirror,
+      textarea {
+        font: inherit;
+        line-height: 22px;
+        width: 100%;
+        border: 0;
+        outline: 0;
+        resize: none;
       }
       .ql-editor {
         line-height: 22px;
@@ -44,6 +55,18 @@
         data-placeholder="Message #general"
         spellcheck="true"
       ></div>
+    </div>
+    <div class="composer">
+      <div
+        contenteditable="true"
+        translate="no"
+        class="ProseMirror"
+        id="prompt-textarea"
+        data-virtualkeyboard="true"
+      ></div>
+    </div>
+    <div class="composer">
+      <textarea rows="1" aria-label="Write a reply" placeholder="Reply..."></textarea>
     </div>
   </body>
 </html>
