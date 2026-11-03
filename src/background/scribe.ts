@@ -91,11 +91,16 @@ async function setSite(site: string, off: boolean): Promise<null> {
 async function load(sender: browser.Runtime.MessageSender): Promise<null> {
   const tabId = sender.tab?.id
   if (tabId !== undefined) {
-    await browser.scripting
-      .executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, files: ['scribe.js'] })
-      .catch(() => undefined)
+    await loadInto(tabId, sender.frameId ?? 0)
   }
   return null
+}
+
+/** Scribe's bundle into one frame. It runs once a frame (../content/scribe-entry.ts). */
+async function loadInto(tabId: number, frameId: number): Promise<void> {
+  await browser.scripting
+    .executeScript({ target: { tabId, frameIds: [frameId] }, files: ['scribe.js'] })
+    .catch(() => undefined)
 }
 
 /** The chat model the chip named, loaded by the desktop. */
@@ -302,6 +307,8 @@ export async function handleWritingPanel(req: WritingPanelRequest): Promise<unkn
     case 'writing.feedback':
       return feedback(desktop, req.entry)
     case 'writing.apply': {
+      // A box Scribe stays out of unasked (a rename box) has no Scribe in its frame yet.
+      await loadInto(req.target.tabId, req.target.frameId)
       const apply: ScribeApply = { type: 'scribe.apply', change: req.change }
       const reply = (await browser.tabs
         .sendMessage(req.target.tabId, envelope(apply), { frameId: req.target.frameId })

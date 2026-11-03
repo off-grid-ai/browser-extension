@@ -22,7 +22,8 @@ import { createChip } from './scribe-chip'
 import { createSelectionChip } from './scribe-selection'
 import { issueKeyAct } from './scribe-keys'
 import { readFormatted, writeFormatted, writeFormattedAll } from '@shared/writing/formatted'
-import type { FieldAdapter } from './scribe-fields'
+import { adapterFor, type FieldAdapter } from './scribe-fields'
+import { scribeField } from '@shared/writing/fields'
 import { toMarkdown } from '@shared/writing/markdown'
 
 /** The desktop app's own link (desktop core): opens or focuses Off Grid. */
@@ -82,6 +83,16 @@ function applied(
 
 /** "Wrong" is sent to the desktop only once the Undo has had its chance. */
 const UNDO_MS = 5000
+
+/** The box the panel read, as asked (shared/writing/focused.ts): the one the person is in, even a
+ *  box Scribe stays out of unasked (a rename box); else the last box Scribe checked. */
+function askedField(ctx: ScribeContext): FieldAdapter | null {
+  const asked = scribeField(document.activeElement, { invoked: true })
+  if (asked && ctx.lastField?.el !== asked.el) {
+    ctx.lastField = adapterFor(asked.el, asked.kind, () => ctx.view.mirrorHost())
+  }
+  return ctx.lastField
+}
 
 export function createScribeActions(ctx: ScribeContext) {
   let taught: { id: string; line: string; undo: () => void } | null = null
@@ -306,7 +317,7 @@ export function createScribeActions(ctx: ScribeContext) {
 
   /** A change from the side panel's review, written into the box it was read from. */
   const applyFromPanel = (change: FieldChange): ApplyResult => {
-    const field = ctx.lastField
+    const field = askedField(ctx)
     if (!field?.el.isConnected) {
       return { ok: false, reason: 'gone' }
     }

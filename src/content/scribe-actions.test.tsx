@@ -265,6 +265,36 @@ describe('a change from the side panel', () => {
     expect(page.text()).toBe(TEXT)
   })
 
+  it('writes into the box the person asked from, even one Scribe stays out of unasked', async () => {
+    const page = await openPage({ textarea: TEXT })
+    const rename = document.body.appendChild(document.createElement('input'))
+    rename.setAttribute('aria-label', 'Rename')
+    rename.value = 'q3 report draft'
+    rename.focus()
+    expect(
+      page.actions.applyFromPanel({
+        kind: 'span',
+        start: 0,
+        end: 9,
+        expect: 'q3 report',
+        text: 'Q3 Report'
+      })
+    ).toEqual({ ok: true, text: 'Q3 Report draft', span: { start: 0, end: 9 } })
+    expect(rename.value).toBe('Q3 Report draft')
+    expect(page.text()).toBe(TEXT)
+  })
+
+  it('never writes into a secret the person is in: the last box Scribe checked keeps the fix', async () => {
+    const page = await openPage({ textarea: TEXT })
+    const secret = document.body.appendChild(document.createElement('input'))
+    secret.type = 'password'
+    secret.value = 'hunter2'
+    secret.focus()
+    page.actions.applyFromPanel({ kind: 'all', expect: TEXT, text: 'Done.' })
+    expect(secret.value).toBe('hunter2')
+    expect(page.text()).toBe('Done.')
+  })
+
   it('says the box is gone once it left the page', async () => {
     const page = await openPage({ textarea: TEXT })
     page.el.remove()
