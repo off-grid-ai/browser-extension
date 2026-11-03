@@ -348,7 +348,7 @@ async function press(name: string) {
 const badgeNames = [
   /^\d+ writing issues?$/,
   /^No issues$/,
-  /^Off Grid isn't running$/,
+  /^Off Grid AI isn't running$/,
   /^Scribe is off here$/,
   /^Grammar checks after download$/
 ]
@@ -537,19 +537,19 @@ describe('what the badge says', () => {
     expect(underlined(first.value)).toEqual([])
   })
 
-  it("says Off Grid isn't running when the desktop is away, and opens it on request", async () => {
+  it("says Off Grid AI isn't running when the desktop is away, and opens it on request", async () => {
     desktop.state = { state: 'away', reason: 'not_paired' }
     const box = textarea('I think teh plan')
     await injectScribe()
     box.focus()
     await settle()
-    expect(badge()).toBe("Off Grid isn't running")
+    expect(badge()).toBe("Off Grid AI isn't running")
     // Away, nothing is checked and nothing is underlined.
     expect(sent('scribe.check')).toEqual([])
     expect(underlined(box.value)).toEqual([])
 
     await pressBadge()
-    await press('Open Off Grid')
+    await press('Open Off Grid AI')
     // Never paired: the panel's pairing screen opens beside the app.
     expect(sent('scribe.openDesktop')).toHaveLength(1)
   })
@@ -561,7 +561,7 @@ describe('what the badge says', () => {
     box.focus()
     await settle()
     await pressBadge()
-    await press('Open Off Grid')
+    await press('Open Off Grid AI')
     expect(sent('scribe.openDesktop')).toEqual([])
   })
 

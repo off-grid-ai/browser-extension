@@ -152,7 +152,7 @@ describe('when no version comes', () => {
   it('Desktop not running: Open Off Grid opens the app', async () => {
     const page = await rewriteFromCard(TEXT, { versions: [{ fail: 'offline' }] })
     expect(page.find('status', /.+/)).not.toBeNull()
-    await page.press('Open Off Grid')
+    await page.press('Open Off Grid AI')
     expect(page.followed).toEqual(['offgrid://open'])
     expect(asked('scribe.openDesktop')).toEqual([])
     expect(picker(page)).toBeNull()
@@ -161,7 +161,7 @@ describe('when no version comes', () => {
   it('never paired: Open Off Grid opens the pairing screen too', async () => {
     const page = await rewriteFromCard(TEXT, { versions: [{ fail: 'no_model' }] })
     page.ctx.state = { state: 'away', reason: 'not_paired' }
-    await page.press('Open Off Grid')
+    await page.press('Open Off Grid AI')
     expect(page.followed).toEqual(['offgrid://open'])
     expect(asked('scribe.openDesktop')).toEqual([expect.objectContaining({ isTrusted: false })])
   })

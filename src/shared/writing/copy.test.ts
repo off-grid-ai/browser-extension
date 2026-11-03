@@ -15,7 +15,7 @@ describe('Scribe copy', () => {
   })
 
   it('gives the away line with its next step', () => {
-    expect(awayLine('offline')).toBe('Open Off Grid to check writing')
+    expect(awayLine('offline')).toBe('Open Off Grid AI to check writing')
     expect(awayLine('pro_required')).toBe(ERROR_COPY['not-pro'])
     expect(SCRIBE_COPY.badge(1)).toBe('1 writing issue')
     expect(SCRIBE_COPY.badge(2)).toBe('2 writing issues')

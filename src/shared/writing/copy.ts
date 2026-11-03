@@ -8,10 +8,10 @@ import type { ScribeAway, WritingFailure } from './contracts'
 export const SCRIBE_COPY = {
   badge: (count: number) =>
     count === 0 ? 'No writing issues' : `${count} writing ${count === 1 ? 'issue' : 'issues'}`,
-  away: 'Open Off Grid to check writing',
-  openApp: 'Open Off Grid',
+  away: 'Open Off Grid AI to check writing',
+  openApp: 'Open Off Grid AI',
   allSites: 'Check writing on every site',
-  allSitesWhy: 'Text is checked by Off Grid on this computer. Nothing goes anywhere else.',
+  allSitesWhy: 'Text is checked by Off Grid AI on this computer. Nothing goes anywhere else.',
   notHere: 'Not on this site',
   offHere: 'Off on this site. Turn it back on in Settings.',
   rewrite: SHARED_COPY.rewrite,
