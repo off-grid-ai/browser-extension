@@ -197,7 +197,9 @@ export async function openPage(
     model: () => model,
     gesture: () => Date.now() - pressedAt < 1500,
     owns: (target) => target === ui,
-    follow: (url) => void followed.push(url)
+    follow: (url) => {
+      followed.push(url)
+    }
   }
 
   const field = adapterFor(el, 'html' in box ? 'rich' : 'plain', () => ui)

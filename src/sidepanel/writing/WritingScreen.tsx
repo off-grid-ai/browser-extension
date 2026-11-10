@@ -75,7 +75,7 @@ export function WritingScreen(props: {
           {/* Once the review shows, its "Rewrite draft" is the next step: one Rewrite at a time. */}
           {!r.review?.ok && (
             <Button
-              onClick={() => void r.rewrite()}
+              onClick={() => r.rewrite()}
               disabled={!r.text.trim()}
               loading={r.rewriting}
               loadingLabel="Rewriting"
