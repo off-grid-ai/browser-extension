@@ -122,9 +122,7 @@ function Rewrites({ review: r }: { readonly review: WritingReview }) {
         }
       }}
       onDismiss={r.dismiss}
-      {...(r.versions.length < MAX_VERSIONS && !r.rewriting
-        ? { onAnother: () => void r.another() }
-        : {})}
+      {...(r.versions.length < MAX_VERSIONS && !r.rewriting ? { onAnother: r.another } : {})}
       applyLabel={r.target ? 'Replace' : 'Copy'}
     />
   )

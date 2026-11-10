@@ -1,6 +1,6 @@
 // The page's and panel's side of a streamed rewrite, against a fake worker and an instant clock.
 import { describe, expect, it, vi } from 'vitest'
-import { nextText, streamRewrite, type StreamUpdate } from './stream'
+import { lostRead, nextText, streamRewrite, updateOf, type StreamUpdate } from './stream'
 
 const now = (fn: () => void) => fn()
 
@@ -167,5 +167,33 @@ describe('warming up', () => {
       ['Hi', false],
       ['Hi there.', false]
     ])
+  })
+})
+
+describe('one read as an update', () => {
+  const read = { text: 'b', length: 2, done: false, reset: false }
+
+  it('shows the text so far and only the flags the read sets', () => {
+    expect(updateOf('ab', read)).toEqual({ text: 'ab', done: false })
+    expect(updateOf('', { ...read, warming: true })).toEqual({
+      text: '',
+      done: false,
+      warming: true
+    })
+    expect(updateOf('ab', { ...read, done: true, failure: 'no_model' })).toEqual({
+      text: 'ab',
+      done: true,
+      failure: 'no_model'
+    })
+  })
+
+  it('ends a version the worker could not read, failed, where it stood', () => {
+    expect(lostRead(7)).toEqual({
+      text: '',
+      length: 7,
+      done: true,
+      reset: false,
+      failure: 'failed'
+    })
   })
 })

@@ -42,6 +42,21 @@ export function nextText(shown: string, chunk: RewriteChunk): string {
   return (chunk.reset ? '' : shown) + chunk.text
 }
 
+/** A read the worker could not answer: the version ends there, failed. */
+export function lostRead(from: number): RewriteChunk {
+  return { text: '', length: from, done: true, reset: false, failure: 'failed' }
+}
+
+/** What one read shows: the text so far, and a failure or warming-up when the read says so. */
+export function updateOf(shown: string, read: RewriteChunk): StreamUpdate {
+  return {
+    text: shown,
+    done: read.done,
+    ...(read.failure ? { failure: read.failure } : {}),
+    ...(read.warming ? { warming: true } : {})
+  }
+}
+
 /** Stream one version; `onUpdate` sees it grow. Resolves when done. `cancel()` stops it. */
 export function streamRewrite(
   call: RewriteCall,
@@ -83,13 +98,7 @@ export function streamRewrite(
       if (cancelled) {
         return
       }
-      const read = chunk ?? {
-        text: '',
-        length: from,
-        done: true,
-        reset: false,
-        failure: 'failed' as const
-      }
+      const read = chunk ?? lostRead(from)
       // The desktop restarted the version to keep its shape: drop the preview, read from 0.
       if (restartedSince(restarts, read)) {
         restarts = read.restarts
@@ -101,12 +110,7 @@ export function streamRewrite(
       restarts = read.restarts ?? restarts
       shown = nextText(shown, read)
       from = read.length
-      onUpdate({
-        text: shown,
-        done: read.done,
-        ...(read.failure ? { failure: read.failure } : {}),
-        ...(read.warming ? { warming: true } : {})
-      })
+      onUpdate(updateOf(shown, read))
       if (read.done) {
         return
       }

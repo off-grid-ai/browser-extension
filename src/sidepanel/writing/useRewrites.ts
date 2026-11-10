@@ -42,7 +42,6 @@ export function useRewrites(deps: RewriteDeps) {
   const stream = useRef<{ cancel(): void } | null>(null)
   useEffect(() => () => stream.current?.cancel(), [])
 
-  /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
   /** The passage being rewritten, when it is not the whole field (a wall of text). */
   const [passage, setPassage] = useState<Span | null>(null)
   /**
@@ -51,6 +50,7 @@ export function useRewrites(deps: RewriteDeps) {
    */
   const formatted = markdown !== null || !target
 
+  /** One streamed version; `more` asks for another beside the ones shown, unlike them. */
   const ask = (next: RewriteParts, more: boolean, only: Span | null = more ? passage : null) => {
     const kept = more ? versions : []
     const index = kept.length

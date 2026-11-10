@@ -15,6 +15,7 @@ import {
   type RewriteResult
 } from '@shared/writing/contracts'
 import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
+import type { WritingFailure } from '@shared/writing/contracts'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
 import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
@@ -110,31 +111,44 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
     let pick: { readonly id: string; readonly of: number } | null = null
     const open = () => ctx.card?.key === key
 
+    /** A version failed: it goes, and the card says why (or the chip does, for no model). */
+    const fail = (index: number, reason: WritingFailure): boolean => {
+      if (index === 0) {
+        target.onResult?.({ ok: false, reason })
+      }
+      pending = false
+      versions.splice(index)
+      if (reason === 'no_model' && target.onResult) {
+        // The chip says it, with Load model: no dead card under the paragraph.
+        close()
+        return false
+      }
+      failure = { ok: false, reason }
+      return true
+    }
+
+    /** A piece landed: the version grows in place, and the chip follows the first version. */
+    const grow = (index: number, u: StreamUpdate) => {
+      // A rich box's version stays Markdown: the picker renders it formatted, as Replace writes it.
+      versions[index] = { id: String(index), text: u.text, raw: u.text }
+      pending = !u.done
+      if (index !== 0) {
+        return
+      }
+      if (u.done) {
+        target.onResult?.({ ok: true, options: [u.text] })
+      } else {
+        // The model is still starting: the chip says Warming up until the first words land.
+        target.onResult?.(u.warming && !u.text ? 'warming' : 'working')
+      }
+    }
+
     /** The version being written grows in place; the first piece shows as soon as it lands. */
     const update = (index: number, u: StreamUpdate) => {
-      if (u.failure) {
-        if (index === 0) {
-          target.onResult?.({ ok: false, reason: u.failure })
-        }
-        pending = false
-        versions.splice(index)
-        if (u.failure === 'no_model' && target.onResult) {
-          // The chip says it, with Load model: no dead card under the paragraph.
-          close()
-          return
-        }
-        failure = { ok: false, reason: u.failure }
-      } else {
-        // A rich box's version stays Markdown: the picker renders it formatted, as Replace writes it.
-        versions[index] = { id: String(index), text: u.text, raw: u.text }
-        pending = !u.done
-        // The model is still starting: the chip says Warming up until the first words land.
-        if (index === 0 && !u.done) {
-          target.onResult?.(u.warming && !u.text ? 'warming' : 'working')
-        }
-        if (u.done && index === 0) {
-          target.onResult?.({ ok: true, options: [u.text] })
-        }
+      if (!u.failure) {
+        grow(index, u)
+      } else if (!fail(index, u.failure)) {
+        return
       }
       ctx.draw()
     }
