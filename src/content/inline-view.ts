@@ -5,7 +5,7 @@
 
 import type { Notice, Rect } from '@shared/inline/view-model'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
-import { parseFrameMessage } from '@shared/inline/frame-message'
+import { messageFromFrame } from '@shared/inline/frame-message'
 import {
   SUGGEST_CSS,
   suggestBody,
@@ -160,13 +160,13 @@ export function createInlineView(h: ViewHandlers): InlineView {
     picker: (refocus) => h.onPickerClose(refocus)
   }
   // Our frames post only their height and when they are done (shared/inline/frame-message.ts).
-  // Any other window, the page included, is ignored.
+  // Any other window or origin, the page included, is ignored.
   window.addEventListener('message', (e) => {
-    const frame = [offer, picker].find((f) => e.source !== null && e.source === f.contentWindow)
-    const m = frame ? parseFrameMessage(e.data) : null
-    if (!frame || !m) {
+    const own = messageFromFrame(e, [offer, picker])
+    if (!own) {
       return
     }
+    const { frame, message: m } = own
     if (m.offgridFrame === 'size') {
       frame.style.height = `${m.height}px`
       // The picker has drawn: focus asked for before it loaded can land now.

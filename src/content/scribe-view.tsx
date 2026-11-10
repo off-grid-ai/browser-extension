@@ -24,7 +24,7 @@ import {
   type ScribeAnchor
 } from '@offgrid/operator-ui/scribe'
 import { anchorRight, cardRect, centreOf, type Rect } from '@shared/writing/geometry'
-import { parseFrameMessage } from '@shared/inline/frame-message'
+import { messageFromFrame } from '@shared/inline/frame-message'
 import { guardPresses } from './press-guard'
 import { createUnderlines, type Underline } from './scribe-underlines'
 
@@ -80,11 +80,12 @@ const EMPTY: ViewModel = { badge: null, card: null, chip: null, selection: null 
 function AccessFrame(props: { readonly src: string; readonly onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useLayoutEffect(() => {
-    // The frame posts its height and when it is done; any other window is ignored.
+    // The frame posts its height and when it is done; any other window or origin is ignored.
     const onMessage = (e: MessageEvent) => {
-      const m = e.source === frame.current?.contentWindow ? parseFrameMessage(e.data) : null
-      if (m?.offgridFrame === 'size' && frame.current) {
-        frame.current.style.height = `${m.height}px`
+      const own = frame.current ? messageFromFrame(e, [frame.current]) : null
+      const m = own?.message
+      if (m?.offgridFrame === 'size' && own) {
+        own.frame.style.height = `${m.height}px`
       } else if (m?.offgridFrame === 'close') {
         props.onClose()
       }

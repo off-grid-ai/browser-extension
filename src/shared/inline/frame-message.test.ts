@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_FRAME_HEIGHT, parseFrameMessage } from './frame-message'
+import { MAX_FRAME_HEIGHT, messageFromFrame, parseFrameMessage } from './frame-message'
 
 describe('parseFrameMessage', () => {
   it('reads the height, clamped, and close with or without giving focus back', () => {
@@ -38,5 +38,58 @@ describe('parseFrameMessage', () => {
     ]) {
       expect(parseFrameMessage(data)).toBeNull()
     }
+  })
+})
+
+describe('messageFromFrame', () => {
+  const own = {}
+  const other = {}
+  const frame = { src: 'chrome-extension://abc/picker.html#t', contentWindow: own }
+  const size = { offgridFrame: 'size', height: 100 }
+
+  it('reads a message from our frame, sent from the extension origin it loaded', () => {
+    expect(
+      messageFromFrame({ source: own, origin: 'chrome-extension://abc', data: size }, [frame])
+    ).toEqual({ frame, message: { offgridFrame: 'size', height: 100 } })
+    const firefox = { src: 'moz-extension://u-1/offer.html', contentWindow: own }
+    expect(
+      messageFromFrame({ source: own, origin: 'moz-extension://u-1', data: size }, [firefox])?.frame
+    ).toBe(firefox)
+  })
+
+  it('picks the frame whose window sent it', () => {
+    const second = { src: 'chrome-extension://abc/offer.html', contentWindow: other }
+    expect(
+      messageFromFrame({ source: other, origin: 'chrome-extension://abc', data: size }, [
+        frame,
+        second
+      ])?.frame
+    ).toBe(second)
+  })
+
+  it('ignores our frame once it runs another origin, the page, and opaque origins', () => {
+    for (const e of [
+      { source: own, origin: 'https://evil.example', data: size },
+      { source: own, origin: 'chrome-extension://abcd', data: size },
+      { source: own, origin: 'null', data: size },
+      { source: own, origin: '', data: size },
+      { source: other, origin: 'chrome-extension://abc', data: size },
+      { source: null, origin: 'chrome-extension://abc', data: size }
+    ]) {
+      expect(messageFromFrame(e, [frame])).toBeNull()
+    }
+  })
+
+  it('ignores a malformed message from our own frame', () => {
+    expect(
+      messageFromFrame({ source: own, origin: 'chrome-extension://abc', data: 'close' }, [frame])
+    ).toBeNull()
+  })
+
+  it('never matches a frame that has not loaded a page', () => {
+    const blank = { src: '', contentWindow: own }
+    expect(
+      messageFromFrame({ source: own, origin: 'chrome-extension://abc', data: size }, [blank])
+    ).toBeNull()
   })
 })
