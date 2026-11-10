@@ -15,6 +15,8 @@ export const SCRIBE_COPY = {
   notHere: 'Not on this site',
   offHere: 'Off on this site. Turn it back on in Settings.',
   rewrite: SHARED_COPY.rewrite,
+  /** The empty Writing box: what goes in it, so an empty screen still says what to do. */
+  pasteHere: 'Paste or type text to check or rewrite',
   tryAgain: 'Try again',
   canvas: "Can't check text here. Select text and right-click to rewrite it."
 } as const

@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WritingScreen } from './WritingScreen'
 import { NO_SIGNALS } from '@shared/writing/signals'
+import { SCRIBE_COPY } from '@shared/writing/copy'
 
 // The device boundary: the worker. It holds the review open unless a test sets its reply, and
 // records what the panel asked for.
@@ -63,6 +64,14 @@ async function typeText(text: string) {
     box.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+
+describe('the empty Writing screen', () => {
+  it('says what goes in the box, so an empty screen is never blank', async () => {
+    await act(async () => root.render(<WritingScreen route={null} onBack={() => undefined} />))
+    const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Text to check"]')!
+    expect(box.placeholder).toBe(SCRIBE_COPY.pasteHere)
+  })
+})
 
 describe('the Check button', () => {
   it('is off only while there is no text', async () => {

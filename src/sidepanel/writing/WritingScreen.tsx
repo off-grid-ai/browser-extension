@@ -51,6 +51,7 @@ export function WritingScreen(props: {
         ) : (
           <textarea
             aria-label="Text to check"
+            placeholder={SCRIBE_COPY.pasteHere}
             value={r.text}
             onChange={(e) => r.setText(e.target.value)}
             rows={6}
