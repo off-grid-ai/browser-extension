@@ -4,7 +4,7 @@
 // loads nor draws there (rewrite is from the right-click menu and the panel). Only the browser is
 // faked: the in-memory one from integration-tests/fixtures/browser, which records what the page
 // asked the worker.
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { panelBrowser } from '../../integration-tests/fixtures/browser/panel-browser'
 
 vi.mock('webextension-polyfill', async () => {
@@ -12,6 +12,12 @@ vi.mock('webextension-polyfill', async () => {
   const onMessage = { addListener: () => undefined, removeListener: () => undefined }
   return { default: { ...b.browser, runtime: { ...b.browser.runtime, onMessage } } }
 })
+
+// Load Scribe's module tree up front (it only defines; the entry starts it), so the test is not
+// charged the cold transform and timed out on a busy machine.
+beforeAll(async () => {
+  await import('./scribe')
+}, 60_000)
 
 describe('Scribe on a Google Docs document', () => {
   it('asks the worker for nothing and draws nothing when a box there is focused', async () => {

@@ -718,8 +718,8 @@ describe('rewriting', () => {
     expect(clipboard.items).toHaveLength(1)
     expect(await clipboard.items[0]!['text/plain']!.text()).toBe('A clear plan.')
     expect(await clipboard.items[0]!['text/html']!.text()).toContain('<strong>clear</strong>')
-    // Copied: a notice says so, and the box is untouched.
-    expect(statuses()).toHaveLength(before + 1)
+    // Copied: a notice says so (once the clipboard write has resolved), and the box is untouched.
+    await vi.waitFor(() => expect(statuses()).toHaveLength(before + 1))
     expect(textBox()!.value).toBe('teh plan')
   })
 
