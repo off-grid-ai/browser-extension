@@ -227,6 +227,12 @@ beforeAll(() => {
   vi.useFakeTimers()
 })
 
+// Load Scribe's module tree once up front (it only defines; the entry starts it), so the first
+// test is not charged the cold transform and times out on a busy machine.
+beforeAll(async () => {
+  await import('./scribe')
+}, 60_000)
+
 afterAll(() => {
   vi.useRealTimers()
 })
