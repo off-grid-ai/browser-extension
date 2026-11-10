@@ -1,460 +1,460 @@
 [
- {
-  "id": "page-underlines-light",
-  "name": "Underlines and the badge",
-  "group": "In a web text box",
-  "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2).",
-  "file": "screens/page-underlines-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  {
+    "id": "page-underlines-light",
+    "name": "Underlines and the badge",
+    "group": "In a web text box",
+    "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2).",
     "file": "screens/page-underlines-light.jpg",
-    "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2)."
-   }
-  ]
- },
- {
-  "id": "page-card-light",
-  "name": "Issue card on a word",
-  "group": "In a web text box",
-  "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls.",
-  "file": "screens/page-card-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
-    "file": "screens/page-card-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-underlines-light.jpg",
+        "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2)."
+      }
+    ]
+  },
+  {
+    "id": "page-card-light",
+    "name": "Issue card on a word",
+    "group": "In a web text box",
     "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls.",
+    "file": "screens/page-card-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-card-light.jpg",
+        "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls.",
+        "clip": "screens/page-check.mp4"
+      }
+    ],
     "clip": "screens/page-check.mp4"
-   }
-  ],
-  "clip": "screens/page-check.mp4"
- },
- {
-  "id": "page-fixed-light",
-  "name": "After Accept",
-  "group": "In a web text box",
-  "what": "The fix is written into the box; the badge drops to 1.",
-  "file": "screens/page-fixed-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  },
+  {
+    "id": "page-fixed-light",
+    "name": "After Accept",
+    "group": "In a web text box",
+    "what": "The fix is written into the box; the badge drops to 1.",
     "file": "screens/page-fixed-light.jpg",
-    "what": "The fix is written into the box; the badge drops to 1."
-   }
-  ]
- },
- {
-  "id": "selection-chip-light",
-  "name": "Rewrite chip on a selection",
-  "group": "In a web text box",
-  "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection.",
-  "file": "screens/selection-chip-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-fixed-light.jpg",
+        "what": "The fix is written into the box; the badge drops to 1."
+      }
+    ]
+  },
+  {
+    "id": "selection-chip-light",
+    "name": "Rewrite chip on a selection",
+    "group": "In a web text box",
+    "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection.",
     "file": "screens/selection-chip-light.jpg",
-    "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection."
-   }
-  ]
- },
- {
-  "id": "selection-picker-light",
-  "name": "Rewrite picker in the page",
-  "group": "In a web text box",
-  "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only.",
-  "file": "screens/selection-picker-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
-    "file": "screens/selection-picker-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-chip-light.jpg",
+        "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection."
+      }
+    ]
+  },
+  {
+    "id": "selection-picker-light",
+    "name": "Rewrite picker in the page",
+    "group": "In a web text box",
     "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only.",
+    "file": "screens/selection-picker-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-picker-light.jpg",
+        "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only.",
+        "clip": "screens/selection-rewrite.mp4"
+      }
+    ],
     "clip": "screens/selection-rewrite.mp4"
-   }
-  ],
-  "clip": "screens/selection-rewrite.mp4"
- },
- {
-  "id": "selection-replaced-light",
-  "name": "After Replace",
-  "group": "In a web text box",
-  "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves.",
-  "file": "screens/selection-replaced-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  },
+  {
+    "id": "selection-replaced-light",
+    "name": "After Replace",
+    "group": "In a web text box",
+    "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves.",
     "file": "screens/selection-replaced-light.jpg",
-    "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves."
-   }
-  ]
- },
- {
-  "id": "writing-empty-light",
-  "name": "Writing screen, empty",
-  "group": "Writing in the panel",
-  "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action.",
-  "file": "screens/writing-empty-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-replaced-light.jpg",
+        "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves."
+      }
+    ]
+  },
+  {
+    "id": "writing-empty-light",
+    "name": "Writing screen, empty",
+    "group": "Writing in the panel",
+    "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action.",
     "file": "screens/writing-empty-light.jpg",
-    "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action."
-   }
-  ]
- },
- {
-  "id": "writing-review-light",
-  "name": "Writing review",
-  "group": "Writing in the panel",
-  "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step.",
-  "file": "screens/writing-review-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
-    "file": "screens/writing-review-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-empty-light.jpg",
+        "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action."
+      }
+    ]
+  },
+  {
+    "id": "writing-review-light",
+    "name": "Writing review",
+    "group": "Writing in the panel",
     "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step.",
+    "file": "screens/writing-review-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-review-light.jpg",
+        "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step.",
+        "clip": "screens/writing-check.mp4"
+      }
+    ],
     "clip": "screens/writing-check.mp4"
-   }
-  ],
-  "clip": "screens/writing-check.mp4"
- },
- {
-  "id": "writing-issue-open-light",
-  "name": "An issue opened",
-  "group": "Writing in the panel",
-  "what": "An issue opens in place with its fix as a button and Ignore and Wrong.",
-  "file": "screens/writing-issue-open-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  },
+  {
+    "id": "writing-issue-open-light",
+    "name": "An issue opened",
+    "group": "Writing in the panel",
+    "what": "An issue opens in place with its fix as a button and Ignore and Wrong.",
     "file": "screens/writing-issue-open-light.jpg",
-    "what": "An issue opens in place with its fix as a button and Ignore and Wrong."
-   }
-  ]
- },
- {
-  "id": "writing-rewrite-light",
-  "name": "Rewrite draft in the panel",
-  "group": "Writing in the panel",
-  "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box.",
-  "file": "screens/writing-rewrite-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-issue-open-light.jpg",
+        "what": "An issue opens in place with its fix as a button and Ignore and Wrong."
+      }
+    ]
+  },
+  {
+    "id": "writing-rewrite-light",
+    "name": "Rewrite draft in the panel",
+    "group": "Writing in the panel",
+    "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box.",
     "file": "screens/writing-rewrite-light.jpg",
-    "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box."
-   }
-  ]
- },
- {
-  "id": "review-all-panel-light",
-  "name": "Review all from the page card",
-  "group": "Writing in the panel",
-  "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page.",
-  "file": "screens/review-all-panel-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-rewrite-light.jpg",
+        "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box."
+      }
+    ]
+  },
+  {
+    "id": "review-all-panel-light",
+    "name": "Review all from the page card",
+    "group": "Writing in the panel",
+    "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page.",
     "file": "screens/review-all-panel-light.jpg",
-    "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page."
-   }
-  ]
- },
- {
-  "id": "review-all-replace-light",
-  "name": "Rewrite with Replace",
-  "group": "Writing in the panel",
-  "what": "For a page box, the version offers Replace, which writes back into the page formatted.",
-  "file": "screens/review-all-replace-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
-    "file": "screens/review-all-replace-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-panel-light.jpg",
+        "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page."
+      }
+    ]
+  },
+  {
+    "id": "review-all-replace-light",
+    "name": "Rewrite with Replace",
+    "group": "Writing in the panel",
     "what": "For a page box, the version offers Replace, which writes back into the page formatted.",
+    "file": "screens/review-all-replace-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-replace-light.jpg",
+        "what": "For a page box, the version offers Replace, which writes back into the page formatted.",
+        "clip": "screens/review-all-replace.mp4"
+      }
+    ],
     "clip": "screens/review-all-replace.mp4"
-   }
-  ],
-  "clip": "screens/review-all-replace.mp4"
- },
- {
-  "id": "review-all-replaced-light",
-  "name": "After Replace from the panel",
-  "group": "Writing in the panel",
-  "what": "The page box has the rewritten text; the panel stays on the review.",
-  "file": "screens/review-all-replaced-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  },
+  {
+    "id": "review-all-replaced-light",
+    "name": "After Replace from the panel",
+    "group": "Writing in the panel",
+    "what": "The page box has the rewritten text; the panel stays on the review.",
     "file": "screens/review-all-replaced-light.jpg",
-    "what": "The page box has the rewritten text; the panel stays on the review."
-   }
-  ]
- },
- {
-  "id": "menu-rewrite-light",
-  "name": "Rewrite with Off Grid AI (right-click)",
-  "group": "Writing in the panel",
-  "what": "The right-click menu opens the panel with the selection already rewriting: no Check first.",
-  "file": "screens/menu-rewrite-light.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
-    "file": "screens/menu-rewrite-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-replaced-light.jpg",
+        "what": "The page box has the rewritten text; the panel stays on the review."
+      }
+    ]
+  },
+  {
+    "id": "menu-rewrite-light",
+    "name": "Rewrite with Off Grid AI (right-click)",
+    "group": "Writing in the panel",
     "what": "The right-click menu opens the panel with the selection already rewriting: no Check first.",
+    "file": "screens/menu-rewrite-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/menu-rewrite-light.jpg",
+        "what": "The right-click menu opens the panel with the selection already rewriting: no Check first.",
+        "clip": "screens/menu-rewrite.mp4"
+      }
+    ],
     "clip": "screens/menu-rewrite.mp4"
-   }
-  ],
-  "clip": "screens/menu-rewrite.mp4"
- },
- {
-  "id": "page-underlines-dark",
-  "name": "Underlines and the badge (dark)",
-  "group": "In a web text box - dark",
-  "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2).",
-  "file": "screens/page-underlines-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+  },
+  {
+    "id": "page-underlines-dark",
+    "name": "Underlines and the badge (dark)",
+    "group": "In a web text box - dark",
+    "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2).",
     "file": "screens/page-underlines-dark.jpg",
-    "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2)."
-   }
-  ]
- },
- {
-  "id": "page-card-dark",
-  "name": "Issue card on a word (dark)",
-  "group": "In a web text box - dark",
-  "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls.",
-  "file": "screens/page-card-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-underlines-dark.jpg",
+        "what": "Focus a compose box: misspelt words get a dotted underline and the corner badge counts them (2)."
+      }
+    ]
+  },
+  {
+    "id": "page-card-dark",
+    "name": "Issue card on a word (dark)",
+    "group": "In a web text box - dark",
+    "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls.",
     "file": "screens/page-card-dark.jpg",
-    "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls."
-   }
-  ]
- },
- {
-  "id": "page-fixed-dark",
-  "name": "After Accept (dark)",
-  "group": "In a web text box - dark",
-  "what": "The fix is written into the box; the badge drops to 1.",
-  "file": "screens/page-fixed-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-card-dark.jpg",
+        "what": "Press an underlined word: the card grows out of the word with the fix first (Tab takes it), other spellings, and Ignore, Wrong, Add to dictionary, Rewrite, Review all and site controls."
+      }
+    ]
+  },
+  {
+    "id": "page-fixed-dark",
+    "name": "After Accept (dark)",
+    "group": "In a web text box - dark",
+    "what": "The fix is written into the box; the badge drops to 1.",
     "file": "screens/page-fixed-dark.jpg",
-    "what": "The fix is written into the box; the badge drops to 1."
-   }
-  ]
- },
- {
-  "id": "selection-chip-dark",
-  "name": "Rewrite chip on a selection (dark)",
-  "group": "In a web text box - dark",
-  "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection.",
-  "file": "screens/selection-chip-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/page-fixed-dark.jpg",
+        "what": "The fix is written into the box; the badge drops to 1."
+      }
+    ]
+  },
+  {
+    "id": "selection-chip-dark",
+    "name": "Rewrite chip on a selection (dark)",
+    "group": "In a web text box - dark",
+    "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection.",
     "file": "screens/selection-chip-dark.jpg",
-    "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection."
-   }
-  ]
- },
- {
-  "id": "selection-picker-dark",
-  "name": "Rewrite picker in the page (dark)",
-  "group": "In a web text box - dark",
-  "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only.",
-  "file": "screens/selection-picker-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-chip-dark.jpg",
+        "what": "Select text in a Gmail-style compose box: the Rewrite chip appears by the selection."
+      }
+    ]
+  },
+  {
+    "id": "selection-picker-dark",
+    "name": "Rewrite picker in the page (dark)",
+    "group": "In a web text box - dark",
+    "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only.",
     "file": "screens/selection-picker-dark.jpg",
-    "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only."
-   }
-  ]
- },
- {
-  "id": "selection-replaced-dark",
-  "name": "After Replace (dark)",
-  "group": "In a web text box - dark",
-  "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves.",
-  "file": "screens/selection-replaced-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-picker-dark.jpg",
+        "what": "The chip opens the picker: wording and tone chips, the version streams in formatted, Replace (Enter) writes over the selection only."
+      }
+    ]
+  },
+  {
+    "id": "selection-replaced-dark",
+    "name": "After Replace (dark)",
+    "group": "In a web text box - dark",
+    "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves.",
     "file": "screens/selection-replaced-dark.jpg",
-    "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves."
-   }
-  ]
- },
- {
-  "id": "writing-empty-dark",
-  "name": "Writing screen, empty (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action.",
-  "file": "screens/writing-empty-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/selection-replaced-dark.jpg",
+        "what": "The selection is replaced; the list and its italic labels are kept, outside the selection nothing moves."
+      }
+    ]
+  },
+  {
+    "id": "writing-empty-dark",
+    "name": "Writing screen, empty (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action.",
     "file": "screens/writing-empty-dark.jpg",
-    "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action."
-   }
-  ]
- },
- {
-  "id": "writing-review-dark",
-  "name": "Writing review (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step.",
-  "file": "screens/writing-review-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-empty-dark.jpg",
+        "what": "Opened from the panel's top row. The box now says what goes in it; Check is the one primary action."
+      }
+    ]
+  },
+  {
+    "id": "writing-review-dark",
+    "name": "Writing review (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step.",
     "file": "screens/writing-review-dark.jpg",
-    "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step."
-   }
-  ]
- },
- {
-  "id": "writing-issue-open-dark",
-  "name": "An issue opened (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "An issue opens in place with its fix as a button and Ignore and Wrong.",
-  "file": "screens/writing-issue-open-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-review-dark.jpg",
+        "what": "Check reviews the text: categories as tabs with counts, Fix all, each issue as a row, Rewrite draft as the next step."
+      }
+    ]
+  },
+  {
+    "id": "writing-issue-open-dark",
+    "name": "An issue opened (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "An issue opens in place with its fix as a button and Ignore and Wrong.",
     "file": "screens/writing-issue-open-dark.jpg",
-    "what": "An issue opens in place with its fix as a button and Ignore and Wrong."
-   }
-  ]
- },
- {
-  "id": "writing-rewrite-dark",
-  "name": "Rewrite draft in the panel (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box.",
-  "file": "screens/writing-rewrite-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-issue-open-dark.jpg",
+        "what": "An issue opens in place with its fix as a button and Ignore and Wrong."
+      }
+    ]
+  },
+  {
+    "id": "writing-rewrite-dark",
+    "name": "Rewrite draft in the panel (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box.",
     "file": "screens/writing-rewrite-dark.jpg",
-    "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box."
-   }
-  ]
- },
- {
-  "id": "review-all-panel-dark",
-  "name": "Review all from the page card (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page.",
-  "file": "screens/review-all-panel-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/writing-rewrite-dark.jpg",
+        "what": "The version streams in above the review; Copy (Enter) since this text is not from a page box."
+      }
+    ]
+  },
+  {
+    "id": "review-all-panel-dark",
+    "name": "Review all from the page card (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page.",
     "file": "screens/review-all-panel-dark.jpg",
-    "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page."
-   }
-  ]
- },
- {
-  "id": "review-all-replace-dark",
-  "name": "Rewrite with Replace (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "For a page box, the version offers Replace, which writes back into the page formatted.",
-  "file": "screens/review-all-replace-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-panel-dark.jpg",
+        "what": "The page card's Review all opens the panel on that box's text, formatted as it looks in the page."
+      }
+    ]
+  },
+  {
+    "id": "review-all-replace-dark",
+    "name": "Rewrite with Replace (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "For a page box, the version offers Replace, which writes back into the page formatted.",
     "file": "screens/review-all-replace-dark.jpg",
-    "what": "For a page box, the version offers Replace, which writes back into the page formatted."
-   }
-  ]
- },
- {
-  "id": "review-all-replaced-dark",
-  "name": "After Replace from the panel (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "The page box has the rewritten text; the panel stays on the review.",
-  "file": "screens/review-all-replaced-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-replace-dark.jpg",
+        "what": "For a page box, the version offers Replace, which writes back into the page formatted."
+      }
+    ]
+  },
+  {
+    "id": "review-all-replaced-dark",
+    "name": "After Replace from the panel (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "The page box has the rewritten text; the panel stays on the review.",
     "file": "screens/review-all-replaced-dark.jpg",
-    "what": "The page box has the rewritten text; the panel stays on the review."
-   }
-  ]
- },
- {
-  "id": "menu-rewrite-dark",
-  "name": "Rewrite with Off Grid AI (right-click) (dark)",
-  "group": "Writing in the panel - dark",
-  "what": "The right-click menu opens the panel with the selection already rewriting: no Check first.",
-  "file": "screens/menu-rewrite-dark.jpg",
-  "versions": [
-   {
-    "v": 1,
-    "label": "Redesign merged (ui-library 8a8ac3f)",
-    "at": "2026-11-10T17:32:13Z",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/review-all-replaced-dark.jpg",
+        "what": "The page box has the rewritten text; the panel stays on the review."
+      }
+    ]
+  },
+  {
+    "id": "menu-rewrite-dark",
+    "name": "Rewrite with Off Grid AI (right-click) (dark)",
+    "group": "Writing in the panel - dark",
+    "what": "The right-click menu opens the panel with the selection already rewriting: no Check first.",
     "file": "screens/menu-rewrite-dark.jpg",
-    "what": "The right-click menu opens the panel with the selection already rewriting: no Check first."
-   }
-  ]
- }
+    "versions": [
+      {
+        "v": 1,
+        "label": "Redesign merged (ui-library 8a8ac3f)",
+        "at": "2026-11-10T17:32:13Z",
+        "file": "screens/menu-rewrite-dark.jpg",
+        "what": "The right-click menu opens the panel with the selection already rewriting: no Check first."
+      }
+    ]
+  }
 ]
