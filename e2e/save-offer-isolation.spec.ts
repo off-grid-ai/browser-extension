@@ -33,7 +33,8 @@ test.describe('save offer isolation', () => {
       await page.getByLabel('Email').fill('typed@offgrid.test')
       await page.getByLabel('New password').fill(password)
       await page.getByLabel('Confirm password').fill(password)
-      await page.getByRole('button', { name: 'Create account' }).click()
+      // Enter submits the form: the vault's own field UI can sit over the button and take a click.
+      await page.getByLabel('Confirm password').press('Enter')
     }
     await signUp(TYPED)
     const card = await offerCard(page)
@@ -48,6 +49,8 @@ test.describe('save offer isolation', () => {
     // A mouse click reaches the field (the old in-page card swallowed it), and the user
     // replaces the password by typing.
     await password.click()
+    // The click moves focus into the card's frame a moment later; keys sent before that are lost.
+    await expect(password).toBeFocused()
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type(EDITED)
     await card.getByRole('button', { name: 'Show password' }).click()
@@ -90,7 +93,8 @@ test.describe('save offer isolation', () => {
     await page.getByLabel('Email').fill('typed@offgrid.test')
     await page.getByLabel('New password').fill(TYPED)
     await page.getByLabel('Confirm password').fill(TYPED)
-    await page.getByRole('button', { name: 'Create account' }).click()
+    // Enter submits the form: the vault's own field UI can sit over the button and take a click.
+    await page.getByLabel('Confirm password').press('Enter')
     const real = await offerCard(page)
     const base = real.url().split('#')[0] ?? ''
 

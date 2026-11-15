@@ -145,7 +145,11 @@ test.describe('login picker search', () => {
     await page.reload()
     await page.getByLabel('Username').click()
     const picker = await pickerFrame(page)
+    // Same order as above: the list has loaded before ArrowDown, and the search box holds
+    // focus before typing, or the keys can land in the page's field instead.
+    await expect(picker.getByRole('option')).toHaveCount(14)
     await page.keyboard.press('ArrowDown')
+    await expect(picker.getByRole('combobox', { name: 'Search saved logins' })).toBeFocused()
     await page.keyboard.type('demo')
     await expect(picker.getByRole('option')).toHaveCount(14)
     const background = await picker
