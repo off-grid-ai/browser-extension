@@ -10,6 +10,8 @@
 # 4. github-release - GitHub Release with both ZIPs and SHA256SUMS.txt.
 # 5. chrome-web-store - upload and submit for review. When a submission is already in
 #               review, skip: the store takes one at a time, and the next merge submits.
+# 6. firefox-add-ons - sign and submit the listed version, with the source zip Mozilla's
+#               reviewers build from. Runs in the `firefox-add-ons` environment (AMO_JWT_*).
 #
 # Run by hand (Actions > Release > Run workflow): package the current main with no bump,
 # then do the chosen store action. No GitHub Release on a manual run.
@@ -27,6 +29,11 @@ on:
         description: 'Chrome Web Store: none, upload (draft), publish (submit for review), staged'
         type: choice
         options: [none, upload, publish, staged]
+        default: none
+      firefox_store:
+        description: 'Firefox Add-ons: none, publish (submit the listed version for review)'
+        type: choice
+        options: [none, publish]
         default: none
 
 permissions:
@@ -156,6 +163,15 @@ jobs:
           name: extension-packages
           path: dist/packages/*.zip
           if-no-files-found: error
+      # Firefox Add-ons reviewers rebuild minified code from source. The build needs two private
+      # packages, so the source zip carries both: shared's writing engine and the UI library.
+      - name: Source package for Firefox review
+        run: bash scripts/firefox-source.sh dist/firefox-source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-source
+          path: dist/firefox-source.zip
+          if-no-files-found: error
 
   github-release:
     needs: [bump, package]
@@ -207,3 +223,43 @@ jobs:
           CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
         run: node scripts/publish-chrome.mjs --mode "$MODE" --skip-if-pending
+
+  firefox-add-ons:
+    needs: [bump, package]
+    if: >-
+      always() && needs.package.result == 'success' &&
+      (needs.bump.outputs.tag != '' || inputs.firefox_store == 'publish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: firefox-add-ons
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: firefox-source
+          path: source
+      # Listed channel: the version goes to the public listing after Mozilla's review.
+      # --approval-timeout 0 submits and returns; the review itself can take days.
+      - name: Submit to Firefox Add-ons
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::error::Add AMO_JWT_ISSUER and AMO_JWT_SECRET to the firefox-add-ons environment (docs/RELEASE.md \"Firefox Add-ons from CI\")."
+            exit 1
+          fi
+          mkdir -p firefox
+          unzip -q packages/offgrid-ai-*-firefox.zip -d firefox
+          npx --yes web-ext@8 sign \
+            --source-dir firefox \
+            --artifacts-dir signed \
+            --channel listed \
+            --upload-source-code source/firefox-source.zip \
+            --approval-timeout 0

@@ -78,6 +78,32 @@ The store job runs in the `chrome-web-store` environment, and it reads repositor
 there too. On a paid GitHub plan, add a required reviewer to that environment to approve
 each submission by hand.
 
+### Firefox Add-ons from CI
+
+The same merge also runs `firefox-add-ons`. It signs the Firefox ZIP on the listed
+channel (`addons.mozilla.org/firefox/addon/off-grid-ai`, id `extension@getoffgridai.co`)
+and submits it for Mozilla's review. Unlike Chrome, Mozilla queues each version, so nothing
+is skipped.
+
+The build is minified, so each upload carries `firefox-source.zip`
+(`scripts/firefox-source.sh`): this repo, shared's writing engine and the UI library, with a
+`BUILD.md` the reviewers follow.
+
+One-time setup:
+
+1. Sign in to addons.mozilla.org with the account that owns the add-on. Open
+   **Tools → Manage API Keys** (`addons.mozilla.org/developers/addon/api/key/`) and
+   generate credentials.
+2. Store them in the `firefox-add-ons` environment:
+
+```sh
+gh secret set AMO_JWT_ISSUER --env firefox-add-ons --repo off-grid-ai/browser-extension
+gh secret set AMO_JWT_SECRET --env firefox-add-ons --repo off-grid-ai/browser-extension
+```
+
+Run it by hand from the Actions tab with `firefox_store: publish` to submit the current
+`main` without a bump.
+
 ## Desktop requirements
 
 Basic chat needs the desktop gateway and a usable chat model. Pairing, chat sync, desktop
