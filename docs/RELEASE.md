@@ -55,8 +55,8 @@ npm run release:chrome -- --mode upload
 
 `.github/workflows/release.yml` ships every merge to `main` that changes the extension.
 
-1. `plan`: a merge that touches only `docs/`, `.github/`, `*.md` or `e2e/screenshots/`
-   does not release.
+1. `plan`: a merge that touches only `docs/`, `.github/`, `*.md`, `e2e/` or
+   `integration-tests/` does not release.
 2. `bump`: raises the patch version. Put a `release:minor` or `release:major` label on
    the PR for a bigger bump. CI commits `chore(release): vX.Y.Z` to `main` and tags it.
 3. `package`: tests, `npm run package`, the manifest privacy guard.

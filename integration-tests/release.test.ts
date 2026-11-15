@@ -78,13 +78,15 @@ describe('release on merge', () => {
     expect(changesExtension(['scripts/build-manifest.mjs'])).toBe(true)
   })
 
-  it('does not release for docs, CI, markdown or screenshots only', () => {
+  it('does not release for docs, CI, markdown, tests or screenshots only', () => {
     expect(
       changesExtension([
         'docs/RELEASE.md',
         '.github/workflows/ci.yml',
         'README.md',
         'e2e/screenshots/panel.png',
+        'e2e/vault.spec.ts',
+        'integration-tests/release.test.ts',
         ''
       ])
     ).toBe(false)

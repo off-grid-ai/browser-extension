@@ -19,9 +19,9 @@ export const CHROME_STORE_SETTINGS = [
   'CWS_REFRESH_TOKEN'
 ]
 
-// Paths that do not change the shipped extension. A merge that touches only these does not
-// make a release.
-const NON_RELEASE_PATHS = [/^docs\//, /^\.github\//, /\.md$/, /^e2e\/screenshots\//, /^\.claude\//]
+// Paths that do not change the shipped extension (docs, CI, markdown, tests and their
+// screenshots). A merge that touches only these does not make a release.
+const NON_RELEASE_PATHS = [/^docs\//, /^\.github\//, /\.md$/, /^e2e\//, /^integration-tests\//, /^\.claude\//]
 
 export function changesExtension(paths) {
   return paths.some((path) => path && !NON_RELEASE_PATHS.some((pattern) => pattern.test(path)))
