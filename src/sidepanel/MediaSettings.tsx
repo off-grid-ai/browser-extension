@@ -16,9 +16,9 @@ import { ControlSkeleton } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { SectionLabel, Select } from './ui'
 import { Group, Row, Slider, Toggle, useArrive } from './alive-controls'
+import { FIELD } from './field'
 
-const field =
-  'w-full rounded-md border border-border-light bg-surface/60 px-2 py-1.5 text-h3 text-text backdrop-blur-sm transition-colors placeholder:text-text-disabled hover:border-text-disabled focus:border-primary focus:outline-none'
+const field = FIELD
 
 /** A text box that saves when it loses focus, so each keystroke is not a desktop write. */
 function SavedText(props: {

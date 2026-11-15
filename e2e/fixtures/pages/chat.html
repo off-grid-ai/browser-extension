@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic chat</title>
+    <!--
+      Copies of the message composers Slack, Discord and ChatGPT draw, for tests of where Scribe
+      helps. Demo text only. What matters: Slack's and Discord's composer is a contenteditable
+      role=textbox, aria-multiline, with aria-autocomplete=list for @-mentions; ChatGPT's is a
+      ProseMirror contenteditable with id prompt-textarea and no role; the thread reply is a
+      textarea one row tall. Each is one line tall until someone types.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+      }
+      .messages {
+        padding: 1rem;
+        min-height: 300px;
+      }
+      .composer {
+        margin: 0 1rem 1rem;
+        padding: 11px 16px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+      .ProseMirror,
+      textarea {
+        font: inherit;
+        line-height: 22px;
+        width: 100%;
+        border: 0;
+        outline: 0;
+        resize: none;
+      }
+      .ql-editor {
+        line-height: 22px;
+        outline: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="messages" role="log" aria-label="Messages in general">
+      <p>Sam: are the slides ready?</p>
+    </div>
+    <div class="composer">
+      <div
+        class="ql-editor"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
+        aria-autocomplete="list"
+        aria-label="Message #general"
+        data-placeholder="Message #general"
+        spellcheck="true"
+      ></div>
+    </div>
+    <div class="composer">
+      <div
+        contenteditable="true"
+        translate="no"
+        class="ProseMirror"
+        id="prompt-textarea"
+        data-virtualkeyboard="true"
+      ></div>
+    </div>
+    <div class="composer">
+      <textarea rows="1" aria-label="Write a reply" placeholder="Reply..."></textarea>
+    </div>
+  </body>
+</html>

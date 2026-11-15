@@ -22,6 +22,9 @@ import { registerToolbarClick } from './action'
 import { handleInline, handleOfferCard, handlePicker } from './inline'
 import { registerInlineVault } from './inline-register'
 import { registerBrowserTasks } from './browser-tasks'
+import { handleScribe, handleWritingPanel } from './scribe'
+import { parseScribeRequest } from '@shared/writing/contracts'
+import { parseWritingPanelRequest } from '@shared/writing/panel-contracts'
 
 registerShortcuts()
 registerToolbarClick()
@@ -48,10 +51,18 @@ browser.runtime.onMessage.addListener(
       const picker = parsePickerRequest(raw)
       return picker ? envelope(await handlePicker(picker, sender)) : undefined
     }
-    // A page's frame (our content script) may ask only for the in-field vault.
+    // A page's frame (our content script) may ask only for the in-field vault and Scribe.
     if (isPageFrame(sender, browser.runtime.id)) {
       const inline = parseInlineRequest(raw)
-      return inline ? envelope(await handleInline(inline, sender)) : undefined
+      if (inline) {
+        return envelope(await handleInline(inline, sender))
+      }
+      const scribe = parseScribeRequest(raw)
+      return scribe ? envelope(await handleScribe(scribe, sender)) : undefined
+    }
+    const writing = fromOurPages(sender) ? parseWritingPanelRequest(raw) : null
+    if (writing) {
+      return envelope(await handleWritingPanel(writing))
     }
     const req = fromOurPages(sender) ? parseRequest(raw) : null
     if (!req) {

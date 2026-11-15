@@ -117,6 +117,17 @@ export function createStubLink(
       throw new Error('The demo desktop has no media models.')
     }),
     chats,
+    // The demo desktop checks no writing: no grammar issues, and rewrites need a model.
+    writing: async (method) => {
+      await requirePaired()
+      if (method === 'rewrite') {
+        throw new Error('no-model')
+      }
+      if (method === 'tone') {
+        return { tone: null }
+      }
+      return method === 'dictionary' ? { words: [] } : { issues: [] }
+    },
     // The demo desktop never changes its settings on its own, so there is nothing to watch.
     watchSettings: async () => null,
     startChat: async () => {

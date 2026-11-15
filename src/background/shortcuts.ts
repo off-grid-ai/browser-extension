@@ -8,11 +8,13 @@
 import browser from 'webextension-polyfill'
 import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor, shortcutFill } from '@shared/shortcuts'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import { rewriteRouteFor } from '@shared/writing/review-route'
 import { envelope } from '@shared/messaging/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
 import { desktop } from './desktop'
 import { openPanel } from './panel'
+import { readField } from './scribe'
 import { fillFromVault, fillPassword, prepare, siteInfo } from './vault'
 
 async function fillBestLogin(tab: browser.Tabs.Tab | undefined): Promise<void> {
@@ -64,6 +66,25 @@ async function generateAndFill(tabId: number | undefined): Promise<void> {
   }
 }
 
+/**
+ * The selection as its box holds it (formatted, with its span, so the panel can Replace it in
+ * place), read from the frame the menu was opened in; the menu's plain text where no box has it.
+ */
+async function rewriteSelection(
+  tabId: number | undefined,
+  info: browser.Menus.OnClickData
+): Promise<void> {
+  const frameId = info.frameId ?? 0
+  const read = tabId === undefined ? null : await readField(tabId, frameId)
+  const route =
+    tabId === undefined
+      ? null
+      : rewriteRouteFor(read, { text: info.selectionText, at: { tabId, frameId }, now: Date.now() })
+  if (route) {
+    await browser.storage.session.set({ [PANEL_ROUTE_KEY]: route })
+  }
+}
+
 export function registerShortcuts(): void {
   browser.commands.onCommand.addListener((command, tab) => {
     if (command === 'open-panel') {
@@ -98,6 +119,12 @@ export function registerShortcuts(): void {
     }
     if (id === 'generate-password') {
       void generateAndFill(tab?.id)
+      return
+    }
+    if (id === 'rewrite-selection') {
+      // Open first, inside the gesture; the panel's Writing screen takes the note as it lands.
+      void openPanel(tab?.windowId)
+      void rewriteSelection(tab?.id, info)
       return
     }
     const prompt = promptFor(id, info.selectionText, Date.now())

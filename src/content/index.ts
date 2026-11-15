@@ -27,6 +27,9 @@ import { aimAt, pointerPresses, pointerTarget } from '@shared/agent/pointer'
 import type { ContentPointerRequest } from '@shared/messaging/contracts'
 import { hidePointer, pointTo, showPointer } from './agent-pointer'
 import { makesHtmlElements } from '@shared/dom/html-document'
+import { watchForScribe } from './scribe-loader'
+import { isScribeFocused } from '@shared/writing/panel-contracts'
+import { focusedField } from '@shared/writing/focused'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -143,6 +146,9 @@ if (!self_[FLAG]) {
   const startWhenReady = () => {
     if (inlineAllowed(frameEnv())) {
       startInlineVault()
+      // Writing help in every text box, under the same frame rules as the vault's icon. Its
+      // bundle loads only once a text box is focused here (./scribe-loader.ts).
+      watchForScribe()
     }
   }
   if (document.readyState === 'loading') {
@@ -151,9 +157,17 @@ if (!self_[FLAG]) {
     startWhenReady()
   }
 
-  browser.runtime.onMessage.addListener(async (raw: unknown) => {
+  // Not async: a message this script does not answer (Scribe's, in its own bundle) must get no
+  // reply from here, not a promise of undefined that would win the race.
+  browser.runtime.onMessage.addListener((raw: unknown) => {
+    // The panel's Writing screen asks for the box the person is in.
+    if (isScribeFocused(raw)) {
+      return Promise.resolve(envelope(focusedField(document)))
+    }
     const req = parseRequest(raw)
     const handle = req ? (HANDLERS[req.type as keyof typeof HANDLERS] as Handler | undefined) : null
-    return handle && req ? envelope(await handle(req as never)) : undefined
+    return handle && req
+      ? Promise.resolve(handle(req as never)).then((result) => envelope(result))
+      : undefined
   })
 }

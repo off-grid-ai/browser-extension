@@ -38,6 +38,14 @@ async function idb<T>(
   }).finally(() => conn.close())
 }
 
+/** The browser's own brand ("Google Chrome", "Brave"…) where Chromium reports one. */
+function brandName(): string | null {
+  const brands = (navigator as { userAgentData?: { brands?: { brand: string }[] } }).userAgentData
+    ?.brands
+  const own = brands?.find((b) => !/Chromium|Not.?A.?Brand/i.test(b.brand))
+  return own ? own.brand.replace(/^Google |^Microsoft /, '') : null
+}
+
 function browserName(): string {
   const ua = navigator.userAgent
   const name = /Firefox\//.test(ua)
@@ -46,7 +54,7 @@ function browserName(): string {
       ? 'Edge'
       : /OPR\//.test(ua)
         ? 'Opera'
-        : 'Chromium'
+        : (brandName() ?? 'Chromium')
   return `${name} extension`
 }
 

@@ -45,7 +45,9 @@ export const PRO: BridgeFeatures = {
   tools: true,
   connectors: true,
   vault: true,
-  browserTasks: false
+  browserTasks: false,
+  // Scribe answers with Pro on, as the desktop announces it.
+  writing: true
 }
 export const FREE: BridgeFeatures = {
   browserChat: 0,

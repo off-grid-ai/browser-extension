@@ -169,10 +169,9 @@
   animation: og-breathe 1.2s var(--og-ease-in-out) infinite;
 }
 
-/* Focus: a soft ring, not the browser's hard outline. */
+/* Focus: the 1px border turns emerald. No ring, no glow. */
 .og-focus-ring:focus-within {
   border-color: rgb(var(--og-rgb-border-focus) / 0.6);
-  box-shadow: 0 0 0 3px rgb(var(--og-rgb-primary) / 0.12);
 }
 
 /* Thin, quiet scrollbars. */

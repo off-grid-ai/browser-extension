@@ -5,7 +5,7 @@
 
 import type { Notice, Rect } from '@shared/inline/view-model'
 import { SUGGEST_COPY } from '@shared/inline/view-model'
-import { parseFrameMessage } from '@shared/inline/frame-message'
+import { messageFromFrame } from '@shared/inline/frame-message'
 import {
   SUGGEST_CSS,
   suggestBody,
@@ -14,6 +14,7 @@ import {
 } from './inline-suggest-view'
 
 import { LOGO_PATH, LOGO_TRANSFORM, LOGO_VIEWBOX } from './logo-mark'
+import { guardPresses, onPress } from './press-guard'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
 
 /** The in-field UI's look. The picker frame (src/picker) draws with it too. */
@@ -23,12 +24,12 @@ export const INLINE_CSS = `${INLINE_TOKENS}
   font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, monospace; }
 .icon { position: fixed; pointer-events: auto; box-sizing: border-box; border: 0; padding: 0;
   border-radius: 5px; background: var(--og-primary); color: var(--og-background); cursor: pointer; display: grid; place-items: center;
-  box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform 120ms ease, background 120ms ease; }
+  box-shadow: var(--og-shadow-sm); transition: transform 120ms ease, background 120ms ease; }
 .icon:hover { background: var(--og-primary-dark); transform: scale(1.06); }
 .icon svg { width: 14px; height: 14px; }
 .list { position: fixed; pointer-events: auto; box-sizing: border-box; overflow: hidden;
   border-radius: 10px; border: 1px solid var(--og-border-light); background: var(--og-background); color: var(--og-text);
-  box-shadow: 0 12px 32px rgb(0 0 0 / .18); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
+  box-shadow: var(--og-shadow-sm); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
 @keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--og-space-sm);
   padding: var(--og-space-sm) var(--og-space-md); font-weight: 500; border-bottom: 1px solid var(--og-border); }
@@ -117,48 +118,7 @@ export function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string,
   return node
 }
 
-/** What each of our buttons does, so a press caught at the window can run it (see guard). */
-const ACTIONS = new WeakMap<Element, (e: MouseEvent) => void>()
-
-export function onPress(el: HTMLElement, act: (e: MouseEvent) => void): void {
-  ACTIONS.set(el, act)
-  el.addEventListener('mousedown', (e) => e.preventDefault())
-  el.addEventListener('click', act)
-}
-
-/** The view the press guard serves; set when it is created. */
-let guarded: { host: HTMLElement; root: ShadowRoot } | null = null
-
-/**
- * Pages often own every click with a window-level capture handler and stop the ones that land
- * outside their app, so a press on our list never reaches its button ("picked it and nothing
- * happened"). So we catch our own presses at the window: keep the field focused, keep the press
- * from the page, and run the button under the pointer with the original, trusted event.
- * Keyboard clicks (detail 0) have no position and reach their button directly.
- *
- * Installed when the content script loads, at document_start, so it is registered before any
- * of the page's window listeners. Those run in registration order, so even a page that calls
- * stopImmediatePropagation there can no longer swallow a pick.
- */
-export function installPressGuard(): void {
-  const press = (e: MouseEvent) => {
-    if (!guarded || e.target !== guarded.host || e.detail === 0) {
-      return
-    }
-    const { root } = guarded
-    e.stopImmediatePropagation()
-    if (e.type !== 'click') {
-      e.preventDefault()
-      return
-    }
-    const button = root.elementFromPoint(e.clientX, e.clientY)?.closest('button')
-    const act = button ? ACTIONS.get(button) : undefined
-    act?.(e)
-  }
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const) {
-    window.addEventListener(type, press as EventListener, true)
-  }
-}
+export { guardPresses, installPressGuard, onPress } from './press-guard'
 
 function listBody(content: Exclude<ListContent, { picker: string }>, h: ViewHandlers) {
   if ('suggest' in content) {
@@ -200,13 +160,13 @@ export function createInlineView(h: ViewHandlers): InlineView {
     picker: (refocus) => h.onPickerClose(refocus)
   }
   // Our frames post only their height and when they are done (shared/inline/frame-message.ts).
-  // Any other window, the page included, is ignored.
+  // Any other window or origin, the page included, is ignored.
   window.addEventListener('message', (e) => {
-    const frame = [offer, picker].find((f) => e.source !== null && e.source === f.contentWindow)
-    const m = frame ? parseFrameMessage(e.data) : null
-    if (!frame || !m) {
+    const own = messageFromFrame(e, [offer, picker])
+    if (!own) {
       return
     }
+    const { frame, message: m } = own
     if (m.offgridFrame === 'size') {
       frame.style.height = `${m.height}px`
       // The picker has drawn: focus asked for before it loaded can land now.
@@ -255,7 +215,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
   }
   root.append(layer)
   document.documentElement.append(host)
-  guarded = { host, root }
+  guardPresses(host, root)
 
   return {
     showIcon(at) {

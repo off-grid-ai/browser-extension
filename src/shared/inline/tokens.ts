@@ -18,6 +18,12 @@ const LIGHT_BLOCK = /\[data-theme='light'\],\s*\.light\s*\{([^}]*)\}/
 const SHARED_BLOCK = /(?:^|\n):root\s*\{([^}]*)\}/
 const DECLARATION = /--og-[\w-]+\s*:\s*[^;]+;/g
 
+/**
+ * The one shadow the in-page UI may cast: a small lift, the same ink in both themes. No glows,
+ * halos or deep drop shadows on someone else's page; a focused field shows its 1px border only.
+ */
+export const INLINE_SHADOW = '--og-shadow-sm: 0 1px 2px rgb(0 0 0 / .12);'
+
 function declarations(css: string, block: RegExp, name: string): string {
   const found = block.exec(css)?.[1]?.match(DECLARATION)
   if (!found?.length) {
@@ -34,7 +40,7 @@ export function inlineTokenCss(css: string, scope = INLINE_TOKEN_SCOPE): string 
   const light = declarations(css, LIGHT_BLOCK, 'light')
   const dark = declarations(css, DARK_BLOCK, 'dark')
   const shared = declarations(css, SHARED_BLOCK, 'theme-independent')
-  return `${scope} { ${shared} ${light} }
+  return `${scope} { ${shared} ${INLINE_SHADOW} ${light} }
 @media (prefers-color-scheme: dark) { ${scope} { ${dark} } }
 `
 }

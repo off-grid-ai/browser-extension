@@ -54,7 +54,9 @@ export const CHROME_ONLY_PERMISSIONS = ['sidePanel', 'tabGroups', 'debugger']
 // granted by installing the extension: host_permissions stays loopback-only.
 //
 //   <all_urls> (optional) — read the page and act on it without clicking the toolbar icon
-//               on every tab, and show the vault's in-field icons and save prompts.
+//               on every tab, show the vault's in-field icons and save prompts, and check
+//               writing in every text box (Scribe). Scribe asks for it from its badge, on the
+//               person's first click there.
 //               permissions.request() can ask for a single origin out of it, which is what
 //               "Allow on this site" does.
 export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
@@ -66,10 +68,12 @@ export const OPTIONAL_HOST_PERMISSIONS = ['<all_urls>']
 // the saved-logins picker with its search box (src/shared/inline/picker.ts). They are extension
 // pages so that the page they sit in can neither read the logins they show nor hear what the
 // person types into them. Only http(s) pages, where the content script runs, may load them.
-// Their scripts load from the pages themselves, so they need not be listed.
+// Their scripts load from the pages themselves, so they need not be listed. Scribe's access
+// button (src/scribe-access) is framed the same way: the all-sites grant must be asked from an
+// extension page in a click, never from the content script.
 export const WEB_ACCESSIBLE_RESOURCES = [
   {
-    resources: ['src/offer/index.html', 'src/picker/index.html'],
+    resources: ['src/offer/index.html', 'src/picker/index.html', 'src/scribe-access/index.html'],
     matches: ['http://*/*', 'https://*/*']
   }
 ]

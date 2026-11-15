@@ -1,4 +1,5 @@
 import { resolve } from 'path'
+import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
 import { defineConfig } from 'vitest/config'
 
 // Unit + integration tests (fast, deterministic). The Playwright e2e loads the BUILT
@@ -17,8 +18,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@shared': resolve(__dirname, 'src/shared')
-    }
+      '@shared': resolve(__dirname, 'src/shared'),
+      ...SIBLING_ALIASES
+    },
+    dedupe: SIBLING_DEDUPE
   },
   test: {
     // .ts = pure logic + integration tests (node env, the default). .tsx = React component

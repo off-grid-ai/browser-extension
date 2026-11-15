@@ -9,11 +9,12 @@ import {
 } from './shortcuts'
 
 describe('MENU', () => {
-  it('offers vault fills on fields, questions on selections, summaries on pages', () => {
+  it('offers vault fills on fields, questions and rewrites on selections, summaries on pages', () => {
     expect(MENU.map((m) => [m.id, m.contexts])).toEqual([
       ['fill-login', ['editable']],
       ['generate-password', ['editable']],
       ['ask-selection', ['selection']],
+      ['rewrite-selection', ['selection']],
       ['summarize-page', ['page']]
     ])
   })

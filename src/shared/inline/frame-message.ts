@@ -33,3 +33,33 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
   }
   return null
 }
+
+/** What a frame-message handler reads off the browser's `MessageEvent`. */
+export interface FramePost {
+  readonly source: unknown
+  readonly origin: string
+  readonly data: unknown
+}
+
+/** One of our frames: the page it loaded and the window it runs in. */
+export interface PostingFrame {
+  readonly src: string
+  readonly contentWindow: unknown
+}
+
+/**
+ * The frame that posted `e` and what it said, or null. A message counts only when it comes from
+ * one of `frames`' own windows AND from the origin that frame loaded (our extension page), so
+ * neither the page nor a page the frame was navigated to can drive our UI.
+ */
+export function messageFromFrame<F extends PostingFrame>(
+  e: FramePost,
+  frames: readonly F[]
+): { readonly frame: F; readonly message: FrameMessage } | null {
+  if (e.source === null || e.origin === 'null' || e.origin === '') {
+    return null
+  }
+  const frame = frames.find((f) => e.source === f.contentWindow && f.src.startsWith(`${e.origin}/`))
+  const message = frame ? parseFrameMessage(e.data) : null
+  return frame && message ? { frame, message } : null
+}

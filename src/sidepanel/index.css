@@ -48,6 +48,18 @@ a {
     outline: 2px solid rgb(var(--og-rgb-primary) / 0.55);
     outline-offset: 2px;
   }
+  /* A loading Button announces its label ("Checking") to screen readers only. */
+  .og-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 /* Keep the Settings tabs scrollable without a scrollbar changing their visual balance. */

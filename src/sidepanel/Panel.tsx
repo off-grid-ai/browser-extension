@@ -22,7 +22,8 @@ import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
-import { Banner } from './Banner'
+import { ChatBanner } from './ChatBanner'
+import { UnderScreen } from './UnderScreen'
 import { usePendingPrompt } from './usePendingPrompt'
 import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
@@ -31,7 +32,6 @@ import { useSpeech } from './useSpeech'
 import { useDesktopSettings } from './useDesktopSettings'
 import { modeRequest, useSubmit } from './useSubmit'
 import { useFollowBottom } from './useFollowBottom'
-import { queueNeedsAction } from './chat-queue'
 import { useSendQueued } from './useSendQueued'
 import { promptFor } from './chat-state'
 import type { ChatMode } from '@shared/messaging/port'
@@ -101,8 +101,10 @@ function ChatPanel() {
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
   const [view, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
-  // The vault search the in-field menu asked for; `at` remounts the vault for a new one.
-  const vaultSearch = usePanelRoute(useCallback(() => setView('vault'), []))
+  // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
+  // `at` remounts that screen for a new note.
+  const route = usePanelRoute(useCallback((next) => setView(next.view), []))
+  const [writingAt, setWritingAt] = useState(0)
   const [prefs, setPrefs] = usePrefs()
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
@@ -193,6 +195,11 @@ function ChatPanel() {
           setModelsTab('text')
           setView('models')
         },
+        openWriting: () => {
+          // From the nav, the screen starts from the focused field, not an older page's note.
+          setWritingAt(Date.now())
+          setView('writing')
+        },
         openVault: () => setView('vault'),
         openSettings: () => setView('settings')
       }}
@@ -203,7 +210,8 @@ function ChatPanel() {
         <Overlay
           view={view}
           onBack={() => setView('chat')}
-          vaultSearch={vaultSearch}
+          route={route}
+          writingAt={writingAt}
           modelsTab={modelsTab}
           onModelsChanged={gateway.refresh}
           prefs={prefs}
@@ -236,96 +244,84 @@ function ChatPanel() {
           )}
         </AnimatePresence>
 
-        <div
-          data-scroll-area
-          ref={follow.area}
-          onScroll={(e) => {
-            follow.onScroll()
-            setScrolled(e.currentTarget.scrollTop > 4)
-          }}
-          aria-busy={chat.busy}
-          className="flex-1 overflow-y-auto px-3 py-3"
-        >
-          {chat.messages.length === 0 ? (
-            gateway.state !== 'down' && (
-              <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
-            )
-          ) : (
-            <Transcript
-              messages={chat.messages}
-              onStop={stopTurn}
-              onTaskControl={chat.controlTask}
-              onTaskGuide={chat.guideTask}
-              showDetails={prefs.showGenerationDetails}
-              busy={chat.busy}
-              chatKey={chat.chatId ?? ''}
-              onRegenerate={(answer) =>
-                void submit({
-                  text: promptFor(chat, answer) ?? '',
-                  regenerate: answer,
-                  ...modeRequest(rerunMode(answer))
-                })
-              }
-              onVersion={chat.showVersion}
-              onAskAgain={(from, text) => void submit({ text, from, ...modeRequest(rerunMode()) })}
-              speechFor={(message, key) =>
-                // Desktop's Voice tab decides whether answers can be read aloud.
-                gateway.features.speech && voice.value?.ttsEnabled !== false
-                  ? {
-                      speaking: speech.speaking === key,
-                      toggle: () => speech.toggle(key, message.content)
-                    }
-                  : undefined
-              }
-            />
-          )}
-          <div ref={follow.end} />
-          <JumpToLatest show={follow.away && chat.messages.length > 0} onJump={follow.toLatest} />
-        </div>
-
-        {/* Rendered whenever there is a notice, including before the first message. */}
-        {queueNeedsAction(chat) ? (
-          <Banner
-            plain
-            notice={{
-              text: 'Desktop is not reachable. Your queued messages are kept.',
-              action: {
-                label: 'Send queued',
-                run: () => {
-                  chat.queueSignal('resume')
-                  gateway.refresh()
-                }
-              }
+        <UnderScreen covered={view !== 'chat'}>
+          <div
+            data-scroll-area
+            ref={follow.area}
+            onScroll={(e) => {
+              follow.onScroll()
+              setScrolled(e.currentTarget.scrollTop > 4)
             }}
-          />
-        ) : notice ? (
-          <Banner notice={notice} onDismiss={() => setNotice(null)} />
-        ) : (
-          gateway.problem && (
-            <Banner notice={{ text: gateway.problem }} onDismiss={gateway.refresh} />
-          )
-        )}
+            aria-busy={chat.busy}
+            className="flex-1 overflow-y-auto px-3 py-3"
+          >
+            {chat.messages.length === 0 ? (
+              gateway.state !== 'down' && (
+                <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
+              )
+            ) : (
+              <Transcript
+                messages={chat.messages}
+                onStop={stopTurn}
+                onTaskControl={chat.controlTask}
+                onTaskGuide={chat.guideTask}
+                showDetails={prefs.showGenerationDetails}
+                busy={chat.busy}
+                chatKey={chat.chatId ?? ''}
+                onRegenerate={(answer) =>
+                  void submit({
+                    text: promptFor(chat, answer) ?? '',
+                    regenerate: answer,
+                    ...modeRequest(rerunMode(answer))
+                  })
+                }
+                onVersion={chat.showVersion}
+                onAskAgain={(from, text) =>
+                  void submit({ text, from, ...modeRequest(rerunMode()) })
+                }
+                speechFor={(message, key) =>
+                  // Desktop's Voice tab decides whether answers can be read aloud.
+                  gateway.features.speech && voice.value?.ttsEnabled !== false
+                    ? {
+                        speaking: speech.speaking === key,
+                        toggle: () => speech.toggle(key, message.content)
+                      }
+                    : undefined
+                }
+              />
+            )}
+            <div ref={follow.end} />
+            <JumpToLatest show={follow.away && chat.messages.length > 0} onJump={follow.toLatest} />
+          </div>
 
-        <ChatComposer
-          busy={chat.busy}
-          {...(chat.suggestion ? { suggestion: chat.suggestion } : {})}
-          onCancel={chat.cancel}
-          onStop={stopTurn}
-          canSend={Boolean(gateway.modelId)}
-          features={gateway.features}
-          onOpenModels={(kind) => {
-            setModelsTab(kind)
-            setView('models')
-          }}
-          enterToSend={prefs.enterToSend}
-          onModeChange={setComposerMode}
-          queue={chat.queue}
-          onQueue={chat.enqueue}
-          onUnqueue={chat.unqueue}
-          onSendQueuedNow={chat.sendQueuedNow}
-          onNotice={setNotice}
-          submit={submit}
-        />
+          <ChatBanner
+            chat={chat}
+            notice={notice}
+            onDismiss={() => setNotice(null)}
+            gateway={gateway}
+          />
+
+          <ChatComposer
+            busy={chat.busy}
+            {...(chat.suggestion ? { suggestion: chat.suggestion } : {})}
+            onCancel={chat.cancel}
+            onStop={stopTurn}
+            canSend={Boolean(gateway.modelId)}
+            features={gateway.features}
+            onOpenModels={(kind) => {
+              setModelsTab(kind)
+              setView('models')
+            }}
+            enterToSend={prefs.enterToSend}
+            onModeChange={setComposerMode}
+            queue={chat.queue}
+            onQueue={chat.enqueue}
+            onUnqueue={chat.unqueue}
+            onSendQueuedNow={chat.sendQueuedNow}
+            onNotice={setNotice}
+            submit={submit}
+          />
+        </UnderScreen>
       </main>
     </PanelNavContext.Provider>
   )

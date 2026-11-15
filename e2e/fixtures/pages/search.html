@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic docs site</title>
+    <!--
+      The search and filter boxes a docs site and an issue tracker use, for tests of where Scribe
+      helps. Demo text only. What matters: the header search is type=search in role=search;
+      DocSearch's box is an input with aria-autocomplete; the issue filter and the jump box are
+      plain text inputs named by their placeholder; the address box is type=url. The feedback box
+      at the end is the page's own prose.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        max-width: 40rem;
+      }
+      input,
+      textarea {
+        font: inherit;
+        width: 100%;
+        margin-bottom: 0.75rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <form role="search" action="/search">
+        <input
+          id="site-search"
+          type="search"
+          name="q"
+          aria-label="Search the docs"
+          placeholder="Search"
+        />
+      </form>
+    </header>
+    <input
+      id="docsearch"
+      class="DocSearch-Input"
+      aria-autocomplete="both"
+      aria-labelledby="docsearch-label"
+      autocomplete="off"
+      autocorrect="off"
+      spellcheck="false"
+      placeholder="Search docs"
+      maxlength="64"
+      type="text"
+    />
+    <label id="docsearch-label" for="docsearch">Search</label>
+    <input
+      id="filter"
+      type="text"
+      placeholder="Filter issues"
+      aria-label="Filter issues"
+      value="is:open label:bug"
+    />
+    <input id="jump" type="text" placeholder="Jump to..." />
+    <input id="url" type="url" name="website" placeholder="https://" />
+    <label for="feedback">Was this page helpful? Tell us more</label>
+    <textarea id="feedback" name="feedback" rows="4"></textarea>
+  </body>
+</html>

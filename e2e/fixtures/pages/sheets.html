@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic sheet</title>
+    <!--
+      A copy of how Google Sheets and Airtable build a grid, for tests of where Scribe helps. Demo
+      data only. What matters: the cells sit in role=grid as role=gridcell; Sheets' cell editor is
+      a contenteditable combobox with aria-autocomplete in the grid; the formula bar is a
+      contenteditable combobox too; Airtable edits a long-text cell in a textarea inside its cell.
+    -->
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 1rem;
+      }
+      [role='gridcell'] {
+        display: inline-block;
+        width: 10rem;
+        border: 1px solid #ddd;
+        padding: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="t-formula-bar-input"
+      class="cell-input"
+      contenteditable="true"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-label="Formula bar"
+    >
+      =SUM(B2:B3)
+    </div>
+    <div id="waffle-grid-container" role="grid" aria-label="Sheet1">
+      <div role="row">
+        <div role="gridcell">Task</div>
+        <div role="gridcell">Notes</div>
+      </div>
+      <div role="row">
+        <div role="gridcell">
+          <div
+            id="cell-editor"
+            class="cell-input"
+            contenteditable="true"
+            role="combobox"
+            aria-autocomplete="list"
+          >
+            Ship the report
+          </div>
+        </div>
+        <div role="gridcell">
+          <textarea id="airtable-long-text" rows="3">
+Waiting on the final numbers from finance</textarea>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

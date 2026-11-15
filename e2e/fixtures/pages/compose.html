@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic compose</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 1.5rem;
+        max-width: 40rem;
+      }
+      main {
+        padding-top: 12rem;
+      }
+      #body {
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        padding: 0.75rem;
+        min-height: 12rem;
+        line-height: 1.5;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #111;
+          color: #eee;
+        }
+        #body {
+          border-color: #444;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>New message</h1>
+      <p>Synthetic compose box for end-to-end tests. Demo text only.</p>
+      <div id="body" contenteditable="true" role="textbox" aria-label="Message body">
+        <div>Hi Sam,</div>
+        <div>
+          I will recieve the files tomorow and send the notes after lunch. The plan is on track and
+          the team has shipped the billing fix.
+        </div>
+        <ul>
+          <li><i>Scope:</i> the billing fix</li>
+          <li><i>When:</i> Friday</li>
+        </ul>
+        <div>Thanks</div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SCRIBE_ACCESS_PATH } from '../src/shared/writing/contracts'
 // @ts-expect-error — .mjs build script, intentionally untyped and shared with node scripts
 import {
   buildManifest,
@@ -78,9 +79,13 @@ describe.each(TARGETS)('%s manifest', (target) => {
     expect(m.host_permissions).toEqual(GATEWAY_ORIGINS)
   })
 
-  it('lets web pages frame only the save offer card and the login picker, on http(s) pages', () => {
+  it("lets web pages frame only the save offer card, the login picker and Scribe's access button, on http(s) pages", () => {
+    // Scribe's word list (english-words.txt) is deliberately not here: no page may read it.
     expect(m.web_accessible_resources).toEqual([
-      { resources: [OFFER_CARD_PATH, PICKER_PATH], matches: ['http://*/*', 'https://*/*'] }
+      {
+        resources: [OFFER_CARD_PATH, PICKER_PATH, SCRIBE_ACCESS_PATH],
+        matches: ['http://*/*', 'https://*/*']
+      }
     ])
   })
 

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic Notion page</title>
+    <!--
+      A copy of how Notion draws a page, for end-to-end tests. Demo text only. Each block is
+      its own contenteditable leaf inside a non-editable page; a bulleted item is a block with a
+      bullet drawn beside its leaf, not an li.
+    -->
+    <style>
+      body {
+        font-family:
+          ui-sans-serif,
+          -apple-system,
+          sans-serif;
+        margin: 0;
+        color: #37352f;
+      }
+      .notion-page-content {
+        max-width: 708px;
+        margin: 48px auto;
+        line-height: 1.5;
+        font-size: 16px;
+      }
+      .notion-bulleted_list-block {
+        display: flex;
+        padding-left: 2px;
+      }
+      .pseudoBefore {
+        width: 24px;
+        flex: none;
+        text-align: center;
+      }
+      [data-content-editable-leaf] {
+        outline: 0;
+        flex: 1;
+        padding: 3px 2px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="notion-page-content" contenteditable="false">
+      <h1>
+        <div data-content-editable-leaf="true" contenteditable="true" aria-label="Title">
+          Launch notes
+        </div>
+      </h1>
+      <div class="notion-text-block" data-block-id="b1">
+        <div
+          data-content-editable-leaf="true"
+          contenteditable="true"
+          role="textbox"
+          aria-label="Text block"
+        >
+          We are going to launch the new onboarding next week and honestly there is still alot to do
+          before then, the copy is not final and the screenshots are old.
+        </div>
+      </div>
+      <div class="notion-bulleted_list-block" data-block-id="b2">
+        <div class="pseudoBefore">•</div>
+        <div
+          data-content-editable-leaf="true"
+          contenteditable="true"
+          role="textbox"
+          aria-label="Bulleted list item"
+        >
+          <span style="font-weight: 600">Copy:</span> needs a final pass.
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

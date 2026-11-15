@@ -195,6 +195,7 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     throw new Error(proOnly && !features.pro ? 'pro_required' : `${feature}_unavailable`)
   }
 
+  const demoRewrites = new Map<string, string>()
   const handlers: Record<RpcMethod, Handler> = {
     ...chatHandlers(deps.data.chat),
     'models.inventory': async (p) => deps.data.media?.('models.inventory', p),
@@ -202,6 +203,71 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
     'audio.voices': async (p) => deps.data.media?.('audio.voices', p),
     'audio.transcribe': async (p) => deps.data.media?.('audio.transcribe', p),
     'audio.speak': async (p) => deps.data.media?.('audio.speak', p),
+    // Scribe answers from the desktop's /v1/writing/*; this stub desktop has no writing model.
+    writing: async (p) => {
+      const request = (p.request ?? {}) as { op?: unknown; text?: unknown; id?: unknown }
+      const op = request.op
+      if (op === 'rewrite') {
+        throw new Error('no-model')
+      }
+      // A demo rewrite, streamed in one read: the text with "teh" fixed. Demo data only.
+      if (op === 'rewriteStart') {
+        const id = `demo-${demoRewrites.size + 1}`
+        demoRewrites.set(id, String(request.text ?? '').replace(/\bteh\b/g, 'the'))
+        return { id }
+      }
+      if (op === 'rewriteRead') {
+        const text = demoRewrites.get(String(request.id)) ?? ''
+        return { text, length: text.length, done: true }
+      }
+      if (op === 'rewriteCancel') {
+        return { cancelled: true }
+      }
+      // A demo review: "teh" flagged, and the writing standard's signals. Demo data only.
+      if (op === 'review') {
+        const text = String(request.text ?? '')
+        const at = text.search(/\bteh\b/)
+        const issues =
+          at < 0
+            ? []
+            : [
+                {
+                  span: [at, at + 3],
+                  category: 'spelling',
+                  severity: 'warning',
+                  message: 'Possible spelling mistake',
+                  replacements: ['the'],
+                  source: 'rules',
+                  ruleId: 'spelling'
+                }
+              ]
+        const we = (text.match(/\b(?:we|our|us|I)\b/gi) ?? []).length
+        const you = (text.match(/\b(?:you|your)\b/gi) ?? []).length
+        // As shared does: no meter under 40 words or when the text never says "you".
+        const words = text.split(/\s+/).filter(Boolean).length
+        const meter = words >= 40 && you > 0
+        return {
+          issues,
+          language: 'en',
+          score: issues.length ? 86 : 100,
+          grammarModel: { state: 'absent' },
+          signals: {
+            youWe: meter
+              ? { you, we, ratio: we ? you / we : null, target: 2, meetsTarget: you >= 2 * we }
+              : null,
+            wallOfText: []
+          }
+        }
+      }
+      const replies: Record<string, unknown> = {
+        tone: { tone: null },
+        feedback: { learned: null },
+        dictionary: { words: [] }
+      }
+      return (
+        replies[op as string] ?? { issues: [], language: 'en', grammarModel: { state: 'absent' } }
+      )
+    },
     state: async (_p, browser) => ({
       desktopName: deps.data.desktopName(),
       deviceName: browser.name,

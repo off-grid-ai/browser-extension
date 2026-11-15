@@ -135,7 +135,26 @@ export interface DesktopLink {
    * announce `settingsWatch` (an older desktop refuses the method as unauthorized).
    */
   watchSettings(since?: number): Promise<number | null>
+  /**
+   * One Scribe call over the paired, sealed link: the bridge's `writing` method with
+   * `{ request: { op, ...params } }`, the same bodies as /v1/writing/*.
+   * Resolves to the raw answer, which shared/writing/desktop-calls.ts checks. Rejects with
+   * DesktopLinkError when not paired and DesktopRequestError with the desktop's code.
+   */
+  writing(op: WritingMethod, params: Record<string, unknown>): Promise<unknown>
 }
+
+export type WritingMethod =
+  | 'grammar'
+  | 'rewrite'
+  | 'rewriteStart'
+  | 'rewriteRead'
+  | 'rewriteCancel'
+  | 'warm'
+  | 'tone'
+  | 'review'
+  | 'feedback'
+  | 'dictionary'
 
 /** Persistence the link is given. The shell wraps browser.storage.local; tests use memory. */
 export interface KeyValueStore {
