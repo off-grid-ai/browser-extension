@@ -79,18 +79,22 @@ export interface RewriteParts {
   readonly action?: WordingAction | null
   readonly tone?: string | null
   readonly layout?: RewriteLayout
+  /** What the writer wants the text to do, in their own words. */
+  readonly direction?: string | null
 }
 
-/** The ui-library picker's request for a choice, and back: the same three parts. */
+/** The ui-library picker's request for a choice, and back: the same parts. */
 export function pickerRequest(parts: RewriteParts): {
   action?: string
   tone?: string
   layout: RewriteLayout
+  direction?: string
 } {
   return {
     ...(parts.action ? { action: parts.action } : {}),
     ...(parts.tone ? { tone: parts.tone } : {}),
-    layout: parts.layout ?? 'auto'
+    layout: parts.layout ?? 'auto',
+    ...(parts.direction ? { direction: parts.direction } : {})
   }
 }
 
@@ -98,12 +102,14 @@ export function partsFrom(request: {
   readonly action?: string
   readonly tone?: string
   readonly layout: RewriteLayout
+  readonly direction?: string
 }): RewriteParts {
   // The worker's parse (shared's) refuses an action it does not know.
   return {
     action: (request.action as WordingAction | undefined) ?? null,
     tone: request.tone ?? null,
-    layout: request.layout
+    layout: request.layout,
+    ...(request.direction ? { direction: request.direction } : {})
   }
 }
 
@@ -121,7 +127,7 @@ export const LAY_OUT: RewriteParts = { layout: 'lay-out' }
  */
 export type RewriteCall = Pick<
   RewriteApiRequest,
-  'text' | 'action' | 'tone' | 'layout' | 'context' | 'previous'
+  'text' | 'action' | 'tone' | 'layout' | 'context' | 'previous' | 'direction'
 > & { readonly markdown?: boolean }
 
 /** The call for a picker's choice, or null when it asks for nothing. */
@@ -135,6 +141,7 @@ export function rewriteCall(
     action: parts.action ?? null,
     tone: parts.tone ?? null,
     ...(parts.layout ? { layout: parts.layout } : {}),
+    ...(parts.direction ? { direction: parts.direction } : {}),
     ...(more.context ? { context: more.context } : {}),
     ...(more.previous?.length ? { previous: [...more.previous] } : {})
   })
@@ -148,6 +155,7 @@ function pickCall(r: RewriteApiRequest): RewriteCall {
     ...(r.tone ? { tone: r.tone } : {}),
     ...(r.layout ? { layout: r.layout } : {}),
     ...(r.context ? { context: r.context } : {}),
+    ...(r.direction ? { direction: r.direction } : {}),
     ...(r.previous?.length ? { previous: r.previous.slice(0, MAX_VERSIONS) } : {})
   }
 }
@@ -262,6 +270,7 @@ export function parseRewriteCall(p: Record<string, unknown>): RewriteCall | null
     action: p.action,
     tone: p.tone,
     layout: p.layout,
+    ...(typeof p.direction === 'string' ? { direction: p.direction } : {}),
     ...(context ? { context } : {}),
     ...(previous.length ? { previous } : {})
   })
