@@ -109,7 +109,7 @@ export function partsFrom(request: {
     action: (request.action as WordingAction | undefined) ?? null,
     tone: request.tone ?? null,
     layout: request.layout,
-    direction: request.direction ?? null
+    ...(request.direction ? { direction: request.direction } : {})
   }
 }
 

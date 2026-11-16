@@ -184,6 +184,25 @@ describe("the picker's request", () => {
     expect(partsFrom({ layout: 'keep' })).toEqual({ action: null, tone: null, layout: 'keep' })
   })
 
+  it("carries the writer's direction from the picker to the desktop, and back", () => {
+    const parts = {
+      action: 'improve',
+      tone: null,
+      layout: 'auto',
+      direction: 'ask for budget and timeline'
+    } as const
+    expect(partsFrom(pickerRequest(parts))).toEqual(parts)
+    expect(rewriteCall('x', parts)?.direction).toBe('ask for budget and timeline')
+    expect(
+      parse({
+        type: 'scribe.rewriteStart',
+        text: 'x',
+        action: 'improve',
+        direction: 'ask for budget'
+      })
+    ).toMatchObject({ direction: 'ask for budget' })
+  })
+
   it('starts from Improve, with Softer and Make a list as their own requests', () => {
     expect(rewriteCall('x', IMPROVE)).toEqual({ text: 'x', action: 'improve', layout: 'auto' })
     expect(rewriteCall('x', SOFTER)?.action).toBe('tone')
