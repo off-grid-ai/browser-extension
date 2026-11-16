@@ -15,6 +15,23 @@ const GMAIL_LIST = `<div>Here is the plan:</div><ul>
   <li><i>Link:</i> <a href="https://example.com/doc">the doc</a></li>
   <li><i>When:</i> Friday</li></ul><div>Thanks</div>`
 
+describe('a line after a list', () => {
+  // Standard Markdown reads a line straight after a list item as part of that item, so the
+  // review panel showed 'Thanks' inside the last bullet. The box is read with a blank line after
+  // the list, and that one blank line is written back as a break between blocks, not an empty line.
+  it('is read with a blank line after the list, and written back as its own line', () => {
+    const md = toMarkdown(html('<ul><li>a</li><li>b</li></ul><div>Thanks</div>'))
+    expect(md).toBe('- a\n- b\n\nThanks')
+    expect(markdownHtml(md)).toBe('<ul><li>a</li><li>b</li></ul><div>Thanks</div>')
+  })
+
+  it('keeps an empty line the person left after the list', () => {
+    expect(markdownHtml('- a\n\n\nThanks')).toBe(
+      '<ul><li>a</li></ul><div><br></div><div>Thanks</div>'
+    )
+  })
+})
+
 describe('toMarkdown', () => {
   it('reads a Gmail list with italic labels, bold and a link as light Markdown', () => {
     expect(toMarkdown(html(GMAIL_LIST))).toBe(
@@ -24,13 +41,16 @@ describe('toMarkdown', () => {
         '- *Owner:* **Sam**',
         '- *Link:* [the doc](https://example.com/doc)',
         '- *When:* Friday',
+        '',
         'Thanks'
       ].join('\n')
     )
   })
 
   it('numbers an ordered list, keeps line breaks, and drops links it would not keep', () => {
-    expect(toMarkdown(html('<ol><li>one</li><li>two</li></ol>a<br>b'))).toBe('1. one\n2. two\na\nb')
+    expect(toMarkdown(html('<ol><li>one</li><li>two</li></ol>a<br>b'))).toBe(
+      '1. one\n2. two\n\na\nb'
+    )
     expect(toMarkdown(html('<a href="javascript:alert(1)">x</a>'))).toBe('x')
   })
 
@@ -79,7 +99,7 @@ describe('markdownHtml', () => {
     expect(inlineHtml('2\\*3')).toBe('2*3')
     const out = html(markdownHtml('- a\n1. b\n\nc'))
     expect(out.querySelectorAll('ul > li, ol > li')).toHaveLength(2)
-    expect(out.innerHTML).toContain('<div><br></div>')
+    expect(out.innerHTML).toContain('</ol><div>c</div>')
   })
 })
 

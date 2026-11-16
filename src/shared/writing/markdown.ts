@@ -77,7 +77,13 @@ function blockLines(parent: Node, list: 'UL' | 'OL' | null): string[] {
 
 /** A fragment (a selection's contents) or an element as light Markdown. */
 export function toMarkdown(root: Node, list: 'UL' | 'OL' | null = null): string {
-  return blockLines(root, list).join('\n')
+  const lines = blockLines(root, list)
+  // A blank line ends a list: without it Markdown reads the next line as part of the last item.
+  return lines
+    .map((line, i) =>
+      i > 0 && LIST_ITEM.test(lines[i - 1] ?? '') && !LIST_ITEM.test(line) ? `\n${line}` : line
+    )
+    .join('\n')
 }
 
 const escapeHtml = (text: string) =>
@@ -159,9 +165,16 @@ export type Block =
 /** Light Markdown as blocks, for the page's HTML and the panel's rendering alike. */
 export function parseBlocks(md: string): Block[] {
   const out: Block[] = []
+  let afterList = false
   for (const line of md.split('\n')) {
     const item = LIST_ITEM.exec(line)
     const last = out.at(-1)
+    // The one blank line that ends a list separates it from what follows; it is not an empty line.
+    const separator = afterList && !item && !line.trim()
+    afterList = !!item
+    if (separator) {
+      continue
+    }
     if (item) {
       const ordered = item[2] !== undefined
       const pieces = parseInline(item[3] ?? '')
