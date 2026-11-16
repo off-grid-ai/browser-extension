@@ -127,10 +127,29 @@ export function writeFormatted(
   sel.removeAllRanges()
   sel.addRange(g.range)
   try {
-    return document.execCommand('insertHTML', false, htmlFor(g.mode, markdown))
+    const html = htmlFor(g.mode, markdown)
+    const item = g.mode === 'items' ? (g.nodes?.[0] as HTMLElement | undefined) : undefined
+    return document.execCommand('insertHTML', false, item ? styledLike(item, html) : html)
   } catch {
     return false
   }
+}
+
+/**
+ * New list items dressed like the item they replace: a host that styles each item inline (Gmail's
+ * margin-left) would otherwise show the rewritten items out of line with the rest of the list.
+ */
+function styledLike(item: HTMLElement, html: string): string {
+  const template = item.ownerDocument.createElement('template')
+  template.innerHTML = html
+  for (const li of Array.from(template.content.children)) {
+    for (const attr of Array.from(item.attributes)) {
+      if (attr.name !== 'id' && !li.hasAttribute(attr.name)) {
+        li.setAttribute(attr.name, attr.value)
+      }
+    }
+  }
+  return template.innerHTML
 }
 
 /** The whole box rewritten: its contents replaced with formatted HTML, as one undoable edit. */

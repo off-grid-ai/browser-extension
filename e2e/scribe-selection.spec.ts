@@ -26,6 +26,13 @@ async function setUp(file: string): Promise<{ page: Page; panel: Page }> {
 
 const rewriteFromMenu = (file: string) => menuRewrite(context, file)
 
+/** Each list item's left margin: replaced items line up with the ones around them. */
+async function itemIndents(page: import('@playwright/test').Page): Promise<string[]> {
+  return page
+    .locator(`${BODY} li`)
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).marginLeft))
+}
+
 test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the list is kept', async () => {
   const { page } = await setUp('gmail.html')
   await page.bringToFront()
@@ -49,6 +56,7 @@ test('Gmail: selecting shows Rewrite by the selection; one click, Enter, and the
   await expect(page.locator(`${BODY} li`)).toHaveCount(4)
   await expect(page.locator(`${BODY} li > i, ${BODY} li > em`)).toHaveCount(4)
   await expect(page.locator(`${BODY} li`).first()).toContainText('We run workshops to show')
+  expect(new Set(await itemIndents(page)).size).toBe(1)
 })
 
 test('Gmail: Writing picks up the selected items and Replace keeps the list and its labels', async () => {
@@ -77,6 +85,7 @@ test('Gmail: Writing picks up the selected items and Replace keeps the list and 
   // Outside the selection nothing moved.
   await expect(items.first()).toContainText('We run workshops to show')
   await expect(items.last()).toContainText('We ship in production')
+  expect(new Set(await itemIndents(page)).size).toBe(1)
   await expect(page.locator(BODY)).toContainText('Hi Sam,')
 })
 

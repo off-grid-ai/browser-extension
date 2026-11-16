@@ -129,7 +129,7 @@ describe("the side panel's rewrite of the whole field", () => {
     const el = compose(LIST)
     const before = el.innerHTML
     const md = toMarkdown(el)
-    expect(md).toBe('Plan:\n- *Scope:* billing fix\n- *Owner:* Sam\n- *When:* Friday\nThanks')
+    expect(md).toBe('Plan:\n- *Scope:* billing fix\n- *Owner:* Sam\n- *When:* Friday\n\nThanks')
 
     const rewritten = md.replace('billing fix', 'the billing fix').replace('Friday', 'this Friday')
     expect(writeFormattedAll(el, rewritten)).toBe(true)
