@@ -398,7 +398,8 @@ test.describe('vault and desktop link', () => {
       await page.getByLabel('Email').fill('typed@offgrid.test')
       await page.getByLabel('New password').fill('typed-by-hand-1')
       await page.getByLabel('Confirm password').fill('typed-by-hand-1')
-      await page.getByRole('button', { name: 'Create account' }).click()
+      // Enter submits the form: the vault's own field UI can sit over the button and take a click.
+      await page.getByLabel('Confirm password').press('Enter')
     }
     await signUp()
     const card = await offerCard(page)
