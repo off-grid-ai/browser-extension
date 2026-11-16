@@ -19,6 +19,7 @@ import type { WritingFailure } from '@shared/writing/contracts'
 import { streamRewrite, type StreamUpdate } from '@shared/writing/stream'
 import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { askWorker, type Anchor, type ScribeContext, type ScribeKit } from './scribe-context'
+import { replyContext } from './reply-context'
 import { readFormatted, writeFormatted } from '@shared/writing/formatted'
 
 /** What to rewrite, and how the picker sits. */
@@ -158,8 +159,11 @@ export function createRewriter(ctx: ScribeContext, kit: ScribeKit) {
       pending = true
       failure = null
       ctx.draw()
+      // A directed version answers the thread too: the message above the reply, read only.
+      const thread = parts.direction ? replyContext(ctx.field?.el ?? null) : undefined
+      const context = [thread, target.context].filter(Boolean).join('\n\n---\n\n')
       const call = rewriteCall(source.text, parts, {
-        ...(target.context ? { context: target.context } : {}),
+        ...(context ? { context } : {}),
         ...(source.markdown ? { markdown: true } : {}),
         ...(index ? { previous: versions.map((v) => v.raw) } : {})
       })
