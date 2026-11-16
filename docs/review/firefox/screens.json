@@ -1,0 +1,130 @@
+[
+  {
+    "id": "ff-page-underlines-light",
+    "name": "Underlines and the badge",
+    "group": "Scribe in Firefox",
+    "what": "Focus a compose box in Firefox: misspelt words get a dotted underline and the corner badge counts them (2).",
+    "file": "screens/ff-page-underlines-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-page-underlines-light.jpg",
+        "what": "Focus a compose box in Firefox: misspelt words get a dotted underline and the corner badge counts them (2)."
+      }
+    ]
+  },
+  {
+    "id": "ff-page-card-light",
+    "name": "Issue card on a word",
+    "group": "Scribe in Firefox",
+    "what": "A press on a misspelt word opens its card in Firefox, the fix offered first.",
+    "file": "screens/ff-page-card-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-page-card-light.jpg",
+        "what": "A press on a misspelt word opens its card in Firefox, the fix offered first."
+      }
+    ]
+  },
+  {
+    "id": "ff-selection-chip-light",
+    "name": "Rewrite chip on a selection",
+    "group": "Scribe in Firefox",
+    "what": "Select text in a Gmail-like box in Firefox: Rewrite shows beside the selection.",
+    "file": "screens/ff-selection-chip-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-selection-chip-light.jpg",
+        "what": "Select text in a Gmail-like box in Firefox: Rewrite shows beside the selection."
+      }
+    ]
+  },
+  {
+    "id": "ff-selection-picker-light",
+    "name": "Rewrite picker in the page",
+    "group": "Scribe in Firefox",
+    "what": "The picker in Firefox: styles, tones, \"Tell it what you need\", the rewrite and Replace.",
+    "file": "screens/ff-selection-picker-light.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-selection-picker-light.jpg",
+        "what": "The picker in Firefox: styles, tones, \"Tell it what you need\", the rewrite and Replace."
+      }
+    ]
+  },
+  {
+    "id": "ff-page-underlines-dark",
+    "name": "Underlines and the badge (dark)",
+    "group": "Scribe in Firefox - dark",
+    "what": "Focus a compose box in Firefox: misspelt words get a dotted underline and the corner badge counts them (2).",
+    "file": "screens/ff-page-underlines-dark.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-page-underlines-dark.jpg",
+        "what": "Focus a compose box in Firefox: misspelt words get a dotted underline and the corner badge counts them (2)."
+      }
+    ]
+  },
+  {
+    "id": "ff-page-card-dark",
+    "name": "Issue card on a word (dark)",
+    "group": "Scribe in Firefox - dark",
+    "what": "A press on a misspelt word opens its card in Firefox, the fix offered first.",
+    "file": "screens/ff-page-card-dark.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-page-card-dark.jpg",
+        "what": "A press on a misspelt word opens its card in Firefox, the fix offered first."
+      }
+    ]
+  },
+  {
+    "id": "ff-selection-chip-dark",
+    "name": "Rewrite chip on a selection (dark)",
+    "group": "Scribe in Firefox - dark",
+    "what": "Select text in a Gmail-like box in Firefox: Rewrite shows beside the selection.",
+    "file": "screens/ff-selection-chip-dark.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-selection-chip-dark.jpg",
+        "what": "Select text in a Gmail-like box in Firefox: Rewrite shows beside the selection."
+      }
+    ]
+  },
+  {
+    "id": "ff-selection-picker-dark",
+    "name": "Rewrite picker in the page (dark)",
+    "group": "Scribe in Firefox - dark",
+    "what": "The picker in Firefox: styles, tones, \"Tell it what you need\", the rewrite and Replace.",
+    "file": "screens/ff-selection-picker-dark.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Firefox 159, built extension, stub desktop",
+        "at": "2026-11-16T12:20:00Z",
+        "file": "screens/ff-selection-picker-dark.jpg",
+        "what": "The picker in Firefox: styles, tones, \"Tell it what you need\", the rewrite and Replace."
+      }
+    ]
+  }
+]
