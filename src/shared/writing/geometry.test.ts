@@ -66,6 +66,15 @@ describe('cardRect', () => {
     ).toBe(344)
   })
 
+  it('keeps the whole picker in the window when a tall box leaves no room above or below', () => {
+    const r = cardRect({ left: 50, top: 60, width: 400, height: 500 }, size, {
+      view,
+      prefer: 'below'
+    })
+    expect(r.top).toBe(view.height - size.height - 6)
+    expect(r.top + r.height).toBeLessThanOrEqual(view.height)
+  })
+
   it('stays inside the viewport on the right', () => {
     expect(
       cardRect({ left: 700, top: 300, width: 30, height: 20 }, size, { view, prefer: 'above' }).left

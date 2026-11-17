@@ -66,10 +66,12 @@ export function cardRect(
   const below = anchor.top + anchor.height + GAP
   const fitsAbove = above >= GAP
   const fitsBelow = below + size.height <= view.height
-  const top =
+  const side =
     (prefer === 'above' && fitsAbove) || (prefer === 'below' && !fitsBelow && fitsAbove)
       ? above
       : below
+  // Room on neither side (a tall box): it stays whole in the window, over the box, never cut off.
+  const top = fitsAbove || fitsBelow ? side : Math.max(GAP, view.height - size.height - GAP)
   const left = Math.min(Math.max(GAP, anchor.left), Math.max(GAP, view.width - size.width - GAP))
   return { left, top, width: size.width, height: size.height }
 }
