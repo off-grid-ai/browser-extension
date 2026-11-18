@@ -25,6 +25,8 @@ export default defineConfig({
   // Scribe's in-page UI is React (the ui-library components). A library build does not replace
   // process.env.NODE_ENV, and a page has no `process`: the production build is chosen here.
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  // The in-page UI's JSX compiles against @offgrid/i18n's runtime, like the popup and side panel.
+  esbuild: { jsx: 'automatic', jsxImportSource: '@offgrid/i18n' },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
