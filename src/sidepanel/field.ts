@@ -8,8 +8,12 @@ export const FIELD =
 /** Faded only when it cannot be pressed at all: a running action shows as loading, not off. */
 const OFF = '[&:disabled:not([data-loading])]:opacity-40'
 
+/** Off, the primary goes grey with readable text: faded emerald under dark text can't be read in dark mode. */
+const PRIMARY_OFF =
+  '[&:disabled:not([data-loading])]:bg-border-light [&:disabled:not([data-loading])]:text-text-secondary'
+
 /** The one primary action on a screen: emerald, no glow. Only one at a time. */
-export const PRIMARY_BUTTON = `rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-colors hover:bg-primary-dark ${OFF}`
+export const PRIMARY_BUTTON = `rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-colors hover:bg-primary-dark ${PRIMARY_OFF}`
 
 /** Every other action beside it. */
 export const SECONDARY_BUTTON = `rounded-md border border-border-light px-3 py-1.5 text-meta text-text-secondary transition-colors hover:border-text-disabled hover:text-text ${OFF}`

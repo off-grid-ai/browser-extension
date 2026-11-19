@@ -72,8 +72,9 @@ export function WritingScreen(props: {
           >
             Check
           </Button>
-          {/* Once the review shows, its "Rewrite draft" is the next step: one Rewrite at a time. */}
-          {!r.review?.ok && (
+          {/* Once the review or the versions show, they carry the next Rewrite (Another version), one
+              at a time; at the most versions, this starts a fresh one. */}
+          {!r.review?.ok && !(r.versions.length > 0 && r.versions.length < MAX_VERSIONS) && (
             <Button
               onClick={() => r.rewrite()}
               disabled={!r.text.trim()}
@@ -90,6 +91,12 @@ export function WritingScreen(props: {
           <Review review={r} />
         </ScribeRoot>
         <StatusLine text={r.note} className="text-meta text-text-secondary" />
+        {/* Before any text: the other way in, so the empty panel still says what to do. */}
+        {!r.text.trim() && !r.target && (
+          <p className="text-meta text-text-secondary">
+            Or select text on any page, then right-click and choose Rewrite with Off Grid AI.
+          </p>
+        )}
       </div>
     </Screen>
   )
