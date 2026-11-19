@@ -9,11 +9,11 @@ import { LanguageRoot, savedLanguage } from './LanguageRoot'
 import './index.css'
 
 applyTheme()
-// The language's catalog is on before the first frame, so the panel never draws in English first.
-await applyPanelLanguage(await savedLanguage())
 
-const root = document.getElementById('root')
-if (root) {
+// The language's catalog is on before the first frame, so the panel never draws in English first. A
+// function, not a top-level await: the build targets browsers without it (chrome87, firefox78).
+async function mount(root: HTMLElement): Promise<void> {
+  await applyPanelLanguage(await savedLanguage())
   createRoot(root).render(
     <StrictMode>
       <AliveProvider>
@@ -25,4 +25,9 @@ if (root) {
       </AliveProvider>
     </StrictMode>
   )
+}
+
+const root = document.getElementById('root')
+if (root) {
+  void mount(root)
 }
