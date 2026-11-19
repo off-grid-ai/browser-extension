@@ -23,6 +23,16 @@ describe('parsePrefs', () => {
     })
   })
 
+  it('keeps a shipped language and drops anything else, so the browser language is used', () => {
+    expect(parsePrefs({ language: 'de' }).language).toBe('de')
+    expect(parsePrefs({ language: 'ko' })).not.toHaveProperty('language')
+    expect(parsePrefs({ language: 3 })).not.toHaveProperty('language')
+    // Browser language in Settings clears the pick.
+    expect(updatePrefs(parsePrefs({ language: 'ja' }), { language: undefined })).not.toHaveProperty(
+      'language'
+    )
+  })
+
   it('hides generation details unless turned on, as the desktop does', () => {
     expect(parsePrefs({}).showGenerationDetails).toBe(false)
     expect(parsePrefs({ showGenerationDetails: 'yes' }).showGenerationDetails).toBe(false)
