@@ -87,7 +87,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
           label="Settings section"
           idBase={tabsId}
           tabs={
-            props.setupOnly ? TABS.filter((section) => section.id === 'desktop' || section.id === 'general') : TABS
+            props.setupOnly
+              ? TABS.filter((section) => section.id === 'desktop' || section.id === 'general')
+              : TABS
           }
           value={tab}
           onChange={setTab}
