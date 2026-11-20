@@ -11,6 +11,7 @@ import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
 // stub honestly and explain an unavailable desktop.
 
 import type { PersistedTurn } from '../chat/persisted'
+import type { PairingEnd } from './pairing-end'
 import type { VaultRequest, VaultResponse } from '../vault/protocol'
 import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 
@@ -31,7 +32,7 @@ export type LinkState = {
   /** Present once paired. */
   readonly features?: LinkFeatures
   /** While a pairing waits for the user to confirm on the desktop, or how it ended. */
-  readonly pairing?: 'waiting' | 'declined' | 'failed'
+  readonly pairing?: 'waiting' | PairingEnd
 }
 
 export type ToolSource = 'native' | 'connector'

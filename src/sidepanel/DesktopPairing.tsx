@@ -10,6 +10,7 @@ import { PREFS_KEY } from '@shared/prefs/prefs'
 import { ArrowClockwise, Check, Desktop, Minus } from '@phosphor-icons/react'
 import type { LinkFeatures, LinkState } from '@shared/desktop/link'
 import { featureRows, type FeatureStep } from '@shared/desktop/summary'
+import { PAIRING_END_COPY } from '@shared/desktop/pairing-end'
 import type { VaultState } from '@shared/vault/types'
 import type { Prefs } from '@shared/prefs/prefs'
 import { motion, useReducedMotion } from 'motion/react'
@@ -176,16 +177,15 @@ export function PairingCard(props: { onPaired?: () => void }) {
       </motion.div>
     )
   }
+  // How the last try ended, in one line with the next step; a request that never reached the
+  // desktop says its own reason.
+  const ended =
+    error ?? (state.pairing && state.pairing !== 'waiting' ? PAIRING_END_COPY[state.pairing] : null)
   return (
     <motion.div key="pair" {...arrive()} className="flex flex-col items-start gap-2">
-      {state.pairing === 'declined' && (
-        <motion.p {...arrive()} className="text-meta text-text-muted">
-          Pairing was declined in the desktop.
-        </motion.p>
-      )}
-      {(state.pairing === 'failed' || error) && (
-        <motion.p {...arrive()} className="text-meta text-text-muted">
-          {error ?? 'Pairing did not finish. Try again.'}
+      {ended && (
+        <motion.p {...arrive()} role="status" className="text-meta text-text-muted">
+          {ended}
         </motion.p>
       )}
       <PrimaryButton onClick={() => void pair()}>Pair with desktop</PrimaryButton>

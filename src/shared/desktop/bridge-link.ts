@@ -1,6 +1,7 @@
 import { DesktopRequestError } from './link'
 import { Unauthorized } from './desktop-errors'
 import { parseFeatures } from './wire'
+import { pairingEnd } from './pairing-end'
 import { chatLink } from './chat-link'
 import { bridgeRequests } from './bridge-requests'
 // The real desktop link: a private, paired, end-to-end sealed channel to Off Grid AI Desktop's
@@ -145,14 +146,14 @@ export function createBridgeLink(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ v: BRIDGE_VERSION, publicKey, deviceName: opts.deviceName })
       })
-      const body = JSON.parse(await res.text()) as { deviceId?: unknown }
+      const body = JSON.parse(await res.text()) as { deviceId?: unknown; error?: unknown }
       if (res.ok && typeof body.deviceId === 'string') {
         await opts.keys.save({ keyPair: id.keyPair, deviceId: body.deviceId, desktopKey })
         sessionKey = null
         pairing = undefined
         return
       }
-      pairing = res.status === 403 ? 'declined' : 'failed'
+      pairing = pairingEnd(res.status, body.error)
     } catch {
       pairing = 'failed'
     }
