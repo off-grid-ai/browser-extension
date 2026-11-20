@@ -56,13 +56,16 @@ describe('classifyTabFailure', () => {
     ).toBe('reload')
   })
 
-  it('surfaces anything else verbatim, including non-Error throws', () => {
+  it('never shows raw engine text: a known reason gets its line, anything else a plain one', () => {
     expect(classifyTabFailure('https://a.test', new Error('boom'))).toEqual({
       kind: 'other',
-      message: 'Could not read the page: boom'
+      message: 'Could not read this page. Reload the tab and try again.'
     })
     expect(classifyTabFailure('https://a.test', 'weird').message).toBe(
-      'Could not read the page: weird'
+      'Could not read this page. Reload the tab and try again.'
+    )
+    expect(classifyTabFailure('https://a.test', new Error('ENOSPC: no space left')).message).toBe(
+      'Not enough free space on this device.'
     )
   })
 })

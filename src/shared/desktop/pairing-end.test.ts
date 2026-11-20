@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PAIRING_END_COPY, pairingEnd } from './pairing-end'
+import { explainFailure } from '@offgrid/failures'
+import { pairingEnd, pairingEndLine } from './pairing-end'
 
 describe('pairingEnd', () => {
   it('reads how the desktop ended it from its status', () => {
@@ -18,12 +19,15 @@ describe('pairingEnd', () => {
     expect(pairingEnd(200, { deviceId: 1 })).toBe('failed')
   })
 
-  it('has one line with a next step for every ending', () => {
-    for (const line of Object.values(PAIRING_END_COPY)) {
-      expect(line).toMatch(/\.$/)
-      expect(line).not.toMatch(/\n/)
+  it("has one line for every ending, the shared table's where it knows the reason", () => {
+    const ends = ['declined', 'failed', 'busy', 'rate_limited', 'timeout'] as const
+    for (const end of ends) {
+      expect(pairingEndLine(end)).toMatch(/\.$/)
+      expect(pairingEndLine(end)).not.toBe('That did not work.')
     }
-    expect(PAIRING_END_COPY.busy).toMatch(/Answer it there/)
-    expect(PAIRING_END_COPY.rate_limited).toMatch(/30 seconds/)
+    expect(pairingEndLine('busy')).toBe(explainFailure('pairing_busy').line)
+    expect(pairingEndLine('rate_limited')).toMatch(/30 seconds/)
+    expect(pairingEndLine('timeout')).toBe(explainFailure('pairing_timeout').line)
+    expect(pairingEndLine('declined')).toBe('Pairing was declined in Off Grid AI Desktop.')
   })
 })

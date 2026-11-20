@@ -9,6 +9,7 @@ import { mediaResult } from '@shared/desktop/media-link'
 import { probeToolSupport } from './tool-support'
 import { fillFromVault, fillNewLogin, fillPassword, siteInfo, vaultRequest } from './vault'
 import { desktop } from './desktop'
+import { desktopErrorCopy } from '@shared/desktop/desktop-errors'
 import { settled } from '@shared/desktop/link'
 import { parseConversation } from '@shared/desktop/merge'
 import { syncBrowserTasks } from './browser-tasks'
@@ -55,7 +56,8 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   },
   'desktop.pair': () =>
     desktop.pair().catch((e: unknown) => ({
-      error: e instanceof Error ? e.message : 'Could not reach Off Grid AI Desktop.'
+      // A request that never reached the desktop is a TypeError with the browser's own text.
+      error: e instanceof TypeError ? 'Could not reach Off Grid AI Desktop.' : desktopErrorCopy(e)
     })),
   'desktop.settings.get': (r) => desktop.settings(r.section),
   'desktop.settings.watch': (r) => desktop.watchSettings(r.since),
@@ -66,7 +68,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
         void syncBrowserTasks()
         return { ok: true, value }
       },
-      (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : 'failed' })
+      (e: unknown) => ({ ok: false, error: desktopErrorCopy(e) })
     ),
   'chats.pull': () => pullChats(),
   'chats.page': (r) => desktop.conversationPage(r.params),

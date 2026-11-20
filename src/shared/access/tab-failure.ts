@@ -4,6 +4,8 @@
 // icon"): a page no extension may touch (brave://, chrome://), a page we were not given
 // access to, and a page that did not answer. Each has a different fix, so each gets its own.
 
+import { explainFailure } from '@offgrid/failures'
+
 export type TabFailureKind = 'browser-page' | 'needs-access' | 'reload' | 'other'
 
 export interface TabFailure {
@@ -47,7 +49,14 @@ export function classifyTabFailure(url: string | undefined, error: unknown): Tab
   ) {
     return { kind: 'reload', message: 'The page did not respond. Reload the tab and try again.' }
   }
-  // Ours (a bundling problem, a thrown extraction error, a CSP block). The raw message is
-  // the point: a generic string would hide the next such bug.
-  return { kind: 'other', message: `Could not read the page: ${message}` }
+  // Ours (a bundling problem, a thrown extraction error, a CSP block). A reason the shared
+  // table knows gets its line; raw engine text never reaches the panel.
+  const known = explainFailure(error)
+  return {
+    kind: 'other',
+    message:
+      known.code === 'unknown'
+        ? 'Could not read this page. Reload the tab and try again.'
+        : known.line
+  }
 }

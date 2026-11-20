@@ -40,3 +40,5 @@ runs:
         npm --prefix ../shared/packages/writing run build
         # The licence line and the Get / Open <app> action (@offgrid/features/access).
         npm --prefix ../shared/packages/features run build
+        # Why something failed, in one line with a next step (@offgrid/failures).
+        npm --prefix ../shared/packages/failures run build

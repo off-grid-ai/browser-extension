@@ -13,7 +13,9 @@ export const SIBLING_ALIASES = {
   '@offgrid/writing': resolve(root, 'shared/packages/writing/dist/index.js'),
   // The licence line and the Get / Open <app> action every Off Grid AI app draws. The `access`
   // entry carries only those two rules, not the feature list.
-  '@offgrid/features/access': resolve(root, 'shared/packages/features/dist/access.mjs')
+  '@offgrid/features/access': resolve(root, 'shared/packages/features/dist/access.mjs'),
+  // Why something failed, as one plain line and one next step: the same table every app reads.
+  '@offgrid/failures': resolve(root, 'shared/packages/failures/dist/index.mjs')
 }
 
 /** The sibling dists import these bare; one copy each, from this repo's node_modules. */
