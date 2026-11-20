@@ -342,6 +342,8 @@ const found = () =>
   review()?.querySelector('[data-testid="scribe-review-summary"]')?.textContent?.trim() ?? ''
 const statuses = () =>
   [...host.querySelectorAll('[role="status"]')].map((s) => s.textContent?.trim())
+/** A status on screen says this line (a notice carries its step's label beside it). */
+const says = (line: string) => statuses().some((s) => s?.includes(line))
 /** The issue rows in the review, by what they show. */
 const rows = () => buttons(/./, review() ?? host).filter((b) => b.hasAttribute('aria-expanded'))
 
@@ -444,7 +446,9 @@ describe('checking typed text', () => {
     await open(null)
     await typeText('teh plan')
     await press('Check')
-    expect(statuses()).toContain(FAILURE_COPY.offline)
+    expect(says(FAILURE_COPY.offline)).toBe(true)
+    // Never a dead end: the notice has the step.
+    expect(buttons(/^Open Off Grid AI$/)).toHaveLength(1)
     expect(rows()).toHaveLength(0)
   })
 
@@ -815,11 +819,12 @@ describe('rewriting', () => {
     await typeText('the plan')
     await press(SCRIBE_COPY.rewrite)
     expect(picker()).toBeNull()
-    expect(statuses()).toContain(FAILURE_COPY.no_model)
+    expect(says(FAILURE_COPY.no_model)).toBe(true)
+    expect(buttons(/^Choose model$/)).toHaveLength(1)
     desk.startFails = null
     await press(SCRIBE_COPY.rewrite)
     expect(version()?.textContent).toContain('the plan (rewritten)')
-    expect(statuses()).not.toContain(FAILURE_COPY.no_model)
+    expect(says(FAILURE_COPY.no_model)).toBe(false)
   })
 
   it('a failed Another version keeps the versions already shown', async () => {
@@ -830,7 +835,7 @@ describe('rewriting', () => {
     desk.readFails = 'failed'
     await press('Another version')
     expect(version()?.getAttribute('aria-label')).toBe('Version 1 of 1')
-    expect(statuses()).toContain(FAILURE_COPY.failed)
+    expect(says(FAILURE_COPY.failed)).toBe(true)
   })
 
   it('an older desktop answers the version whole', async () => {
