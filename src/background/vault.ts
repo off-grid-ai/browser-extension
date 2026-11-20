@@ -9,6 +9,7 @@ import browser from 'webextension-polyfill'
 import { newRequestId } from '@shared/vault/correlator'
 import { originForRequest } from '@shared/autofill/origin'
 import { refusalText } from '@shared/vault/copy'
+import { siteProblem } from '@shared/vault/site-problem'
 import type { VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
 import { envelope } from '@shared/messaging/contracts'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
@@ -22,8 +23,8 @@ export function vaultRequest(request: VaultRequest): Promise<VaultResponse> {
 }
 
 export async function siteInfo(tabId?: number): Promise<SiteInfo> {
-  const { origin, forms } = await scanActiveTab(tabId)
-  return { origin, forms }
+  const { origin, forms, problem } = await scanActiveTab(tabId)
+  return { origin, forms, ...(problem ? { problem } : {}) }
 }
 
 async function scanActiveTab(tabId?: number): Promise<SiteInfo & { tab?: browser.Tabs.Tab }> {
@@ -32,10 +33,18 @@ async function scanActiveTab(tabId?: number): Promise<SiteInfo & { tab?: browser
       ? await messageActiveTab<string[]>({ type: 'autofill.scan' })
       : await messageTab<string[]>(await browser.tabs.get(tabId), { type: 'autofill.scan' })
   if (!r.ok) {
-    return { origin: null, forms: [] }
+    return { origin: null, forms: [], problem: siteProblem(r) ?? { text: r.reason } }
   }
-  return { origin: originForRequest(r.tab.url ?? ''), forms: r.value, tab: r.tab }
+  const origin = originForRequest(r.tab.url ?? '')
+  const problem = siteProblem({ ok: true, origin })
+  return { origin, forms: r.value, tab: r.tab, ...(problem ? { problem } : {}) }
 }
+
+/** A page that cannot be filled, in the scan's own words. */
+const notFillable = (site: SiteInfo): FillResult => ({
+  ok: false,
+  reason: site.problem?.text ?? 'This page cannot be filled.'
+})
 
 function denied(res: VaultResponse): FillResult {
   return { ok: false, reason: refusalText(res, 'Not filled.') }
@@ -99,7 +108,7 @@ export async function fillFromVault(
   // may change site, while the desktop answers.
   const site = await scanActiveTab(tabId)
   if (!site.origin || !site.tab) {
-    return { ok: false, reason: 'This page cannot be filled (not HTTPS, or no access to the tab).' }
+    return notFillable(site)
   }
   const values = await itemFor(uuid, site.origin)
   if ('ok' in values) {
@@ -128,7 +137,7 @@ export function fillPassword(
 export async function fillNewLogin(isTrusted: boolean): Promise<FillResult> {
   const site = await scanActiveTab()
   if (!site.origin || !site.tab) {
-    return { ok: false, reason: 'This page cannot be filled (not HTTPS, or no access to the tab).' }
+    return notFillable(site)
   }
   const generated = await desktop.vault({
     id: newRequestId(),

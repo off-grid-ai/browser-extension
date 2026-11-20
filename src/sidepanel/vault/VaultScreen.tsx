@@ -8,11 +8,14 @@ import { useEffect, useId, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
 import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/react'
+import browser from 'webextension-polyfill'
 import type { EntryKind } from '@shared/vault/protocol'
+import type { SiteProblem } from '@shared/vault/site-problem'
+import { ALL_SITES } from '@shared/bridge/task-access'
 import { Button } from '../Button'
 import { IconButton } from '../IconButton'
 import { VaultGateNotice } from './VaultGateNotice'
-import { KIND_ICON, Locked, ToolsMenu } from './VaultParts'
+import { KIND_ICON, ToolsMenu } from './VaultParts'
 import { PillTabs, Screen, SectionLabel, TabPanel } from '../ui'
 import { StatusLine, TAP, useArrive } from '../alive-controls'
 import { SearchField, Working } from '../alive-states'
@@ -54,7 +57,6 @@ function renderSub(
       return (
         <VaultItemView
           {...(sub.view === 'item' ? { uuid: sub.uuid } : { kind: sub.kind })}
-          canFill={vault.site.origin !== null}
           onFill={async (uuid, e) => {
             const outcome = await vault.fill(uuid, e.isTrusted)
             if (outcome.ok) {
@@ -138,9 +140,15 @@ export function VaultScreen(props: {
         <Working className="p-3">Connecting to Off Grid AI Desktop</Working>
       )}
       {vault.state !== 'checking' && (
-        <VaultGateNotice gate={vault.state} onPaired={() => void vault.refresh()} />
+        <VaultGateNotice
+          gate={vault.state}
+          waiting={vault.waiting}
+          notice={vault.notice}
+          onPaired={() => void vault.refresh()}
+          onShowVault={() => void vault.unlock()}
+          onRetry={() => void vault.refresh()}
+        />
       )}
-      {locked && <Locked onUnlock={() => void vault.unlock()} />}
       {vault.state === 'unlocked' && (
         <Unlocked
           vault={vault}
@@ -150,6 +158,7 @@ export function VaultScreen(props: {
           setQuery={setQuery}
           open={(uuid) => setSub({ view: 'item', uuid })}
           add={(kind) => setSub({ view: 'new', kind })}
+          importItems={() => setSub({ view: 'transfer' })}
         />
       )}
     </Screen>
@@ -164,6 +173,7 @@ function Unlocked(props: {
   setQuery: (q: string) => void
   open: (uuid: string) => void
   add: (kind: EntryKind) => void
+  importItems: () => void
 }) {
   const { vault } = props
   const addKind: EntryKind = props.tab === 'all' ? 'login' : props.tab
@@ -211,6 +221,9 @@ function Unlocked(props: {
           </ul>
         </motion.section>
       )}
+      {vault.matches.length === 0 && vault.site.problem && (
+        <SiteProblemLine problem={vault.site.problem} onAllowed={() => void vault.refresh()} />
+      )}
       <StatusLine text={vault.notice} className="text-meta text-text-secondary" />
       <PillTabs
         label="Item type"
@@ -240,8 +253,33 @@ function Unlocked(props: {
           items={vault.items}
           query={props.query}
           onOpen={props.open}
+          addLabel={`Add ${addKind === 'identity' ? 'address' : addKind}`}
+          onAdd={() => props.add(addKind)}
+          onImport={props.importItems}
         />
       </TabPanel>
+    </div>
+  )
+}
+
+/** Why "On this site" is missing, where it would be, with the grant when access is the fix. */
+function SiteProblemLine(props: { problem: SiteProblem; onAllowed: () => void }) {
+  return (
+    <div role="status" className="flex items-center justify-between gap-2 px-1">
+      <p className="text-meta text-text-muted">{props.problem.text}</p>
+      {props.problem.needsAccess && (
+        <Button
+          onClick={() =>
+            void browser.permissions
+              .request(ALL_SITES)
+              .then((ok) => ok && props.onAllowed())
+              .catch(() => undefined)
+          }
+          className="shrink-0 rounded-md border border-primary px-2 py-1 text-meta text-primary hover:bg-primary/10"
+        >
+          Allow on all sites
+        </Button>
+      )}
     </div>
   )
 }

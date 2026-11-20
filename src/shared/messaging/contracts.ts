@@ -6,6 +6,7 @@ import { parseHistoryParams, type HistoryParams } from '../chat/history'
 // message is validated here before the worker acts on it — an unvalidated switch on
 // `msg.type` is how an extension turns a page into a network capability.
 
+import type { SiteProblem } from '../vault/site-problem'
 import { isSettingsSection, parseSettingsPatch, type SettingsSection } from '../bridge/settings'
 import { IN_PAGE_TOOLS, type InPageTool } from '../agent/aria'
 import type { Model } from '../gateway/client'
@@ -330,4 +331,6 @@ export type FillResult =
 export interface SiteInfo {
   readonly origin: string | null
   readonly forms: readonly string[]
+  /** Why this page cannot be filled, when it cannot. */
+  readonly problem?: SiteProblem
 }

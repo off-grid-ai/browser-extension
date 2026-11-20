@@ -6,7 +6,6 @@ import {
   CaretRight,
   CreditCard,
   Key,
-  LockSimple,
   Note,
   Password,
   ShieldCheck,
@@ -23,33 +22,6 @@ export const KIND_ICON: Record<EntryKind, typeof Key> = {
   identity: UserList,
   authenticator: ShieldCheck
 }
-
-export function Locked(props: { onUnlock: () => void }) {
-  const arrive = useArrive()
-  return (
-    <motion.div {...arrive()} className="flex items-start justify-between gap-3 p-3">
-      <p className="text-meta text-text-secondary">
-        The vault is locked. It unlocks in Off Grid AI Desktop, in its own window, so a web page can
-        never fake the prompt.
-      </p>
-      <motion.button
-        type="button"
-        whileTap={TAP}
-        onClick={props.onUnlock}
-        className={`group flex shrink-0 items-center gap-1.5 ${FILL}`}
-      >
-        <LockSimple
-          size={12}
-          className="transition-transform duration-300 group-hover:-translate-y-px group-hover:-rotate-12"
-        />{' '}
-        Unlock
-      </motion.button>
-    </motion.div>
-  )
-}
-
-const FILL =
-  'rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)]'
 
 export function ToolsMenu(props: {
   onPick: (view: 'generator' | 'security' | 'transfer') => void

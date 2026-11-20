@@ -11,6 +11,7 @@ import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { isNewLoginForm } from '@shared/autofill/fields'
 import { vaultGate, type VaultGate } from '@shared/vault/gate'
 import { waitForUnlock } from '@shared/vault/wait-unlock'
+import { STILL_LOCKED_COPY, UNLOCK_IN_DESKTOP_COPY } from '@shared/vault/copy'
 import { rpc } from '../rpc'
 import { vaultCall } from './useVault'
 import { StatusLine, TAP, useArrive } from '../alive-controls'
@@ -52,7 +53,7 @@ export function VaultFillOffer() {
   // The master password is typed in Desktop's own window; follow it there until it unlocks.
   const unlock = async () => {
     setBusy(true)
-    setNotice('Unlock the vault in the Off Grid AI Desktop window.')
+    setNotice(UNLOCK_IN_DESKTOP_COPY)
     await vaultCall({ type: 'requestUnlock' })
     const opened = await waitForUnlock({
       gate: gateNow,
@@ -65,7 +66,7 @@ export function VaultFillOffer() {
     }
     setBusy(false)
     setGate(await gateNow())
-    setNotice(opened ? null : 'The vault is still locked.')
+    setNotice(opened ? null : STILL_LOCKED_COPY)
   }
 
   const fill = async (e: MouseEvent) => {
