@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from 'react'
 import { EXPORT_IN_DESKTOP_COPY, importSummaryText } from '@shared/vault/copy'
 import { UploadSimple } from '@phosphor-icons/react'
 import { Screen } from '../ui'
+import { OpenDesktopLink } from '../OpenDesktopLink'
 import { Group, Row, StatusLine } from '../alive-controls'
 import { vaultCall } from './useVault'
 
@@ -63,7 +64,7 @@ export function VaultTransfer(props: { readonly onBack: () => void }) {
             </label>
           </Row>
           <Row label="Export" hint={EXPORT_IN_DESKTOP_COPY}>
-            {null}
+            <OpenDesktopLink />
           </Row>
         </Group>
         <StatusLine text={status} className="pt-2 text-meta text-text-secondary" />
