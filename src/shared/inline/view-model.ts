@@ -1,6 +1,7 @@
 // What the in-field dropdown says, and where the icon sits. Pure, so the wording and the
 // geometry are tested without a page.
 
+import { GATE_STEP_LABEL, gateNotice, type GateStep } from '../vault/gate'
 import type { InlineGeneration, InlineMatches } from './contracts'
 
 export interface Rect {
@@ -33,33 +34,37 @@ export function listRect(field: Rect, viewportHeight: number, listHeight: number
   return { left: field.left, top, width: Math.max(field.width, 280), height: listHeight }
 }
 
+/** What the notice's one button does: the vault's own step, or the panel's vault for this site. */
+export type NoticeAction = GateStep | 'open-panel'
+
 export interface Notice {
   readonly text: string
   /** The one action, when there is one. */
-  readonly action?: 'unlock'
+  readonly action?: NoticeAction
 }
 
-/** What to say when there are no accounts to list. Null means stay quiet. */
+/** What to say when there are no accounts to list, with the next step. Null means stay quiet. */
 export function noticeFor(m: InlineMatches): Notice | null {
-  switch (m.state) {
-    case 'ready':
-      return m.count
-        ? null
-        : { text: `No saved logins for ${m.site || 'this site'} in your Off Grid AI vault.` }
-    case 'locked':
-      return { text: 'Your Off Grid AI vault is locked.', action: 'unlock' }
-    case 'not_paired':
-      return { text: 'Pair this browser with Off Grid AI Desktop in the Off Grid AI panel.' }
-    case 'not_initialized':
-      return { text: 'Set up your vault in Off Grid AI Desktop to save logins here.' }
-    case 'pro_required':
-      return { text: 'Autofill from your vault is part of Off Grid AI Pro.' }
-    case 'vault_unavailable':
-      return { text: 'Update Off Grid AI Desktop to fill from your vault here.' }
-    default:
-      return { text: 'Open Off Grid AI Desktop to fill from your vault.' }
+  if (m.state === 'ready') {
+    return m.count
+      ? null
+      : { text: `No saved logins for ${m.site || 'this site'}.`, action: 'open-panel' }
   }
+  const gate = gateNotice(m.state)
+  return gate ? { text: gate.text, action: gate.step } : null
 }
+
+/** The button's words. In a page, unlocking names where it happens. */
+export function noticeActionLabel(action: NoticeAction): string {
+  if (action === 'open-panel') {
+    return 'Open vault'
+  }
+  return action === 'unlock' ? 'Unlock in Off Grid AI Desktop' : GATE_STEP_LABEL[action]
+}
+
+/** Steps after which the menu stays open and follows Desktop until the vault's state changes. */
+export const followsDesktop = (action: NoticeAction): boolean =>
+  action === 'unlock' || action === 'open-vault' || action === 'open-desktop'
 
 /** The list heading, LastPass-style. */
 /** The in-field menu's words for a suggested password. One place, so the view stays dumb. */
@@ -93,7 +98,9 @@ export const SAVE_COPY = {
   password: 'Password',
   show: 'Show',
   hide: 'Hide',
-  emptyPassword: 'Enter the password to save.'
+  emptyPassword: 'Enter the password to save.',
+  away: 'Open Off Grid AI Desktop to save this login.',
+  openDesktop: 'Open Off Grid AI Desktop'
 } as const
 
 /** The save offer's question. */
@@ -101,9 +108,14 @@ export function saveOfferText(o: {
   readonly site: string
   readonly username: string
   readonly update?: boolean
+  /** Desktop did not answer: the question becomes what to do first. */
+  readonly away?: boolean
 }): string {
   const who = o.username ? ` for ${o.username}` : ''
   const site = o.site || 'this site'
+  if (o.away) {
+    return `Open Off Grid AI Desktop to save this password${who} on ${site}.`
+  }
   return o.update
     ? `Update the saved password${who} on ${site} in your Off Grid AI vault?`
     : `Save this password${who} on ${site} to your Off Grid AI vault?`
