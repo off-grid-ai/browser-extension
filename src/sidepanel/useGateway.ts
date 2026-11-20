@@ -1,6 +1,7 @@
 // Gateway reachability, the chat model list, and what will work right now.
 // Desktop supplies active-model identity, choices and availability.
 
+import { describe } from '@shared/gateway/errors'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ActionResult, InventoryResult, Model, ProbeResult } from '@shared/messaging/contracts'
 import { textModelChoices, type TextModelChoices } from '@shared/gateway/model-cards'
@@ -66,7 +67,8 @@ export function useGateway(address?: string): GatewayInfo {
       }
       if (!result?.reachable) {
         setState('down')
-        setProblem(result ? result.error.message : null)
+        // No answer at all is still a failure to say: never a blank panel.
+        setProblem(result ? result.error.message : describe('gateway-unreachable').message)
         return
       }
       setState('up')

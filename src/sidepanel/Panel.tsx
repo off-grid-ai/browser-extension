@@ -25,7 +25,10 @@ import { useNotice } from './useNotice'
 import { useBrowserTasksAsk } from './useBrowserTasksAsk'
 import { ChatBanner } from './ChatBanner'
 import { UnderScreen } from './UnderScreen'
-import { usePendingPrompt } from './usePendingPrompt'
+import { usePendingPrompt, usePendingPromptIntake } from './usePendingPrompt'
+import { pendingBlock } from '@shared/shortcuts'
+import { gatewayHost } from '@shared/gateway/endpoint'
+import { DesktopAway } from './DesktopOffline'
 import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
@@ -47,6 +50,7 @@ function Motion({ children }: { children: ReactNode }) {
 export function Panel() {
   const { state, gate, refresh } = usePairing()
   const [prefs, setPrefs] = usePrefs()
+  usePendingPromptIntake()
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 2000)
     return () => clearInterval(timer)
@@ -153,10 +157,17 @@ function ChatPanel(props: { tasksWanted: boolean }) {
     [submit]
   )
 
-  usePendingPrompt(
-    Boolean(gateway.modelId) && !chat.busy,
-    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit])
+  const openModels = () => {
+    setModelsTab('text')
+    setView('models')
+  }
+  const link = { link: gateway.state, hasModel: Boolean(gateway.modelId), busy: chat.busy }
+  const pending = usePendingPrompt(
+    pendingBlock(link),
+    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit]),
+    { models: openModels, retry: gateway.refresh }
   )
+  const away = gateway.state === 'down' && chat.messages.length === 0
 
   const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
   const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
@@ -175,10 +186,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
               switching: gateway.switching,
               onPick: (id) =>
                 void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
-              onManage: () => {
-                setModelsTab('text')
-                setView('models')
-              }
+              onManage: openModels
             }
           : null
       }
@@ -194,10 +202,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
     <PanelNavContext.Provider
       value={{
         current: view,
-        openModels: () => {
-          setModelsTab('text')
-          setView('models')
-        },
+        openModels,
         openWriting: () => {
           // From the nav, the screen starts from the focused field, not an older page's note.
           setWritingAt(Date.now())
@@ -258,8 +263,15 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             aria-busy={chat.busy}
             className="flex-1 overflow-y-auto px-3 py-3"
           >
+            {away && (
+              <DesktopAway
+                host={gatewayHost(prefs.desktopAddress)}
+                onRetry={gateway.refresh}
+                onSettings={() => setView('settings')}
+              />
+            )}
             {chat.messages.length === 0 ? (
-              gateway.state !== 'down' && (
+              !away && (
                 <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
               )
             ) : (
@@ -302,6 +314,8 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             notice={notice}
             onDismiss={() => setNotice(null)}
             gateway={gateway}
+            pending={pending}
+            awayShown={away}
             ask={tasksAsk}
           />
 
