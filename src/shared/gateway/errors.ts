@@ -37,7 +37,7 @@ const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> 
   },
   'not-the-gateway': {
     message:
-      'Something else is using port 7878. Stop it, or change the gateway URL in the extension settings.',
+      'Something else is using port 7878. Stop it, or change the Desktop address in Settings > General.',
     retryable: false
   },
   'no-model-active': {
