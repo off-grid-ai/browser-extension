@@ -5,6 +5,7 @@ import { ArrowClockwise, ArrowSquareOut, LockSimple } from '@phosphor-icons/reac
 import { GATE_STEP_LABEL, gateNotice, waitsForDesktop, type VaultGate } from '@shared/vault/gate'
 import { motion } from 'motion/react'
 import { Button } from '../Button'
+import { DesktopAppActions } from '../DesktopAppActions'
 import { PairingCard } from '../DesktopPairing'
 import { StatusLine, useArrive } from '../alive-controls'
 import { openDesktopApp } from '../openDesktopApp'
@@ -41,9 +42,10 @@ export function VaultGateNotice(props: {
   return (
     <motion.div key={props.gate} {...arrive()} className="flex flex-col items-start gap-2 p-3">
       <p className="text-meta text-text-secondary">{notice.text}</p>
-      {step === 'pair' ? (
-        <PairingCard onPaired={props.onPaired} />
-      ) : (
+      {step === 'pair' && <PairingCard onPaired={props.onPaired} />}
+      {/* Too old for the vault: Open, and Get for the latest version. */}
+      {props.gate === 'vault_unavailable' && <DesktopAppActions have />}
+      {step !== 'pair' && props.gate !== 'vault_unavailable' && (
         <Button
           onClick={run}
           loading={props.waiting && waitsForDesktop(step)}
