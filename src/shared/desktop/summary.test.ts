@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browserTasksHint, featureRows } from './summary'
+import { browserTasksHint, featureRows, shouldAskBrowserTasks } from './summary'
 
 const PRO = {
   pro: true,
@@ -86,5 +86,17 @@ describe('browserTasksHint', () => {
     const hint = browserTasksHint({ granted: true, desktopWants: false, canUseHere: true })
     expect(hint).toMatch(/its own browser/)
     expect(hint).not.toMatch(/in Off Grid AI Desktop to use it/)
+  })
+})
+
+describe('shouldAskBrowserTasks', () => {
+  it('asks only while the desktop waits on this browser for access never asked before', () => {
+    const base = { desktopWants: true, granted: false, asked: false }
+    expect(shouldAskBrowserTasks(base)).toBe(true)
+    expect(shouldAskBrowserTasks({ ...base, asked: true })).toBe(false)
+    expect(shouldAskBrowserTasks({ ...base, granted: true })).toBe(false)
+    // Still checking: no flash of the ask.
+    expect(shouldAskBrowserTasks({ ...base, granted: null })).toBe(false)
+    expect(shouldAskBrowserTasks({ ...base, desktopWants: false })).toBe(false)
   })
 })

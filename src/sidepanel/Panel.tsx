@@ -22,6 +22,7 @@ import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
+import { useBrowserTasksAsk } from './useBrowserTasksAsk'
 import { ChatBanner } from './ChatBanner'
 import { UnderScreen } from './UnderScreen'
 import { usePendingPrompt } from './usePendingPrompt'
@@ -44,7 +45,7 @@ function Motion({ children }: { children: ReactNode }) {
 }
 
 export function Panel() {
-  const { gate, refresh } = usePairing()
+  const { state, gate, refresh } = usePairing()
   const [prefs, setPrefs] = usePrefs()
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 2000)
@@ -87,13 +88,14 @@ export function Panel() {
     case 'chat':
       return (
         <Motion>
-          <ChatPanel />
+          <ChatPanel tasksWanted={state?.features?.browserTasks === true} />
         </Motion>
       )
   }
 }
 
-function ChatPanel() {
+/** `tasksWanted`: the desktop runs its web tasks in this browser (Tasks > Web Use > Browser). */
+function ChatPanel(props: { tasksWanted: boolean }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The header lifts off the transcript once it scrolls under it.
   const [scrolled, setScrolled] = useState(false)
@@ -109,6 +111,7 @@ function ChatPanel() {
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
+  const tasksAsk = useBrowserTasksAsk(props.tasksWanted, access)
   const chat = useChat(
     useCallback(
       (message) => {
@@ -299,6 +302,7 @@ function ChatPanel() {
             notice={notice}
             onDismiss={() => setNotice(null)}
             gateway={gateway}
+            ask={tasksAsk}
           />
 
           <ChatComposer

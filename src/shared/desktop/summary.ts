@@ -95,3 +95,16 @@ export function browserTasksHint(s: {
     ? 'Allowed. Off Grid AI Desktop runs web tasks in its own browser for now.'
     : 'Allowed. Turn on Tasks > Web Use > Default browser in Off Grid AI Desktop to use it.'
 }
+
+/** The panel's one-time ask, while the desktop wants web tasks here and access is not granted. */
+export const BROWSER_TASKS_ASK =
+  'Off Grid AI Desktop is waiting to run web tasks here, signed in as you. Allow access to all sites to start.'
+
+/** Ask once: the desktop wants this browser, access is known to be missing, not asked before. */
+export function shouldAskBrowserTasks(s: {
+  desktopWants: boolean
+  granted: boolean | null
+  asked: boolean
+}): boolean {
+  return s.desktopWants && s.granted === false && !s.asked
+}
