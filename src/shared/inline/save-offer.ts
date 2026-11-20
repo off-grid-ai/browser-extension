@@ -22,6 +22,8 @@ export interface HeldLogin {
   readonly at: number
   /** Desktop has this username for the site with another password: offer an update. */
   readonly update?: boolean
+  /** Desktop did not answer when the login was submitted: the card says to open it. */
+  readonly away?: boolean
 }
 
 /** What the page's content script is told: that there is an offer, and nothing about it. */
@@ -35,7 +37,12 @@ export interface OfferCard {
   readonly username: string
   readonly password: string
   readonly update?: boolean
+  readonly away?: boolean
 }
+
+/** How a Save in the card ended. A refused login stays held, so Save works once Desktop is back. */
+export type SaveOutcome =
+  { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly away?: true }
 
 export { TICKET } from './frame-message'
 
@@ -52,16 +59,30 @@ export function offerFor(status: string | undefined): { readonly update: boolean
   return { update: status === 'changed' }
 }
 
+/** Desktop is not there to ask: not running, not reachable, or it failed. */
+export function desktopAway(answer: VaultResponse | null): boolean {
+  return (
+    answer === null ||
+    answer.type === 'error' ||
+    (answer.type === 'denied' && answer.reason === 'desktop_unavailable')
+  )
+}
+
 /**
- * Desktop's reply to `loginStatus`. A locked vault cannot check yet, and saving asks Desktop to
- * unlock, so it is offered. With no Desktop answer (not reachable, not paired, no Pro, an error)
- * vault work pauses, so nothing is offered.
+ * Desktop's reply to `loginStatus`. A locked vault cannot check yet, and a Desktop that is away
+ * cannot answer, so both are offered: the card says what to do, and the login is never dropped
+ * without a word. A browser that is not paired, or has no Pro, has no vault to save to: nothing.
  */
-export function offerForAnswer(answer: VaultResponse | null): { readonly update: boolean } | null {
+export function offerForAnswer(
+  answer: VaultResponse | null
+): { readonly update: boolean; readonly away?: true } | null {
   if (answer?.type === 'loginStatus') {
     return offerFor(answer.status)
   }
-  return answer?.type === 'denied' && answer.reason === 'locked' ? offerFor(undefined) : null
+  if (answer?.type === 'denied' && answer.reason === 'locked') {
+    return offerFor(undefined)
+  }
+  return desktopAway(answer) ? { update: false, away: true } : null
 }
 
 const siteOf = (origin: string): string => {
@@ -122,18 +143,18 @@ export class SaveOffers {
           site: siteOf(h.origin),
           username: h.username,
           password: h.password,
-          ...(h.update ? { update: true } : {})
+          ...(h.update ? { update: true } : {}),
+          ...(h.away ? { away: true } : {})
         }
       : null
   }
 
-  /** Hand the login over to save, once. */
-  take(tabId: number, ticket: string, now: number): HeldLogin | null {
+  /** The login to save. It stays held until `drop`: a refused save can be tried again. */
+  login(tabId: number, ticket: string, now: number): HeldLogin | null {
     const h = this.byTicket(tabId, ticket, now)
     if (!h) {
       return null
     }
-    this.held.delete(tabId)
     const { ticket: _ticket, ...login } = h
     return login
   }

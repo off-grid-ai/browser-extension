@@ -148,6 +148,8 @@ export interface OfferChoices {
   readonly login?: OfferLogin
   onSave(e: MouseEvent, login: { username: string; password: string }): void
   onDismiss(): void
+  /** Desktop is away: the card offers to open it, beside Save. */
+  onOpenDesktop?(e: MouseEvent): void
 }
 
 function offerField(
@@ -231,5 +233,11 @@ export function offerBody(
   later.type = 'button'
   dom.onPress(later, () => choices.onDismiss())
   btns.append(save, later)
+  if (choices.onOpenDesktop) {
+    const open = dom.make('button', 'btn', SAVE_COPY.openDesktop)
+    open.type = 'button'
+    dom.onPress(open, (e) => choices.onOpenDesktop?.(e))
+    btns.append(open)
+  }
   return fields ? [line, fields.username.row, fields.password.row, note, btns] : [line, btns]
 }

@@ -30,6 +30,27 @@ function type(input: HTMLInputElement, value: string): void {
 describe('the save offer', () => {
   beforeEach(() => document.body.replaceChildren())
 
+  it('offers to open Desktop beside Save only when Desktop is away', () => {
+    let opened = 0
+    const choices = {
+      login: { username: 'sam@offgrid.test', password: 'Typed-pass1' },
+      onSave: () => undefined,
+      onDismiss: () => undefined
+    }
+    const labels = () => [...document.querySelectorAll('.btns button')].map((b) => b.textContent)
+    document.body.replaceChildren(...offerBody({ make, onPress }, 'Save?', choices))
+    expect(labels()).toEqual(['Save', 'Not now'])
+    document.body.replaceChildren(
+      ...offerBody({ make, onPress }, 'Open Desktop to save.', {
+        ...choices,
+        onOpenDesktop: () => opened++
+      })
+    )
+    expect(labels()).toEqual(['Save', 'Not now', 'Open Off Grid AI Desktop'])
+    document.querySelector<HTMLButtonElement>('.btns button:last-child')!.click()
+    expect(opened).toBe(1)
+  })
+
   it('shows the submitted username and a hidden password the user can reveal', () => {
     const view = render({ username: 'sam@offgrid.test', password: 'Typed-pass1' })
     expect(view.input('Username').value).toBe('sam@offgrid.test')
