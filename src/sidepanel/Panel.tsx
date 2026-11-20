@@ -157,15 +157,15 @@ function ChatPanel(props: { tasksWanted: boolean }) {
     [submit]
   )
 
-  const openModels = () => {
-    setModelsTab('text')
+  const openModels = (kind: CatalogKind = 'text') => {
+    setModelsTab(kind)
     setView('models')
   }
   const link = { link: gateway.state, hasModel: Boolean(gateway.modelId), busy: chat.busy }
   const pending = usePendingPrompt(
     pendingBlock(link),
     useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit]),
-    { models: openModels, retry: gateway.refresh }
+    { models: () => openModels(), retry: gateway.refresh }
   )
   const away = gateway.state === 'down' && chat.messages.length === 0
 
@@ -186,7 +186,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
               switching: gateway.switching,
               onPick: (id) =>
                 void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
-              onManage: openModels
+              onManage: () => openModels()
             }
           : null
       }
@@ -195,6 +195,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
       canStartNew={chat.messages.length > 0}
       raised={scrolled}
       connection={gateway.state}
+      onChooseModel={() => openModels()}
     />
   )
 
@@ -202,7 +203,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
     <PanelNavContext.Provider
       value={{
         current: view,
-        openModels,
+        openModels: () => openModels(),
         openWriting: () => {
           // From the nav, the screen starts from the focused field, not an older page's note.
           setWritingAt(Date.now())
@@ -317,6 +318,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             pending={pending}
             awayShown={away}
             ask={tasksAsk}
+            onOpenModels={openModels}
           />
 
           <ChatComposer
@@ -326,10 +328,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             onStop={stopTurn}
             canSend={Boolean(gateway.modelId)}
             features={gateway.features}
-            onOpenModels={(kind) => {
-              setModelsTab(kind)
-              setView('models')
-            }}
+            onOpenModels={openModels}
             enterToSend={prefs.enterToSend}
             onModeChange={setComposerMode}
             queue={chat.queue}

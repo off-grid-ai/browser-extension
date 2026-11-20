@@ -41,7 +41,7 @@ const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> 
     retryable: false
   },
   'no-model-active': {
-    message: 'No model is active. Open Off Grid AI Desktop and activate a model, then try again.',
+    message: 'No model is active. Choose one in Models, then try again.',
     retryable: true
   },
   'no-vision-support': {

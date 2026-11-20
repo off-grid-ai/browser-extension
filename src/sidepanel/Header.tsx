@@ -11,6 +11,7 @@ import { ClockCounterClockwise, NotePencil } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { StatePill, type StateTone } from '@offgrid/operator-ui/operator/presence'
 import type { GatewayState } from './useGateway'
+import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { ModelMenu, type ModelMenuProps } from './ModelMenu'
 import { PanelNav } from './PanelNav'
@@ -26,6 +27,8 @@ export interface HeaderProps {
   readonly raised?: boolean
   /** The desktop link, shown beside the brand until a model is named. */
   readonly connection?: GatewayState
+  /** Opens Models: with the desktop up and no model named, the pill is the way there. */
+  readonly onChooseModel?: () => void
 }
 
 const CONNECTION: Record<GatewayState, { tone: StateTone; label: string }> = {
@@ -62,12 +65,22 @@ export function Header(props: HeaderProps) {
         ) : (
           <span key="brand" className="og-fade flex min-w-0 items-center gap-2">
             <span className="px-1.5 text-h3 font-light text-text">Off Grid AI</span>
-            {props.connection && (
-              <StatePill
-                tone={CONNECTION[props.connection].tone}
-                label={CONNECTION[props.connection].label}
-                className={PILL}
-              />
+            {props.connection === 'up' && props.onChooseModel ? (
+              <Button
+                onClick={props.onChooseModel}
+                aria-label="No model. Choose a model"
+                className="rounded-full transition-shadow duration-300 hover:shadow-[0_0_16px_-6px_rgb(var(--og-rgb-primary)/0.8)]"
+              >
+                <StatePill tone="off" label={CONNECTION.up.label} className={PILL} />
+              </Button>
+            ) : (
+              props.connection && (
+                <StatePill
+                  tone={CONNECTION[props.connection].tone}
+                  label={CONNECTION[props.connection].label}
+                  className={PILL}
+                />
+              )
             )}
           </span>
         )}

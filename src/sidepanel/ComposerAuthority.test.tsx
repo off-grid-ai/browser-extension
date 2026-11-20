@@ -49,28 +49,38 @@ async function menu() {
 }
 
 describe('Desktop composer availability', () => {
-  it('hides screenshot control and disables Agent with Desktop reason', async () => {
+  it('keeps the screenshot entry and Agent, each saying what it needs', async () => {
     await render({ ...NO_FEATURES, chat: true, reasonIfNot: 'Desktop says no tool model.' })
     await menu()
-    expect(document.body.textContent).not.toContain('Attach screenshot')
-    const agent = [...document.body.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Agent')
-    )!
-    expect(agent.disabled).toBe(true)
-    expect(agent.textContent).toContain('Desktop says no tool model.')
+    const item = (label: string) =>
+      [...document.body.querySelectorAll('button')].find((button) =>
+        button.textContent?.includes(label)
+      )!
+    // Never silent, never dead: the entry stays, says why, and its press leads to Models.
+    expect(item('Attach screenshot').textContent).toContain('Needs a model that can see pictures.')
+    expect(item('Attach screenshot').disabled).toBe(false)
+    expect(item('Agent').disabled).toBe(false)
+    expect(item('Agent').textContent).toContain('Desktop says no tool model.')
+    expect(item('Create image').textContent).toContain('Needs an image model.')
   })
-  it('shows screenshots only for vision and enables Agent only for agent availability', async () => {
+  it('attaches screenshots only for vision and turns Agent on only for agent availability', async () => {
     await render({ ...NO_FEATURES, chat: true, vision: 'yes' })
     await menu()
     expect(document.body.textContent).toContain('Attach screenshot')
+    expect(document.body.textContent).not.toContain('Needs a model that can see pictures.')
     await render({ ...NO_FEATURES, chat: true, vision: 'no', tools: 'yes' })
     const agent = [...document.body.querySelectorAll('button')].find((button) =>
       button.textContent?.includes('Agent')
     )!
     expect(agent.disabled).toBe(false)
-    expect(document.body.textContent).not.toContain('Attach screenshot')
+    expect(agent.textContent).not.toContain('Needs a model that can use tools.')
+    expect(document.body.textContent).toContain('Needs a model that can see pictures.')
     await render({ ...NO_FEATURES, chat: true, tools: 'no', reasonIfNot: 'Active model changed.' })
     expect(document.body.textContent).toContain('Active model changed.')
     expect(host.querySelector('[aria-label="Remove Agent"]')).toBeNull()
+  })
+  it('keeps the mic when there is no speech model, saying what it needs', async () => {
+    await render({ ...NO_FEATURES, chat: true })
+    expect(host.querySelector('[aria-label="Voice input. Needs a speech model."]')).not.toBeNull()
   })
 })
