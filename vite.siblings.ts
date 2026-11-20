@@ -10,7 +10,10 @@ import type { Plugin } from 'vite'
 const root = resolve(__dirname, '..')
 
 export const SIBLING_ALIASES = {
-  '@offgrid/writing': resolve(root, 'shared/packages/writing/dist/index.js')
+  '@offgrid/writing': resolve(root, 'shared/packages/writing/dist/index.js'),
+  // The licence line and the Get / Open <app> action every Off Grid AI app draws. The `access`
+  // entry carries only those two rules, not the feature list.
+  '@offgrid/features/access': resolve(root, 'shared/packages/features/dist/access.mjs')
 }
 
 /** The sibling dists import these bare; one copy each, from this repo's node_modules. */

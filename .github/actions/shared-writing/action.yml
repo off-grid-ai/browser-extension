@@ -38,3 +38,5 @@ runs:
         # A locked install at the workspace root: the lockfile and tsup live there, not in the member.
         npm --prefix ../shared ci
         npm --prefix ../shared/packages/writing run build
+        # The licence line and the Get / Open <app> action (@offgrid/features/access).
+        npm --prefix ../shared/packages/features run build

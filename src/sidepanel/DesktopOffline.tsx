@@ -7,6 +7,7 @@ import { TextEffect } from '@offgrid/operator-ui/operator/text-effect'
 import { Mark } from '@/ui/Mark'
 import { PanelNav } from './PanelNav'
 import { IconButton } from './IconButton'
+import { DesktopAppActions } from './DesktopAppActions'
 import { BASE, EASE, PRESS, RISE, SPRING } from './chat-motion'
 
 export function DesktopOffline(props: {
@@ -64,6 +65,9 @@ export function DesktopAway(props: {
           </motion.p>
         </div>
       </div>
+      <motion.div {...RISE} transition={{ ...RISE.transition, delay: 0.28 }}>
+        <DesktopAppActions have />
+      </motion.div>
       <motion.div
         {...RISE}
         transition={{ ...RISE.transition, delay: 0.3 }}

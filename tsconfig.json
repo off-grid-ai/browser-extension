@@ -27,7 +27,8 @@
     "paths": {
       "@/*": ["src/*"],
       "@shared/*": ["src/shared/*"],
-      "@offgrid/writing": ["../shared/packages/writing/dist/index.d.ts"]
+      "@offgrid/writing": ["../shared/packages/writing/dist/index.d.ts"],
+      "@offgrid/features/access": ["../shared/packages/features/dist/access.d.ts"]
     }
   },
   "include": ["src", "e2e"],
