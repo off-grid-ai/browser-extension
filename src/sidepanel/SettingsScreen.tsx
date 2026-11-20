@@ -93,7 +93,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {tab === 'tasks' && <TasksSettings />}
         {tab === 'tools' && <ToolsSettings />}
         {tab === 'connectors' && <ConnectorsSettings />}
-        {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'desktop' && (
+          <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} onOpenTab={setTab} />
+        )}
         {tab === 'general' && <GeneralSettings {...props} />}
       </TabPanel>
     </Screen>

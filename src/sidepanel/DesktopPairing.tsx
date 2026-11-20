@@ -4,12 +4,13 @@
 // The flow mirrors pairing a phone: both sides show the same six words, and the user
 // confirms them in the desktop's own window. Matching words mean nothing sat in between.
 
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useCallback, useContext, useEffect, useReducer, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { PREFS_KEY } from '@shared/prefs/prefs'
 import { ArrowClockwise, Check, Desktop, Minus } from '@phosphor-icons/react'
-import type { LinkState } from '@shared/desktop/link'
-import { featureRows } from '@shared/desktop/summary'
+import type { LinkFeatures, LinkState } from '@shared/desktop/link'
+import { featureRows, type FeatureStep } from '@shared/desktop/summary'
+import type { VaultState } from '@shared/vault/types'
 import type { Prefs } from '@shared/prefs/prefs'
 import { motion, useReducedMotion } from 'motion/react'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
@@ -18,6 +19,10 @@ import { IconButton } from './IconButton'
 import { panelGate } from './panel-gate'
 import { EASE, Pill, TAP, useArrive } from './alive-controls'
 import { Working } from './alive-states'
+import { Button } from './Button'
+import { PanelNavContext } from './PanelNav'
+import { useSiteAccess } from './useSiteAccess'
+import { vaultCall } from './vault/useVault'
 
 const POLL_MS = 1500
 
@@ -188,9 +193,83 @@ export function PairingCard(props: { onPaired?: () => void }) {
   )
 }
 
-export function DesktopSettings(_props: {
+/** The vault's own status, asked once the desktop offers a vault; null while unknown. */
+function useVaultState(offered: boolean): VaultState | null {
+  const [vault, setVault] = useState<VaultState | null>(null)
+  useEffect(() => {
+    if (!offered) {
+      return
+    }
+    let live = true
+    void vaultCall({ type: 'status' }).then((r) => {
+      if (live) {
+        setVault(r?.type === 'status' ? r.state : null)
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [offered])
+  return vault
+}
+
+type OpenTab = (tab: Exclude<FeatureStep, 'vault'>) => void
+
+/** What the paired desktop offers this browser: each off row with its reason and its step. */
+function FeatureList(props: { features: LinkFeatures; onOpenTab?: OpenTab | undefined }) {
+  const arrive = useArrive()
+  const nav = useContext(PanelNavContext)
+  const access = useSiteAccess()
+  const vault = useVaultState(props.features.vault)
+  const go = (to: FeatureStep) => (to === 'vault' ? nav?.openVault() : props.onOpenTab?.(to))
+  const rows = featureRows(props.features, { vault, allSites: access.granted === true })
+  return (
+    <ul className="py-1">
+      {rows.map((row, index) => {
+        const step = row.step
+        return (
+          <motion.li
+            key={row.label}
+            {...arrive(index + 1)}
+            className="group flex items-center justify-between gap-3 border-b border-border/70 py-2"
+          >
+            <span className="flex items-center gap-2 text-meta text-text-secondary transition-colors duration-300 group-hover:text-text">
+              {row.on ? (
+                <Check
+                  size={12}
+                  weight="bold"
+                  className="text-primary drop-shadow-[0_0_5px_rgb(var(--og-rgb-primary)/0.7)]"
+                />
+              ) : (
+                <Minus size={12} className="text-text-muted" />
+              )}
+              {row.label}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {row.note && <span className="text-label text-text-muted">{row.note}</span>}
+              {step && (
+                <Button
+                  variant="ghost"
+                  aria-label={`${step.label}: ${row.label}`}
+                  onClick={() => go(step.to)}
+                  className="rounded-md px-1.5 py-0.5 text-label text-primary hover:bg-primary/10"
+                >
+                  {step.label}
+                </Button>
+              )}
+            </span>
+          </motion.li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function DesktopSettings(props: {
   prefs: Prefs
   onPrefs: (change: Partial<Prefs>) => void
+  /** Opens another Settings tab: an off row's step. */
+  onOpenTab?: OpenTab
 }) {
   const { state, refresh } = usePairing()
   const arrive = useArrive()
@@ -227,29 +306,7 @@ export function DesktopSettings(_props: {
         </div>
       )}
       {state.paired && state.features && (
-        <ul className="py-1">
-          {featureRows(state.features).map((row, index) => (
-            <motion.li
-              key={row.label}
-              {...arrive(index + 1)}
-              className="group flex items-center justify-between gap-3 border-b border-border/70 py-2"
-            >
-              <span className="flex items-center gap-2 text-meta text-text-secondary transition-colors duration-300 group-hover:text-text">
-                {row.on ? (
-                  <Check
-                    size={12}
-                    weight="bold"
-                    className="text-primary drop-shadow-[0_0_5px_rgb(var(--og-rgb-primary)/0.7)]"
-                  />
-                ) : (
-                  <Minus size={12} className="text-text-muted" />
-                )}
-                {row.label}
-              </span>
-              {row.note && <span className="text-label text-text-muted">{row.note}</span>}
-            </motion.li>
-          ))}
-        </ul>
+        <FeatureList features={state.features} onOpenTab={props.onOpenTab} />
       )}
       <p className="pt-2 text-meta text-text-muted">
         Paired requests are encrypted between this browser and Off Grid AI Desktop. This browser
