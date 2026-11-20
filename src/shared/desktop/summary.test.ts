@@ -81,4 +81,10 @@ describe('browserTasksHint', () => {
     expect(browserTasksHint({ granted: true, desktopWants: true })).toMatch(/^On\./)
     expect(browserTasksHint({ granted: true, desktopWants: false })).toMatch(/Default browser/)
   })
+
+  it('with "Use this browser" in the row, does not send the user to the desktop', () => {
+    const hint = browserTasksHint({ granted: true, desktopWants: false, canUseHere: true })
+    expect(hint).toMatch(/its own browser/)
+    expect(hint).not.toMatch(/in Off Grid AI Desktop to use it/)
+  })
 })

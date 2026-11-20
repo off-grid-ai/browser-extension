@@ -78,12 +78,20 @@ export function featureRows(f: LinkFeatures, facts: FeatureFacts): FeatureRow[] 
   ]
 }
 
-/** The line under "Let Off Grid AI tasks use this browser". */
-export function browserTasksHint(s: { granted: boolean; desktopWants: boolean }): string {
+/** The line under "Let Off Grid AI tasks use this browser". `canUseHere`: the row offers "Use this
+ *  browser", the same change as Settings > Tasks > Web Use > Browser. */
+export function browserTasksHint(s: {
+  granted: boolean
+  desktopWants: boolean
+  canUseHere?: boolean
+}): string {
   if (!s.granted) {
     return 'Off Grid AI Desktop can run web tasks here, signed in as you, in a tab it opens. Needs access to all sites, as page reading does.'
   }
-  return s.desktopWants
-    ? 'On. Web tasks from Off Grid AI Desktop run in a tab of their own here. Your other tabs are never touched.'
+  if (s.desktopWants) {
+    return 'On. Web tasks from Off Grid AI Desktop run in a tab of their own here. Your other tabs are never touched.'
+  }
+  return s.canUseHere
+    ? 'Allowed. Off Grid AI Desktop runs web tasks in its own browser for now.'
     : 'Allowed. Turn on Tasks > Web Use > Default browser in Off Grid AI Desktop to use it.'
 }

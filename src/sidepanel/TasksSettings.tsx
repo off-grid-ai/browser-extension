@@ -116,7 +116,14 @@ export function TasksSettings() {
       {(tasks: Tasks) => (
         <>
           <Group index={0}>
-            <BrowserTasksRow desktopWants={tasks.web.browserTarget === 'default_browser'} />
+            <BrowserTasksRow
+              desktopWants={tasks.web.browserTarget === 'default_browser'}
+              onUseHere={
+                tasks.options?.browserTargets.includes('default_browser')
+                  ? () => settings.change({ web: { browserTarget: 'default_browser' } })
+                  : undefined
+              }
+            />
             <Row
               label="Grounding specialist"
               hint={
