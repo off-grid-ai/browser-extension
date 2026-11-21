@@ -33,6 +33,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "npm run build:chrome && playwright test",
+    "size": "npm run build:chrome && size-limit",
+    "size:check": "size-limit",
     "depcruise": "depcruise --config .dependency-cruiser.cjs \"src/**/*.ts\" \"src/**/*.tsx\"",
     "knip": "knip --no-gitignore",
     "build:preview": "vite build -c vite.preview.config.ts"
@@ -52,6 +54,7 @@
   "devDependencies": {
     "@eslint/js": "^9.17.0",
     "@playwright/test": "^1.49.0",
+    "@size-limit/file": "^14.3.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/chrome": "^0.0.287",
     "@types/jsdom": "^28.0.3",
@@ -72,6 +75,7 @@
     "jsdom": "^29.1.1",
     "knip": "^6.40.0",
     "prettier": "^3.4.2",
+    "size-limit": "^14.3.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.0",
