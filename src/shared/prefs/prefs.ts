@@ -2,6 +2,7 @@
 // the PANEL behaves); model settings are the desktop's and are read and written over the
 // gateway, never copied.
 
+import { localeByCode } from '@offgrid/i18n'
 import { desktopEndpoint } from '../gateway/endpoint'
 
 export const PREFS_KEY = 'offgrid.prefs.v1'
@@ -27,6 +28,8 @@ export interface Prefs {
   readonly theme: ThemeMode
   /** Under each answer, a Generation details line (model, speed, tokens). Off, as on the desktop. */
   readonly showGenerationDetails: boolean
+  /** The panel's language, a shipped locale code. Absent follows the browser's language. */
+  readonly language?: string | undefined
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -42,13 +45,16 @@ export function parsePrefs(raw: unknown): Prefs {
   }
   const r = raw as Record<string, unknown>
   const desktopAddress = desktopEndpoint(r.desktopAddress)
+  const language =
+    typeof r.language === 'string' && localeByCode(r.language) ? r.language : undefined
   return {
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
     showGenerationDetails: r.showGenerationDetails === true,
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)
       : DEFAULT_PREFS.theme,
-    ...(desktopAddress ? { desktopAddress } : {})
+    ...(desktopAddress ? { desktopAddress } : {}),
+    ...(language ? { language } : {})
   }
 }
 

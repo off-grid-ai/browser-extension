@@ -17,6 +17,7 @@ import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
 import { type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import { LOCALES, t } from '@offgrid/i18n'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -59,6 +60,14 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
   { value: 'dark', label: 'Dark' }
 ]
 
+const BROWSER_LANGUAGE = 'browser'
+// Each language in its own name: a person who cannot read the current one still finds theirs. Built at
+// render, so "Browser language" is in the language in use.
+const languageOptions = (): readonly { value: string; label: string }[] => [
+  { value: BROWSER_LANGUAGE, label: t('Browser language') },
+  ...LOCALES.map((locale) => ({ value: locale.code, label: locale.name }))
+]
+
 export interface SettingsScreenProps {
   readonly setupOnly?: boolean
   readonly onBack: () => void
@@ -78,7 +87,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
           label="Settings section"
           idBase={tabsId}
           tabs={
-            props.setupOnly ? TABS.filter((t) => t.id === 'desktop' || t.id === 'general') : TABS
+            props.setupOnly
+              ? TABS.filter((section) => section.id === 'desktop' || section.id === 'general')
+              : TABS
           }
           value={tab}
           onChange={setTab}
@@ -149,6 +160,16 @@ function GeneralSettings(props: SettingsScreenProps) {
             value={props.prefs.theme}
             options={THEME_OPTIONS}
             onChange={(theme) => props.onPrefs({ theme })}
+          />
+        </Row>
+        <Row label="Language" hint={t('Browser language follows the language your browser uses')}>
+          <Select
+            label="Language"
+            value={props.prefs.language ?? BROWSER_LANGUAGE}
+            options={languageOptions()}
+            onChange={(code) =>
+              props.onPrefs({ language: code === BROWSER_LANGUAGE ? undefined : code })
+            }
           />
         </Row>
         <Row label="Show generation details" hint="Model, speed and tokens under each answer">
