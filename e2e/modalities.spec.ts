@@ -87,15 +87,18 @@ test.describe('capabilities from the gateway', () => {
     await gateway?.close()
   })
 
-  test('a text-only desktop hides media controls but keeps Desktop Agent available', async () => {
+  test('a text-only desktop says what each media control needs and keeps Desktop Agent available', async () => {
     ;({ context, gateway } = await launch('chat-only'))
     const page = await openPanel(context)
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
 
     await send(page, 'Say hello')
     await expect(page.getByText('Hello from the stub')).toBeVisible()
-    // No transcription model: no mic. No speech model: no read aloud.
-    await expect(page.getByRole('button', { name: 'Voice input' })).toHaveCount(0)
+    // No transcription model: the mic stays and says what it needs. No speech model: no read aloud.
+    await expect(page.getByRole('button', { name: 'Voice input', exact: true })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Voice input. Needs a speech model.' })
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Message actions' }).last().click()
     await expect(page.getByRole('menuitem', { name: 'Read aloud' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -103,7 +106,7 @@ test.describe('capabilities from the gateway', () => {
 
     await page.getByRole('button', { name: 'Add' }).click()
     await expect(
-      page.getByRole('menuitem', { name: /Create image\s*Install an image model/ })
+      page.getByRole('menuitem', { name: /Create image\s*Needs an image model\./ })
     ).toBeVisible()
     // Desktop owns tool selection. The browser does not disable its agent from a local probe.
     await expect(page.getByRole('menuitemcheckbox', { name: /Agent/ })).toBeVisible()
