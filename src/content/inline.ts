@@ -23,6 +23,7 @@ import { envelope } from '@shared/messaging/contracts'
 import { createInlineView, type InlineView, type ListContent } from './inline-view'
 import { createSuggester } from './inline-suggest'
 import { createNoticeSteps } from './inline-notice'
+import { loadPsl } from './psl-lazy'
 
 const CACHE_MS = 15_000
 const LIST_HEIGHT = 260
@@ -223,6 +224,8 @@ export function startInlineVault(): void {
       return
     }
     active = target as HTMLInputElement
+    // A sign-in field has focus: the fill gate's site list comes in now, ready for a pick.
+    void loadPsl()
     lastField = active
     if (newFields.has(active)) {
       void render(!dismissed)

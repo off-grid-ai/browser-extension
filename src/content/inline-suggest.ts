@@ -26,6 +26,7 @@ import { SUGGEST_COPY, suggestionFor } from '@shared/inline/view-model'
 import { fillRefusalText } from '@shared/vault/copy'
 import type { SuggestAction, SuggestContent } from './inline-suggest-view'
 import type { InlineView } from './inline-view'
+import { loadPsl } from './psl-lazy'
 
 type Ask = <T>(payload: unknown) => Promise<T | null>
 
@@ -67,8 +68,10 @@ export function createSuggester(deps: {
     password = ''
     copied = false
     note = SUGGEST_COPY.generating
+    // The fill gate's site list comes in while the password is made, ready for "Use".
     void prefsReady
-      .then(() => deps.ask<InlineGeneration>({ type: 'inline.generate' }))
+      .then(() => Promise.all([deps.ask<InlineGeneration>({ type: 'inline.generate' }), loadPsl()]))
+      .then(([generated]) => generated)
       .catch(() => null)
       .then((r) => {
         if (id !== generation) {

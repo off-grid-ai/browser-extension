@@ -244,10 +244,24 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   )
 }
 
+/** The public-suffix list into the one frame that asked, before a fill there. Runs once a frame. */
+async function injectPsl(sender: browser.Runtime.MessageSender): Promise<null> {
+  const tabId = sender.tab?.id
+  if (tabId !== undefined) {
+    await browser.scripting
+      .executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, files: ['psl.js'] })
+      .catch(() => undefined)
+  }
+  return null
+}
+
 export async function handleInline(
   req: InlineRequest,
   sender: browser.Runtime.MessageSender
 ): Promise<unknown> {
+  if (req.type === 'inline.psl') {
+    return injectPsl(sender)
+  }
   const frame = frameOf(sender)
   if (!frame) {
     // Not an https page (or loopback): nothing here is ever filled.

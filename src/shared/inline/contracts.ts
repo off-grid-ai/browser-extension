@@ -29,6 +29,8 @@ export type InlineRequest =
    * the card frame's requests (./offer-card.ts), never the page's.
    */
   | { readonly type: 'inline.pendingSave' }
+  /** Put the public-suffix list into the sending frame, before its first fill (content/psl-lazy.ts). */
+  | { readonly type: 'inline.psl' }
   /** Open the panel's vault searched for this site. `isTrusted` is the click's. */
   | { readonly type: 'inline.openVault'; readonly isTrusted: boolean }
 
@@ -53,7 +55,13 @@ export type InlineMatches =
 /** A vault id: the desktop's KeePass ids are base64, so / + and = belong. Never a path (no dots). */
 export const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 
-const BARE = new Set(['inline.generate', 'inline.matches', 'inline.unlock', 'inline.pendingSave'])
+const BARE = new Set([
+  'inline.generate',
+  'inline.matches',
+  'inline.unlock',
+  'inline.pendingSave',
+  'inline.psl'
+])
 const TRUSTED_CLICK = new Set(['inline.openVault'])
 
 function parseOfferSave(p: Record<string, unknown>): InlineRequest | null {
