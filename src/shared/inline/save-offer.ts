@@ -12,6 +12,17 @@
 import type { VaultResponse } from '../vault/protocol'
 
 export const SAVE_OFFER_TTL_MS = 2 * 60_000
+
+/**
+ * Until when an offer may be held (ms since epoch), in storage.local. A page asks the worker only
+ * while this is in the future, so a page load in a tab with nothing to offer wakes no worker.
+ */
+export const SAVE_OFFER_UNTIL_KEY = 'inline.saveOfferUntil'
+
+/** Whether a page should ask the worker for a held offer: one was held within the offer's life. */
+export function offerMayBeHeld(until: unknown, now: number): boolean {
+  return typeof until === 'number' && until > now
+}
 /** Generous for any real password; refuses a page stuffing megabytes through the channel. */
 export const MAX_SECRET_CHARS = 1024
 

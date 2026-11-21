@@ -18,6 +18,8 @@ import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
 import {
   desktopAway,
   offerForAnswer,
+  SAVE_OFFER_TTL_MS,
+  SAVE_OFFER_UNTIL_KEY,
   SaveOffers,
   type SaveOutcome
 } from '@shared/inline/save-offer'
@@ -151,6 +153,10 @@ async function holdOffer(
       ...(offer.update ? { update: true } : {}),
       ...(offer.away ? { away: true } : {})
     })
+    // Pages in this browser ask for a held offer only until it goes stale.
+    await browser.storage.local
+      .set({ [SAVE_OFFER_UNTIL_KEY]: Date.now() + SAVE_OFFER_TTL_MS })
+      .catch(() => undefined)
   }
   return null
 }
