@@ -204,10 +204,22 @@ export function createBridgeLink(
           ...(typeof s.desktopName === 'string' ? { desktopName: s.desktopName } : {})
         })
       } catch (error) {
-        return base_state(false, { definitive: error instanceof PairingRejected })
+        // A refused pairing is the desktop's own answer: this browser was removed there.
+        const removed = error instanceof PairingRejected
+        return base_state(false, { definitive: removed, ...(removed ? { removed } : {}) })
       }
     },
     pair,
+    async unpair() {
+      const id = await opts.keys.load()
+      // Desktop drops this browser from its list when it answers; it is forgotten here either way.
+      await rpc('unpair').catch(() => undefined)
+      if (id) {
+        await opts.keys.save({ keyPair: id.keyPair })
+      }
+      sessionKey = null
+      pairing = undefined
+    },
     ...requests,
     // Only a desktop that announces it: an older one answers the unknown method as unauthorized.
     async watchSettings(since) {

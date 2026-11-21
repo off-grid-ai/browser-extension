@@ -314,7 +314,7 @@ test.describe('side panel chat', () => {
     ).toBeVisible()
     await page.getByRole('tab', { name: 'Desktop' }).click()
 
-    await expect(page.getByText(/Check the desktop address in General settings/)).toBeVisible()
+    await expect(page.getByText(/check the desktop address in General settings/)).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })

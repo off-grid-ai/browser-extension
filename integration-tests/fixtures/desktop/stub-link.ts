@@ -147,6 +147,9 @@ export function createStubLink(
       desktopName: STUB_DESKTOP_NAME
     }),
     pair: async () => ({ code: await pair() }),
+    unpair: async () => {
+      await store.set(STUB_LINK_KEY, { version: 1, paired: false } satisfies LinkRecord)
+    },
     vault,
     conversationPage: async (params) => {
       await requirePaired()

@@ -59,6 +59,7 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
       // A request that never reached the desktop is a TypeError with the browser's own text.
       error: e instanceof TypeError ? 'Could not reach Off Grid AI Desktop.' : desktopErrorCopy(e)
     })),
+  'desktop.unpair': () => desktop.unpair().then(() => true),
   'desktop.settings.get': (r) => desktop.settings(r.section),
   'desktop.settings.watch': (r) => desktop.watchSettings(r.since),
   // Changing Tasks may turn web tasks in this browser on or off: re-check the live link now.
@@ -90,7 +91,11 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
 }
 
 export async function handleRequest(req: Request): Promise<unknown> {
-  if (req.type !== 'desktop.state' && req.type !== 'desktop.pair') {
+  if (
+    req.type !== 'desktop.state' &&
+    req.type !== 'desktop.pair' &&
+    req.type !== 'desktop.unpair'
+  ) {
     const state = await desktop.state()
     if (!state.paired || !state.features?.pro) {
       return null

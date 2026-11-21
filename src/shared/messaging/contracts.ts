@@ -79,6 +79,7 @@ export type Request =
   // The desktop link: pairing state and pairing.
   | { readonly type: 'desktop.state' }
   | { readonly type: 'desktop.pair' }
+  | { readonly type: 'desktop.unpair' }
   /** One section of the desktop's settings (shared/bridge/settings.ts), over the paired link. */
   | { readonly type: 'desktop.settings.get'; readonly section: SettingsSection }
   /** The desktop's settings version once it differs from `since` (held open until a change). */
@@ -174,6 +175,7 @@ const BARE_TYPES = new Set([
   'vault.site',
   'desktop.state',
   'desktop.pair',
+  'desktop.unpair',
   'chats.pull',
   'autofill.scan'
 ])

@@ -7,7 +7,8 @@
 import { useCallback, useContext, useEffect, useReducer, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { PREFS_KEY } from '@shared/prefs/prefs'
-import { ArrowClockwise, Check, Desktop, Minus } from '@phosphor-icons/react'
+import { Check, Desktop, LinkBreak, Minus } from '@phosphor-icons/react'
+import { LICENCE_ACTION_LABEL, licenceLine } from '@offgrid/features/access'
 import type { LinkFeatures, LinkState } from '@shared/desktop/link'
 import { featureRows, type FeatureStep } from '@shared/desktop/summary'
 import { pairingEndLine } from '@shared/desktop/pairing-end'
@@ -24,6 +25,7 @@ import { Button } from './Button'
 import { PanelNavContext } from './PanelNav'
 import { useSiteAccess } from './useSiteAccess'
 import { vaultCall } from './vault/useVault'
+import { DesktopAway, NeedsPro } from './DesktopPairingStates'
 
 const POLL_MS = 1500
 
@@ -72,7 +74,11 @@ export function usePairing(onPaired?: () => void) {
     setError(r?.code ? null : (r?.error ?? 'Could not reach Off Grid AI Desktop.'))
     await refresh()
   }, [refresh])
-  return { state, gate, code, error, pair, refresh }
+  const unpair = useCallback(async () => {
+    await rpc({ type: 'desktop.unpair' })
+    await refresh()
+  }, [refresh])
+  return { state, gate, code, error, pair, unpair, refresh }
 }
 
 function PrimaryButton(props: { onClick: () => void; children: string }) {
@@ -131,40 +137,11 @@ export function PairingCard(props: { onPaired?: () => void }) {
     return <Working className="">Checking for Off Grid AI Desktop</Working>
   }
   if (state.mode === 'unavailable') {
-    return (
-      <motion.div
-        key="unavailable"
-        {...arrive()}
-        className="flex items-start justify-between gap-2"
-      >
-        <p className="text-meta text-text-secondary">
-          Check the desktop address in General settings. Start Off Grid AI Desktop at that address,
-          connect the private network, then try again. If it is running, update it to the latest
-          version.
-        </p>
-        <IconButton label="Retry" variant="solid" onClick={() => void refresh()}>
-          <ArrowClockwise size={16} />
-        </IconButton>
-      </motion.div>
-    )
+    // A pairing kept from before means the app is here: Open leads, else Get.
+    return <DesktopAway have={!state.definitive} onRetry={() => void refresh()} />
   }
   if (state.paired && !state.features?.pro) {
-    return (
-      <motion.div
-        key="pro"
-        {...arrive()}
-        className="flex items-start justify-between gap-2"
-        role="status"
-      >
-        <p className="text-meta text-text-secondary">
-          The browser extension is part of Off Grid AI Pro. Activate Pro in Off Grid AI Desktop,
-          then check again.
-        </p>
-        <IconButton label="Check again" variant="solid" onClick={() => void refresh()}>
-          <ArrowClockwise size={16} />
-        </IconButton>
-      </motion.div>
-    )
+    return <NeedsPro onCheck={() => void refresh()} />
   }
   if (state.pairing === 'waiting' && code) {
     return (
@@ -177,10 +154,24 @@ export function PairingCard(props: { onPaired?: () => void }) {
       </motion.div>
     )
   }
+  return <PairStart state={state} error={error} onPair={() => void pair()} />
+}
+
+/** Not paired: how the last try ended (or that Desktop removed this browser), and the button. */
+function PairStart(props: { state: LinkState; error: string | null; onPair: () => void }) {
+  const { state, error } = props
+  const arrive = useArrive()
   // How the last try ended, in one line with the next step; a request that never reached the
   // desktop says its own reason.
+  // A browser removed in Desktop says so (the shared licence line), and its step is Pair again.
+  const removed = state.removed
+    ? licenceLine({ hasAccess: false, subject: 'browser', removedBy: '' })
+    : null
   const ended =
-    error ?? (state.pairing && state.pairing !== 'waiting' ? pairingEndLine(state.pairing) : null)
+    error ??
+    (state.pairing && state.pairing !== 'waiting' ? pairingEndLine(state.pairing) : null) ??
+    removed?.text ??
+    null
   return (
     <motion.div key="pair" {...arrive()} className="flex flex-col items-start gap-2">
       {ended && (
@@ -188,7 +179,9 @@ export function PairingCard(props: { onPaired?: () => void }) {
           {ended}
         </motion.p>
       )}
-      <PrimaryButton onClick={() => void pair()}>Pair with desktop</PrimaryButton>
+      <PrimaryButton onClick={props.onPair}>
+        {removed ? LICENCE_ACTION_LABEL['pair-again'] : 'Pair with desktop'}
+      </PrimaryButton>
     </motion.div>
   )
 }
@@ -271,7 +264,7 @@ export function DesktopSettings(props: {
   /** Opens another Settings tab: an off row's step. */
   onOpenTab?: OpenTab
 }) {
-  const { state, refresh } = usePairing()
+  const { state, unpair, refresh } = usePairing()
   const arrive = useArrive()
   if (!state) {
     return <Working>Checking the desktop link</Working>
@@ -298,6 +291,11 @@ export function DesktopSettings(props: {
         </div>
         {(state.paired || state.pairing === 'waiting') && (
           <Pill tone={state.paired ? 'on' : 'busy'} label={state.paired ? 'Paired' : 'Waiting'} />
+        )}
+        {state.paired && (
+          <IconButton label="Unpair this browser" onClick={() => void unpair()}>
+            <LinkBreak size={16} />
+          </IconButton>
         )}
       </motion.div>
       {(!state.paired || !state.features?.pro) && (
