@@ -1,7 +1,7 @@
 // Gateway reachability, the chat model list, and what will work right now.
 // Desktop supplies active-model identity, choices and availability.
 
-import { describe } from '@shared/gateway/errors'
+import { describe, type GatewayFailure } from '@shared/gateway/errors'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ActionResult, InventoryResult, Model, ProbeResult } from '@shared/messaging/contracts'
 import { textModelChoices, type TextModelChoices } from '@shared/gateway/model-cards'
@@ -22,6 +22,8 @@ export interface GatewayInfo {
   readonly features: Features
   /** Why the gateway is down, when it is. */
   readonly problem: string | null
+  /** The kind of failure: only an unreachable desktop is "away"; no model is not offline. */
+  readonly failure: GatewayFailure | null
   /** Re-check, e.g. after the active model changed on the Models screen. */
   refresh(): void
   /** Every text model the user can switch to: on this device and remote. */
@@ -37,6 +39,7 @@ export function useGateway(address?: string): GatewayInfo {
   const [all, setAll] = useState<Model[]>([])
   const [modelId, setModelId] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  const [failure, setFailure] = useState<GatewayFailure | null>(null)
   const [text, setText] = useState<TextSettings | undefined>(undefined)
   const [choices, setChoices] = useState<TextModelChoices | null>(null)
   const [switching, setSwitching] = useState<string | null>(null)
@@ -69,10 +72,12 @@ export function useGateway(address?: string): GatewayInfo {
         setState('down')
         // No answer at all is still a failure to say: never a blank panel.
         setProblem(result ? result.error.message : describe('gateway-unreachable').message)
+        setFailure(result ? result.error.kind : 'gateway-unreachable')
         return
       }
       setState('up')
       setProblem(null)
+      setFailure(null)
       setAll(result.models)
     })
   }, [])
@@ -86,9 +91,15 @@ export function useGateway(address?: string): GatewayInfo {
     setChoices(null)
     setSwitching(null)
     setProblem(null)
+    setFailure(null)
     probe(() => cancelled)
     void loadChoices(() => cancelled)
-    const reread = () => void loadChoices(() => cancelled)
+    // The probe runs again with each re-read: a desktop that goes away mid-session is seen
+    // within seconds, and the chat comes back by itself when it returns.
+    const reread = () => {
+      probe(() => cancelled)
+      void loadChoices(() => cancelled)
+    }
     window.addEventListener('focus', reread)
     const timer = setInterval(reread, 5000)
     return () => {
@@ -138,6 +149,7 @@ export function useGateway(address?: string): GatewayInfo {
     setModelId,
     features,
     problem,
+    failure,
     refresh: () => {
       probe()
       void loadChoices()

@@ -20,6 +20,7 @@ export function ChatBanner(props: {
   readonly onDismiss: () => void
   readonly gateway: {
     readonly problem: string | null
+    readonly failure?: string | null
     refresh(): void
     readonly state?: 'checking' | 'up' | 'down'
     readonly features?: Features
@@ -58,8 +59,13 @@ export function ChatBanner(props: {
     return <Banner notice={props.pending.notice} onDismiss={props.pending.dismiss} />
   }
   if (gateway.problem && !props.awayShown) {
-    const retry = { label: 'Retry', run: () => gateway.refresh() }
-    return <Banner notice={{ text: gateway.problem, action: retry }} />
+    // No model is fixed in this panel's Models screen; anything else tries again.
+    const open = props.onOpenModels
+    const step =
+      gateway.failure === 'no-model-active' && open
+        ? { label: 'Choose model', run: () => open('text') }
+        : { label: 'Retry', run: () => gateway.refresh() }
+    return <Banner notice={{ text: gateway.problem, action: step }} />
   }
   const needs = chatNeeds(gateway, props.onOpenModels)
   if (needs) {

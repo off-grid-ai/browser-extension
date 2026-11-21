@@ -167,7 +167,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
     useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit]),
     { models: () => openModels(), retry: gateway.refresh }
   )
-  const away = gateway.state === 'down' && chat.messages.length === 0
+  const away = gateway.failure === 'gateway-unreachable' && chat.messages.length === 0
 
   const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
   const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
@@ -194,7 +194,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
       onNewChat={startNew}
       canStartNew={chat.messages.length > 0}
       raised={scrolled}
-      connection={gateway.state}
+      connection={gateway.failure === 'no-model-active' ? 'up' : gateway.state}
       onChooseModel={() => openModels()}
     />
   )
