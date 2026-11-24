@@ -15,6 +15,8 @@ import { defineConfig } from 'vitest/config'
 // means a new pure module with no test drags the number down, so untested logic cannot
 // sneak in. The floor only ever rises — never lower it to make a push pass.
 export default defineConfig({
+  // Tests compile JSX against the same i18n runtime as the build (vite.config.ts).
+  esbuild: { jsx: 'automatic', jsxImportSource: '@offgrid/i18n' },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

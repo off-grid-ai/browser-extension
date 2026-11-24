@@ -22,7 +22,13 @@ const wordList = (): Plugin => ({
 })
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), wordList(), noBundledWordList()],
+  // JSX compiles against @offgrid/i18n's runtime: text shows in the app language; English is unchanged.
+  plugins: [
+    react({ jsxImportSource: '@offgrid/i18n' }),
+    tailwindcss(),
+    wordList(),
+    noBundledWordList()
+  ],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

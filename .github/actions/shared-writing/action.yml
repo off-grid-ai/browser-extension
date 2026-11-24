@@ -4,7 +4,7 @@
 # the matching branch first, then the base branch, then main, so a PR that changes the extension
 # and the engine together is tested against the engine it expects.
 name: Shared writing engine
-description: Check out off-grid-ai/shared beside this repo and build packages/writing
+description: Check out off-grid-ai/shared beside this repo and build the packages the extension uses
 inputs:
   token:
     description: A token with read access to off-grid-ai/shared (CI_CROSS_REPO_TOKEN)
@@ -37,4 +37,10 @@ runs:
         git -C ../shared remote set-url origin https://github.com/off-grid-ai/shared.git
         # A locked install at the workspace root: the lockfile and tsup live there, not in the member.
         npm --prefix ../shared ci
-        npm --prefix ../shared/packages/writing run build
+        # The writing engine (vite alias), plus every shared package package.json takes as a
+        # file: dependency, so a package the extension adds is built without a second list to keep
+        # in step (i18n was missed that way). Sorted, so a package builds before its dependents.
+        consumed=$(node -e 'const p=require("./package.json");const d={...p.dependencies,...p.devDependencies,...p.optionalDependencies};console.log(Object.values(d).map(v=>(/^file:(?:\.\.\/)+shared\/packages\/(.+)$/.exec(v)||[])[1]).filter(Boolean).join(" "))')
+        for package in $(echo writing $consumed | tr ' ' '\n' | sort -u); do
+          npm --prefix "../shared/packages/$package" run build
+        done

@@ -34,9 +34,11 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "npm run build:chrome && playwright test",
     "depcruise": "depcruise --config .dependency-cruiser.cjs \"src/**/*.ts\" \"src/**/*.tsx\"",
-    "knip": "knip --no-gitignore"
+    "knip": "knip --no-gitignore",
+    "build:preview": "vite build -c vite.preview.config.ts"
   },
   "dependencies": {
+    "@offgrid/i18n": "file:../shared/packages/i18n",
     "@offgrid/operator-ui": "github:off-grid-ai/ui-library#385f3b903ef0b3d1c503a65abc528423b3256e48",
     "@phosphor-icons/react": "^2.1.10",
     "motion": "14.1.0",
