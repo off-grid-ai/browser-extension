@@ -7,6 +7,29 @@
 
 import { isFillableUrl, isSameSite, parseOrigin } from './origin'
 
+/**
+ * Card processors that serve the card boxes from their own frame inside the shop's page: Stripe
+ * (Elements, Checkout, billing), Braintree hosted fields, Adyen secured fields and Square. A card
+ * goes into these frames whatever site they sit on - typing it in would send it to the same place -
+ * and only a card does: a password or an address still needs a frame of the page's own site.
+ */
+const PAYMENT_FRAME_HOSTS: readonly RegExp[] = [
+  /^js\.stripe\.com$/,
+  /^assets\.braintreegateway\.com$/,
+  /^checkoutshopper-live(?:-[a-z]+)?\.adyen\.com$/,
+  /^web\.squarecdn\.com$/
+]
+
+/** An https frame of a card processor listed above. */
+export function isPaymentFrame(frameUrl: string): boolean {
+  const frame = parseOrigin(frameUrl)
+  return (
+    frame !== null &&
+    frame.protocol === 'https:' &&
+    PAYMENT_FRAME_HOSTS.some((host) => host.test(frame.hostname))
+  )
+}
+
 /** Below this, a field is a 1px clickjacking target, not something a person can see. */
 export const MIN_FIELD_SIZE_PX = 4
 /** §5 rule 2: opacity must be strictly above this. */
@@ -56,6 +79,8 @@ export interface FillAttempt {
   readonly revealedFor?: string
   /** True once this credential has already been used for a fill. */
   readonly alreadyFilled: boolean
+  /** What is being filled. Only a card may go into a card processor's frame. */
+  readonly itemKind?: string
   readonly fields: readonly FieldSnapshot[]
 }
 
@@ -217,14 +242,17 @@ export function formActionVerdict(frameUrl: string, formAction: string | null): 
  * any set that reaches it with one.
  */
 export function canFill(attempt: FillAttempt): Verdict {
+  // A card into Stripe's (or another processor's) frame on the page the card was released for.
+  // The top page must still be that page; only the frame's own site is let go.
+  const cardFrame = attempt.itemKind === 'card' && isPaymentFrame(attempt.frameUrl)
   const gates: readonly (() => Verdict)[] = [
     () => triggerVerdict(attempt.trigger),
     () => trustedVerdict(attempt.isTrusted),
     () => onceVerdict(attempt.alreadyFilled),
     () => secureVerdict(attempt.topUrl, attempt.frameUrl),
-    () => frameVerdict(attempt.topUrl, attempt.frameUrl),
+    () => (cardFrame ? OK : frameVerdict(attempt.topUrl, attempt.frameUrl)),
     () => siteVerdict(attempt.topUrl, attempt.revealedFor),
-    () => siteVerdict(attempt.frameUrl, attempt.revealedFor),
+    () => (cardFrame ? OK : siteVerdict(attempt.frameUrl, attempt.revealedFor)),
     () => formActionVerdict(attempt.frameUrl, attempt.formAction),
     () => (attempt.fields.length === 0 ? no('no_fields') : OK)
   ]

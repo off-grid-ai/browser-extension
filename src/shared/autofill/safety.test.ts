@@ -8,6 +8,7 @@ import {
   fieldVisibility,
   formActionVerdict,
   frameVerdict,
+  isPaymentFrame,
   isCentreInViewport,
   onceVerdict,
   oneShot,
@@ -336,5 +337,51 @@ describe('a saved credential goes only to the site it was released for', () => {
     expect(reason(siteVerdict('https://evil.example.com/x', 'https://example.com'))).toBe(
       'wrong_site'
     )
+  })
+})
+
+describe("a card goes into its card processor's frame", () => {
+  const shop = 'https://shop.example.com'
+  const stripe = {
+    ...attempt,
+    topUrl: `${shop}/checkout`,
+    frameUrl: 'https://js.stripe.com/v3/elements-inner-card.html',
+    formAction: null,
+    revealedFor: shop
+  }
+
+  it("fills a card into Stripe's frame on the page it was released for", () => {
+    expect(canFill({ ...stripe, itemKind: 'card' })).toEqual({ ok: true })
+  })
+
+  it('still refuses a login or an address in that frame', () => {
+    expect(reason(canFill({ ...stripe, itemKind: 'login' }))).toBe('cross_origin_frame')
+    expect(reason(canFill({ ...stripe, itemKind: 'identity' }))).toBe('cross_origin_frame')
+  })
+
+  it('refuses a card in a frame of any other site', () => {
+    expect(
+      reason(canFill({ ...stripe, itemKind: 'card', frameUrl: 'https://evil.com/card' }))
+    ).toBe('cross_origin_frame')
+  })
+
+  it('refuses a card when the page on top is no longer the one it was released for', () => {
+    expect(
+      reason(canFill({ ...stripe, itemKind: 'card', topUrl: 'https://other.example.org/pay' }))
+    ).toBe('wrong_site')
+  })
+
+  it('knows the processors by their https host only', () => {
+    expect(isPaymentFrame('https://js.stripe.com/v3/')).toBe(true)
+    expect(
+      isPaymentFrame('https://assets.braintreegateway.com/web/3/html/hosted-fields-frame.min.html')
+    ).toBe(true)
+    expect(
+      isPaymentFrame('https://checkoutshopper-live-us.adyen.com/checkoutshopper/securedfields/')
+    ).toBe(true)
+    expect(isPaymentFrame('https://web.squarecdn.com/1.0/card.html')).toBe(true)
+    expect(isPaymentFrame('http://js.stripe.com/v3/')).toBe(false)
+    expect(isPaymentFrame('https://js.stripe.com.evil.com/')).toBe(false)
+    expect(isPaymentFrame('https://stripe.com/')).toBe(false)
   })
 })
