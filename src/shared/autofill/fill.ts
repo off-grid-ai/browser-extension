@@ -36,6 +36,8 @@ export interface FillOptions {
   readonly snapshot?: (el: FillableElement) => FieldSnapshot
   /** From the in-field list: fill only the form holding this field (Bitwarden #31). */
   readonly within?: Element
+  /** The kind of item filled; a card may go into a card processor's frame. */
+  readonly itemKind?: VaultItem['kind']
 }
 
 export type FillOutcome =
@@ -159,6 +161,7 @@ function fillChoice(doc: Document, choice: Choice, options: FillOptions): FillOu
     formAction: formAction(choice.form.form),
     ...(options.revealedFor === undefined ? {} : { revealedFor: options.revealedFor }),
     alreadyFilled: false,
+    ...(options.itemKind === undefined ? {} : { itemKind: options.itemKind }),
     fields: choice.fields.map((f) => f.snap)
   })
   if (!verdict.ok) {
@@ -182,7 +185,7 @@ export function fillItem(doc: Document, item: VaultItem, options: FillOptions): 
   return fillChoice(
     doc,
     choose(doc, (role) => valueForRole(item, role, extras), how),
-    options
+    { ...options, itemKind: item.kind }
   )
 }
 

@@ -64,17 +64,57 @@ export async function itemFor(
   return revealed.totp ? { item, totp: revealed.totp } : { item }
 }
 
-async function sendFill(
-  target: FillTarget,
+async function askFrame(
+  tabId: number,
+  frameId: number,
   request: Parameters<typeof messageTab>[1]
 ): Promise<FillReply> {
-  const reply = await browser.tabs.sendMessage(target.tabId, envelope(request), { frameId: 0 })
+  const reply = await browser.tabs.sendMessage(tabId, envelope(request), { frameId })
   return (
     (reply as { payload?: FillReply } | undefined)?.payload ?? {
       ok: false,
       reason: 'no_fields'
     }
   )
+}
+
+/** The tab's other frames, each with the content script loaded. None when they cannot be reached. */
+async function subframes(tabId: number): Promise<number[]> {
+  try {
+    const loaded = await browser.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ['content.js']
+    })
+    return loaded.map((result) => result.frameId).filter((frameId) => frameId !== 0)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The page's own frame first. A card also goes to the page's other frames: Stripe and the other
+ * card processors keep the card boxes in a frame of their own (one frame, or one per box), so the
+ * top page alone has nowhere to put it. Each frame's gate decides for itself (safety.ts).
+ */
+async function sendFill(
+  target: FillTarget,
+  request: Parameters<typeof messageTab>[1]
+): Promise<FillReply> {
+  const top = await askFrame(target.tabId, 0, request)
+  if (request.type !== 'autofill.fill' || request.item.kind !== 'card') {
+    return top
+  }
+  const replies = [top]
+  for (const frameId of await subframes(target.tabId)) {
+    replies.push(
+      await askFrame(target.tabId, frameId, request).catch(() => ({ ok: false }) as FillReply)
+    )
+  }
+  const filled = replies.filter((reply) => reply.ok)
+  if (filled.length === 0) {
+    return top
+  }
+  return { ...filled[0]!, filled: filled.reduce((sum, reply) => sum + (reply.filled ?? 0), 0) }
 }
 
 /** Load the content script in the tab's top frame; a loaded script ignores the second load. */
