@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   isMenuId,
   MENU,
+  menuAllowed,
+  menuFor,
   PENDING_PROMPT_TTL_MS,
   promptFor,
   readPendingPrompt,
@@ -86,5 +88,20 @@ describe('fill-login shortcut', () => {
 
   it('does nothing when the site has no saved login', () => {
     expect(shortcutFill([])).toEqual({ kind: 'none' })
+  })
+})
+
+describe('menuFor', () => {
+  it('offers every entry while Vault and Scribe are on', () => {
+    expect(menuFor({ vault: true, scribe: true })).toEqual(MENU)
+  })
+
+  it('leaves out the vault entries when Vault is off, and the rewrite when Scribe is off', () => {
+    expect(menuFor({ vault: false, scribe: false }).map((m) => m.id)).toEqual([
+      'ask-selection',
+      'summarize-page'
+    ])
+    expect(menuAllowed('fill-login', { vault: false, scribe: true })).toBe(false)
+    expect(menuAllowed('rewrite-selection', { vault: false, scribe: true })).toBe(true)
   })
 })

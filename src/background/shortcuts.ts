@@ -6,13 +6,23 @@
 // lets the worker open the panel. Fills started here pass isTrusted: true for that reason.
 
 import browser from 'webextension-polyfill'
-import { MENU, PENDING_PROMPT_KEY, isMenuId, promptFor, shortcutFill } from '@shared/shortcuts'
+import {
+  PENDING_PROMPT_KEY,
+  isMenuId,
+  menuAllowed,
+  menuFor,
+  promptFor,
+  shortcutFill,
+  type MenuId
+} from '@shared/shortcuts'
+import type { FeatureSwitches } from '@shared/prefs/prefs'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
 import { rewriteRouteFor } from '@shared/writing/review-route'
 import { envelope } from '@shared/messaging/contracts'
 import { newRequestId } from '@shared/vault/correlator'
 import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
 import { desktop } from './desktop'
+import { featureSwitches, onFeatureSwitches } from './features'
 import { openPanel } from './panel'
 import { readField } from './scribe'
 import { fillFromVault, fillPassword, prepare, siteInfo } from './vault'
@@ -85,29 +95,43 @@ async function rewriteSelection(
   }
 }
 
+/** The right-click menu, without the entries of a feature switched off in Settings. */
+async function buildMenu(features: FeatureSwitches): Promise<void> {
+  await browser.contextMenus.removeAll()
+  for (const entry of menuFor(features)) {
+    browser.contextMenus.create({
+      id: entry.id,
+      title: entry.title,
+      contexts: [...entry.contexts]
+    })
+  }
+}
+
+/** A shortcut or menu entry of a switched-off feature does nothing. */
+async function allowed(id: MenuId): Promise<boolean> {
+  return menuAllowed(id, await featureSwitches())
+}
+
 export function registerShortcuts(): void {
   browser.commands.onCommand.addListener((command, tab) => {
     if (command === 'open-panel') {
       void openPanel(tab?.windowId)
-    } else if (command === 'fill-login') {
-      void fillBestLogin(tab)
-    } else if (command === 'generate-password') {
-      void generateAndFill(tab?.id)
+    } else if (command === 'fill-login' || command === 'generate-password') {
+      void allowed(command).then((ok) => {
+        if (ok) {
+          void (command === 'fill-login' ? fillBestLogin(tab) : generateAndFill(tab?.id))
+        }
+      })
     }
   })
 
   browser.runtime.onInstalled.addListener(() => {
-    void browser.contextMenus.removeAll().then(() => {
-      for (const entry of MENU) {
-        browser.contextMenus.create({
-          id: entry.id,
-          title: entry.title,
-          contexts: [...entry.contexts]
-        })
-      }
-    })
+    void featureSwitches().then(buildMenu)
   })
+  onFeatureSwitches((features) => void buildMenu(features).catch(() => undefined))
 
+  // Not async: the panel must open inside the click's gesture. A switched-off feature's entries
+  // are not in the menu (buildMenu).
   browser.contextMenus.onClicked.addListener((info, tab) => {
     const id = info.menuItemId
     if (!isMenuId(id)) {
