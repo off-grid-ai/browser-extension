@@ -53,4 +53,27 @@ test.describe('vault item-type tabs', () => {
       .toBeLessThan(1)
     await panel.screenshot({ path: 'e2e/screenshots/vault-tabs-authenticator.png' })
   })
+
+  test('the row draws no card edge and no scrollbar, even under the pointer', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await panel.setViewportSize({ width: 360, height: 720 })
+    await pairPanel(panel)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+
+    const tabs = panel.getByRole('tablist', { name: 'Item type' })
+    await tabs.hover()
+    // Give the alive conductor time to discover boxes and light the one under the pointer.
+    await panel.waitForTimeout(1500)
+    const row = await tabs.evaluate((el: HTMLElement) => {
+      const cs = getComputedStyle(el)
+      return {
+        living: el.hasAttribute('data-og-living'),
+        outline: cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth),
+        scrollbar: el.offsetHeight - el.clientHeight - 2 * parseFloat(cs.borderTopWidth)
+      }
+    })
+    expect(row).toEqual({ living: false, outline: 0, scrollbar: 0 })
+    await panel.screenshot({ path: 'e2e/screenshots/vault-tabs-hover.png' })
+  })
 })
