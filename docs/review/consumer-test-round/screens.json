@@ -1,0 +1,268 @@
+[
+ {
+  "id": "ext-general-switches-chrome",
+  "name": "Settings General: Vault and Scribe switches",
+  "group": "Settings",
+  "step": "general-switches",
+  "what": "Settings > General lists Vault and Scribe under Features, each with its own switch, and Vault is switched off.",
+  "file": "screens/general-switches-chrome.jpg",
+  "clip": "screens/general-switches-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/general-switches-chrome.jpg",
+    "clip": "screens/general-switches-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-general-switches-firefox",
+  "name": "Settings General: Vault and Scribe switches",
+  "group": "Settings",
+  "step": "general-switches",
+  "what": "Settings > General lists Vault and Scribe under Features, each with its own switch, and Vault is switched off.",
+  "file": "screens/general-switches-firefox.jpg",
+  "clip": "screens/general-switches-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/general-switches-firefox.jpg",
+    "clip": "screens/general-switches-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-vault-off-chrome",
+  "name": "Vault off: no save offer, no key icon",
+  "group": "Vault",
+  "step": "vault-off",
+  "what": "With Vault on a sign-up gets the save offer and the login field the key icon; after Vault is switched off the same sign-up and login get neither.",
+  "file": "screens/vault-off-chrome.jpg",
+  "clip": "screens/vault-off-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/vault-off-chrome.jpg",
+    "clip": "screens/vault-off-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-vault-off-firefox",
+  "name": "Vault off: no save offer, no key icon",
+  "group": "Vault",
+  "step": "vault-off",
+  "what": "With Vault on a sign-up gets the save offer and the login field the key icon; after Vault is switched off the same sign-up and login get neither.",
+  "file": "screens/vault-off-firefox.jpg",
+  "clip": "screens/vault-off-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/vault-off-firefox.jpg",
+    "clip": "screens/vault-off-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-scribe-off-chrome",
+  "name": "Scribe off: no writing help",
+  "group": "Scribe",
+  "step": "scribe-off",
+  "what": "With Scribe on the compose box shows its writing issues; after Scribe is switched off a fresh load of the page gets no writing help.",
+  "file": "screens/scribe-off-chrome.jpg",
+  "clip": "screens/scribe-off-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/scribe-off-chrome.jpg",
+    "clip": "screens/scribe-off-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-scribe-off-firefox",
+  "name": "Scribe off: no writing help",
+  "group": "Scribe",
+  "step": "scribe-off",
+  "what": "With Scribe on the compose box shows its writing issues; after Scribe is switched off a fresh load of the page gets no writing help.",
+  "file": "screens/scribe-off-firefox.jpg",
+  "clip": "screens/scribe-off-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/scribe-off-firefox.jpg",
+    "clip": "screens/scribe-off-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-no-model-chrome",
+  "name": "No model: the pill opens Models",
+  "group": "Chat",
+  "step": "no-model",
+  "what": "With no model active the chat shows a No model pill and a Choose model step, and clicking the pill opens Models.",
+  "file": "screens/no-model-chrome.jpg",
+  "clip": "screens/no-model-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/no-model-chrome.jpg",
+    "clip": "screens/no-model-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-no-model-firefox",
+  "name": "No model: the pill opens Models",
+  "group": "Chat",
+  "step": "no-model",
+  "what": "With no model active the chat shows a No model pill and a Choose model step, and clicking the pill opens Models.",
+  "file": "screens/no-model-firefox.jpg",
+  "clip": "screens/no-model-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/no-model-firefox.jpg",
+    "clip": "screens/no-model-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-not-paired-chrome",
+  "name": "Not paired: pairing card in place",
+  "group": "Pairing",
+  "step": "not-paired",
+  "what": "Before pairing the panel shows the pairing card with Pair with desktop instead of a chat.",
+  "file": "screens/not-paired-chrome.jpg",
+  "clip": "screens/not-paired-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/not-paired-chrome.jpg",
+    "clip": "screens/not-paired-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-not-paired-firefox",
+  "name": "Not paired: pairing card in place",
+  "group": "Pairing",
+  "step": "not-paired",
+  "what": "Before pairing the panel shows the pairing card with Pair with desktop instead of a chat.",
+  "file": "screens/not-paired-firefox.jpg",
+  "clip": "screens/not-paired-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/not-paired-firefox.jpg",
+    "clip": "screens/not-paired-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-desktop-closed-chrome",
+  "name": "Desktop closed: Open or Get",
+  "group": "Pairing",
+  "step": "desktop-closed",
+  "what": "When the paired desktop stops the panel says to start Off Grid AI Desktop, with Open and Get buttons and a live check.",
+  "file": "screens/desktop-closed-chrome.jpg",
+  "clip": "screens/desktop-closed-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/desktop-closed-chrome.jpg",
+    "clip": "screens/desktop-closed-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-desktop-closed-firefox",
+  "name": "Desktop closed: Open or Get",
+  "group": "Pairing",
+  "step": "desktop-closed",
+  "what": "When the paired desktop stops the panel says to start Off Grid AI Desktop, with Open and Get buttons and a live check.",
+  "file": "screens/desktop-closed-firefox.jpg",
+  "clip": "screens/desktop-closed-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/desktop-closed-firefox.jpg",
+    "clip": "screens/desktop-closed-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ },
+ {
+  "id": "ext-settings-wheel-chrome",
+  "name": "Settings tabs reach General by wheel",
+  "group": "Settings",
+  "step": "settings-wheel",
+  "what": "The mouse wheel over the Settings tab row scrolls it sideways to the last tab, General, which then opens.",
+  "file": "screens/settings-wheel-chrome.jpg",
+  "clip": "screens/settings-wheel-chrome.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Chrome",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/settings-wheel-chrome.jpg",
+    "clip": "screens/settings-wheel-chrome.mp4"
+   }
+  ],
+  "platform": "Chrome"
+ },
+ {
+  "id": "ext-settings-wheel-firefox",
+  "name": "Settings tabs reach General by wheel",
+  "group": "Settings",
+  "step": "settings-wheel",
+  "what": "The mouse wheel over the Settings tab row scrolls it sideways to the last tab, General, which then opens.",
+  "file": "screens/settings-wheel-firefox.jpg",
+  "clip": "screens/settings-wheel-firefox.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Consumer test round (30 Nov), Firefox",
+    "at": "2026-11-30T14:45:07Z",
+    "file": "screens/settings-wheel-firefox.jpg",
+    "clip": "screens/settings-wheel-firefox.mp4"
+   }
+  ],
+  "platform": "Firefox"
+ }
+]
