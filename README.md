@@ -34,7 +34,7 @@
 
 Use a local large language model (LLM) to summarize a web page, explain a passage, rewrite text,
 or translate selected text. Off Grid AI adds these tasks to a browser side panel and connects
-it to [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop).
+it to [Off Grid AI Desktop](https://github.com/off-grid-ai/OGAD).
 
 For local processing, run Desktop and its model on the same computer as your browser. You can
 also connect to a desktop on your LAN or Tailscale network. Page content goes to that desktop;
@@ -69,13 +69,24 @@ state. See [autofill support and limits](docs/AUTOFILL_CORNER_CASES.md).
 ### Requirements
 
 - Chrome, Firefox, Edge, Brave, Arc, or another compatible Chromium browser.
-- [Off Grid AI Desktop](https://github.com/off-grid-ai/desktop/releases/latest), running with
+- [Off Grid AI Desktop](https://github.com/off-grid-ai/OGAD/releases/latest), running with
   Pro active and support for browser pairing and browser chat protocol v2 or later.
 - An active text model in Desktop. Other features need the matching models listed above.
-- Git and Node.js to build the extension. Use Node 20.19+, Node 22.13+, or Node 24+.
 
-The extension is not yet listed on the Chrome Web Store or Firefox Add-ons. Build it and load
-it from a local folder:
+### From the store
+
+- Chrome, Edge, Brave, Arc: [Chrome Web Store](https://chromewebstore.google.com/detail/off-grid-ai/mohdjadebdkpineabaglhbeepcehahkd)
+- Firefox: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/off-grid-ai/)
+
+Open the Off Grid AI toolbar icon, then pair with Desktop as described below.
+
+### From source
+
+You need Git and Node.js 22.12 or later.
+
+> **Note:** a build from source currently needs two Off Grid AI packages that are not public
+> yet (`@offgrid/i18n` and `@offgrid/operator-ui`), so `npm ci` fails outside our
+> workspace. We are working on publishing them. Until then, use the store builds above.
 
 ```bash
 git clone https://github.com/off-grid-ai/browser-extension.git
@@ -170,7 +181,7 @@ at install as website content, browsing activity and authentication information,
 counts data sent to a local app as transmitted. If you turn on Anonymous stats in Desktop (off by
 default), Desktop counts a model run the extension asked for as `source: extension`, with the
 model and timing only, never the prompt, page, URL or login. See Desktop's
-[analytics list](https://github.com/off-grid-ai/desktop/blob/main/docs/ANALYTICS.md).
+[analytics list](https://github.com/off-grid-ai/OGAD/blob/main/docs/ANALYTICS.md).
 
 Browser permissions have specific uses:
 
