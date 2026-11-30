@@ -46,10 +46,13 @@ test.describe('vault item-type tabs', () => {
       ;(el as HTMLElement).style.letterSpacing = '4px'
     })
     await expect
-      .poll(async () => {
-        const o = await pillOffset(panel)
-        return Math.max(o.left, o.right)
-      }, { timeout: 3000 })
+      .poll(
+        async () => {
+          const o = await pillOffset(panel)
+          return Math.max(o.left, o.right)
+        },
+        { timeout: 3000 }
+      )
       .toBeLessThan(1)
     await panel.screenshot({ path: 'e2e/screenshots/vault-tabs-authenticator.png' })
   })

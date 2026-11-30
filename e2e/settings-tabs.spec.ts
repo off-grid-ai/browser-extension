@@ -47,7 +47,7 @@ test.describe('settings tab row', () => {
     await expect(right).toHaveCSS('opacity', '1')
     await expect(left).toHaveCSS('opacity', '0')
 
-    for (let i = 0; i < 6 && !(await last.isVisible() && (await isFullyInRow(page))); i++) {
+    for (let i = 0; i < 6 && !((await last.isVisible()) && (await isFullyInRow(page))); i++) {
       await right.click()
       await page.waitForTimeout(400)
     }
