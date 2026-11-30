@@ -69,11 +69,13 @@ test.describe('vault item-type tabs', () => {
       const cs = getComputedStyle(el)
       return {
         living: el.hasAttribute('data-og-living'),
+        // Headless draws overlay scrollbars, so the size below alone cannot catch a visible bar.
+        scrollbarWidth: cs.scrollbarWidth,
         outline: cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth),
         scrollbar: el.offsetHeight - el.clientHeight - 2 * parseFloat(cs.borderTopWidth)
       }
     })
-    expect(row).toEqual({ living: false, outline: 0, scrollbar: 0 })
+    expect(row).toEqual({ living: false, scrollbarWidth: 'none', outline: 0, scrollbar: 0 })
     await panel.screenshot({ path: 'e2e/screenshots/vault-tabs-hover.png' })
   })
 })
