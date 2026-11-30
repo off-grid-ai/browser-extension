@@ -1,4 +1,12 @@
 import { defineConfig } from '@playwright/test'
+import { existsSync } from 'node:fs'
+
+// On a Linux desktop every e2e window opens on the hidden screen (:99), never the one the developer is
+// typing on: headed specs (hotkeys, zoom, extensions) otherwise take the keyboard focus mid-sentence.
+if (process.platform === 'linux' && !process.env.CI && existsSync('/tmp/.X11-unix/X99')) {
+  process.env.DISPLAY = ':99'
+  delete process.env.WAYLAND_DISPLAY
+}
 
 // E2E against the BUILT extension in a real Chromium. Never against a real desktop app —
 // the suite stands up a stub gateway (e2e/fixtures/gateway.ts) so the failure paths
