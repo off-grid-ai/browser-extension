@@ -1,6 +1,7 @@
 import { DesktopRequestError } from './link'
 import { Unauthorized } from './desktop-errors'
 import { parseFeatures } from './wire'
+import { pairingEnd } from './pairing-end'
 import { chatLink } from './chat-link'
 import { bridgeRequests } from './bridge-requests'
 // The real desktop link: a private, paired, end-to-end sealed channel to Off Grid AI Desktop's
@@ -145,14 +146,14 @@ export function createBridgeLink(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ v: BRIDGE_VERSION, publicKey, deviceName: opts.deviceName })
       })
-      const body = JSON.parse(await res.text()) as { deviceId?: unknown }
+      const body = JSON.parse(await res.text()) as { deviceId?: unknown; error?: unknown }
       if (res.ok && typeof body.deviceId === 'string') {
         await opts.keys.save({ keyPair: id.keyPair, deviceId: body.deviceId, desktopKey })
         sessionKey = null
         pairing = undefined
         return
       }
-      pairing = res.status === 403 ? 'declined' : 'failed'
+      pairing = pairingEnd(res.status, body.error)
     } catch {
       pairing = 'failed'
     }
@@ -203,10 +204,22 @@ export function createBridgeLink(
           ...(typeof s.desktopName === 'string' ? { desktopName: s.desktopName } : {})
         })
       } catch (error) {
-        return base_state(false, { definitive: error instanceof PairingRejected })
+        // A refused pairing is the desktop's own answer: this browser was removed there.
+        const removed = error instanceof PairingRejected
+        return base_state(false, { definitive: removed, ...(removed ? { removed } : {}) })
       }
     },
     pair,
+    async unpair() {
+      const id = await opts.keys.load()
+      // Desktop drops this browser from its list when it answers; it is forgotten here either way.
+      await rpc('unpair').catch(() => undefined)
+      if (id) {
+        await opts.keys.save({ keyPair: id.keyPair })
+      }
+      sessionKey = null
+      pairing = undefined
+    },
     ...requests,
     // Only a desktop that announces it: an older one answers the unknown method as unauthorized.
     async watchSettings(since) {

@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { IMPROVE, LAY_OUT, rewriteCall, type RewriteParts } from '@shared/writing/contracts'
-import { FAILURE_COPY } from '@shared/writing/copy'
+import type { WritingFailure } from '@shared/writing/contracts'
 import { markdownToHtml } from '@offgrid/writing'
 import { markdownPlain } from '@shared/writing/markdown'
 import type { FieldChange, WritingPanelRequest } from '@shared/writing/panel-contracts'
@@ -39,6 +39,8 @@ export function useRewrites(deps: RewriteDeps) {
   const [parts, setParts] = useState<RewriteParts>(IMPROVE)
   const [versions, setVersions] = useState<readonly Version[]>([])
   const [rewriting, setRewriting] = useState(false)
+  /** Why the last rewrite gave no version; the screen shows it with its next step. */
+  const [failure, setFailure] = useState<WritingFailure | null>(null)
   const stream = useRef<{ cancel(): void } | null>(null)
   useEffect(() => () => stream.current?.cancel(), [])
 
@@ -57,6 +59,7 @@ export function useRewrites(deps: RewriteDeps) {
     setPassage(only)
     setParts(next)
     setNote(null)
+    setFailure(null)
     setRewriting(true)
     setVersions(kept)
     stream.current?.cancel()
@@ -75,7 +78,7 @@ export function useRewrites(deps: RewriteDeps) {
       if (u.failure) {
         setRewriting(false)
         setVersions(kept)
-        setNote(FAILURE_COPY[u.failure])
+        setFailure(u.failure)
         return
       }
       setRewriting(!u.done)
@@ -137,6 +140,7 @@ export function useRewrites(deps: RewriteDeps) {
     parts,
     versions,
     rewriting,
+    rewriteFailure: failure,
     structure,
     rewrite: (next: RewriteParts = parts) => ask(next, false),
     another: () => ask(parts, true),

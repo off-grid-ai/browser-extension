@@ -55,4 +55,34 @@ describe('vault item list loading state', () => {
     expect(list.hasAttribute('aria-busy')).toBe(false)
     expect(list.textContent).toContain('Nothing here yet.')
   })
+
+  it('offers the next step in an empty vault, and names a search that found nothing', () => {
+    let added = 0
+    let imported = 0
+    const show = (query: string) => {
+      act(() =>
+        root.render(
+          <VaultItemList
+            listed
+            items={[]}
+            query={query}
+            onOpen={() => undefined}
+            addLabel="Add login"
+            onAdd={() => added++}
+            onImport={() => imported++}
+          />
+        )
+      )
+      return host.querySelector('ul[aria-label="Vault items"]')!
+    }
+    const empty = show('')
+    const buttons = [...empty.querySelectorAll('button')]
+    expect(buttons.map((b) => b.textContent)).toEqual(['Add login', 'Import'])
+    act(() => buttons.forEach((b) => b.click()))
+    expect([added, imported]).toEqual([1, 1])
+
+    const searched = show('zzz')
+    expect(searched.textContent).toContain('No items match.')
+    expect(searched.querySelectorAll('button')).toHaveLength(0)
+  })
 })

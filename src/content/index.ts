@@ -31,6 +31,7 @@ import { watchForScribe } from './scribe-loader'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { isScribeFocused } from '@shared/writing/panel-contracts'
 import { focusedField } from '@shared/writing/focused'
+import { loadPsl } from './psl-lazy'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -69,7 +70,8 @@ const HANDLERS = {
     return { ok: true }
   },
   'autofill.choose': () => ({ ok: openInlineMenu() }),
-  'autofill.fill': (req: Of<'autofill.fill'>) => {
+  'autofill.fill': async (req: Of<'autofill.fill'>) => {
+    await loadPsl()
     const within = req.inField ? inlineTarget() : null
     if (req.inField) {
       beforeInlineFill()
@@ -86,7 +88,8 @@ const HANDLERS = {
     }
     return outcome
   },
-  'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
+  'autofill.newPassword': async (req: Of<'autofill.newPassword'>) => {
+    await loadPsl()
     const outcome = fillNewPassword(document, req.password, {
       trigger: 'user-action',
       isTrusted: req.isTrusted,

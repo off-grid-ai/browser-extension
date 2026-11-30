@@ -77,6 +77,7 @@ export function unavailableLink(deviceName: string): DesktopLink {
     controlChat: async () => false,
     guideChat: async () => ({ accepted: false, reason: 'Desktop is not connected.' }),
     pair: () => Promise.reject(new Error(UNAVAILABLE_MESSAGE)),
+    unpair: async () => undefined,
     vault: async (request) => ({ id: request.id, type: 'denied', reason: 'desktop_unavailable' }),
     conversationPage: refuse,
     listConversations: async () => [],
@@ -123,6 +124,8 @@ export function createSelectingLink(opts: SelectOptions): DesktopLink {
       return { ...(await none.state()), definitive: !(await opts.hasPairing()) }
     },
     pair: async () => (await pick()).pair(),
+    // Always the bridge: a desktop that is away cannot be told, and the pairing is still forgotten.
+    unpair: () => opts.bridge.unpair(),
     vault: async (request) => (await pick()).vault(request),
     conversationPage: async (params) => (await pick()).conversationPage(params),
     listConversations: async () => (await pick()).listConversations(),

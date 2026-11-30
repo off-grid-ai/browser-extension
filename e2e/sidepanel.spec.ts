@@ -314,17 +314,21 @@ test.describe('side panel chat', () => {
     ).toBeVisible()
     await page.getByRole('tab', { name: 'Desktop' }).click()
 
-    await expect(page.getByText(/Check the desktop address in General settings/)).toBeVisible()
+    await expect(page.getByText(/check the desktop address in General settings/)).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })
   })
 
-  test('tells the user to activate a model when the gateway has none', async () => {
+  test('says no model is active and leads to Models when the gateway has none', async () => {
     ;({ context, gateway } = await launch('no-model'))
     const page = await openPanel(context)
 
-    await expect(page.getByText(/activate a model/i)).toBeVisible()
+    await expect(page.getByText(/No model is active/i)).toBeVisible()
+    // Not "offline": the desktop answered. The step is in this panel.
+    await expect(page.getByRole('heading', { name: 'Start Off Grid AI Desktop' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Choose model', exact: true }).click()
+    await expect(page.getByRole('tablist', { name: 'Model kind' })).toBeVisible()
   })
 
   test('asks without the page, quietly, when no page can be read', async () => {

@@ -23,6 +23,26 @@ export interface PanelNavTargets {
 
 export const PanelNavContext = createContext<PanelNavTargets | null>(null)
 
+/** The nav targets without the screens of a switched-off feature (an undefined opener drops out). */
+export function navTargets(
+  t: Omit<PanelNavTargets, 'openWriting' | 'openVault'> & {
+    openWriting: (() => void) | undefined
+    openVault: (() => void) | undefined
+  }
+): PanelNavTargets {
+  const { openWriting, openVault, ...rest } = t
+  return { ...rest, ...(openWriting ? { openWriting } : {}), ...(openVault ? { openVault } : {}) }
+}
+
+/** A screen of a feature switched off in Settings is never shown: a page's ask lands on the chat. */
+export function visibleView<V extends string>(
+  view: V,
+  features: { vault: boolean; scribe: boolean }
+): V | 'chat' {
+  const off = (view === 'vault' && !features.vault) || (view === 'writing' && !features.scribe)
+  return off ? 'chat' : view
+}
+
 /** One nav button with the shared gliding highlight behind it while it is the active screen. */
 function NavItem(props: {
   label: string

@@ -93,6 +93,48 @@ export function readPendingPrompt(raw: unknown, now: number): PendingPrompt | nu
     : null
 }
 
+/** Why a queued prompt has not gone yet. */
+export type PendingBlock = 'checking' | 'offline' | 'no-model' | 'busy'
+
+export interface PendingNotice {
+  readonly text: string
+  /** The one step that unblocks it, when there is one here. */
+  readonly step?: 'models' | 'retry'
+}
+
+const PENDING_REASON: Record<PendingBlock, Omit<PendingNotice, 'text'> & { why: string }> = {
+  checking: { why: 'Connecting to Off Grid AI Desktop.' },
+  'no-model': { why: 'Choose a model and it sends.', step: 'models' },
+  offline: { why: 'Off Grid AI Desktop is not reachable.', step: 'retry' },
+  busy: { why: 'It sends when this reply ends.' }
+}
+
+const MAX_TITLE = 60
+
+/** A queued prompt is never dropped without a word: what waits, why, and the step. */
+export function pendingNotice(prompt: PendingPrompt, block: PendingBlock): PendingNotice {
+  const first = prompt.text.split('\n')[0]?.trim() ?? ''
+  const title = first.length > MAX_TITLE ? `${first.slice(0, MAX_TITLE - 1)}\u2026` : first
+  const { why, step } = PENDING_REASON[block]
+  return { text: `Waiting to send "${title}". ${why}`, ...(step ? { step } : {}) }
+}
+
+/** What holds a queued prompt back, most basic first; null when it can go. */
+export function pendingBlock(s: {
+  /** The desktop link as the chat sees it. */
+  readonly link: 'checking' | 'up' | 'down'
+  readonly hasModel: boolean
+  readonly busy: boolean
+}): PendingBlock | null {
+  if (s.link === 'down') {
+    return 'offline'
+  }
+  if (!s.hasModel) {
+    return s.link === 'checking' ? 'checking' : 'no-model'
+  }
+  return s.busy ? 'busy' : null
+}
+
 export function isMenuId(v: unknown): v is MenuId {
   return MENU.some((m) => m.id === v)
 }

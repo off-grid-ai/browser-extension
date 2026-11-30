@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_SECRET_CHARS,
+  desktopAway,
   offerFor,
   offerForAnswer,
   SAVE_OFFER_TTL_MS,
@@ -49,12 +50,22 @@ describe('offerFor', () => {
     })
   })
 
-  it('offers nothing when Desktop is not reachable, not paired, without Pro or failing', () => {
-    expect(offerForAnswer({ id: '1', type: 'denied', reason: 'desktop_unavailable' })).toBeNull()
+  it('still offers when Desktop is away, marked so the card says to open it', () => {
+    const away = { update: false, away: true }
+    expect(offerForAnswer({ id: '1', type: 'denied', reason: 'desktop_unavailable' })).toEqual(away)
+    expect(offerForAnswer({ id: '4', type: 'error', message: 'failed' })).toEqual(away)
+    expect(offerForAnswer(null)).toEqual(away)
+  })
+
+  it('offers nothing to a browser with no vault to save to: not paired, or without Pro', () => {
     expect(offerForAnswer({ id: '2', type: 'denied', reason: 'not_paired' })).toBeNull()
     expect(offerForAnswer({ id: '3', type: 'denied', reason: 'pro_required' })).toBeNull()
-    expect(offerForAnswer({ id: '4', type: 'error', message: 'failed' })).toBeNull()
-    expect(offerForAnswer(null)).toBeNull()
+  })
+
+  it('tells a Desktop that is away from one that answered no', () => {
+    expect(desktopAway(null)).toBe(true)
+    expect(desktopAway({ id: '1', type: 'denied', reason: 'locked' })).toBe(false)
+    expect(desktopAway({ id: '1', type: 'saved', uuid: 'u' } as never)).toBe(false)
   })
 })
 
@@ -91,7 +102,7 @@ describe('SaveOffers', () => {
     const ticket = ticketOf(offers)
     expect(offers.card(1, crypto.randomUUID(), 2000)).toBeNull()
     expect(offers.card(2, ticket, 2000)).toBeNull()
-    expect(offers.take(2, ticket, 2000)).toBeNull()
+    expect(offers.login(2, ticket, 2000)).toBeNull()
     expect(offers.card(1, ticket, 1001 + SAVE_OFFER_TTL_MS)).toBeNull()
   })
 
@@ -101,7 +112,7 @@ describe('SaveOffers', () => {
     const old = ticketOf(offers)
     offers.hold(1, login({ password: 'second' }))
     expect(offers.card(1, old, 2000)).toBeNull()
-    expect(offers.take(1, ticketOf(offers), 2000)?.password).toBe('second')
+    expect(offers.login(1, ticketOf(offers), 2000)?.password).toBe('second')
   })
 
   it('asks the same ticket again for a reloaded page', () => {
@@ -117,6 +128,12 @@ describe('SaveOffers', () => {
     expect(offers.ticketFor(2, SITE, 2000)).toBeNull()
   })
 
+  it('tells the card when Desktop was away, so it says to open it', () => {
+    const offers = offersWithTickets()
+    offers.hold(1, login({ away: true }))
+    expect(offers.card(1, ticketOf(offers), 2000)).toMatchObject({ away: true })
+  })
+
   it('tells the card when the offer updates a saved password', () => {
     const offers = offersWithTickets()
     offers.hold(1, login({ update: true }))
@@ -127,8 +144,11 @@ describe('SaveOffers', () => {
     const offers = offersWithTickets()
     offers.hold(1, login())
     const ticket = ticketOf(offers)
-    expect(offers.take(1, ticket, 2000)).toEqual(login())
-    expect(offers.take(1, ticket, 2000)).toBeNull()
+    expect(offers.login(1, ticket, 2000)).toEqual(login())
+    // A refused save keeps it: the same ticket saves again once Desktop is back.
+    expect(offers.login(1, ticket, 2000)).toEqual(login())
+    offers.drop(1, ticket)
+    expect(offers.login(1, ticket, 2000)).toBeNull()
     expect(offers.ticketFor(1, SITE, 2000)).toBeNull()
   })
 
@@ -143,7 +163,7 @@ describe('SaveOffers', () => {
     const ticket = ticketOf(offers)
     expect(ticket).toMatch(TICKET)
     offers.drop(1, ticket)
-    expect(offers.take(1, ticket, 1000)).toBeNull()
+    expect(offers.login(1, ticket, 1000)).toBeNull()
   })
 
   it('refuses an empty or oversized password and trims a huge username', () => {

@@ -114,6 +114,10 @@ jobs:
         run: npm run build
       - name: Manifest privacy guard
         run: node scripts/verify-manifest-permissions.mjs
+      # Size budgets for every entry point of the Chrome build (.size-limit.cjs): an entry more
+      # than about 10% over its committed size fails here. perf/README.md says how to move one.
+      - name: Size budgets
+        run: npm run size:check
       - name: Upload built extensions
         if: always()
         uses: actions/upload-artifact@v4

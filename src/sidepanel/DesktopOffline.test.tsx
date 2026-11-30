@@ -68,6 +68,19 @@ describe('Desktop offline page', () => {
     expect(host.querySelector('output')?.textContent).toBe('Settings opened')
   })
 
+  it('offers to open Desktop, and to get it for someone who does not have it', async () => {
+    const { panelBrowser } = await import('../../integration-tests/fixtures/browser/panel-browser')
+    await render()
+    const byText = (text: string) =>
+      [...host.querySelectorAll('button')].find((item) => item.textContent === text)!
+    expect(byText('Open Off Grid AI Desktop')).toBeTruthy()
+    const before = panelBrowser.tabs.created.length
+    await act(async () => byText('Get Off Grid AI Desktop').click())
+    expect(panelBrowser.tabs.created.slice(before)).toEqual([
+      { url: 'https://getoffgridai.co/desktop' }
+    ])
+  })
+
   it('closes the side panel from Close', async () => {
     const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
     await render()

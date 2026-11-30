@@ -15,8 +15,15 @@ import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import type { OfferCardRequest } from '@shared/inline/offer-card'
 import { PickerTickets, type PickerAccounts, type PickerRequest } from '@shared/inline/picker'
 import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
-import { offerForAnswer, SaveOffers } from '@shared/inline/save-offer'
-import { SUGGEST_COPY } from '@shared/inline/view-model'
+import {
+  desktopAway,
+  offerForAnswer,
+  SAVE_OFFER_TTL_MS,
+  SAVE_OFFER_UNTIL_KEY,
+  SaveOffers,
+  type SaveOutcome
+} from '@shared/inline/save-offer'
+import { SAVE_COPY, SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
 import { desktop } from './desktop'
@@ -58,24 +65,31 @@ const offers = new SaveOffers(() => crypto.randomUUID())
 async function save(
   tabId: number,
   req: Extract<OfferCardRequest, { type: 'offerCard.save' }>
-): Promise<FillResult> {
+): Promise<SaveOutcome> {
   if (!req.isTrusted) {
     return { ok: false, reason: 'Not saved.' }
   }
-  const login = offers.take(tabId, req.ticket, Date.now())
+  const login = offers.login(tabId, req.ticket, Date.now())
   if (!login) {
     return { ok: false, reason: 'Nothing to save here any more.' }
   }
   // What the user corrected in the card wins over what the page submitted.
-  const res = await desktop.vault({
-    id: newRequestId(),
-    type: 'saveLogin',
-    origin: login.origin,
-    username: req.username,
-    password: req.password
-  })
-  return res.type === 'saved'
-    ? { ok: true, filled: 0 }
+  const res = await desktop
+    .vault({
+      id: newRequestId(),
+      type: 'saveLogin',
+      origin: login.origin,
+      username: req.username,
+      password: req.password
+    })
+    .catch(() => null)
+  if (res?.type === 'saved') {
+    offers.drop(tabId, req.ticket)
+    return { ok: true }
+  }
+  // Refused: the login stays held, so Save works once the vault is unlocked or Desktop is back.
+  return desktopAway(res)
+    ? { ok: false, reason: refusalText(res, SAVE_COPY.away), away: true }
     : { ok: false, reason: refusalText(res, 'Not saved.') }
 }
 
@@ -136,8 +150,13 @@ async function holdOffer(
       username: req.username,
       password: req.password,
       at: Date.now(),
-      ...(offer.update ? { update: true } : {})
+      ...(offer.update ? { update: true } : {}),
+      ...(offer.away ? { away: true } : {})
     })
+    // Pages in this browser ask for a held offer only until it goes stale.
+    await browser.storage.local
+      .set({ [SAVE_OFFER_UNTIL_KEY]: Date.now() + SAVE_OFFER_TTL_MS })
+      .catch(() => undefined)
   }
   return null
 }
@@ -225,10 +244,24 @@ async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<Fil
   )
 }
 
+/** The public-suffix list into the one frame that asked, before a fill there. Runs once a frame. */
+async function injectPsl(sender: browser.Runtime.MessageSender): Promise<null> {
+  const tabId = sender.tab?.id
+  if (tabId !== undefined) {
+    await browser.scripting
+      .executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, files: ['psl.js'] })
+      .catch(() => undefined)
+  }
+  return null
+}
+
 export async function handleInline(
   req: InlineRequest,
   sender: browser.Runtime.MessageSender
 ): Promise<unknown> {
+  if (req.type === 'inline.psl') {
+    return injectPsl(sender)
+  }
   const frame = frameOf(sender)
   if (!frame) {
     // Not an https page (or loopback): nothing here is ever filled.

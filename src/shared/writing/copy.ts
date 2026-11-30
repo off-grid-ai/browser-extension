@@ -39,3 +39,25 @@ export { learnedLine, type Learned }
 /** The badge's line while the desktop part is away: open the app, pair it, or get Pro. */
 export const awayLine = (reason: ScribeAway): string =>
   reason === 'offline' ? SCRIBE_COPY.away : FAILURE_COPY[reason]
+
+/** The one next step after a writing failure, where the person is. */
+export type FailureStep = 'models' | 'pair' | 'open-desktop' | 'retry'
+
+const FAILURE_STEP: Record<WritingFailure, FailureStep> = {
+  // The panel's own Models screen switches the desktop's model: no trip to the desktop.
+  no_model: 'models',
+  not_paired: 'pair',
+  offline: 'open-desktop',
+  pro_required: 'open-desktop',
+  grammar_downloading: 'retry',
+  failed: 'retry'
+}
+
+export const failureStep = (reason: WritingFailure): FailureStep => FAILURE_STEP[reason]
+
+export const FAILURE_STEP_LABEL: Record<FailureStep, string> = {
+  models: 'Choose model',
+  pair: 'Pair with desktop',
+  'open-desktop': SCRIBE_COPY.openApp,
+  retry: SCRIBE_COPY.tryAgain
+}

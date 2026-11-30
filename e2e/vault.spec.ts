@@ -227,7 +227,7 @@ test.describe('vault and desktop link', () => {
     await expect(panel.getByRole('button', { name: 'Show Password' })).toBeHidden({
       timeout: 8_000
     })
-    await expect(panel.getByText(/The vault is locked/)).toBeVisible()
+    await expect(panel.getByText(/vault is locked/)).toBeVisible()
   })
 
   test('a fill the desktop refuses stays on the item and says why', async () => {

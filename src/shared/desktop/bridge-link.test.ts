@@ -308,6 +308,28 @@ describe('BridgeLink against the real bridge service', () => {
     expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
   })
 
+  it('says this browser was removed when Desktop refuses its pairing, and not when it never paired', async () => {
+    const w = await paired()
+    w.fail('unauthorized')
+    expect((await w.link.state()).removed).toBe(true)
+    expect((await (await world()).link.state()).removed).toBeUndefined()
+  })
+
+  it('unpairs: Desktop no longer answers this browser, and the browser forgets the pairing', async () => {
+    const w = await paired()
+    await w.link.unpair()
+    expect(await w.link.hasPairing()).toBe(false)
+    expect(await w.link.state()).toMatchObject({ definitive: true, paired: false })
+    expect((await w.link.state()).removed).toBeUndefined()
+  })
+
+  it('unpairs while Desktop is away: the pairing is still forgotten here', async () => {
+    const w = await paired()
+    w.fail('offline')
+    await w.link.unpair()
+    expect(await w.link.hasPairing()).toBe(false)
+  })
+
   it('reports a definitive unpaired answer without keys even when Desktop is offline', async () => {
     const w = await world()
     w.fail('offline')

@@ -25,9 +25,7 @@ import { readFormatted, writeFormatted, writeFormattedAll } from '@shared/writin
 import { adapterFor, type FieldAdapter } from './scribe-fields'
 import { scribeField } from '@shared/writing/fields'
 import { toMarkdown } from '@shared/writing/markdown'
-
-/** The desktop app's own link (desktop core): opens or focuses Off Grid. */
-const OPEN_APP_URL = 'offgrid://open'
+import { OPEN_APP_URL } from '@shared/desktop/open-app'
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 

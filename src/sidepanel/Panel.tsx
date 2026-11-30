@@ -13,7 +13,7 @@ import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
 import { Header } from './Header'
-import { PanelNav, PanelNavContext } from './PanelNav'
+import { navTargets, PanelNav, PanelNavContext, visibleView } from './PanelNav'
 import { Mark } from '@/ui/Mark'
 import { HistoryDrawer } from './HistoryDrawer'
 import { Transcript } from './Transcript'
@@ -22,13 +22,16 @@ import { useChat } from './useChat'
 import { useGateway } from './useGateway'
 import { useSiteAccess } from './useSiteAccess'
 import { useNotice } from './useNotice'
+import { useBrowserTasksAsk } from './useBrowserTasksAsk'
 import { ChatBanner } from './ChatBanner'
 import { UnderScreen } from './UnderScreen'
-import { usePendingPrompt } from './usePendingPrompt'
+import { usePendingPrompt, usePendingPromptIntake } from './usePendingPrompt'
+import { pendingBlock } from '@shared/shortcuts'
+import { gatewayHost } from '@shared/gateway/endpoint'
+import { DesktopAway } from './DesktopOffline'
 import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
-import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { useDesktopSettings } from './useDesktopSettings'
 import { modeRequest, useSubmit } from './useSubmit'
@@ -45,8 +48,9 @@ function Motion({ children }: { children: ReactNode }) {
 }
 
 export function Panel() {
-  const { gate, refresh } = usePairing()
+  const { state, gate, refresh } = usePairing()
   const [prefs, setPrefs] = usePrefs()
+  usePendingPromptIntake()
   useEffect(() => {
     const timer = setInterval(() => void refresh(), 2000)
     return () => clearInterval(timer)
@@ -88,19 +92,14 @@ export function Panel() {
     case 'chat':
       return (
         <Motion>
-          <ChatPanel />
+          <ChatPanel tasksWanted={state?.features?.browserTasks === true} />
         </Motion>
       )
   }
 }
 
-/** A screen of a feature switched off in Settings is never shown: a page's ask lands on the chat. */
-function visibleView(view: View, features: Prefs['features']): View {
-  const off = (view === 'vault' && !features.vault) || (view === 'writing' && !features.scribe)
-  return off ? 'chat' : view
-}
-
-function ChatPanel() {
+/** `tasksWanted`: the desktop runs its web tasks in this browser (Tasks > Web Use > Browser). */
+function ChatPanel(props: { tasksWanted: boolean }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The header lifts off the transcript once it scrolls under it.
   const [scrolled, setScrolled] = useState(false)
@@ -118,6 +117,7 @@ function ChatPanel() {
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
+  const tasksAsk = useBrowserTasksAsk(props.tasksWanted, access)
   const chat = useChat(
     useCallback(
       (message) => {
@@ -159,10 +159,17 @@ function ChatPanel() {
     [submit]
   )
 
-  usePendingPrompt(
-    Boolean(gateway.modelId) && !chat.busy,
-    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit])
+  const openModels = (kind: CatalogKind = 'text') => {
+    setModelsTab(kind)
+    setView('models')
+  }
+  const link = { link: gateway.state, hasModel: Boolean(gateway.modelId), busy: chat.busy }
+  const pending = usePendingPrompt(
+    pendingBlock(link),
+    useCallback((p) => void submit({ text: p.text, withPage: p.withPage }), [submit]),
+    { models: () => openModels(), retry: gateway.refresh }
   )
+  const away = gateway.failure === 'gateway-unreachable' && chat.messages.length === 0
 
   const runtimeModel = gateway.models.find((m) => m.id === gateway.modelId)
   const currentLabel = runtimeModel ? pickerLabel(runtimeModel) : gateway.modelId
@@ -181,10 +188,7 @@ function ChatPanel() {
               switching: gateway.switching,
               onPick: (id) =>
                 void gateway.switchTo(id).then((problem) => problem && setNotice(problem)),
-              onManage: () => {
-                setModelsTab('text')
-                setView('models')
-              }
+              onManage: () => openModels()
             }
           : null
       }
@@ -192,30 +196,21 @@ function ChatPanel() {
       onNewChat={startNew}
       canStartNew={chat.messages.length > 0}
       raised={scrolled}
-      connection={gateway.state}
+      connection={gateway.failure === 'no-model-active' ? 'up' : gateway.state}
+      onChooseModel={() => openModels()}
     />
   )
 
   return (
     <PanelNavContext.Provider
-      value={{
+      value={navTargets({
         current: view,
-        openModels: () => {
-          setModelsTab('text')
-          setView('models')
-        },
-        ...(scribeOn
-          ? {
-              openWriting: () => {
-                // From the nav, the screen starts from the focused field, not an older page's note.
-                setWritingAt(Date.now())
-                setView('writing')
-              }
-            }
-          : {}),
-        ...(vaultOn ? { openVault: () => setView('vault') } : {}),
-        openSettings: () => setView('settings')
-      }}
+        openModels: () => openModels(),
+        openSettings: () => setView('settings'),
+        // From the nav, the screen starts from the focused field, not an older page's note.
+        openWriting: scribeOn ? () => (setWritingAt(Date.now()), setView('writing')) : undefined,
+        openVault: vaultOn ? () => setView('vault') : undefined
+      })}
     >
       <main className="relative flex h-full flex-col font-mono text-text">
         {/* A secondary screen covers the chat and carries its own nav (PanelNav). */}
@@ -269,8 +264,15 @@ function ChatPanel() {
             aria-busy={chat.busy}
             className="flex-1 overflow-y-auto px-3 py-3"
           >
+            {away && (
+              <DesktopAway
+                host={gatewayHost(prefs.desktopAddress)}
+                onRetry={gateway.refresh}
+                onSettings={() => setView('settings')}
+              />
+            )}
             {chat.messages.length === 0 ? (
-              gateway.state !== 'down' && (
+              !away && (
                 <EmptyState disabled={!gateway.modelId} onStarter={onStarter} access={access} />
               )
             ) : (
@@ -313,6 +315,10 @@ function ChatPanel() {
             notice={notice}
             onDismiss={() => setNotice(null)}
             gateway={gateway}
+            pending={pending}
+            awayShown={away}
+            ask={tasksAsk}
+            onOpenModels={openModels}
           />
 
           <ChatComposer
@@ -322,10 +328,7 @@ function ChatPanel() {
             onStop={stopTurn}
             canSend={Boolean(gateway.modelId)}
             features={gateway.features}
-            onOpenModels={(kind) => {
-              setModelsTab(kind)
-              setView('models')
-            }}
+            onOpenModels={openModels}
             enterToSend={prefs.enterToSend}
             onModeChange={setComposerMode}
             queue={chat.queue}

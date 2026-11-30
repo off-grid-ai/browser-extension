@@ -7,7 +7,9 @@
 // (tested). This file renders them.
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { CheckCircle, Cube } from '@phosphor-icons/react'
+import { ArrowClockwise, CheckCircle, Cube } from '@phosphor-icons/react'
+import { IconButton } from './IconButton'
+import { OpenDesktopLink } from './OpenDesktopLink'
 import { AnimatePresence, motion } from 'motion/react'
 import type {
   ActionResult,
@@ -56,6 +58,10 @@ export function ModelsScreen(props: {
 
   useEffect(() => {
     void refresh()
+    // Back from the desktop (a model downloaded there, the app started): the list is current.
+    const reread = () => void refresh()
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
   }, [refresh])
 
   // Switch, then read the desktop back: the switch counts only once it reports it.
@@ -116,7 +122,14 @@ export function ModelsScreen(props: {
       <StickyBar className="flex flex-col gap-2 px-3 py-2">
         <PillTabs label="Model kind" idBase={tabsId} tabs={TABS} value={tab} onChange={setTab} />
         <SearchField label="Search models" value={query} onChange={setQuery} />
-        <StatusLine text={error} className="text-meta text-text-secondary" />
+        {error && (
+          <div className="flex items-center justify-between gap-2">
+            <StatusLine text={error} className="text-meta text-text-secondary" />
+            <IconButton label="Try again" onClick={() => void refresh()}>
+              <ArrowClockwise size={16} />
+            </IconButton>
+          </div>
+        )}
       </StickyBar>
       <TabPanel idBase={tabsId} value={tab}>
         {tab === 'computer_use' && inventory?.taskRoles && (
@@ -148,6 +161,7 @@ export function ModelsScreen(props: {
                   ? `No ${KIND_LABEL[tab]} models match.`
                   : `No ${KIND_LABEL[tab]} models in Off Grid AI Desktop yet. Download one in its Models screen.`}
               </EmptyNote>
+              {!query && <OpenDesktopLink className="mx-auto" />}
             </li>
           )}
           <AnimatePresence initial={false}>

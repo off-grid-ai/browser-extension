@@ -34,6 +34,8 @@ export interface ComposerProps {
   readonly canAttachImage: boolean
   readonly pendingImage: string | null
   readonly onAttachImage: () => void
+  /** Shown in place of "Attach screenshot" when the model cannot take one: why, and the step. */
+  readonly attachUnavailable?: MenuItem
   readonly onRemoveImage: () => void
   readonly placeholder?: string
   /** A next step to offer: shown as the placeholder, taken with Tab into an empty box. */
@@ -50,15 +52,19 @@ export interface ComposerProps {
 
 export type { MenuItem } from './Menu'
 
+/** "Attach screenshot": it works, or the model cannot see pictures and the entry says what it needs. */
+function attachItems(props: ComposerProps): MenuItem[] {
+  const icon = <Camera size={16} />
+  if (props.canAttachImage) {
+    return [{ label: 'Attach screenshot', icon, onSelect: props.onAttachImage }]
+  }
+  return props.attachUnavailable ? [{ ...props.attachUnavailable, icon }] : []
+}
+
 export function Composer(props: ComposerProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
-  const items: MenuItem[] = [
-    ...(props.canAttachImage
-      ? [{ label: 'Attach screenshot', icon: <Camera size={16} />, onSelect: props.onAttachImage }]
-      : []),
-    ...(props.menuItems ?? [])
-  ]
+  const items: MenuItem[] = [...attachItems(props), ...(props.menuItems ?? [])]
 
   return (
     <footer className="relative px-2.5 pb-2.5 pt-1">

@@ -15,6 +15,7 @@ import type {
 } from '@shared/vault/protocol'
 import { vaultGate, type VaultGate } from '@shared/vault/gate'
 import { waitForUnlock } from '@shared/vault/wait-unlock'
+import { STILL_LOCKED_COPY, UNLOCK_IN_DESKTOP_COPY } from '@shared/vault/copy'
 import { rpc } from '../rpc'
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
@@ -41,9 +42,11 @@ export interface VaultHandle {
   lock(): Promise<void>
   /** Fills, reports the outcome in `notice`, and returns it. */
   fill(uuid: string, isTrusted: boolean): Promise<{ ok: boolean; text: string }>
+  /** Desktop was asked to show its vault window and has not opened the vault yet. */
+  readonly waiting: boolean
 }
 
-/** How often an open vault checks it is still unlocked. */
+/** How often the screen re-reads the vault's state: a lock made in Desktop, or a block lifted there. */
 const LOCK_CHECK_MS = 3_000
 
 export function useVault(filter: { kind?: EntryKind; query: string }): VaultHandle {
@@ -53,6 +56,7 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
   const [site, setSite] = useState<SiteInfo>({ origin: null, forms: [] })
   const [matches, setMatches] = useState<MatchEntry[]>([])
   const [notice, setNotice] = useState<string | null>(null)
+  const [waiting, setWaiting] = useState(false)
 
   const refresh = useCallback(async () => {
     const gate = vaultGate(await vaultCall({ type: 'status' }))
@@ -92,13 +96,15 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
   }, [refresh])
 
   // While open, follow a lock made in the desktop (or by its timer): what was shown must go.
+  // While blocked, follow the fix made there (Desktop opened, the vault set up, Pro activated):
+  // the side panel does not get focus back when the person returns to the browser.
   useEffect(() => {
-    if (state !== 'unlocked') {
+    if (state === 'checking') {
       return
     }
     const timer = setInterval(() => {
       void vaultCall({ type: 'status' }).then((r) => {
-        if (vaultGate(r) !== 'unlocked') {
+        if (vaultGate(r) !== state) {
           void refresh()
         }
       })
@@ -115,15 +121,19 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
   }, [])
 
   const unlock = useCallback(async () => {
+    setWaiting(true)
+    setNotice(UNLOCK_IN_DESKTOP_COPY)
     await vaultCall({ type: 'requestUnlock' })
     // The password is typed in the desktop's window; follow it there until it unlocks.
-    await waitForUnlock({
+    const opened = await waitForUnlock({
       gate: async () => vaultGate(await vaultCall({ type: 'status' })),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       stopped: () => !mounted.current,
       now: Date.now
     })
     if (mounted.current) {
+      setWaiting(false)
+      setNotice(opened ? null : STILL_LOCKED_COPY)
       await refresh()
     }
   }, [refresh])
@@ -142,5 +152,18 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     return outcome
   }, [])
 
-  return { state, items, listed, site, matches, notice, setNotice, refresh, unlock, lock, fill }
+  return {
+    state,
+    items,
+    listed,
+    site,
+    matches,
+    notice,
+    setNotice,
+    refresh,
+    unlock,
+    lock,
+    fill,
+    waiting
+  }
 }

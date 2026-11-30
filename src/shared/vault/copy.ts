@@ -5,6 +5,11 @@ import type { ImportResponse, ImportSkipReason, KnownDeniedReason, VaultResponse
 export const EXPORT_IN_DESKTOP_COPY =
   'Export your vault from Off Grid AI Desktop. It saves an encrypted KDBX file.'
 
+/** While Desktop's own window asks for the master password, and when the wait ends locked. */
+export const UNLOCK_IN_DESKTOP_COPY = 'Unlock the vault in the Off Grid AI Desktop window.'
+export const STILL_LOCKED_COPY = 'The vault is still locked.'
+export const WAITING_FOR_DESKTOP_COPY = 'Waiting for Off Grid AI Desktop'
+
 const DENIED_COPY: Record<KnownDeniedReason, string> = {
   locked: 'The vault is locked. Unlock it in Off Grid AI Desktop.',
   not_paired: 'Pair this browser with Off Grid AI Desktop first.',
