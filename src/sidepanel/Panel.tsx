@@ -28,6 +28,7 @@ import { usePendingPrompt } from './usePendingPrompt'
 import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
 import { usePrefs } from './usePrefs'
+import type { Prefs } from '@shared/prefs/prefs'
 import { useSpeech } from './useSpeech'
 import { useDesktopSettings } from './useDesktopSettings'
 import { modeRequest, useSubmit } from './useSubmit'
@@ -93,19 +94,27 @@ export function Panel() {
   }
 }
 
+/** A screen of a feature switched off in Settings is never shown: a page's ask lands on the chat. */
+function visibleView(view: View, features: Prefs['features']): View {
+  const off = (view === 'vault' && !features.vault) || (view === 'writing' && !features.scribe)
+  return off ? 'chat' : view
+}
+
 function ChatPanel() {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The header lifts off the transcript once it scrolls under it.
   const [scrolled, setScrolled] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
-  const [view, setView] = useState<View>('chat')
+  const [shownView, setView] = useState<View>('chat')
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
   // `at` remounts that screen for a new note.
   const route = usePanelRoute(useCallback((next) => setView(next.view), []))
   const [writingAt, setWritingAt] = useState(0)
   const [prefs, setPrefs] = usePrefs()
+  const { vault: vaultOn, scribe: scribeOn } = prefs.features
+  const view = visibleView(shownView, prefs.features)
   const gateway = useGateway(prefs.desktopAddress)
   const access = useSiteAccess()
   const [notice, setNotice] = useNotice(access)
@@ -195,12 +204,16 @@ function ChatPanel() {
           setModelsTab('text')
           setView('models')
         },
-        openWriting: () => {
-          // From the nav, the screen starts from the focused field, not an older page's note.
-          setWritingAt(Date.now())
-          setView('writing')
-        },
-        openVault: () => setView('vault'),
+        ...(scribeOn
+          ? {
+              openWriting: () => {
+                // From the nav, the screen starts from the focused field, not an older page's note.
+                setWritingAt(Date.now())
+                setView('writing')
+              }
+            }
+          : {}),
+        ...(vaultOn ? { openVault: () => setView('vault') } : {}),
         openSettings: () => setView('settings')
       }}
     >
@@ -240,6 +253,7 @@ function ChatPanel() {
                 setHistoryOpen(false)
                 setView(next)
               }}
+              vaultOff={!vaultOn}
             />
           )}
         </AnimatePresence>

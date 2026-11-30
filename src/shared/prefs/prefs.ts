@@ -27,12 +27,35 @@ export interface Prefs {
   readonly theme: ThemeMode
   /** Under each answer, a Generation details line (model, speed, tokens). Off, as on the desktop. */
   readonly showGenerationDetails: boolean
+  /** Vault and Scribe, each switched off here as a whole: no offers on pages, no panel screen. */
+  readonly features: FeatureSwitches
+}
+
+/** The features this browser can switch off. On unless stored off. */
+export type SwitchableFeature = 'vault' | 'scribe'
+export type FeatureSwitches = Readonly<Record<SwitchableFeature, boolean>>
+
+/** The rows Settings shows, worded as every Off Grid AI app words them (@offgrid/features). */
+export const FEATURE_SWITCHES: readonly {
+  readonly id: SwitchableFeature
+  readonly name: string
+  readonly does: string
+}[] = [
+  { id: 'vault', name: 'Vault', does: 'Saves, fills and offers your passwords' },
+  { id: 'scribe', name: 'Scribe', does: 'Spelling, grammar and rewrites in text boxes' }
+]
+
+/** Anything but an explicit `false` is on. */
+export function parseFeatureSwitches(raw: unknown): FeatureSwitches {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  return { vault: r.vault !== false, scribe: r.scribe !== false }
 }
 
 export const DEFAULT_PREFS: Prefs = {
   enterToSend: true,
   theme: 'system',
-  showGenerationDetails: false
+  showGenerationDetails: false,
+  features: { vault: true, scribe: true }
 }
 
 /** Validate stored prefs field by field; anything malformed falls back to its default. */
@@ -45,6 +68,7 @@ export function parsePrefs(raw: unknown): Prefs {
   return {
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
     showGenerationDetails: r.showGenerationDetails === true,
+    features: parseFeatureSwitches(r.features),
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)
       : DEFAULT_PREFS.theme,

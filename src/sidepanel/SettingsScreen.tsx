@@ -16,7 +16,7 @@ import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
-import { type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import { FEATURE_SWITCHES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -174,7 +174,22 @@ function GeneralSettings(props: SettingsScreenProps) {
           )}
         </Row>
       </Group>
+      {/* Off means gone from this browser: no offers or help on pages, no panel screen. */}
       <Group index={1} className="mt-2">
+        <SectionLabel>Features</SectionLabel>
+        {FEATURE_SWITCHES.map((f) => (
+          <Row key={f.id} label={f.name} hint={f.does}>
+            <Toggle
+              label={f.name}
+              checked={props.prefs.features[f.id]}
+              onChange={(on) =>
+                props.onPrefs({ features: { ...props.prefs.features, [f.id]: on } })
+              }
+            />
+          </Row>
+        ))}
+      </Group>
+      <Group index={2} className="mt-2">
         <SectionLabel>Connection</SectionLabel>
         <label className="flex flex-col gap-1.5">
           <span className="text-h3 text-text-secondary">Desktop address</span>

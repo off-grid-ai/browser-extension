@@ -14,9 +14,10 @@ export interface PanelNavTargets {
   /** The screen showing now, so its button reads as active. */
   readonly current: 'chat' | 'models' | 'settings' | 'vault' | 'writing'
   readonly openModels: () => void
-  /** Scribe's writing review, as in the desktop app's menu. */
-  readonly openWriting: () => void
-  readonly openVault: () => void
+  /** Scribe's writing review, as in the desktop app's menu. Absent while Scribe is switched off. */
+  readonly openWriting?: () => void
+  /** Absent while Vault is switched off. */
+  readonly openVault?: () => void
   readonly openSettings: () => void
 }
 
@@ -52,12 +53,16 @@ export function PanelNav() {
           <NavItem label="Models" active={nav.current === 'models'} onClick={nav.openModels}>
             <Cube size={18} />
           </NavItem>
-          <NavItem label="Writing" active={nav.current === 'writing'} onClick={nav.openWriting}>
-            <PenNib size={18} />
-          </NavItem>
-          <NavItem label="Vault" active={nav.current === 'vault'} onClick={nav.openVault}>
-            <Key size={18} />
-          </NavItem>
+          {nav.openWriting && (
+            <NavItem label="Writing" active={nav.current === 'writing'} onClick={nav.openWriting}>
+              <PenNib size={18} />
+            </NavItem>
+          )}
+          {nav.openVault && (
+            <NavItem label="Vault" active={nav.current === 'vault'} onClick={nav.openVault}>
+              <Key size={18} />
+            </NavItem>
+          )}
           <NavItem label="Settings" active={nav.current === 'settings'} onClick={nav.openSettings}>
             <GearSix size={18} />
           </NavItem>

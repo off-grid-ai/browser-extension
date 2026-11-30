@@ -47,6 +47,8 @@ export interface HistoryDrawerProps {
   readonly onClose: () => void
   /** Footer destinations (Models, Settings, Vault), ChatGPT's sidebar footer. */
   readonly onNavigate: (view: 'models' | 'settings' | 'vault') => void
+  /** Vault switched off in Settings: no way in from here. */
+  readonly vaultOff?: boolean
 }
 
 export function HistoryDrawer(props: HistoryDrawerProps) {
@@ -199,11 +201,13 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
           )}
         </div>
         <div className="border-t border-border p-1">
-          <FooterLink
-            icon={<Key size={16} />}
-            label="Vault"
-            onClick={() => props.onNavigate('vault')}
-          />
+          {!props.vaultOff && (
+            <FooterLink
+              icon={<Key size={16} />}
+              label="Vault"
+              onClick={() => props.onNavigate('vault')}
+            />
+          )}
           <FooterLink
             icon={<Cube size={16} />}
             label="Models"
