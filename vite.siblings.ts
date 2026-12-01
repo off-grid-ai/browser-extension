@@ -44,3 +44,25 @@ export const noBundledWordList = (): Plugin => ({
       : null
   }
 })
+
+/**
+ * The ui library's components are compiled against React's own JSX runtime, so their words would stay
+ * English. Their JSX goes through @offgrid/i18n's runtime instead, like ours: text and readable props
+ * show in the extension's language wherever the catalog has them (src/shared/i18n/library-keys.ts).
+ */
+export const libraryTextInAppLanguage = (): Plugin => ({
+  name: 'offgrid-library-i18n',
+  enforce: 'pre',
+  resolveId(source, importer, options) {
+    if (
+      (source === 'react/jsx-runtime' || source === 'react/jsx-dev-runtime') &&
+      importer?.includes('/@offgrid/operator-ui/')
+    ) {
+      return this.resolve(`@offgrid/i18n/${source.slice('react/'.length)}`, importer, {
+        ...options,
+        skipSelf: true
+      })
+    }
+    return null
+  }
+})

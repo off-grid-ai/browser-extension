@@ -1,7 +1,13 @@
 import { resolve } from 'path'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import type { Plugin } from 'vite'
-import { noBundledWordList, SIBLING_ALIASES, SIBLING_DEDUPE, WORD_LIST } from './vite.siblings'
+import {
+  libraryTextInAppLanguage,
+  noBundledWordList,
+  SIBLING_ALIASES,
+  SIBLING_DEDUPE,
+  WORD_LIST
+} from './vite.siblings'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -42,6 +48,7 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
     wordList(),
     catalogFiles(),
+    libraryTextInAppLanguage(),
     noBundledWordList()
   ],
   resolve: {
