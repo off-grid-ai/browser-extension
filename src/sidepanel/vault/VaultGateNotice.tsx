@@ -1,35 +1,66 @@
-// Why the vault is not open yet, and the one thing to do about it.
+// Why the vault is not open yet, and the one thing to do about it, done from here. The words
+// and the step for each state are shared/vault/gate.ts, the same as the in-field menu's.
 
-import type { VaultGate } from '@shared/vault/gate'
+import { ArrowClockwise, ArrowSquareOut, LockSimple } from '@phosphor-icons/react'
+import { GATE_STEP_LABEL, gateNotice, waitsForDesktop, type VaultGate } from '@shared/vault/gate'
 import { motion } from 'motion/react'
+import { Button } from '../Button'
+import { DesktopAppActions } from '../DesktopAppActions'
 import { PairingCard } from '../DesktopPairing'
-import { useArrive } from '../alive-controls'
+import { StatusLine, useArrive } from '../alive-controls'
+import { openDesktopApp } from '../openDesktopApp'
 
-const COPY: Partial<Record<VaultGate, string>> = {
-  not_paired:
-    'Your vault lives in Off Grid AI Desktop. Pair this browser to use it here; nothing is stored in the browser.',
-  unreachable:
-    'Your vault lives in Off Grid AI Desktop. Pair this browser to use it here; nothing is stored in the browser.',
-  desktop_unavailable:
-    'Your vault lives in Off Grid AI Desktop. Open it on this computer to use it here.',
-  pro_required:
-    'The vault is part of Off Grid AI Pro. Upgrade in Off Grid AI Desktop and it opens here too, with autofill and the password generator.',
-  vault_unavailable:
-    'This version of Off Grid AI Desktop cannot open the vault for the browser yet. Update it to the latest version, restart it, and the vault opens here.',
-  not_initialized: 'Set up your vault in Off Grid AI Desktop first. It then opens here.'
-}
+const STEP =
+  'group flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-shadow duration-300 hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-60'
 
-export function VaultGateNotice(props: { gate: VaultGate; onPaired: () => void }) {
+export function VaultGateNotice(props: {
+  readonly gate: VaultGate
+  /** Desktop was asked to show its vault window; the screen follows it there. */
+  readonly waiting: boolean
+  /** What the last step led to, when it did not open the vault. */
+  readonly notice: string | null
+  readonly onPaired: () => void
+  /** Ask Desktop to show its vault window (to unlock or set up), then wait for it to open. */
+  readonly onShowVault: () => void
+  readonly onRetry: () => void
+}) {
   const arrive = useArrive()
-  const copy = COPY[props.gate]
-  if (!copy) {
+  const notice = gateNotice(props.gate)
+  if (!notice) {
     return null
   }
-  const canPair = props.gate === 'not_paired' || props.gate === 'unreachable'
+  const { step } = notice
+  const run = (): void => {
+    if (waitsForDesktop(step)) {
+      props.onShowVault()
+    } else if (step === 'open-desktop') {
+      openDesktopApp()
+    } else {
+      props.onRetry()
+    }
+  }
   return (
     <motion.div key={props.gate} {...arrive()} className="flex flex-col items-start gap-2 p-3">
-      <p className="text-meta text-text-secondary">{copy}</p>
-      {canPair && <PairingCard onPaired={props.onPaired} />}
+      <p className="text-meta text-text-secondary">{notice.text}</p>
+      {step === 'pair' && <PairingCard onPaired={props.onPaired} />}
+      {/* Too old for the vault: Open, and Get for the latest version. */}
+      {props.gate === 'vault_unavailable' && <DesktopAppActions have />}
+      {step !== 'pair' && props.gate !== 'vault_unavailable' && (
+        <Button
+          onClick={run}
+          loading={props.waiting && waitsForDesktop(step)}
+          loadingLabel={GATE_STEP_LABEL[step]}
+          className={STEP}
+        >
+          {step === 'unlock' && <LockSimple size={12} aria-hidden="true" />}
+          {step === 'retry' && <ArrowClockwise size={12} aria-hidden="true" />}
+          {(step === 'open-desktop' || step === 'open-vault') && (
+            <ArrowSquareOut size={12} aria-hidden="true" />
+          )}
+          {GATE_STEP_LABEL[step]}
+        </Button>
+      )}
+      <StatusLine text={props.notice} className="text-meta text-text-secondary" />
     </motion.div>
   )
 }

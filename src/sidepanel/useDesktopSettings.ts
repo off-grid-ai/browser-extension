@@ -16,6 +16,8 @@ export interface DesktopSettingsHandle<S extends SettingsSection> {
 
 /** How often open sections re-read when the desktop cannot be watched (older desktop, away). */
 const FALLBACK_REREAD_MS = 30_000
+/** How often a section that got no answer asks again. */
+const NO_ANSWER_REREAD_MS = 3_000
 
 /** One watch for the whole panel, however many sections are open. */
 const desktopSettings = createSettingsWatch({
@@ -56,6 +58,20 @@ export function useDesktopSettings<S extends SettingsSection>(
       document.removeEventListener('visibilitychange', readWhenShown)
     }
   }, [section])
+
+  // No answer (the desktop is away, or not paired yet): ask again until there is one, so the
+  // tab fills in by itself once the desktop is opened or paired.
+  useEffect(() => {
+    if (value !== null) {
+      return undefined
+    }
+    const timer = setInterval(() => {
+      void rpc<SettingsBySection[S] | null>({ type: 'desktop.settings.get', section }).then(
+        (v) => v && setValue(v)
+      )
+    }, NO_ANSWER_REREAD_MS)
+    return () => clearInterval(timer)
+  }, [value, section])
 
   const change = useCallback(
     (patch: Record<string, unknown>) => {

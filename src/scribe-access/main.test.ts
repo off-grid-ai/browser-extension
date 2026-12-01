@@ -52,6 +52,8 @@ beforeEach(async () => {
   window.addEventListener('message', hear)
   vi.resetModules()
   await import('./main')
+  // The frame draws once its language has loaded.
+  await vi.waitFor(() => expect(document.querySelector('button')).not.toBeNull())
 })
 
 afterEach(() => {

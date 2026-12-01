@@ -2,6 +2,7 @@
 // connected accounts and its MCP connectors (its Tools and Integrations), read and changed over
 // the paired link. Accounts are signed in to on the desktop; here they can be switched or removed.
 
+import { OpenDesktopLink } from './OpenDesktopLink'
 import { useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -224,6 +225,7 @@ export function ConnectorsSettings() {
                 accounts in Off Grid AI Desktop, Integrations. Accounts are read live when asked and
                 nothing from them is saved to memory.
               </p>
+              <OpenDesktopLink />
             </Group>
             <Group index={1}>
               <SectionLabel>Connectors</SectionLabel>

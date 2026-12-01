@@ -6,10 +6,12 @@
 import { offerBody, SUGGEST_CSS } from '@/content/inline-suggest-view'
 import { make, onPress } from '@/content/inline-view'
 import { ask, reportHeight, tell } from '@/frames/channel'
-import type { FillResult } from '@shared/messaging/contracts'
-import type { OfferCard } from '@shared/inline/save-offer'
+import { OPEN_APP_URL } from '@shared/desktop/open-app'
+import type { OfferCard, SaveOutcome } from '@shared/inline/save-offer'
 import { SAVE_COPY, saveOfferText } from '@shared/inline/view-model'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
+import { t } from '@offgrid/i18n'
+import { applyLanguage } from '@/ui/applyLanguage'
 
 const close = () => tell({ offgridFrame: 'close', refocus: false })
 
@@ -22,7 +24,6 @@ document.adoptedStyleSheets = [sheet]
 
 const card = make('div', 'offer')
 card.setAttribute('role', 'dialog')
-card.setAttribute('aria-label', 'Off Grid AI vault')
 document.body.append(card)
 reportHeight(card)
 
@@ -31,26 +32,55 @@ const done = (text: string) => {
   window.setTimeout(close, 4000)
 }
 
-void ask<OfferCard>({ type: 'offerCard.get' }).then((login) => {
-  if (!login) {
-    close()
-    return
-  }
+const openDesktop = () => {
+  const link = document.createElement('a')
+  link.href = OPEN_APP_URL
+  document.body.append(link)
+  link.click()
+  link.remove()
+}
+
+/**
+ * The card with its fields. After a refused save it comes back with the reason and what the
+ * person typed, so Save works again once the vault is unlocked or Desktop is open.
+ */
+const show = (login: OfferCard, text: string) => {
   card.replaceChildren(
-    ...offerBody({ make, onPress }, saveOfferText(login), {
+    ...offerBody({ make, onPress }, text, {
       login,
       onSave: (e, edited) => {
         if (!e.isTrusted) {
           return
         }
-        void ask<FillResult>({ type: 'offerCard.save', isTrusted: true, ...edited }).then((r) =>
-          done(r?.ok ? SAVE_COPY.saved : r && !r.ok ? r.reason : 'Not saved.')
-        )
+        void ask<SaveOutcome>({ type: 'offerCard.save', isTrusted: true, ...edited }).then((r) => {
+          if (r?.ok) {
+            done(SAVE_COPY.saved)
+          } else if (r?.away) {
+            show({ ...login, ...edited, away: true }, r.reason)
+          } else {
+            done(r?.reason ?? t('Not saved.'))
+          }
+        })
       },
       onDismiss: () => {
         void ask({ type: 'offerCard.discard' })
         close()
-      }
+      },
+      ...(login.away ? { onOpenDesktop: (e: MouseEvent) => e.isTrusted && openDesktop() } : {})
     })
   )
-})
+}
+
+// The card's words come in the extension's language, so it loads first.
+void applyLanguage()
+  .then(() => {
+    card.setAttribute('aria-label', t('Off Grid AI vault'))
+    return ask<OfferCard>({ type: 'offerCard.get' })
+  })
+  .then((login) => {
+    if (login) {
+      show(login, saveOfferText(login))
+    } else {
+      close()
+    }
+  })

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { iconRect, listRect, noticeFor, saveOfferText, SUGGEST_COPY, SAVE_COPY } from './view-model'
+import {
+  followsDesktop,
+  iconRect,
+  listRect,
+  noticeActionLabel,
+  noticeFor,
+  saveOfferText,
+  SUGGEST_COPY,
+  SAVE_COPY
+} from './view-model'
 
 describe('iconRect', () => {
   it('sits inside the right edge, centred', () => {
@@ -34,22 +43,51 @@ describe('noticeFor', () => {
     ).toBeNull()
   })
 
-  it('offers unlock when locked, and words every other state', () => {
+  it('gives every blocked state the vault line and its next step', () => {
     expect(noticeFor({ state: 'locked' })).toEqual({
       text: 'Your Off Grid AI vault is locked.',
       action: 'unlock'
     })
-    for (const state of [
-      'not_paired',
-      'not_initialized',
-      'pro_required',
-      'vault_unavailable',
-      'desktop_unavailable',
-      'unreachable'
-    ] as const) {
-      expect(noticeFor({ state })?.text).toMatch(/Off Grid AI/)
+    const steps = {
+      not_paired: 'pair',
+      not_initialized: 'open-vault',
+      pro_required: 'open-desktop',
+      vault_unavailable: 'open-desktop',
+      desktop_unavailable: 'open-desktop',
+      unreachable: 'retry'
+    } as const
+    for (const [state, action] of Object.entries(steps)) {
+      const notice = noticeFor({ state: state as keyof typeof steps })
+      expect(notice?.text).toMatch(/Off Grid AI/)
+      expect(notice?.action).toBe(action)
     }
-    expect(noticeFor({ state: 'ready', site: 'a.test', count: 0 })?.text).toMatch(/a\.test/)
+  })
+
+  it('with no saved login, names the site and opens the vault for it', () => {
+    expect(noticeFor({ state: 'ready', site: 'a.test', count: 0 })).toEqual({
+      text: 'No saved logins for a.test.',
+      action: 'open-panel'
+    })
+    expect(noticeFor({ state: 'ready', site: '', count: 0 })?.text).toBe(
+      'No saved logins for this site.'
+    )
+  })
+
+  it('labels each button, naming Desktop where the step happens there', () => {
+    expect(noticeActionLabel('unlock')).toBe('Unlock in Off Grid AI Desktop')
+    expect(noticeActionLabel('open-panel')).toBe('Open vault')
+    expect(noticeActionLabel('pair')).toBe('Open Off Grid AI')
+    expect(noticeActionLabel('open-vault')).toBe('Open Vault in Desktop')
+    expect(noticeActionLabel('retry')).toBe('Check again')
+  })
+
+  it('stays open and follows Desktop only for steps done there', () => {
+    expect(
+      ['unlock', 'open-vault', 'open-desktop'].every((a) => followsDesktop(a as 'unlock'))
+    ).toBe(true)
+    expect(followsDesktop('retry')).toBe(false)
+    expect(followsDesktop('open-panel')).toBe(false)
+    expect(followsDesktop('pair')).toBe(false)
   })
 })
 
@@ -66,6 +104,12 @@ describe('the suggested password and save offer wording', () => {
   it('asks to update when the saved password for the account is different', () => {
     expect(saveOfferText({ site: 'shop.test', username: 'sam@offgrid.test', update: true })).toBe(
       'Update the saved password for sam@offgrid.test on shop.test in your Off Grid AI vault?'
+    )
+  })
+
+  it('says to open Desktop first when it did not answer', () => {
+    expect(saveOfferText({ site: 'shop.test', username: 'sam@offgrid.test', away: true })).toBe(
+      'Open Off Grid AI Desktop to save this password for sam@offgrid.test on shop.test.'
     )
   })
 

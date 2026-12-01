@@ -12,6 +12,7 @@ import type {
 import { IMAGE_SIZE_OPTIONS } from '@shared/desktop/settings-options'
 import { listView } from '@shared/load-view'
 import { DesktopSection } from './DesktopSection'
+import { OpenDesktopLink } from './OpenDesktopLink'
 import { ControlSkeleton } from './alive-states'
 import { useDesktopSettings } from './useDesktopSettings'
 import { SectionLabel, Select } from './ui'
@@ -55,9 +56,12 @@ export function ImageSettings() {
     <DesktopSection value={settings.value} error={settings.error} what="image settings">
       {(image: Image) =>
         image.model === null ? (
-          <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
-            No image model in Off Grid AI Desktop yet. Download one in its Models screen.
-          </motion.p>
+          <motion.div {...arrive()} className="flex flex-col gap-1.5 pt-3">
+            <p className="text-meta text-text-muted">
+              No image model in Off Grid AI Desktop yet. Download one in its Models screen.
+            </p>
+            <OpenDesktopLink />
+          </motion.div>
         ) : (
           <>
             <Group index={0}>

@@ -39,8 +39,8 @@ runs:
         npm --prefix ../shared ci
         # The writing engine (vite alias), plus every shared package package.json takes as a
         # file: dependency, so a package the extension adds is built without a second list to keep
-        # in step (i18n was missed that way). Sorted, so a package builds before its dependents.
+        # in step (i18n was missed that way). features and failures are vite aliases, so they are named. Sorted, so a package builds before its dependents.
         consumed=$(node -e 'const p=require("./package.json");const d={...p.dependencies,...p.devDependencies,...p.optionalDependencies};console.log(Object.values(d).map(v=>(/^file:(?:\.\.\/)+shared\/packages\/(.+)$/.exec(v)||[])[1]).filter(Boolean).join(" "))')
-        for package in $(echo writing $consumed | tr ' ' '\n' | sort -u); do
+        for package in $(echo writing features failures $consumed | tr ' ' '\n' | sort -u); do
           npm --prefix "../shared/packages/$package" run build
         done

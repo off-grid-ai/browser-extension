@@ -2,6 +2,8 @@
  * Map Desktop machine codes through one copy table, with generic copy for unknown codes.
  * Keep non-empty Desktop sentences as text after prefix and whitespace cleanup, capped at 600.
  */
+import { explainFailure } from '@offgrid/failures'
+
 export const ERROR_COPY = {
   browser_chat_required: 'Update Off Grid AI Desktop to chat from the browser.',
   pro_required: 'The browser extension needs Off Grid AI Pro on the desktop.',
@@ -41,6 +43,12 @@ export function desktopErrorCopy(error: unknown): string {
   }
   if (Object.hasOwn(ERROR_COPY, copy)) {
     return ERROR_COPY[copy as keyof typeof ERROR_COPY]
+  }
+  // A reason the shared failure table knows reads the same here as in every other app. Its
+  // sign-in lines are for connectors, so a chat error that mentions 401 keeps Desktop's words.
+  const known = explainFailure(copy)
+  if (known.code !== 'unknown' && !known.code.startsWith('connector-')) {
+    return known.line
   }
   if (/^[a-z][a-z0-9_]*$/.test(copy)) {
     return GENERIC_DESKTOP_ERROR

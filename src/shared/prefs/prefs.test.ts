@@ -19,13 +19,42 @@ describe('parsePrefs', () => {
     ).toEqual({
       enterToSend: false,
       theme: 'light',
-      showGenerationDetails: true
+      showGenerationDetails: true,
+      features: { vault: true, scribe: true }
     })
+  })
+
+  it('keeps Vault and Scribe on unless switched off', () => {
+    expect(parsePrefs({}).features).toEqual({ vault: true, scribe: true })
+    expect(parsePrefs({ features: { vault: 'no', scribe: 0 } }).features).toEqual({
+      vault: true,
+      scribe: true
+    })
+    expect(parsePrefs({ features: { vault: false } }).features).toEqual({
+      vault: false,
+      scribe: true
+    })
+    expect(
+      updatePrefs(DEFAULT_PREFS, { features: { vault: true, scribe: false } }).features.scribe
+    ).toBe(false)
   })
 
   it('hides generation details unless turned on, as the desktop does', () => {
     expect(parsePrefs({}).showGenerationDetails).toBe(false)
     expect(parsePrefs({ showGenerationDetails: 'yes' }).showGenerationDetails).toBe(false)
+  })
+
+  it('keeps a picked language only when the extension ships it', () => {
+    expect(parsePrefs({ language: 'de' }).language).toBe('de')
+    expect(parsePrefs({}).language).toBeUndefined()
+    expect(parsePrefs({ language: 'xx' }).language).toBeUndefined()
+    expect(parsePrefs({ language: 7 }).language).toBeUndefined()
+  })
+
+  it('goes back to the browser language when the pick is cleared', () => {
+    const picked = updatePrefs(DEFAULT_PREFS, { language: 'ta' })
+    expect(picked.language).toBe('ta')
+    expect(updatePrefs(picked, { language: '' })).toEqual(DEFAULT_PREFS)
   })
 
   it('falls back per field on bad values', () => {

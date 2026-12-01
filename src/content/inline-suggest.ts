@@ -8,7 +8,12 @@ import type { InlineGeneration } from '@shared/inline/contracts'
 import { fillNewPassword } from '@shared/autofill/fill'
 import { captureSubmission } from '@shared/autofill/fields'
 import { OFFER_CARD_PATH } from '@shared/inline/offer-card'
-import { shouldOfferSave, type SaveOfferTicket } from '@shared/inline/save-offer'
+import {
+  offerMayBeHeld,
+  SAVE_OFFER_UNTIL_KEY,
+  shouldOfferSave,
+  type SaveOfferTicket
+} from '@shared/inline/save-offer'
 import {
   DEFAULT_SUGGEST,
   parseSuggestPrefs,
@@ -21,6 +26,7 @@ import { SUGGEST_COPY, suggestionFor } from '@shared/inline/view-model'
 import { fillRefusalText } from '@shared/vault/copy'
 import type { SuggestAction, SuggestContent } from './inline-suggest-view'
 import type { InlineView } from './inline-view'
+import { loadPsl } from './psl-lazy'
 
 type Ask = <T>(payload: unknown) => Promise<T | null>
 
@@ -31,7 +37,7 @@ interface Suggester {
   /** Offer to save when a login form is submitted, typed or generated. */
   onSubmit(form: HTMLFormElement): void
   /** Show an offer held for this page (after a submit that navigated here). */
-  showPending(): void
+  showPending(): Promise<void>
 }
 
 export function createSuggester(deps: {
@@ -62,8 +68,10 @@ export function createSuggester(deps: {
     password = ''
     copied = false
     note = SUGGEST_COPY.generating
+    // The fill gate's site list comes in while the password is made, ready for "Use".
     void prefsReady
-      .then(() => deps.ask<InlineGeneration>({ type: 'inline.generate' }))
+      .then(() => Promise.all([deps.ask<InlineGeneration>({ type: 'inline.generate' }), loadPsl()]))
+      .then(([generated]) => generated)
       .catch(() => null)
       .then((r) => {
         if (id !== generation) {
@@ -157,12 +165,16 @@ export function createSuggester(deps: {
 
   // The page's frame learns only that there is an offer: the card is our own page in a frame,
   // which trades the ticket for the login with the worker and saves it from there.
-  const showPending = () => {
-    void deps.ask<SaveOfferTicket>({ type: 'inline.pendingSave' }).then((offer) => {
-      if (offer) {
-        deps.view()?.showOffer(`${browser.runtime.getURL(OFFER_CARD_PATH)}#${offer.ticket}`)
-      }
-    })
+  const showPending = async () => {
+    // Every frame of every page runs this: ask the worker (and wake it) only when it held one.
+    const stored = await browser.storage.local.get(SAVE_OFFER_UNTIL_KEY).catch(() => ({}))
+    if (!offerMayBeHeld((stored as Record<string, unknown>)[SAVE_OFFER_UNTIL_KEY], Date.now())) {
+      return
+    }
+    const offer = await deps.ask<SaveOfferTicket>({ type: 'inline.pendingSave' })
+    if (offer) {
+      deps.view()?.showOffer(`${browser.runtime.getURL(OFFER_CARD_PATH)}#${offer.ticket}`)
+    }
   }
 
   return {

@@ -1,4 +1,5 @@
 // Desktop owns Text choices and saves. Render its corrected response over the paired bridge.
+import { OpenDesktopLink } from './OpenDesktopLink'
 import type { TextSettings as Text } from '@shared/bridge/settings'
 import { KV_CACHE_TYPES, NUMERIC_SETTINGS } from '@shared/gateway/settings'
 import { reasoningBudgetLabel } from '@shared/gateway/text-settings'
@@ -96,6 +97,7 @@ export function TextSettings() {
           <p className="pt-1 text-meta text-text-muted">
             Edit the system prompt in Off Grid AI Desktop.
           </p>
+          <OpenDesktopLink />
         </Group>
         <Group index={2}>
           <SectionLabel>Advanced (reloads the model)</SectionLabel>

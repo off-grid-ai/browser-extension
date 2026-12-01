@@ -10,6 +10,7 @@ import { reportHeight, tell } from '@/frames/channel'
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
 import { SCRIBE_COPY } from '@shared/writing/copy'
+import { applyLanguage } from '@/ui/applyLanguage'
 
 const sheet = new CSSStyleSheet()
 sheet.replaceSync(`${INLINE_TOKENS}${SUGGEST_CSS}
@@ -19,16 +20,19 @@ body { font: var(--og-type-h3-size)/1.35 Menlo, ui-monospace, SFMono-Regular, mo
 `)
 document.adoptedStyleSheets = [sheet]
 
-const box = make('div', 'access')
-const why = make('div', 'note', SCRIBE_COPY.allSitesWhy)
-const allow = make('button', 'btn primary', SCRIBE_COPY.allSites)
-allow.type = 'button'
-onPress(allow, () => {
-  void browser.permissions
-    .request(ALL_SITES)
-    .catch(() => false)
-    .then(() => tell({ offgridFrame: 'close', refocus: true }))
+// The words come in the extension's language, so it loads first.
+void applyLanguage().then(() => {
+  const box = make('div', 'access')
+  const why = make('div', 'note', SCRIBE_COPY.allSitesWhy)
+  const allow = make('button', 'btn primary', SCRIBE_COPY.allSites)
+  allow.type = 'button'
+  onPress(allow, () => {
+    void browser.permissions
+      .request(ALL_SITES)
+      .catch(() => false)
+      .then(() => tell({ offgridFrame: 'close', refocus: true }))
+  })
+  box.append(allow, why)
+  document.body.append(box)
+  reportHeight(box)
 })
-box.append(allow, why)
-document.body.append(box)
-reportHeight(box)

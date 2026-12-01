@@ -37,11 +37,11 @@ const MESSAGES: Record<GatewayFailure, { message: string; retryable: boolean }> 
   },
   'not-the-gateway': {
     message:
-      'Something else is using port 7878. Stop it, or change the gateway URL in the extension settings.',
+      'Something else is using port 7878. Stop it, or change the Desktop address in Settings > General.',
     retryable: false
   },
   'no-model-active': {
-    message: 'No model is active. Open Off Grid AI Desktop and activate a model, then try again.',
+    message: 'No model is active. Choose one in Models, then try again.',
     retryable: true
   },
   'no-vision-support': {

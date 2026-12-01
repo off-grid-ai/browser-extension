@@ -50,7 +50,7 @@ test.describe('private desktop link', () => {
     }
     const { panel } = await pageWithPanel(context, LOGIN)
     await panel.getByRole('button', { name: 'Pair with desktop' }).click()
-    await expect(panel.getByText('Pairing was declined in the desktop.')).toBeVisible()
+    await expect(panel.getByText('Pairing was declined in Off Grid AI Desktop.')).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Pair with desktop' })).toBeVisible()
   })
 

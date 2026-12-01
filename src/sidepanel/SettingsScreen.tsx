@@ -16,7 +16,13 @@ import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
-import { type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import { activeLocale, LOCALES, msg, resolveLocale, t } from '@offgrid/i18n'
+import { FEATURE_SWITCHES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import {
+  returnedToLanguageSetting,
+  returningToLanguageSetting,
+  returnToLanguageSetting
+} from './languageReturn'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -59,6 +65,12 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
   { value: 'dark', label: 'Dark' }
 ]
 
+// Each language by its own name, so anyone can find theirs whatever the panel shows now.
+const languageOptions = (): readonly { value: string; label: string }[] => [
+  { value: '', label: t('Browser language') },
+  ...LOCALES.map((l) => ({ value: l.code, label: l.name }))
+]
+
 export interface SettingsScreenProps {
   readonly setupOnly?: boolean
   readonly onBack: () => void
@@ -69,7 +81,10 @@ export interface SettingsScreenProps {
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
-  const [tab, setTab] = useState<Tab>(props.setupOnly ? 'desktop' : 'text')
+  const [tab, setTab] = useState<Tab>(() =>
+    returningToLanguageSetting() ? 'general' : props.setupOnly ? 'desktop' : 'text'
+  )
+  useEffect(() => returnedToLanguageSetting(), [])
   const tabsId = useId()
   return (
     <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
@@ -78,7 +93,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
           label="Settings section"
           idBase={tabsId}
           tabs={
-            props.setupOnly ? TABS.filter((t) => t.id === 'desktop' || t.id === 'general') : TABS
+            props.setupOnly
+              ? TABS.filter((item) => item.id === 'desktop' || item.id === 'general')
+              : TABS
           }
           value={tab}
           onChange={setTab}
@@ -93,7 +110,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {tab === 'tasks' && <TasksSettings />}
         {tab === 'tools' && <ToolsSettings />}
         {tab === 'connectors' && <ConnectorsSettings />}
-        {tab === 'desktop' && <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} />}
+        {tab === 'desktop' && (
+          <DesktopSettings prefs={props.prefs} onPrefs={props.onPrefs} onOpenTab={setTab} />
+        )}
         {tab === 'general' && <GeneralSettings {...props} />}
       </TabPanel>
     </Screen>
@@ -141,12 +160,27 @@ function GeneralSettings(props: SettingsScreenProps) {
     <>
       {/* One row each: a heading above every row only repeated the row's own title. */}
       <Group index={0}>
-        <Row label="Theme" hint="System follows your computer's light or dark setting">
+        <Row label="Theme" hint={msg("System follows your computer's light or dark setting")}>
           <Select
             label="Theme"
             value={props.prefs.theme}
             options={THEME_OPTIONS}
             onChange={(theme) => props.onPrefs({ theme })}
+          />
+        </Row>
+        <Row label="Language" hint={msg("Browser language follows your browser's setting")}>
+          <Select
+            label="Language"
+            value={props.prefs.language ?? ''}
+            options={languageOptions()}
+            onChange={(language) => {
+              // Only a new language remounts the panel; the same one in other words changes nothing.
+              const next = resolveLocale(navigator.languages, language || undefined)
+              if (next.code !== activeLocale().code) {
+                returnToLanguageSetting()
+              }
+              props.onPrefs({ language })
+            }}
           />
         </Row>
         <Row label="Show generation details" hint="Model, speed and tokens under each answer">
@@ -174,7 +208,22 @@ function GeneralSettings(props: SettingsScreenProps) {
           )}
         </Row>
       </Group>
+      {/* Off means gone from this browser: no offers or help on pages, no panel screen. */}
       <Group index={1} className="mt-2">
+        <SectionLabel>Features</SectionLabel>
+        {FEATURE_SWITCHES.map((f) => (
+          <Row key={f.id} label={f.name} hint={f.does}>
+            <Toggle
+              label={f.name}
+              checked={props.prefs.features[f.id]}
+              onChange={(on) =>
+                props.onPrefs({ features: { ...props.prefs.features, [f.id]: on } })
+              }
+            />
+          </Row>
+        ))}
+      </Group>
+      <Group index={2} className="mt-2">
         <SectionLabel>Connection</SectionLabel>
         <label className="flex flex-col gap-1.5">
           <span className="text-h3 text-text-secondary">Desktop address</span>

@@ -28,8 +28,11 @@ import type { ContentPointerRequest } from '@shared/messaging/contracts'
 import { hidePointer, pointTo, showPointer } from './agent-pointer'
 import { makesHtmlElements } from '@shared/dom/html-document'
 import { watchForScribe } from './scribe-loader'
+import { startPageLanguage } from './page-language'
+import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { isScribeFocused } from '@shared/writing/panel-contracts'
 import { focusedField } from '@shared/writing/focused'
+import { loadPsl } from './psl-lazy'
 
 type ContentRequest = NonNullable<ReturnType<typeof parseRequest>>
 type Handler = (req: ContentRequest) => unknown
@@ -68,7 +71,8 @@ const HANDLERS = {
     return { ok: true }
   },
   'autofill.choose': () => ({ ok: openInlineMenu() }),
-  'autofill.fill': (req: Of<'autofill.fill'>) => {
+  'autofill.fill': async (req: Of<'autofill.fill'>) => {
+    await loadPsl()
     const within = req.inField ? inlineTarget() : null
     if (req.inField) {
       beforeInlineFill()
@@ -85,7 +89,8 @@ const HANDLERS = {
     }
     return outcome
   },
-  'autofill.newPassword': (req: Of<'autofill.newPassword'>) => {
+  'autofill.newPassword': async (req: Of<'autofill.newPassword'>) => {
+    await loadPsl()
     const outcome = fillNewPassword(document, req.password, {
       trigger: 'user-action',
       isTrusted: req.isTrusted,
@@ -143,13 +148,32 @@ if (!self_[FLAG]) {
 
   // The key icon in sign-in fields: web pages only, never a sandboxed or faded-out frame.
   // Judged once the document exists; this script starts before it does.
+  // Vault or Scribe switched off in Settings starts nothing here: no key icon, no save offer, no
+  // writing help. The worker refuses them too, for a page that loaded while they were on.
   const startWhenReady = () => {
-    if (inlineAllowed(frameEnv())) {
-      startInlineVault()
-      // Writing help in every text box, under the same frame rules as the vault's icon. Its
-      // bundle loads only once a text box is focused here (./scribe-loader.ts).
-      watchForScribe()
+    if (!inlineAllowed(frameEnv())) {
+      return
     }
+    void browser.storage.local
+      .get(PREFS_KEY)
+      .catch(() => ({}))
+      .then((stored) => {
+        const { features } = parsePrefs((stored as Record<string, unknown>)[PREFS_KEY])
+        if (!features.vault && !features.scribe) {
+          return
+        }
+        // The key icon and its menu are drawn in the extension's language, so it loads first.
+        void startPageLanguage().then(() => {
+          if (features.vault) {
+            startInlineVault()
+          }
+          // Writing help in every text box, under the same frame rules as the vault's icon. Its
+          // bundle loads only once a text box is focused here (./scribe-loader.ts).
+          if (features.scribe) {
+            watchForScribe()
+          }
+        })
+      })
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', startWhenReady, { once: true })

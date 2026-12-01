@@ -174,10 +174,12 @@
   border-color: rgb(var(--og-rgb-border-focus) / 0.6);
 }
 
-/* Thin, quiet scrollbars. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(var(--og-rgb-surface-hover)) transparent;
+/* Thin, quiet scrollbars. In `base`, so a utility such as [scrollbar-width:none] still wins. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--og-rgb-surface-hover)) transparent;
+  }
 }
 
 /* OGAD's loading-dot wave (desktop main.css offgrid-loading-dot-wave). */

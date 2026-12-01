@@ -3,12 +3,20 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { CursorClick, ImageSquare, Microphone, Stop as StopIcon } from '@phosphor-icons/react'
+import {
+  CursorClick,
+  ImageSquare,
+  Microphone,
+  MicrophoneSlash,
+  Stop as StopIcon
+} from '@phosphor-icons/react'
 import type { ChatMode } from '@shared/messaging/port'
 import type { CatalogKind } from '@shared/capabilities'
 import type { Features } from '@shared/features'
 import type { CaptureResult } from '@shared/messaging/contracts'
-import { Chip, Composer } from './Composer'
+import { Chip, Composer, type MenuItem } from './Composer'
+import { panelReadiness, type PanelNeed } from '@shared/readiness'
+import { UPDATE_DESKTOP } from '@shared/desktop/settings-options'
 import { QueuedMessages } from './QueuedMessages'
 import { composerMode, composerPlaceholder, sendNowKeys, type Queued } from './composer-keys'
 import { IconButton } from './IconButton'
@@ -56,6 +64,16 @@ export function ChatComposer(props: ChatComposerProps) {
   const toggleMode = (next: ChatMode) => setChosen(mode === next ? 'chat' : next)
   // Desktop confirms image input for its active model.
   const canAttachImage = features.vision === 'yes'
+  /** A mode the desktop's models cannot run: it stays in the menu, says why, and opens Models. */
+  const needs = (need: PanelNeed, item: Pick<MenuItem, 'label' | 'icon'>): MenuItem => {
+    const { line, step } = panelReadiness(need, features, true)
+    return {
+      ...item,
+      unavailable: true,
+      hint: line,
+      onSelect: () => props.onOpenModels(step?.tab ?? 'text')
+    }
+  }
 
   // The panel sends Edit and Resend in the mode shown here.
   const { onModeChange } = props
@@ -161,21 +179,14 @@ export function ChatComposer(props: ChatComposerProps) {
               checked: imageMode,
               onSelect: () => toggleMode('image')
             }
-          : {
-              label: 'Create image',
-              icon: <ImageSquare size={16} />,
-              unavailable: true,
-              hint: 'Install an image model',
-              onSelect: () => props.onOpenModels('image')
-            },
+          : needs('image', { label: 'Create image', icon: <ImageSquare size={16} /> }),
         features.tools === 'no'
           ? {
-              label: 'Agent',
-              icon: <CursorClick size={16} />,
-              unavailable: true,
-              hint: features.reasonIfNot ?? 'Update Off Grid AI Desktop to change this',
-              disabled: true,
-              onSelect: () => undefined
+              ...needs('tools', { label: 'Agent', icon: <CursorClick size={16} /> }),
+              // The desktop's own reason, when it gave one, is more exact than the general line.
+              ...(features.reasonIfNot && features.reasonIfNot !== UPDATE_DESKTOP
+                ? { hint: features.reasonIfNot }
+                : {})
             }
           : {
               label: 'Agent',
@@ -202,9 +213,20 @@ export function ChatComposer(props: ChatComposerProps) {
           )}
         </>
       }
+      {...(canAttachImage
+        ? {}
+        : { attachUnavailable: needs('vision', { label: 'Attach screenshot', icon: null }) })}
       trailing={
-        features.transcription && (
+        features.transcription ? (
           <MicButton state={recorder.state} onStart={recorder.start} onStop={recorder.stop} />
+        ) : (
+          // No speech model: the mic stays, says what it needs, and opens Models on that tab.
+          <IconButton
+            label={`Voice input. ${panelReadiness('speech', features).line}`}
+            onClick={() => props.onOpenModels('transcription')}
+          >
+            <MicrophoneSlash size={18} />
+          </IconButton>
         )
       }
     />

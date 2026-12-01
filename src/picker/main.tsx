@@ -11,6 +11,7 @@ import type { PickerAccounts } from '@shared/inline/picker'
 import { noticeFor } from '@shared/inline/view-model'
 import { Picker } from './Picker'
 import { PICKER_LOADING_CSS, PickerLoading } from './PickerLoading'
+import { applyLanguage } from '@/ui/applyLanguage'
 
 const NO_ANSWER = 'Could not fill here. Use Fill in the Off Grid AI panel.'
 
@@ -44,34 +45,37 @@ reportHeight(mount)
 const close = () => tell({ offgridFrame: 'close', refocus: true })
 const root = createRoot(mount)
 // The worker answers from the desktop's vault, which can take a moment: say so meanwhile.
-root.render(<PickerLoading />)
-
-void ask<PickerAccounts>({ type: 'picker.accounts' }).then((found) => {
-  if (!found) {
-    close()
-    return
-  }
-  if (found.state !== 'ready' || !found.accounts.length) {
-    const notice = noticeFor(found.state === 'ready' ? { ...found, count: 0 } : found)
-    root.render(<div className="notice">{notice?.text ?? NO_ANSWER}</div>)
-    return
-  }
-  root.render(
-    <Picker
-      accounts={found.accounts}
-      onClose={close}
-      onFill={async (account) => {
-        const r = await ask<FillResult>({
-          type: 'picker.fill',
-          uuid: account.uuid,
-          isTrusted: true
-        })
-        if (r?.ok) {
-          close()
-          return null
-        }
-        return r && !r.ok ? r.reason : NO_ANSWER
-      }}
-    />
-  )
-})
+void applyLanguage()
+  .then(() => {
+    root.render(<PickerLoading />)
+    return ask<PickerAccounts>({ type: 'picker.accounts' })
+  })
+  .then((found) => {
+    if (!found) {
+      close()
+      return
+    }
+    if (found.state !== 'ready' || !found.accounts.length) {
+      const notice = noticeFor(found.state === 'ready' ? { ...found, count: 0 } : found)
+      root.render(<div className="notice">{notice?.text ?? NO_ANSWER}</div>)
+      return
+    }
+    root.render(
+      <Picker
+        accounts={found.accounts}
+        onClose={close}
+        onFill={async (account) => {
+          const r = await ask<FillResult>({
+            type: 'picker.fill',
+            uuid: account.uuid,
+            isTrusted: true
+          })
+          if (r?.ok) {
+            close()
+            return null
+          }
+          return r && !r.ok ? r.reason : NO_ANSWER
+        }}
+      />
+    )
+  })

@@ -1,6 +1,6 @@
 // URL safety and same-site checks for autofill. Desktop owns credential matching.
 
-import { getDomain, parse } from 'tldts'
+import { getDomain, parse } from './psl'
 
 const PSL_OPTIONS = { allowPrivateDomains: true } as const
 

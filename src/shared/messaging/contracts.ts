@@ -6,6 +6,7 @@ import { parseHistoryParams, type HistoryParams } from '../chat/history'
 // message is validated here before the worker acts on it — an unvalidated switch on
 // `msg.type` is how an extension turns a page into a network capability.
 
+import type { SiteProblem } from '../vault/site-problem'
 import { isSettingsSection, parseSettingsPatch, type SettingsSection } from '../bridge/settings'
 import { IN_PAGE_TOOLS, type InPageTool } from '../agent/aria'
 import type { Model } from '../gateway/client'
@@ -78,6 +79,7 @@ export type Request =
   // The desktop link: pairing state and pairing.
   | { readonly type: 'desktop.state' }
   | { readonly type: 'desktop.pair' }
+  | { readonly type: 'desktop.unpair' }
   /** One section of the desktop's settings (shared/bridge/settings.ts), over the paired link. */
   | { readonly type: 'desktop.settings.get'; readonly section: SettingsSection }
   /** The desktop's settings version once it differs from `since` (held open until a change). */
@@ -173,6 +175,7 @@ const BARE_TYPES = new Set([
   'vault.site',
   'desktop.state',
   'desktop.pair',
+  'desktop.unpair',
   'chats.pull',
   'autofill.scan'
 ])
@@ -330,4 +333,6 @@ export type FillResult =
 export interface SiteInfo {
   readonly origin: string | null
   readonly forms: readonly string[]
+  /** Why this page cannot be filled, when it cannot. */
+  readonly problem?: SiteProblem
 }

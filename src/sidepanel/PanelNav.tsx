@@ -14,13 +14,34 @@ export interface PanelNavTargets {
   /** The screen showing now, so its button reads as active. */
   readonly current: 'chat' | 'models' | 'settings' | 'vault' | 'writing'
   readonly openModels: () => void
-  /** Scribe's writing review, as in the desktop app's menu. */
-  readonly openWriting: () => void
-  readonly openVault: () => void
+  /** Scribe's writing review, as in the desktop app's menu. Absent while Scribe is switched off. */
+  readonly openWriting?: () => void
+  /** Absent while Vault is switched off. */
+  readonly openVault?: () => void
   readonly openSettings: () => void
 }
 
 export const PanelNavContext = createContext<PanelNavTargets | null>(null)
+
+/** The nav targets without the screens of a switched-off feature (an undefined opener drops out). */
+export function navTargets(
+  t: Omit<PanelNavTargets, 'openWriting' | 'openVault'> & {
+    openWriting: (() => void) | undefined
+    openVault: (() => void) | undefined
+  }
+): PanelNavTargets {
+  const { openWriting, openVault, ...rest } = t
+  return { ...rest, ...(openWriting ? { openWriting } : {}), ...(openVault ? { openVault } : {}) }
+}
+
+/** A screen of a feature switched off in Settings is never shown: a page's ask lands on the chat. */
+export function visibleView<V extends string>(
+  view: V,
+  features: { vault: boolean; scribe: boolean }
+): V | 'chat' {
+  const off = (view === 'vault' && !features.vault) || (view === 'writing' && !features.scribe)
+  return off ? 'chat' : view
+}
 
 /** One nav button with the shared gliding highlight behind it while it is the active screen. */
 function NavItem(props: {
@@ -52,12 +73,16 @@ export function PanelNav() {
           <NavItem label="Models" active={nav.current === 'models'} onClick={nav.openModels}>
             <Cube size={18} />
           </NavItem>
-          <NavItem label="Writing" active={nav.current === 'writing'} onClick={nav.openWriting}>
-            <PenNib size={18} />
-          </NavItem>
-          <NavItem label="Vault" active={nav.current === 'vault'} onClick={nav.openVault}>
-            <Key size={18} />
-          </NavItem>
+          {nav.openWriting && (
+            <NavItem label="Writing" active={nav.current === 'writing'} onClick={nav.openWriting}>
+              <PenNib size={18} />
+            </NavItem>
+          )}
+          {nav.openVault && (
+            <NavItem label="Vault" active={nav.current === 'vault'} onClick={nav.openVault}>
+              <Key size={18} />
+            </NavItem>
+          )}
           <NavItem label="Settings" active={nav.current === 'settings'} onClick={nav.openSettings}>
             <GearSix size={18} />
           </NavItem>

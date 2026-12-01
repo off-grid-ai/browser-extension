@@ -5,6 +5,7 @@
 // the list and asks for the fill. The worker keeps which frame the ticket was issued to and
 // fills that frame, never one the request names. Pure.
 
+import { msg, t } from '@offgrid/i18n'
 import type { VaultGate } from '../vault/gate'
 import { MESSAGE_SOURCE } from '../messaging/contracts'
 import { UUID, type InlineAccount } from './contracts'
@@ -123,11 +124,12 @@ export function moveHighlight(index: number, key: string, count: number): number
 }
 
 export const PICKER_COPY = {
-  label: 'Search saved logins',
-  close: 'Close',
-  foot: 'From your Off Grid AI vault',
-  noMatch: 'No saved login matches.',
-  list: 'Saved logins',
-  loading: 'Loading saved logins',
-  placeholder: (count: number) => (count === 1 ? 'Search 1 login' : `Search ${count} logins`)
+  label: msg('Search saved logins'),
+  close: msg('Close'),
+  foot: msg('From your Off Grid AI vault'),
+  noMatch: msg('No saved login matches.'),
+  list: msg('Saved logins'),
+  loading: msg('Loading saved logins'),
+  placeholder: (count: number) =>
+    count === 1 ? t('Search 1 login') : t('Search {0} logins', count)
 } as const

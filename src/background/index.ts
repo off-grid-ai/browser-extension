@@ -25,6 +25,10 @@ import { registerBrowserTasks } from './browser-tasks'
 import { handleScribe, handleWritingPanel } from './scribe'
 import { parseScribeRequest } from '@shared/writing/contracts'
 import { parseWritingPanelRequest } from '@shared/writing/panel-contracts'
+import { featureSwitches } from './features'
+import { catalogFor } from './catalogs'
+import { parseCatalogRequest } from '@shared/i18n/catalog-request'
+import type { SwitchableFeature } from '@shared/prefs/prefs'
 
 registerShortcuts()
 registerToolbarClick()
@@ -38,6 +42,36 @@ const inFlight = new WeakMap<browser.Runtime.Port, AbortController>()
 const fromOurPages = (sender: browser.Runtime.MessageSender | undefined) =>
   sender !== undefined && isExtensionPage(sender, browser.runtime.id, browser.runtime.getURL(''))
 
+/**
+ * Vault or Scribe switched off in Settings: a page gets nothing from it, even one that loaded
+ * while it was on. No save offer, no logins, no fills, no writing help.
+ */
+async function ifOn(
+  feature: SwitchableFeature,
+  off: unknown,
+  answer: () => Promise<unknown>
+): Promise<unknown> {
+  return (await featureSwitches())[feature] ? answer() : off
+}
+
+/** The in-field vault's and Scribe's requests from a page's frame. */
+async function pageFrameRequest(
+  raw: unknown,
+  sender: browser.Runtime.MessageSender
+): Promise<unknown> {
+  const inline = parseInlineRequest(raw)
+  if (inline) {
+    const none = inline.type === 'inline.matches' ? { state: 'ready', site: '', count: 0 } : null
+    return envelope(await ifOn('vault', none, () => handleInline(inline, sender)))
+  }
+  const scribe = parseScribeRequest(raw)
+  if (!scribe) {
+    return undefined
+  }
+  const none = scribe.type === 'scribe.state' ? { state: 'off' } : null
+  return envelope(await ifOn('scribe', none, () => handleScribe(scribe, sender)))
+}
+
 browser.runtime.onMessage.addListener(
   async (raw: unknown, sender: browser.Runtime.MessageSender) => {
     // Our pages framed in a web page: each only its own contract, never the panel's.
@@ -45,20 +79,20 @@ browser.runtime.onMessage.addListener(
       isFramedPage(sender, browser.runtime.id, browser.runtime.getURL(path))
     if (framed(OFFER_CARD_PATH)) {
       const card = parseOfferCardRequest(raw)
-      return card ? envelope(await handleOfferCard(card, sender)) : undefined
+      return card
+        ? envelope(await ifOn('vault', null, () => handleOfferCard(card, sender)))
+        : undefined
     }
     if (framed(PICKER_PATH)) {
       const picker = parsePickerRequest(raw)
-      return picker ? envelope(await handlePicker(picker, sender)) : undefined
+      return picker
+        ? envelope(await ifOn('vault', null, () => handlePicker(picker, sender)))
+        : undefined
     }
-    // A page's frame (our content script) may ask only for the in-field vault and Scribe.
+    // A page's frame (our content script) may ask only for its language, the in-field vault and Scribe.
     if (isPageFrame(sender, browser.runtime.id)) {
-      const inline = parseInlineRequest(raw)
-      if (inline) {
-        return envelope(await handleInline(inline, sender))
-      }
-      const scribe = parseScribeRequest(raw)
-      return scribe ? envelope(await handleScribe(scribe, sender)) : undefined
+      const catalog = parseCatalogRequest(raw)
+      return catalog ? envelope(await catalogFor(catalog.code)) : pageFrameRequest(raw, sender)
     }
     const writing = fromOurPages(sender) ? parseWritingPanelRequest(raw) : null
     if (writing) {

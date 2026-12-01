@@ -3,8 +3,9 @@
 // not fight the host page"). Builds elements only; what to show is decided in
 // shared/inline/view-model.ts and when, in ./inline.ts.
 
-import type { Notice, Rect } from '@shared/inline/view-model'
-import { SUGGEST_COPY } from '@shared/inline/view-model'
+import type { Notice, NoticeAction, Rect } from '@shared/inline/view-model'
+import { noticeActionLabel, SUGGEST_COPY } from '@shared/inline/view-model'
+import { t } from '@offgrid/i18n'
 import { messageFromFrame } from '@shared/inline/frame-message'
 import {
   SUGGEST_CSS,
@@ -72,7 +73,8 @@ export interface ViewHandlers {
   onIcon(e: MouseEvent): void
   /** The picker frame is done: a login was filled, Esc or its close button. */
   onPickerClose(refocus: boolean): void
-  onUnlock(e: MouseEvent): void
+  /** The notice's one button: unlock, open Desktop or the panel, or check again. */
+  onNotice(action: NoticeAction, e: MouseEvent): void
   onClose(): void
   onSuggest(action: SuggestAction, e: MouseEvent): void
   /** Escape in the menu: it closes and the field gets focus back. */
@@ -102,6 +104,8 @@ export interface InlineView {
   owns(target: EventTarget | null): boolean
   /** True while keyboard focus is inside our UI, the picker frame included. */
   hasFocus(): boolean
+  /** Follow the app's own link from a press in our UI; the page stays as it is. */
+  follow(url: string): void
 }
 
 const place = (node: HTMLElement, r: Rect) => {
@@ -125,11 +129,12 @@ function listBody(content: Exclude<ListContent, { picker: string }>, h: ViewHand
     return suggestBody({ make, onPress, act: (a, e) => h.onSuggest(a, e) }, content.suggest)
   }
   const notice = make('div', 'notice', content.text)
-  if (content.action === 'unlock') {
-    const unlock = make('button', 'action', 'Unlock in Off Grid AI Desktop')
-    unlock.type = 'button'
-    onPress(unlock, (e) => h.onUnlock(e))
-    notice.append(document.createElement('br'), unlock)
+  const { action } = content
+  if (action) {
+    const step = make('button', 'action', noticeActionLabel(action))
+    step.type = 'button'
+    onPress(step, (e) => h.onNotice(action, e))
+    notice.append(document.createElement('br'), step)
   }
   return [notice]
 }
@@ -143,16 +148,16 @@ export function createInlineView(h: ViewHandlers): InlineView {
   const layer = make('div', 'layer')
   const icon = make('button', 'icon')
   icon.type = 'button'
-  icon.title = 'Fill from Off Grid AI vault'
-  icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
+  icon.title = t('Fill from Off Grid AI vault')
+  icon.setAttribute('aria-label', t('Fill from Off Grid AI vault'))
   icon.append(logoIcon())
   onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
   const offer = make('iframe', 'offerframe')
-  offer.title = 'Off Grid AI vault'
+  offer.title = t('Off Grid AI vault')
   const picker = make('iframe', 'pickerframe')
-  picker.title = 'Saved logins from your Off Grid AI vault'
+  picker.title = t('Saved logins from your Off Grid AI vault')
   let pickerDrawn = false
   let focusWhenDrawn = false
   const closeFrame: Record<'offer' | 'picker', (refocus: boolean) => void> = {
@@ -239,7 +244,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
       const focused = (root.activeElement as HTMLElement | null)?.dataset.action
       const close = make('button', 'close', '×')
       close.type = 'button'
-      close.setAttribute('aria-label', 'Close')
+      close.setAttribute('aria-label', t('Close'))
       onPress(close, () => h.onClose())
       head.append(close)
       rendering = true
@@ -296,6 +301,13 @@ export function createInlineView(h: ViewHandlers): InlineView {
     },
     hasFocus() {
       return document.activeElement === host
+    },
+    follow(url) {
+      const link = document.createElement('a')
+      link.href = url
+      layer.append(link)
+      link.click()
+      link.remove()
     }
   }
 }

@@ -11,6 +11,7 @@ import type { TaskControlIntent, TaskGuidanceResult } from '../agent/task-view'
 // stub honestly and explain an unavailable desktop.
 
 import type { PersistedTurn } from '../chat/persisted'
+import type { PairingEnd } from './pairing-end'
 import type { VaultRequest, VaultResponse } from '../vault/protocol'
 import type { SettingsBySection, SettingsSection } from '../bridge/settings'
 
@@ -30,8 +31,10 @@ export type LinkState = {
   readonly desktopName: string
   /** Present once paired. */
   readonly features?: LinkFeatures
+  /** This browser holds a pairing the desktop no longer accepts: it was removed there. */
+  readonly removed?: boolean
   /** While a pairing waits for the user to confirm on the desktop, or how it ended. */
-  readonly pairing?: 'waiting' | 'declined' | 'failed'
+  readonly pairing?: 'waiting' | PairingEnd
 }
 
 export type ToolSource = 'native' | 'connector'
@@ -96,6 +99,8 @@ export interface DesktopLink {
   state(): Promise<LinkState>
   /** Start pairing. The returned six-word code is shown in the extension and approved in OGAD. */
   pair(): Promise<{ code: string }>
+  /** End this browser's pairing: tells the desktop when it answers, and always forgets it here. */
+  unpair(): Promise<void>
   /** One vault request, answered exactly as src/shared/vault/protocol.ts specifies. */
   vault(request: VaultRequest): Promise<VaultResponse>
   /** Newest first. Empty when not paired. */

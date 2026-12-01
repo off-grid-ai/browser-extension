@@ -26,7 +26,6 @@ import { CopyButton, StrengthBar, SwapIcon, TotpCode } from './VaultBits'
 export interface VaultItemViewProps {
   readonly uuid?: string
   readonly kind?: EntryKind
-  readonly canFill: boolean
   /** Resolves to why nothing was filled, or null when it filled. */
   readonly onFill: (uuid: string, e: MouseEvent) => Promise<string | null>
   readonly onBack: () => void
@@ -110,7 +109,6 @@ export function VaultItemView(props: VaultItemViewProps) {
           item={item}
           editing={editing}
           {...(props.uuid ? { uuid: props.uuid } : {})}
-          canFill={props.canFill}
           onFill={(uuid, e) => void props.onFill(uuid, e).then(setError)}
           onChange={setItem}
           onSave={() => void save()}
@@ -247,7 +245,6 @@ function ItemBody(props: {
   item: VaultItem
   editing: boolean
   uuid?: string
-  canFill: boolean
   onFill: (uuid: string, e: MouseEvent) => void
   onChange: (item: VaultItem) => void
   onSave: () => void
@@ -256,7 +253,7 @@ function ItemBody(props: {
   const arrive = useArrive()
   return (
     <div className="flex flex-col gap-1 p-3">
-      {!props.editing && props.uuid && props.canFill && (
+      {!props.editing && props.uuid && (
         <motion.button
           type="button"
           whileTap={TAP}

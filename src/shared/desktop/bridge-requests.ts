@@ -20,7 +20,7 @@ const NOT_PAIRED_ROLE = 'Pair this browser with Off Grid AI Desktop to change ta
 
 type FeatureRequests = Omit<
   DesktopLink,
-  'state' | 'pair' | 'startChat' | 'readChat' | 'stopChat' | 'controlChat' | 'guideChat'
+  'state' | 'pair' | 'unpair' | 'startChat' | 'readChat' | 'stopChat' | 'controlChat' | 'guideChat'
 >
 
 /** Feature requests share the paired, sealed RPC owned by bridge-link. */

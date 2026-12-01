@@ -1,6 +1,6 @@
 import { resolve } from 'path'
 import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 
 // The content script gets its OWN build, as a self-contained IIFE.
 //
@@ -19,9 +19,29 @@ import { defineConfig } from 'vite'
 // imports. Keep it that way: adding a second entry here silently reintroduces splitting.
 // SCRIBE=1 builds Scribe's own bundle (src/content/scribe-entry.ts -> scribe.js) the same way: one
 // self-contained IIFE, which the worker injects only into a frame where a text box got focus.
+// PSL=1 builds the public-suffix list (src/content/psl-entry.ts -> psl.js), which the worker
+// injects into a frame before its first fill: 114 KB is too much to parse in every frame.
 const scribe = process.env.SCRIBE === '1'
+const psl = process.env.PSL === '1'
+const entry = scribe
+  ? { file: 'src/content/scribe-entry.ts', name: 'OffGridScribe', out: 'scribe.js' }
+  : psl
+    ? { file: 'src/content/psl-entry.ts', name: 'OffGridPsl', out: 'psl.js' }
+    : { file: 'src/content/index.ts', name: 'OffGridContent', out: 'content.js' }
+
+/** origin.ts's `./psl` (tldts) becomes the lookups psl.js leaves in the frame. */
+const lazyPsl = (): Plugin => ({
+  name: 'offgrid-lazy-psl',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    return source === './psl' && importer?.endsWith('/shared/autofill/origin.ts')
+      ? resolve(__dirname, 'src/content/psl-lazy.ts')
+      : null
+  }
+})
 
 export default defineConfig({
+  plugins: [lazyPsl()],
   // Scribe's in-page UI is React (the ui-library components). A library build does not replace
   // process.env.NODE_ENV, and a page has no `process`: the production build is chosen here.
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
@@ -39,10 +59,10 @@ export default defineConfig({
     outDir: 'dist/chrome',
     emptyOutDir: false,
     lib: {
-      entry: resolve(__dirname, scribe ? 'src/content/scribe-entry.ts' : 'src/content/index.ts'),
+      entry: resolve(__dirname, entry.file),
       formats: ['iife'],
-      name: scribe ? 'OffGridScribe' : 'OffGridContent',
-      fileName: () => (scribe ? 'scribe.js' : 'content.js')
+      name: entry.name,
+      fileName: () => entry.out
     },
     rollupOptions: {
       output: {

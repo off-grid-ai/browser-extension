@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   isMenuId,
   MENU,
+  menuAllowed,
+  menuFor,
+  pendingBlock,
+  pendingNotice,
   PENDING_PROMPT_TTL_MS,
   promptFor,
   readPendingPrompt,
@@ -86,5 +90,52 @@ describe('fill-login shortcut', () => {
 
   it('does nothing when the site has no saved login', () => {
     expect(shortcutFill([])).toEqual({ kind: 'none' })
+  })
+})
+
+describe('menuFor', () => {
+  it('offers every entry while Vault and Scribe are on', () => {
+    expect(menuFor({ vault: true, scribe: true })).toEqual(MENU)
+  })
+
+  it('leaves out the vault entries when Vault is off, and the rewrite when Scribe is off', () => {
+    expect(menuFor({ vault: false, scribe: false }).map((m) => m.id)).toEqual([
+      'ask-selection',
+      'summarize-page'
+    ])
+    expect(menuAllowed('fill-login', { vault: false, scribe: true })).toBe(false)
+    expect(menuAllowed('rewrite-selection', { vault: false, scribe: true })).toBe(true)
+  })
+})
+
+describe('a queued prompt that cannot go yet', () => {
+  const prompt = { text: 'Summarize this page in a few short paragraphs.', withPage: true, at: 1 }
+
+  it('names what holds it back, most basic first', () => {
+    expect(pendingBlock({ link: 'down', hasModel: false, busy: true })).toBe('offline')
+    expect(pendingBlock({ link: 'checking', hasModel: false, busy: false })).toBe('checking')
+    expect(pendingBlock({ link: 'up', hasModel: false, busy: true })).toBe('no-model')
+    expect(pendingBlock({ link: 'up', hasModel: true, busy: true })).toBe('busy')
+    expect(pendingBlock({ link: 'up', hasModel: true, busy: false })).toBeNull()
+    expect(pendingNotice(prompt, 'checking').step).toBeUndefined()
+  })
+
+  it('says what waits, why, and the step that unblocks it', () => {
+    expect(pendingNotice(prompt, 'no-model')).toEqual({
+      text: 'Waiting to send "Summarize this page in a few short paragraphs.". Choose a model and it sends.',
+      step: 'models'
+    })
+    expect(pendingNotice(prompt, 'offline').step).toBe('retry')
+    expect(pendingNotice(prompt, 'busy')).toEqual({
+      text: 'Waiting to send "Summarize this page in a few short paragraphs.". It sends when this reply ends.'
+    })
+  })
+
+  it('shows only the first line, cut short', () => {
+    const long = { ...prompt, text: `Explain this:\n\n"${'x'.repeat(500)}"` }
+    expect(pendingNotice(long, 'busy').text).toContain('"Explain this:"')
+    const wide = pendingNotice({ ...prompt, text: 'y'.repeat(200) }, 'busy').text
+    expect(wide).toContain(`${'y'.repeat(59)}\u2026`)
+    expect(wide).not.toContain('y'.repeat(60))
   })
 })

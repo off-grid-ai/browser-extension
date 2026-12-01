@@ -7,6 +7,7 @@ import { CheckCircle } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { RemoteSettings as Remote } from '@shared/bridge/settings'
 import { DesktopSection } from './DesktopSection'
+import { OpenDesktopLink } from './OpenDesktopLink'
 import { useDesktopSettings } from './useDesktopSettings'
 import { SectionLabel } from './ui'
 import { Group, Row, TAP, Toggle, useArrive } from './alive-controls'
@@ -20,9 +21,12 @@ export function RemoteSettings() {
     <DesktopSection value={settings.value} error={settings.error} what="remote servers">
       {(remote: Remote) =>
         remote.servers.length === 0 ? (
-          <motion.p {...arrive()} className="pt-3 text-meta text-text-muted">
-            No remote servers yet. Add one in Off Grid AI Desktop, Settings &gt; Remote.
-          </motion.p>
+          <motion.div {...arrive()} className="flex flex-col gap-1.5 pt-3">
+            <p className="text-meta text-text-muted">
+              No remote servers yet. Add one in Off Grid AI Desktop, Settings &gt; Remote.
+            </p>
+            <OpenDesktopLink />
+          </motion.div>
         ) : (
           <>
             <Group index={0}>

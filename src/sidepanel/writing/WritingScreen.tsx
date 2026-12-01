@@ -5,7 +5,7 @@
 // once, Replace writes it back over the selection; page text outside a box is copied instead),
 // or from the nav (the box the person is in, or its selection). Text can also be pasted in.
 
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import {
   ReviewPanel,
   RewritePicker,
@@ -15,7 +15,16 @@ import {
   type ScribeIssue
 } from '@offgrid/operator-ui/scribe'
 import { IMPROVE, MAX_VERSIONS, partsFrom, pickerRequest } from '@shared/writing/contracts'
-import { FAILURE_COPY, SCRIBE_COPY } from '@shared/writing/copy'
+import {
+  FAILURE_COPY,
+  FAILURE_STEP_LABEL,
+  failureStep,
+  SCRIBE_COPY,
+  type FailureStep
+} from '@shared/writing/copy'
+import type { WritingFailure } from '@shared/writing/contracts'
+import { PanelNavContext } from '../PanelNav'
+import { openDesktopApp } from '../openDesktopApp'
 import { toScribeIssue, type Issue } from '@shared/writing/issue'
 import type { WritingRoute } from '@shared/writing/review-route'
 import { Button } from '../Button'
@@ -26,6 +35,7 @@ import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
 import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { soWhatItem, wallItem, youWeCount } from '@shared/writing/signals'
+import { scribeWords } from '@shared/writing/scribe-words'
 
 export function WritingScreen(props: {
   readonly route: WritingRoute | null
@@ -36,9 +46,13 @@ export function WritingScreen(props: {
     <Screen title="Writing" onBack={props.onBack}>
       <div className="flex flex-col gap-3 p-3">
         {r.offSite && (
-          <ScribeRoot>
+          <ScribeRoot copy={scribeWords()}>
             <ScribeNotice
-              {...badgeNotice({ kind: 'off', site: r.offSite }, () => void r.turnOn())!}
+              {...badgeNotice(
+                { kind: 'off', site: r.offSite },
+                () => void r.turnOn(),
+                scribeWords()
+              )!}
             />
           </ScribeRoot>
         )}
@@ -86,7 +100,10 @@ export function WritingScreen(props: {
             </Button>
           )}
         </div>
-        <ScribeRoot>
+        <ScribeRoot copy={scribeWords()}>
+          {r.rewriteFailure && (
+            <FailureNotice reason={r.rewriteFailure} retry={() => r.rewrite()} />
+          )}
           <Rewrites review={r} />
           <Review review={r} />
         </ScribeRoot>
@@ -143,7 +160,7 @@ function Review({ review: r }: { readonly review: WritingReview }) {
     return null
   }
   if (r.review && !r.review.ok) {
-    return <ScribeNotice message={FAILURE_COPY[r.review.reason]} />
+    return <FailureNotice reason={r.review.reason} retry={() => void r.check(r.text)} />
   }
   const byId = new Map(r.issues.map((i) => [i.id, i]))
   const on = (act: (issue: Issue) => void) => (s: ScribeIssue) => {
@@ -173,6 +190,28 @@ function Review({ review: r }: { readonly review: WritingReview }) {
       onStructure={(item) => r.structure(item.id)}
       // Inside Off Grid's own panel: no mark.
       brand="none"
+    />
+  )
+}
+
+/**
+ * Why a check or a rewrite gave nothing, with the one step from here: Models and pairing are
+ * screens of this panel, the desktop opens by its own link, anything else tries again.
+ */
+function FailureNotice(props: { readonly reason: WritingFailure; readonly retry: () => void }) {
+  const nav = useContext(PanelNavContext)
+  const step = failureStep(props.reason)
+  const run: Record<FailureStep, () => void> = {
+    models: () => nav?.openModels(),
+    pair: () => nav?.openSettings(),
+    'open-desktop': openDesktopApp,
+    retry: props.retry
+  }
+  return (
+    <ScribeNotice
+      message={FAILURE_COPY[props.reason]}
+      actionLabel={FAILURE_STEP_LABEL[step]}
+      onAction={run[step]}
     />
   )
 }
