@@ -67,7 +67,8 @@ const entries = [
   },
   { name: 'Side panel', path: page('src/sidepanel/index.html'), limit: '552.5 kB' },
   { name: 'Permissions page', path: page('src/permissions/index.html'), limit: '87.0 kB' },
-  { name: 'Save offer card (in-page frame)', path: page('src/offer/index.html'), limit: '22.0 kB' },
+  // Moved on purpose (1 Dec 2026): the card loads the language runtime so it reads in the user's language.
+  { name: 'Save offer card (in-page frame)', path: page('src/offer/index.html'), limit: '26.2 kB' },
   { name: 'Login picker (in-page frame)', path: page('src/picker/index.html'), limit: '113.5 kB' },
   {
     name: 'Scribe access card (in-page frame)',
