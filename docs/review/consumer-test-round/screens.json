@@ -264,5 +264,43 @@
       }
     ],
     "platform": "Firefox"
+  },
+  {
+    "id": "ext-language-chrome",
+    "name": "Settings General: Language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > General has a Language picker. Picking Deutsch redraws the panel in German and keeps you on the same screen; it stays German after the panel reopens, and Browser language brings it back.",
+    "file": "screens/language-chrome.jpg",
+    "clip": "screens/language-chrome.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Chrome",
+        "at": "2026-12-01T07:00:00Z",
+        "file": "screens/language-chrome.jpg",
+        "clip": "screens/language-chrome.mp4"
+      }
+    ],
+    "platform": "Chrome"
+  },
+  {
+    "id": "ext-language-firefox",
+    "name": "Settings General: Language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > General has a Language picker. Picking Deutsch redraws the panel in German and keeps you on the same screen; it stays German after the panel reopens, and Browser language brings it back.",
+    "file": "screens/language-firefox.jpg",
+    "clip": "screens/language-firefox.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Firefox",
+        "at": "2026-12-01T07:00:00Z",
+        "file": "screens/language-firefox.jpg",
+        "clip": "screens/language-firefox.mp4"
+      }
+    ],
+    "platform": "Firefox"
   }
 ]
