@@ -1,5 +1,5 @@
 import { resolve } from 'path'
-import { readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync } from 'fs'
 import type { Plugin } from 'vite'
 import { noBundledWordList, SIBLING_ALIASES, SIBLING_DEDUPE, WORD_LIST } from './vite.siblings'
 import { defineConfig } from 'vite'
@@ -21,12 +21,27 @@ const wordList = (): Plugin => ({
   }
 })
 
+/** Each language's strings, next to background.js: the worker hands them to a page's content script. */
+const CATALOGS = resolve(__dirname, 'node_modules/@offgrid/i18n/catalogs')
+const catalogFiles = (): Plugin => ({
+  name: 'offgrid-catalogs',
+  generateBundle() {
+    for (const code of readdirSync(CATALOGS)) {
+      const file = resolve(CATALOGS, code, 'extension.json')
+      if (existsSync(file)) {
+        this.emitFile({ type: 'asset', fileName: `i18n/${code}.json`, source: readFileSync(file) })
+      }
+    }
+  }
+})
+
 export default defineConfig(({ mode }) => ({
   // JSX compiles against @offgrid/i18n's runtime: text shows in the app language; English is unchanged.
   plugins: [
     react({ jsxImportSource: '@offgrid/i18n' }),
     tailwindcss(),
     wordList(),
+    catalogFiles(),
     noBundledWordList()
   ],
   resolve: {

@@ -28,6 +28,7 @@ import type { ContentPointerRequest } from '@shared/messaging/contracts'
 import { hidePointer, pointTo, showPointer } from './agent-pointer'
 import { makesHtmlElements } from '@shared/dom/html-document'
 import { watchForScribe } from './scribe-loader'
+import { startPageLanguage } from './page-language'
 import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { isScribeFocused } from '@shared/writing/panel-contracts'
 import { focusedField } from '@shared/writing/focused'
@@ -158,14 +159,20 @@ if (!self_[FLAG]) {
       .catch(() => ({}))
       .then((stored) => {
         const { features } = parsePrefs((stored as Record<string, unknown>)[PREFS_KEY])
-        if (features.vault) {
-          startInlineVault()
+        if (!features.vault && !features.scribe) {
+          return
         }
-        // Writing help in every text box, under the same frame rules as the vault's icon. Its
-        // bundle loads only once a text box is focused here (./scribe-loader.ts).
-        if (features.scribe) {
-          watchForScribe()
-        }
+        // The key icon and its menu are drawn in the extension's language, so it loads first.
+        void startPageLanguage().then(() => {
+          if (features.vault) {
+            startInlineVault()
+          }
+          // Writing help in every text box, under the same frame rules as the vault's icon. Its
+          // bundle loads only once a text box is focused here (./scribe-loader.ts).
+          if (features.scribe) {
+            watchForScribe()
+          }
+        })
       })
   }
   if (document.readyState === 'loading') {

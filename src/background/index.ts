@@ -26,6 +26,8 @@ import { handleScribe, handleWritingPanel } from './scribe'
 import { parseScribeRequest } from '@shared/writing/contracts'
 import { parseWritingPanelRequest } from '@shared/writing/panel-contracts'
 import { featureSwitches } from './features'
+import { catalogFor } from './catalogs'
+import { parseCatalogRequest } from '@shared/i18n/catalog-request'
 import type { SwitchableFeature } from '@shared/prefs/prefs'
 
 registerShortcuts()
@@ -87,9 +89,10 @@ browser.runtime.onMessage.addListener(
         ? envelope(await ifOn('vault', null, () => handlePicker(picker, sender)))
         : undefined
     }
-    // A page's frame (our content script) may ask only for the in-field vault and Scribe.
+    // A page's frame (our content script) may ask only for its language, the in-field vault and Scribe.
     if (isPageFrame(sender, browser.runtime.id)) {
-      return pageFrameRequest(raw, sender)
+      const catalog = parseCatalogRequest(raw)
+      return catalog ? envelope(await catalogFor(catalog.code)) : pageFrameRequest(raw, sender)
     }
     const writing = fromOurPages(sender) ? parseWritingPanelRequest(raw) : null
     if (writing) {

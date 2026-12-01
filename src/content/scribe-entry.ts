@@ -6,12 +6,14 @@ import browser from 'webextension-polyfill'
 import { envelope } from '@shared/messaging/contracts'
 import { parseScribeApply } from '@shared/writing/panel-contracts'
 import { applyScribeChange, startScribe } from './scribe'
+import { startPageLanguage } from './page-language'
 
 const FLAG = '__offgridScribeReady'
 const self_ = globalThis as unknown as Record<string, boolean>
 
 if (!self_[FLAG]) {
   self_[FLAG] = true
+  void startPageLanguage()
   startScribe()
   // A fix from the side panel's writing review, for the field it was read from.
   browser.runtime.onMessage.addListener((raw: unknown) => {
