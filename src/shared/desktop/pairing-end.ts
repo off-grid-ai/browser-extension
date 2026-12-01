@@ -3,6 +3,7 @@
 // already open for another request), 429 rate_limited (30 s after a decline) and, once it
 // tells a timeout from a decline, `timeout`.
 
+import { msg, translate } from '@offgrid/i18n'
 import { explainFailure } from '@offgrid/failures'
 
 export type PairingEnd = 'declined' | 'failed' | 'busy' | 'rate_limited' | 'timeout'
@@ -33,12 +34,12 @@ const SHARED_REASON: Partial<Record<PairingEnd, string>> = {
 
 /** Endings only this pairing has: the person said no, or the answer could not be read. */
 const OWN_LINE: Record<'declined' | 'failed', string> = {
-  declined: 'Pairing was declined in Off Grid AI Desktop.',
-  failed: 'Pairing did not finish. Try again.'
+  declined: msg('Pairing was declined in Off Grid AI Desktop.'),
+  failed: msg('Pairing did not finish. Try again.')
 }
 
 /** One line for the ending. Shared reasons read the same here as on every other product. */
 export function pairingEndLine(end: PairingEnd): string {
   const reason = SHARED_REASON[end]
-  return reason ? explainFailure(reason).line : OWN_LINE[end as 'declined' | 'failed']
+  return reason ? explainFailure(reason).line : translate(OWN_LINE[end as 'declined' | 'failed'])
 }

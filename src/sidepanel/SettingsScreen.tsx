@@ -16,7 +16,7 @@ import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
-import { activeLocale, LOCALES, resolveLocale, t as translate } from '@offgrid/i18n'
+import { activeLocale, LOCALES, msg, resolveLocale, t } from '@offgrid/i18n'
 import { FEATURE_SWITCHES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
 import {
   returnedToLanguageSetting,
@@ -67,7 +67,7 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
 
 // Each language by its own name, so anyone can find theirs whatever the panel shows now.
 const languageOptions = (): readonly { value: string; label: string }[] => [
-  { value: '', label: translate('Browser language') },
+  { value: '', label: t('Browser language') },
   ...LOCALES.map((l) => ({ value: l.code, label: l.name }))
 ]
 
@@ -93,7 +93,9 @@ export function SettingsScreen(props: SettingsScreenProps) {
           label="Settings section"
           idBase={tabsId}
           tabs={
-            props.setupOnly ? TABS.filter((t) => t.id === 'desktop' || t.id === 'general') : TABS
+            props.setupOnly
+              ? TABS.filter((item) => item.id === 'desktop' || item.id === 'general')
+              : TABS
           }
           value={tab}
           onChange={setTab}
@@ -158,7 +160,7 @@ function GeneralSettings(props: SettingsScreenProps) {
     <>
       {/* One row each: a heading above every row only repeated the row's own title. */}
       <Group index={0}>
-        <Row label="Theme" hint="System follows your computer's light or dark setting">
+        <Row label="Theme" hint={msg("System follows your computer's light or dark setting")}>
           <Select
             label="Theme"
             value={props.prefs.theme}
@@ -166,7 +168,7 @@ function GeneralSettings(props: SettingsScreenProps) {
             onChange={(theme) => props.onPrefs({ theme })}
           />
         </Row>
-        <Row label="Language" hint="Browser language follows your browser's setting">
+        <Row label="Language" hint={msg("Browser language follows your browser's setting")}>
           <Select
             label="Language"
             value={props.prefs.language ?? ''}

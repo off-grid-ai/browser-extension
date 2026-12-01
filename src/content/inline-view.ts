@@ -5,6 +5,7 @@
 
 import type { Notice, NoticeAction, Rect } from '@shared/inline/view-model'
 import { noticeActionLabel, SUGGEST_COPY } from '@shared/inline/view-model'
+import { t } from '@offgrid/i18n'
 import { messageFromFrame } from '@shared/inline/frame-message'
 import {
   SUGGEST_CSS,
@@ -147,16 +148,16 @@ export function createInlineView(h: ViewHandlers): InlineView {
   const layer = make('div', 'layer')
   const icon = make('button', 'icon')
   icon.type = 'button'
-  icon.title = 'Fill from Off Grid AI vault'
-  icon.setAttribute('aria-label', 'Fill from Off Grid AI vault')
+  icon.title = t('Fill from Off Grid AI vault')
+  icon.setAttribute('aria-label', t('Fill from Off Grid AI vault'))
   icon.append(logoIcon())
   onPress(icon, (e) => h.onIcon(e))
   const list = make('div', 'list')
   list.setAttribute('role', 'listbox')
   const offer = make('iframe', 'offerframe')
-  offer.title = 'Off Grid AI vault'
+  offer.title = t('Off Grid AI vault')
   const picker = make('iframe', 'pickerframe')
-  picker.title = 'Saved logins from your Off Grid AI vault'
+  picker.title = t('Saved logins from your Off Grid AI vault')
   let pickerDrawn = false
   let focusWhenDrawn = false
   const closeFrame: Record<'offer' | 'picker', (refocus: boolean) => void> = {
@@ -243,7 +244,7 @@ export function createInlineView(h: ViewHandlers): InlineView {
       const focused = (root.activeElement as HTMLElement | null)?.dataset.action
       const close = make('button', 'close', '×')
       close.type = 'button'
-      close.setAttribute('aria-label', 'Close')
+      close.setAttribute('aria-label', t('Close'))
       onPress(close, () => h.onClose())
       head.append(close)
       rendering = true

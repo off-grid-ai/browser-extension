@@ -10,6 +10,8 @@ import { OPEN_APP_URL } from '@shared/desktop/open-app'
 import type { OfferCard, SaveOutcome } from '@shared/inline/save-offer'
 import { SAVE_COPY, saveOfferText } from '@shared/inline/view-model'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
+import { t } from '@offgrid/i18n'
+import { applyLanguage } from '@/ui/applyLanguage'
 
 const close = () => tell({ offgridFrame: 'close', refocus: false })
 
@@ -22,7 +24,6 @@ document.adoptedStyleSheets = [sheet]
 
 const card = make('div', 'offer')
 card.setAttribute('role', 'dialog')
-card.setAttribute('aria-label', 'Off Grid AI vault')
 document.body.append(card)
 reportHeight(card)
 
@@ -57,7 +58,7 @@ const show = (login: OfferCard, text: string) => {
           } else if (r?.away) {
             show({ ...login, ...edited, away: true }, r.reason)
           } else {
-            done(r?.reason ?? 'Not saved.')
+            done(r?.reason ?? t('Not saved.'))
           }
         })
       },
@@ -70,7 +71,13 @@ const show = (login: OfferCard, text: string) => {
   )
 }
 
-void ask<OfferCard>({ type: 'offerCard.get' }).then((login) => {
+// The card's words come in the extension's language, so it loads first.
+void applyLanguage()
+  .then(() => {
+    card.setAttribute('aria-label', t('Off Grid AI vault'))
+    return ask<OfferCard>({ type: 'offerCard.get' })
+  })
+  .then((login) => {
   if (login) {
     show(login, saveOfferText(login))
   } else {

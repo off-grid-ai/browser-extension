@@ -1,6 +1,7 @@
 // What the in-field dropdown says, and where the icon sits. Pure, so the wording and the
 // geometry are tested without a page.
 
+import { t } from '@offgrid/i18n'
 import { GATE_STEP_LABEL, gateNotice, type GateStep } from '../vault/gate'
 import type { InlineGeneration, InlineMatches } from './contracts'
 
@@ -48,7 +49,12 @@ export function noticeFor(m: InlineMatches): Notice | null {
   if (m.state === 'ready') {
     return m.count
       ? null
-      : { text: `No saved logins for ${m.site || 'this site'}.`, action: 'open-panel' }
+      : {
+          text: m.site
+            ? t('No saved logins for {0}.', m.site)
+            : t('No saved logins for this site.'),
+          action: 'open-panel'
+        }
   }
   const gate = gateNotice(m.state)
   return gate ? { text: gate.text, action: gate.step } : null
@@ -57,9 +63,9 @@ export function noticeFor(m: InlineMatches): Notice | null {
 /** The button's words. In a page, unlocking names where it happens. */
 export function noticeActionLabel(action: NoticeAction): string {
   if (action === 'open-panel') {
-    return 'Open vault'
+    return t('Open vault')
   }
-  return action === 'unlock' ? 'Unlock in Off Grid AI Desktop' : GATE_STEP_LABEL[action]
+  return action === 'unlock' ? t('Unlock in Off Grid AI Desktop') : GATE_STEP_LABEL[action]
 }
 
 /** Steps after which the menu stays open and follows Desktop until the vault's state changes. */
@@ -69,38 +75,96 @@ export const followsDesktop = (action: NoticeAction): boolean =>
 /** The list heading, LastPass-style. */
 /** The in-field menu's words for a suggested password. One place, so the view stays dumb. */
 export const SUGGEST_COPY = {
-  heading: 'Suggested strong password',
-  generating: 'Generating in Off Grid AI Desktop...',
-  unavailable: 'Unlock your Off Grid AI vault to suggest a password.',
-  crossSite: 'Password suggestions are not available in this frame.',
-  fill: 'Fill',
-  copy: 'Copy',
-  copied: 'Copied',
-  regenerate: 'Suggest another',
-  customize: 'Customize\u2026',
-  viewSaved: 'View saved logins for this site',
-  length: 'Length',
-  shorter: 'Shorter',
-  longer: 'Longer',
-  symbols: 'Symbols',
-  digits: 'Numbers',
-  upper: 'Uppercase',
-  copyFailed: 'Could not copy here. Select the password and copy it.',
-  openPanel: 'Open the Off Grid AI panel to see your saved logins.'
+  get heading() {
+    return t('Suggested strong password')
+  },
+  get generating() {
+    return t('Generating in Off Grid AI Desktop...')
+  },
+  get unavailable() {
+    return t('Unlock your Off Grid AI vault to suggest a password.')
+  },
+  get crossSite() {
+    return t('Password suggestions are not available in this frame.')
+  },
+  get fill() {
+    return t('Fill')
+  },
+  get copy() {
+    return t('Copy')
+  },
+  get copied() {
+    return t('Copied')
+  },
+  get regenerate() {
+    return t('Suggest another')
+  },
+  get customize() {
+    return t('Customize\u2026')
+  },
+  get viewSaved() {
+    return t('View saved logins for this site')
+  },
+  get length() {
+    return t('Length')
+  },
+  get shorter() {
+    return t('Shorter')
+  },
+  get longer() {
+    return t('Longer')
+  },
+  get symbols() {
+    return t('Symbols')
+  },
+  get digits() {
+    return t('Numbers')
+  },
+  get upper() {
+    return t('Uppercase')
+  },
+  get copyFailed() {
+    return t('Could not copy here. Select the password and copy it.')
+  },
+  get openPanel() {
+    return t('Open the Off Grid AI panel to see your saved logins.')
+  }
 } as const
 
 export const SAVE_COPY = {
-  save: 'Save',
-  update: 'Update',
-  notNow: 'Not now',
-  saved: 'Saved to your Off Grid AI vault.',
-  username: 'Username',
-  password: 'Password',
-  show: 'Show',
-  hide: 'Hide',
-  emptyPassword: 'Enter the password to save.',
-  away: 'Open Off Grid AI Desktop to save this login.',
-  openDesktop: 'Open Off Grid AI Desktop'
+  get save() {
+    return t('Save')
+  },
+  get update() {
+    return t('Update')
+  },
+  get notNow() {
+    return t('Not now')
+  },
+  get saved() {
+    return t('Saved to your Off Grid AI vault.')
+  },
+  get username() {
+    return t('Username')
+  },
+  get password() {
+    return t('Password')
+  },
+  get show() {
+    return t('Show')
+  },
+  get hide() {
+    return t('Hide')
+  },
+  get emptyPassword() {
+    return t('Enter the password to save.')
+  },
+  get away() {
+    return t('Open Off Grid AI Desktop to save this login.')
+  },
+  get openDesktop() {
+    return t('Open Off Grid AI Desktop')
+  }
 } as const
 
 /** The save offer's question. */
@@ -111,14 +175,21 @@ export function saveOfferText(o: {
   /** Desktop did not answer: the question becomes what to do first. */
   readonly away?: boolean
 }): string {
-  const who = o.username ? ` for ${o.username}` : ''
-  const site = o.site || 'this site'
+  // Whole sentences, so each language can order the name and the site its own way.
+  const site = o.site || t('this site')
   if (o.away) {
-    return `Open Off Grid AI Desktop to save this password${who} on ${site}.`
+    return o.username
+      ? t('Open Off Grid AI Desktop to save this password for {0} on {1}.', o.username, site)
+      : t('Open Off Grid AI Desktop to save this password on {0}.', site)
   }
-  return o.update
-    ? `Update the saved password${who} on ${site} in your Off Grid AI vault?`
-    : `Save this password${who} on ${site} to your Off Grid AI vault?`
+  if (o.update) {
+    return o.username
+      ? t('Update the saved password for {0} on {1} in your Off Grid AI vault?', o.username, site)
+      : t('Update the saved password on {0} in your Off Grid AI vault?', site)
+  }
+  return o.username
+    ? t('Save this password for {0} on {1} to your Off Grid AI vault?', o.username, site)
+    : t('Save this password on {0} to your Off Grid AI vault?', site)
 }
 
 /** Failed requests have a message and no password to fill or copy. */
