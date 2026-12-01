@@ -1,5 +1,5 @@
 import { resolve } from 'path'
-import { libraryTextInAppLanguage, SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
+import { SIBLING_ALIASES, SIBLING_DEDUPE } from './vite.siblings'
 import { defineConfig, type Plugin } from 'vite'
 
 // The content script gets its OWN build, as a self-contained IIFE.
@@ -41,7 +41,7 @@ const lazyPsl = (): Plugin => ({
 })
 
 export default defineConfig({
-  plugins: [lazyPsl(), libraryTextInAppLanguage()],
+  plugins: [lazyPsl()],
   // Scribe's in-page UI is React (the ui-library components). A library build does not replace
   // process.env.NODE_ENV, and a page has no `process`: the production build is chosen here.
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },

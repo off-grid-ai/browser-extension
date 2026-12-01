@@ -35,6 +35,7 @@ import { useWritingReview, type WritingReview } from './useWritingReview'
 import { FormattedText } from './FormattedText'
 import { markdownBlocks, SAME_TONE_LABEL, TONE_OPTIONS, WORDING_OPTIONS } from '@offgrid/writing'
 import { soWhatItem, wallItem, youWeCount } from '@shared/writing/signals'
+import { scribeWords } from '@shared/writing/scribe-words'
 
 export function WritingScreen(props: {
   readonly route: WritingRoute | null
@@ -45,9 +46,13 @@ export function WritingScreen(props: {
     <Screen title="Writing" onBack={props.onBack}>
       <div className="flex flex-col gap-3 p-3">
         {r.offSite && (
-          <ScribeRoot>
+          <ScribeRoot copy={scribeWords()}>
             <ScribeNotice
-              {...badgeNotice({ kind: 'off', site: r.offSite }, () => void r.turnOn())!}
+              {...badgeNotice(
+                { kind: 'off', site: r.offSite },
+                () => void r.turnOn(),
+                scribeWords()
+              )!}
             />
           </ScribeRoot>
         )}
@@ -95,7 +100,7 @@ export function WritingScreen(props: {
             </Button>
           )}
         </div>
-        <ScribeRoot>
+        <ScribeRoot copy={scribeWords()}>
           {r.rewriteFailure && (
             <FailureNotice reason={r.rewriteFailure} retry={() => r.rewrite()} />
           )}

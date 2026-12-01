@@ -24,6 +24,7 @@ import {
   type ScribeAnchor
 } from '@offgrid/operator-ui/scribe'
 import { anchorRight, cardRect, centreOf, type Rect } from '@shared/writing/geometry'
+import { scribeWords } from '@shared/writing/scribe-words'
 import { messageFromFrame } from '@shared/inline/frame-message'
 import { guardPresses } from './press-guard'
 import { createUnderlines, type Underline } from './scribe-underlines'
@@ -154,7 +155,7 @@ function Overlay(props: { readonly store: Store }) {
   const model = useSyncExternalStore(props.store.subscribe, props.store.get)
   const { badge, card, chip, selection } = model
   return (
-    <ScribeRoot injectStyles={false}>
+    <ScribeRoot injectStyles={false} copy={scribeWords()}>
       {badge && (
         <div className="badge" style={anchorRight(badge.at, innerWidth)}>
           <FieldBadge {...badge.props} />

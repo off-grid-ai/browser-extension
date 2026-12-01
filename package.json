@@ -41,7 +41,7 @@
   },
   "dependencies": {
     "@offgrid/i18n": "file:../shared/packages/i18n",
-    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#92e3a57244cdf10036712b2d6e7fa88959d56457",
+    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#6033f1ed4043f4801831d9bb8754c7cff6222c6b",
     "@phosphor-icons/react": "^2.1.10",
     "motion": "14.1.0",
     "react": "^19.0.0",
