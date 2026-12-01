@@ -9,6 +9,7 @@ import { usePairing } from './DesktopPairing'
 import { OfflinePanel } from './OfflinePanel'
 import { panelView } from './panel-gate'
 import { SettingsScreen } from './SettingsScreen'
+import { returningToLanguageSetting } from './languageReturn'
 import { closePanel } from './closePanel'
 import { ChatComposer } from './ChatComposer'
 import { EmptyState, type Starter } from './EmptyState'
@@ -105,7 +106,9 @@ function ChatPanel(props: { tasksWanted: boolean }) {
   const [scrolled, setScrolled] = useState(false)
   // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
   const [composerMode, setComposerMode] = useState<ChatMode>('chat')
-  const [shownView, setView] = useState<View>('chat')
+  const [shownView, setView] = useState<View>(() =>
+    returningToLanguageSetting() ? 'settings' : 'chat'
+  )
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
   // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
   // `at` remounts that screen for a new note.

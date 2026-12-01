@@ -16,7 +16,13 @@ import { useEffect, useId, useState } from 'react'
 import browser from 'webextension-polyfill'
 import { configuredGateway, desktopEndpoint } from '@shared/gateway/endpoint'
 import type { VoicesResult } from '@shared/messaging/contracts'
+import { activeLocale, LOCALES, resolveLocale, t as translate } from '@offgrid/i18n'
 import { FEATURE_SWITCHES, type Prefs, type ThemeMode } from '@shared/prefs/prefs'
+import {
+  returnedToLanguageSetting,
+  returningToLanguageSetting,
+  returnToLanguageSetting
+} from './languageReturn'
 import { rpc } from './rpc'
 import { TextSettings } from './TextSettings'
 import { DesktopSettings } from './DesktopPairing'
@@ -59,6 +65,12 @@ const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
   { value: 'dark', label: 'Dark' }
 ]
 
+// Each language by its own name, so anyone can find theirs whatever the panel shows now.
+const languageOptions = (): readonly { value: string; label: string }[] => [
+  { value: '', label: translate('Browser language') },
+  ...LOCALES.map((l) => ({ value: l.code, label: l.name }))
+]
+
 export interface SettingsScreenProps {
   readonly setupOnly?: boolean
   readonly onBack: () => void
@@ -69,7 +81,10 @@ export interface SettingsScreenProps {
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
-  const [tab, setTab] = useState<Tab>(props.setupOnly ? 'desktop' : 'text')
+  const [tab, setTab] = useState<Tab>(() =>
+    returningToLanguageSetting() ? 'general' : props.setupOnly ? 'desktop' : 'text'
+  )
+  useEffect(() => returnedToLanguageSetting(), [])
   const tabsId = useId()
   return (
     <Screen title={props.setupOnly ? 'Off Grid AI Pro' : 'Settings'} onBack={props.onBack}>
@@ -149,6 +164,21 @@ function GeneralSettings(props: SettingsScreenProps) {
             value={props.prefs.theme}
             options={THEME_OPTIONS}
             onChange={(theme) => props.onPrefs({ theme })}
+          />
+        </Row>
+        <Row label="Language" hint="Browser language follows your browser's setting">
+          <Select
+            label="Language"
+            value={props.prefs.language ?? ''}
+            options={languageOptions()}
+            onChange={(language) => {
+              // Only a new language remounts the panel; the same one in other words changes nothing.
+              const next = resolveLocale(navigator.languages, language || undefined)
+              if (next.code !== activeLocale().code) {
+                returnToLanguageSetting()
+              }
+              props.onPrefs({ language })
+            }}
           />
         </Row>
         <Row label="Show generation details" hint="Model, speed and tokens under each answer">
