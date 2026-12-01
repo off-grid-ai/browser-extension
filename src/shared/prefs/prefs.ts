@@ -2,6 +2,7 @@
 // the PANEL behaves); model settings are the desktop's and are read and written over the
 // gateway, never copied.
 
+import { localeByCode } from '@offgrid/i18n'
 import { desktopEndpoint } from '../gateway/endpoint'
 
 export const PREFS_KEY = 'offgrid.prefs.v1'
@@ -29,6 +30,8 @@ export interface Prefs {
   readonly showGenerationDetails: boolean
   /** Vault and Scribe, each switched off here as a whole: no offers on pages, no panel screen. */
   readonly features: FeatureSwitches
+  /** The language picked in Settings (a shipped locale code). Absent, or '' in a change, follows the browser's. */
+  readonly language?: string
 }
 
 /** The features this browser can switch off. On unless stored off. */
@@ -72,7 +75,8 @@ export function parsePrefs(raw: unknown): Prefs {
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)
       : DEFAULT_PREFS.theme,
-    ...(desktopAddress ? { desktopAddress } : {})
+    ...(desktopAddress ? { desktopAddress } : {}),
+    ...(typeof r.language === 'string' && localeByCode(r.language) ? { language: r.language } : {})
   }
 }
 

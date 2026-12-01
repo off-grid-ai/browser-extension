@@ -44,6 +44,19 @@ describe('parsePrefs', () => {
     expect(parsePrefs({ showGenerationDetails: 'yes' }).showGenerationDetails).toBe(false)
   })
 
+  it('keeps a picked language only when the extension ships it', () => {
+    expect(parsePrefs({ language: 'de' }).language).toBe('de')
+    expect(parsePrefs({}).language).toBeUndefined()
+    expect(parsePrefs({ language: 'xx' }).language).toBeUndefined()
+    expect(parsePrefs({ language: 7 }).language).toBeUndefined()
+  })
+
+  it('goes back to the browser language when the pick is cleared', () => {
+    const picked = updatePrefs(DEFAULT_PREFS, { language: 'ta' })
+    expect(picked.language).toBe('ta')
+    expect(updatePrefs(picked, { language: '' })).toEqual(DEFAULT_PREFS)
+  })
+
   it('falls back per field on bad values', () => {
     expect(
       parsePrefs({
