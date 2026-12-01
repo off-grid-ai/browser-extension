@@ -78,9 +78,9 @@ void applyLanguage()
     return ask<OfferCard>({ type: 'offerCard.get' })
   })
   .then((login) => {
-  if (login) {
-    show(login, saveOfferText(login))
-  } else {
-    close()
-  }
-})
+    if (login) {
+      show(login, saveOfferText(login))
+    } else {
+      close()
+    }
+  })
