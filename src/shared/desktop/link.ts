@@ -1,3 +1,4 @@
+import type { MeetingPlatform } from '../meeting/live-call'
 import type { ModelsInventoryResponse, ModelKind } from '../bridge/media-protocol'
 import type { HistoryParams } from '../chat/history'
 import type { BridgeFeatures } from '../bridge/protocol'
@@ -122,6 +123,8 @@ export interface DesktopLink {
   latestTask(since: number, taskId?: string): Promise<DesktopTaskState | null>
   /** Stops a task this browser started. False when it could not. */
   stopTask(taskId: string): Promise<boolean>
+  /** Tells Desktop a call is live in this browser (its platform) or ended (null). False when Desktop did not hear it. */
+  reportMeeting(platform: MeetingPlatform | null): Promise<boolean>
   /**
    * Give a model a Web Use or Computer Use role, over the paired link (the gateway's role setter
    * is local to the desktop). Rejects with the desktop's reason when it refuses.

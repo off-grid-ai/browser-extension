@@ -353,6 +353,13 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
       }
       return deps.data.stopTask(browser, p.taskId)
     },
+    // As Desktop answers: a platform or null is heard; anything else is refused.
+    'meeting.presence': async (p) => {
+      if (p.platform !== null && !['meet', 'teams', 'zoom'].includes(String(p.platform))) {
+        throw new Error('invalid')
+      }
+      return true
+    },
     'models.setTaskRole': async (p) => {
       const result = await deps.data.setTaskRole({ task: p.task, role: p.role, modelId: p.modelId })
       if (!result.success) {

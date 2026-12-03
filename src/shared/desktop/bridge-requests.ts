@@ -130,6 +130,14 @@ export function bridgeRequests(
       }
     },
 
+    async reportMeeting(platform): Promise<boolean> {
+      try {
+        return (await rpc('meeting.presence', { platform })) === true
+      } catch {
+        return false
+      }
+    },
+
     async stopTask(taskId): Promise<boolean> {
       try {
         return (await rpc('tasks.stop', { taskId })) === true
