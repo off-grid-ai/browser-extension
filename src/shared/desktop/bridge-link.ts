@@ -120,9 +120,12 @@ export function createBridgeLink(
 
   /**
    * The desktop refused this browser. If another desktop now answers on this address and this
-   * browser paired with it before, talk to that one instead. Otherwise this desktop removed it.
+   * browser paired with it before, talk to that one instead ('switched'). The same desktop
+   * refusing it removed it there ('removed'). A desktop it never met just needs pairing ('new').
    */
-  async function switchDesktop(id: BridgeIdentity): Promise<boolean> {
+  async function switchDesktop(
+    id: BridgeIdentity
+  ): Promise<'switched' | 'removed' | 'new' | 'unknown'> {
     let publicKey: unknown
     try {
       const res = await opts.transport.request(`${base}/extension/info`, { method: 'GET' })
@@ -130,25 +133,31 @@ export function createBridgeLink(
         ? (JSON.parse(await res.text()) as { publicKey?: unknown }).publicKey
         : null
     } catch {
-      return false
+      return 'unknown'
     }
     if (typeof publicKey !== 'string') {
-      return false
+      return 'unknown'
     }
     const desktops = knownDesktops(id)
     if (publicKey === id.desktopKey) {
       // This very desktop refused it: it was removed there, so stop offering that pairing.
       const { [publicKey]: _removed, ...rest } = desktops
       await opts.keys.save({ keyPair: id.keyPair, desktops: rest })
-      return false
+      return 'removed'
     }
     const deviceId = desktops[publicKey]
+    sessionKey = null
     if (!deviceId) {
-      return false
+      // This desktop has not been paired yet. Drop the active pairing, keep the others. Read it
+      // again first: a pairing with this desktop may have finished meanwhile, and stays.
+      const latest = await opts.keys.load()
+      if (latest?.deviceId && latest.desktopKey === id.desktopKey) {
+        await opts.keys.save({ keyPair: latest.keyPair, desktops: knownDesktops(latest) })
+      }
+      return 'new'
     }
     await opts.keys.save({ keyPair: id.keyPair, deviceId, desktopKey: publicKey, desktops })
-    sessionKey = null
-    return true
+    return 'switched'
   }
 
   async function rpc(
@@ -176,10 +185,11 @@ export function createBridgeLink(
     })
     const text = await res.text()
     if (res.status === 401) {
-      if (!switched && (await switchDesktop(id))) {
+      const outcome = switched ? 'removed' : await switchDesktop(id)
+      if (outcome === 'switched') {
         return rpc(method, params, true)
       }
-      throw new PairingRejected()
+      throw outcome === 'new' ? new Unauthorized() : new PairingRejected()
     }
     const reply = parseRpcResponse(
       res.ok ? await open(key, responseAad(paired.deviceId, requestId), JSON.parse(text)) : null,
@@ -256,7 +266,7 @@ export function createBridgeLink(
         const remembered = id && Object.keys(knownDesktops(id)).length > 0
         if (!id?.deviceId || !id.desktopKey) {
           // Paired with a desktop before, though not the last one: it may be the one answering now.
-          if (!remembered || !(await switchDesktop(id))) {
+          if (!remembered || (await switchDesktop(id)) !== 'switched') {
             return base_state(false)
           }
         }
@@ -267,6 +277,10 @@ export function createBridgeLink(
           ...(typeof s.desktopName === 'string' ? { desktopName: s.desktopName } : {})
         })
       } catch (error) {
+        // A desktop this browser never met answered: it just asks to pair.
+        if (error instanceof Unauthorized && !(error instanceof PairingRejected)) {
+          return base_state(false)
+        }
         // A refused pairing is the desktop's own answer: this browser was removed there.
         const removed = error instanceof PairingRejected
         return base_state(false, { definitive: removed, ...(removed ? { removed } : {}) })

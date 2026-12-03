@@ -335,7 +335,10 @@ describe('BridgeLink against the real bridge service', () => {
     await expect.poll(async () => (await link.state()).paired).toBe(true)
 
     answering = dev
-    expect(await link.state()).toMatchObject({ paired: false })
+    // A desktop this browser never met asks to pair; it does not claim the browser was removed.
+    const first = await link.state()
+    expect(first).toMatchObject({ definitive: true, paired: false })
+    expect(first.removed).toBeUndefined()
     await link.pair()
     dev.approve()
     await expect.poll(async () => (await link.state()).paired).toBe(true)
