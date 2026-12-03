@@ -193,6 +193,24 @@ jobs:
           (cd packages && sha256sum *.zip > SHA256SUMS.txt)
           gh release create "$TAG" packages/* \
             --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+      # Announce the release in Slack, as desktop and mobile do. Fail-soft: the script always exits 0,
+      # so a Slack outage never fails a release. No SLACK_WEBHOOK_URL secret => no-op.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/notify-slack-release.mjs
+          sparse-checkout-cone-mode: false
+          path: notify
+      - name: Announce release in Slack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bump.outputs.tag }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          PRODUCT: Off Grid AI browser extension
+          NOTES_FILE: release-notes.md
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > release-notes.md || true
+          VERSION="${TAG#v}" RELEASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            node notify/scripts/notify-slack-release.mjs
 
   chrome-web-store:
     needs: [bump, package]
