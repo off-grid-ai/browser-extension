@@ -22,6 +22,7 @@ import { registerToolbarClick } from './action'
 import { handleInline, handleOfferCard, handlePicker } from './inline'
 import { registerInlineVault } from './inline-register'
 import { registerBrowserTasks } from './browser-tasks'
+import { registerMeetingWatch } from './meeting-watch'
 import { handleScribe, handleWritingPanel } from './scribe'
 import { parseScribeRequest } from '@shared/writing/contracts'
 import { parseWritingPanelRequest } from '@shared/writing/panel-contracts'
@@ -34,6 +35,7 @@ registerShortcuts()
 registerToolbarClick()
 registerInlineVault()
 registerBrowserTasks()
+registerMeetingWatch()
 
 // One attached run per port. The panel is a single conversation surface, so a
 // second start on the same port supersedes the first rather than interleaving into it.

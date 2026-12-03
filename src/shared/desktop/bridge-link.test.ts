@@ -194,7 +194,8 @@ async function world(opts: { approve?: boolean; features?: BridgeFeatures } = {}
     roles,
     vaultKinds,
     approve: () => confirm(opts.approve ?? true),
-    identity: () => identity
+    identity: () => identity,
+    transport
   }
 }
 
@@ -313,6 +314,39 @@ describe('BridgeLink against the real bridge service', () => {
     w.fail('unauthorized')
     expect((await w.link.state()).removed).toBe(true)
     expect((await (await world()).link.state()).removed).toBeUndefined()
+  })
+
+  it('two desktops taking turns on one address: each is paired once, never again', async () => {
+    // The installed app and a dev build both want :7878; whichever starts first answers there.
+    const installed = await world()
+    const dev = await world()
+    let answering = installed
+    let identity: BridgeIdentity | null = null
+    let n = 0
+    const link = createBridgeLink({
+      transport: { request: (url, init) => answering.transport.request(url, init) },
+      keys: { load: async () => identity, save: async (i) => void (identity = i) },
+      deviceName: 'Brave extension',
+      now: () => Date.now(),
+      newId: () => `req${String(++n).padStart(8, '0')}`
+    })
+    await link.pair()
+    installed.approve()
+    await expect.poll(async () => (await link.state()).paired).toBe(true)
+
+    answering = dev
+    // A desktop this browser never met asks to pair; it does not claim the browser was removed.
+    const first = await link.state()
+    expect(first).toMatchObject({ definitive: true, paired: false })
+    expect(first.removed).toBeUndefined()
+    await link.pair()
+    dev.approve()
+    await expect.poll(async () => (await link.state()).paired).toBe(true)
+
+    for (const desktop of [installed, dev, installed, dev]) {
+      answering = desktop
+      expect(await link.state()).toMatchObject({ definitive: true, paired: true })
+    }
   })
 
   it('unpairs: Desktop no longer answers this browser, and the browser forgets the pairing', async () => {

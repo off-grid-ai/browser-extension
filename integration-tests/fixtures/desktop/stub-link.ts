@@ -178,6 +178,7 @@ export function createStubLink(
     // The demo desktop runs no long tasks; its tools answer at once.
     latestTask: async () => null,
     stopTask: async () => false,
+    reportMeeting: async () => false,
     setTaskRole: async () => {
       throw new Error(`${DEMO_PREFIX} The demo desktop has no task models to change.`)
     },
