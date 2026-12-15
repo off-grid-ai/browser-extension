@@ -125,6 +125,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'a', type: 'saved', uuid: 'u1' },
   { id: 'a', type: 'loginStatus', status: 'changed' },
   { id: 'a', type: 'deleted' },
+  { id: 'a', type: 'shareShown', uuid: 'u1' },
   { id: 'a', type: 'totp', code: '12345678', expiresAt: 1_700_000_000_000 },
   { id: 'a', type: 'audit', weak: ['u1'], reused: [['u2', 'u3']], old: [], score: 72 },
   { id: 'a', type: 'pairing', code: 'apple-river-stone-cloud-maple-tiger' },
