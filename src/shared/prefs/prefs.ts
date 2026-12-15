@@ -28,14 +28,15 @@ export interface Prefs {
   readonly theme: ThemeMode
   /** Under each answer, a Generation details line (model, speed, tokens). Off, as on the desktop. */
   readonly showGenerationDetails: boolean
-  /** Vault and Scribe, each switched off here as a whole: no offers on pages, no panel screen. */
+  /** Settings › Features: each switched off here as a whole: no offers on pages, no panel screen. */
   readonly features: FeatureSwitches
   /** The language picked in Settings (a shipped locale code). Absent, or '' in a change, follows the browser's. */
   readonly language?: string
 }
 
-/** The features this browser can switch off. On unless stored off. */
-export type SwitchableFeature = 'vault' | 'scribe'
+/** The features this browser can switch off (@offgrid/features featureSwitchesFor('extension')). On
+ *  unless stored off. */
+export type SwitchableFeature = 'dictation' | 'scribe' | 'vault' | 'assistant'
 export type FeatureSwitches = Readonly<Record<SwitchableFeature, boolean>>
 
 /** The rows Settings shows, worded as every Off Grid AI app words them (@offgrid/features). */
@@ -44,21 +45,30 @@ export const FEATURE_SWITCHES: readonly {
   readonly name: string
   readonly does: string
 }[] = [
+  { id: 'dictation', name: 'Dictation', does: 'Speak instead of typing, anywhere you write' },
+  { id: 'scribe', name: 'Scribe', does: 'Spelling, grammar and rewrites in text boxes' },
   { id: 'vault', name: 'Vault', does: 'Saves, fills and offers your passwords' },
-  { id: 'scribe', name: 'Scribe', does: 'Spelling, grammar and rewrites in text boxes' }
+  { id: 'assistant', name: 'Assistant', does: 'Does the clicking for you, with your approval' }
 ]
+
+const ALL_ON: FeatureSwitches = { dictation: true, scribe: true, vault: true, assistant: true }
 
 /** Anything but an explicit `false` is on. */
 export function parseFeatureSwitches(raw: unknown): FeatureSwitches {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
-  return { vault: r.vault !== false, scribe: r.scribe !== false }
+  return {
+    dictation: r.dictation !== false,
+    scribe: r.scribe !== false,
+    vault: r.vault !== false,
+    assistant: r.assistant !== false
+  }
 }
 
 export const DEFAULT_PREFS: Prefs = {
   enterToSend: true,
   theme: 'system',
   showGenerationDetails: false,
-  features: { vault: true, scribe: true }
+  features: ALL_ON
 }
 
 /** Validate stored prefs field by field; anything malformed falls back to its default. */

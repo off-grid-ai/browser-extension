@@ -334,6 +334,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             onOpenModels={openModels}
             enterToSend={prefs.enterToSend}
             onModeChange={setComposerMode}
+            switches={prefs.features}
             queue={chat.queue}
             onQueue={chat.enqueue}
             onUnqueue={chat.unqueue}

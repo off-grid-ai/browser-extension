@@ -20,22 +20,30 @@ describe('parsePrefs', () => {
       enterToSend: false,
       theme: 'light',
       showGenerationDetails: true,
-      features: { vault: true, scribe: true }
+      features: DEFAULT_PREFS.features
     })
   })
 
-  it('keeps Vault and Scribe on unless switched off', () => {
-    expect(parsePrefs({}).features).toEqual({ vault: true, scribe: true })
-    expect(parsePrefs({ features: { vault: 'no', scribe: 0 } }).features).toEqual({
-      vault: true,
-      scribe: true
-    })
+  it('keeps every feature on unless switched off', () => {
+    expect(parsePrefs({}).features).toEqual(DEFAULT_PREFS.features)
+    expect(Object.values(DEFAULT_PREFS.features).every((on) => on)).toBe(true)
+    expect(parsePrefs({ features: { vault: 'no', scribe: 0 } }).features).toEqual(
+      DEFAULT_PREFS.features
+    )
     expect(parsePrefs({ features: { vault: false } }).features).toEqual({
+      dictation: true,
       vault: false,
-      scribe: true
+      scribe: true,
+      assistant: true
+    })
+    expect(parsePrefs({ features: { dictation: false, assistant: false } }).features).toEqual({
+      dictation: false,
+      vault: true,
+      scribe: true,
+      assistant: false
     })
     expect(
-      updatePrefs(DEFAULT_PREFS, { features: { vault: true, scribe: false } }).features.scribe
+      updatePrefs(DEFAULT_PREFS, { features: { ...DEFAULT_PREFS.features, scribe: false } }).features.scribe
     ).toBe(false)
   })
 
