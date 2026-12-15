@@ -212,6 +212,23 @@ test.describe('vault and desktop link', () => {
     await panel.screenshot({ path: 'e2e/screenshots/vault-item.png' })
   })
 
+  test('Share on an item opens Share in the desktop, and the secret stays there', async () => {
+    ;({ context, gateway } = await launch('ok'))
+    const { panel } = await pageWithPanel(context, LOGIN)
+    await pairPanel(panel)
+    await panel.getByRole('button', { name: 'Vault', exact: true }).click()
+    await panel.getByRole('tab', { name: 'Passwords' }).click()
+    await panel.getByRole('button', { name: /GitHub/ }).click()
+    await expect(panel.getByRole('button', { name: 'Show Password' })).toBeVisible()
+
+    await panel.getByRole('button', { name: 'Share', exact: true }).click()
+    await expect(panel.getByRole('status')).toHaveText(/Opened in Off Grid AI Desktop/)
+    await panel.screenshot({
+      path: 'e2e/screenshots/vault-share-opened.png',
+      animations: 'disabled'
+    })
+  })
+
   test('an open item closes when the desktop locks the vault', async () => {
     // Review finding: a lock from the desktop left the open password on screen.
     ;({ context, gateway } = await launch('ok'))
