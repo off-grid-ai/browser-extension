@@ -99,12 +99,20 @@ describe('menuFor', () => {
   })
 
   it('leaves out the vault entries when Vault is off, and the rewrite when Scribe is off', () => {
-    expect(menuFor({ dictation: true, vault: false, scribe: false, assistant: true }).map((m) => m.id)).toEqual([
-      'ask-selection',
-      'summarize-page'
-    ])
-    expect(menuAllowed('fill-login', { dictation: true, vault: false, scribe: true, assistant: true })).toBe(false)
-    expect(menuAllowed('rewrite-selection', { dictation: true, vault: false, scribe: true, assistant: true })).toBe(true)
+    expect(
+      menuFor({ dictation: true, vault: false, scribe: false, assistant: true }).map((m) => m.id)
+    ).toEqual(['ask-selection', 'summarize-page'])
+    expect(
+      menuAllowed('fill-login', { dictation: true, vault: false, scribe: true, assistant: true })
+    ).toBe(false)
+    expect(
+      menuAllowed('rewrite-selection', {
+        dictation: true,
+        vault: false,
+        scribe: true,
+        assistant: true
+      })
+    ).toBe(true)
   })
 })
 

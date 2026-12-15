@@ -53,6 +53,39 @@ export interface ChatComposerProps {
   readonly switches?: { readonly dictation: boolean; readonly assistant: boolean }
 }
 
+/** With Assistant switched off, Agent is never the mode, even when it was picked. */
+function switchedMode(mode: ChatMode, assistantOn: boolean): ChatMode {
+  return mode === 'agent' && !assistantOn ? 'chat' : mode
+}
+
+/** The Agent entry: gone with Assistant off, a reason when the desktop can't run it, else the toggle. */
+function agentItem(o: {
+  readonly on: boolean
+  readonly features: ChatComposerProps['features']
+  readonly checked: boolean
+  readonly needs: (need: PanelNeed, item: Pick<MenuItem, 'label' | 'icon'>) => MenuItem
+  readonly onSelect: () => void
+}): MenuItem | null {
+  if (!o.on) {
+    return null
+  }
+  if (o.features.tools === 'no') {
+    return {
+      ...o.needs('tools', { label: 'Agent', icon: <CursorClick size={16} /> }),
+      // The desktop's own reason, when it gave one, is more exact than the general line.
+      ...(o.features.reasonIfNot && o.features.reasonIfNot !== UPDATE_DESKTOP
+        ? { hint: o.features.reasonIfNot }
+        : {})
+    }
+  }
+  return {
+    label: 'Agent',
+    icon: <CursorClick size={16} />,
+    checked: o.checked,
+    onSelect: o.onSelect
+  }
+}
+
 export function ChatComposer(props: ChatComposerProps) {
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState<string | null>(null)
@@ -61,8 +94,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const [chosen, setChosen] = useState<ChatMode | null>(null)
   const dictationOn = props.switches?.dictation ?? true
   const assistantOn = props.switches?.assistant ?? true
-  const picked = composerMode(chosen, features)
-  const mode = picked === 'agent' && !assistantOn ? 'chat' : picked
+  const mode = switchedMode(composerMode(chosen, features), assistantOn)
   const imageMode = mode === 'image'
   const agentMode = mode === 'agent'
   const special = mode !== 'chat'
@@ -185,22 +217,13 @@ export function ChatComposer(props: ChatComposerProps) {
               onSelect: () => toggleMode('image')
             }
           : needs('image', { label: 'Create image', icon: <ImageSquare size={16} /> }),
-        !assistantOn
-          ? null
-          : features.tools === 'no'
-          ? {
-              ...needs('tools', { label: 'Agent', icon: <CursorClick size={16} /> }),
-              // The desktop's own reason, when it gave one, is more exact than the general line.
-              ...(features.reasonIfNot && features.reasonIfNot !== UPDATE_DESKTOP
-                ? { hint: features.reasonIfNot }
-                : {})
-            }
-          : {
-              label: 'Agent',
-              icon: <CursorClick size={16} />,
-              checked: agentMode,
-              onSelect: () => toggleMode('agent')
-            }
+        agentItem({
+          on: assistantOn,
+          features,
+          checked: agentMode,
+          needs,
+          onSelect: () => toggleMode('agent')
+        })
       ].filter((item) => item !== null)}
       chips={
         <>

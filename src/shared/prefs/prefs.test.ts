@@ -43,7 +43,8 @@ describe('parsePrefs', () => {
       assistant: false
     })
     expect(
-      updatePrefs(DEFAULT_PREFS, { features: { ...DEFAULT_PREFS.features, scribe: false } }).features.scribe
+      updatePrefs(DEFAULT_PREFS, { features: { ...DEFAULT_PREFS.features, scribe: false } })
+        .features.scribe
     ).toBe(false)
   })
 
