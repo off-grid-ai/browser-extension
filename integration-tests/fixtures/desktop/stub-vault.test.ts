@@ -190,6 +190,19 @@ describe('stub vault: seed and lookups', () => {
   })
 })
 
+describe('stub vault: share', () => {
+  it('share opens Share on the desktop and returns no secret, or not_found', async () => {
+    const v = setup()
+    const uuid = await v.uuidOf('Test Visa')
+    const shown = await v.call({ type: 'share', uuid })
+    expect(shown).toEqual({ id: expect.any(String), type: 'shareShown', uuid })
+    expect(await v.call({ type: 'share', uuid: 'missing' })).toMatchObject({
+      type: 'denied',
+      reason: 'not_found'
+    })
+  })
+})
+
 describe('stub vault: reveal and one-time codes', () => {
   it('reveal re-checks the origin and includes the current TOTP', async () => {
     const v = setup()

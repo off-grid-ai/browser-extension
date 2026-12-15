@@ -271,6 +271,13 @@ function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
       return saveLogin(req, ctx)
     case 'loginStatus':
       return loginStatus(req, ctx)
+    case 'share':
+      // The desktop opens Share on its own screen; no secret comes back.
+      return Promise.resolve(
+        findEntry(ctx.data, req.uuid)
+          ? { id: req.id, type: 'shareShown', uuid: req.uuid }
+          : denied(req.id, 'not_found')
+      )
     case 'match':
     case 'list':
     case 'get':
