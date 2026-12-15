@@ -163,6 +163,8 @@ export type VaultRequest =
       readonly item: VaultItem
     }
   | { readonly id: string; readonly type: 'delete'; readonly uuid: string }
+  /** Share an item: Off Grid AI Desktop opens its Share for it. No secret comes back. */
+  | { readonly id: string; readonly type: 'share'; readonly uuid: string }
   | {
       readonly id: string
       readonly type: 'saveLogin'
@@ -226,6 +228,12 @@ export type LoginStatusResponse = {
   readonly status: 'new' | 'changed' | 'saved'
 }
 export type DeletedResponse = { readonly id: string; readonly type: 'deleted' }
+/** The desktop opened Share for this item, where the link is made. */
+export type ShareShownResponse = {
+  readonly id: string
+  readonly type: 'shareShown'
+  readonly uuid: string
+}
 export type TotpResponse = {
   readonly id: string
   readonly type: 'totp'
@@ -302,6 +310,7 @@ export type VaultResponse =
   | SavedResponse
   | LoginStatusResponse
   | DeletedResponse
+  | ShareShownResponse
   | TotpResponse
   | AuditResponse
   | PairingResponse
@@ -328,6 +337,7 @@ export interface ResponseMap {
   create: SavedResponse
   update: SavedResponse
   delete: DeletedResponse
+  share: ShareShownResponse
   saveLogin: SavedResponse
   loginStatus: LoginStatusResponse
   generateTotp: TotpResponse

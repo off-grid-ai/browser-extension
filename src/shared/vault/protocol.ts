@@ -126,6 +126,7 @@ const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
   list: parseList,
   get: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'get', uuid: o.uuid } : null),
   delete: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'delete', uuid: o.uuid } : null),
+  share: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'share', uuid: o.uuid } : null),
   create: (o, id) => {
     const item = parseItem(o.item)
     return item === null ? null : { id, type: 'create', item }
@@ -260,6 +261,8 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
       ? { id, type: 'loginStatus', status: o.status }
       : null,
   deleted: (_o, id) => ({ id, type: 'deleted' }),
+  shareShown: (o, id) =>
+    isNonEmptyString(o.uuid) ? { id, type: 'shareShown', uuid: o.uuid } : null,
   totp: (o, id) =>
     typeof o.code === 'string' &&
     TOTP_CODE.test(o.code) &&

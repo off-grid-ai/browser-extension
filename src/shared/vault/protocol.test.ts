@@ -69,6 +69,7 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
   create: { id: '9', type: 'create', item: login },
   update: { id: '10', type: 'update', uuid: 'u1', item: card },
   delete: { id: '11', type: 'delete', uuid: 'u1' },
+  share: { id: '11s', type: 'share', uuid: 'u1' },
   saveLogin: {
     id: '12',
     type: 'saveLogin',
@@ -469,5 +470,22 @@ describe('import response details', () => {
     ])
   ])('rejects invalid import fields %j', (fields) => {
     expect(parseResponse({ ...response, ...fields })).toBeNull()
+  })
+})
+
+describe('share', () => {
+  it('asks the desktop to open Share for an item, and reads its answer', () => {
+    expect(parseRequest({ id: 'r', type: 'share', uuid: 'abc' })).toEqual({
+      id: 'r',
+      type: 'share',
+      uuid: 'abc'
+    })
+    expect(parseRequest({ id: 'r', type: 'share', uuid: '' })).toBeNull()
+    expect(parseResponse({ id: 'r', type: 'shareShown', uuid: 'abc' })).toEqual({
+      id: 'r',
+      type: 'shareShown',
+      uuid: 'abc'
+    })
+    expect(parseResponse({ id: 'r', type: 'shareShown' })).toBeNull()
   })
 })
