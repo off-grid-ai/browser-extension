@@ -1,0 +1,10 @@
+[
+  {
+    "id": "firefox-settings",
+    "name": "Settings › Features",
+    "group": "Settings › Features",
+    "what": "The same four switches as Chrome, in General.",
+    "file": "screens/firefox-settings.jpg",
+    "step": "features-settings"
+  }
+]
