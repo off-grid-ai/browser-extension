@@ -2,7 +2,7 @@
 // or a blank form for a new item. Field rules are shared/vault/edit.ts.
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
+import { Eye, EyeSlash, PencilSimple, ShareNetwork, Sparkle, Trash } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import {
   TOGGLE_ON,
@@ -72,6 +72,19 @@ export function VaultItemView(props: VaultItemViewProps) {
     }
   }
 
+  // A share link is made on the desktop, which holds the item: the browser never gets the secret.
+  const share = async () => {
+    if (!props.uuid) {
+      return
+    }
+    const r = await vaultCall({ type: 'share', uuid: props.uuid })
+    setError(
+      r?.type === 'shareShown'
+        ? 'Opened in Off Grid AI Desktop. Make the link there.'
+        : refusalText(r, 'Update Off Grid AI Desktop to share from here.')
+    )
+  }
+
   const remove = async () => {
     if (props.uuid && window.confirm(`Delete "${item?.title}" from the vault?`)) {
       await vaultCall({ type: 'delete', uuid: props.uuid })
@@ -90,6 +103,9 @@ export function VaultItemView(props: VaultItemViewProps) {
           <>
             <IconButton label="Edit" onClick={() => setEditing(true)}>
               <PencilSimple size={16} />
+            </IconButton>
+            <IconButton label="Share" onClick={() => void share()}>
+              <ShareNetwork size={16} />
             </IconButton>
             <IconButton label="Delete" onClick={() => void remove()}>
               <Trash size={16} />
