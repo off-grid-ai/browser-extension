@@ -170,9 +170,13 @@ describe('betaNotes', () => {
 
 describe('the beta scripts', () => {
   let dir: string
+  // PATH only. A git hook exports GIT_DIR, which would point these commands at the real repo.
+  const env = (extra: Record<string, string> = {}) => ({ PATH: process.env.PATH ?? '', ...extra })
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], { cwd: dir })
-  const env = (extra: Record<string, string>) => ({ PATH: process.env.PATH ?? '', ...extra })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], {
+      cwd: dir,
+      env: env()
+    })
   const run = (script: string, args: string[], extra: Record<string, string> = {}) =>
     execFileSync('node', [join(BETA_DIR, script), ...args], {
       cwd: dir,
