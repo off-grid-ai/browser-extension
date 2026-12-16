@@ -1,9 +1,17 @@
 [
   {
+    "id": "firefox-settings-list",
+    "name": "Settings",
+    "group": "Settings",
+    "what": "The same short list as Chrome. Before pairing it holds what works without a computer.",
+    "file": "screens/firefox-settings-list.jpg",
+    "step": "settings-list"
+  },
+  {
     "id": "firefox-settings",
     "name": "Settings › Features",
     "group": "Settings › Features",
-    "what": "The same four switches as Chrome, in General.",
+    "what": "The same four switches as Chrome, on their own page.",
     "file": "screens/firefox-settings.jpg",
     "step": "features-settings"
   }
