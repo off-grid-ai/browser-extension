@@ -1,9 +1,9 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { type StubGateway } from './fixtures/gateway'
-import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
+import { launch, openSettings, pageWithPanel, pairPanel } from './fixtures/extension'
 import { locateInShadow, offerCard } from './fixtures/closed-shadow'
 
-// Vault and Scribe can each be switched off in Settings → General. Off means gone from this
+// Vault and Scribe can each be switched off in Settings → Features. Off means gone from this
 // browser: no save offer after a sign-up, no key icon in a login field, no Vault screen in the
 // panel, and no writing help in a text box. A support user switched Vault off and was still asked
 // to save a password; the sign-up below is that case.
@@ -14,11 +14,7 @@ const COMPOSE = 'http://127.0.0.1:7878/pages/compose.html'
 const KEY_ICON = 'Fill from Off Grid AI vault'
 
 async function switchOff(panel: Page, feature: 'Vault' | 'Scribe'): Promise<void> {
-  await panel.getByRole('button', { name: 'Settings' }).click()
-  await panel
-    .getByRole('tablist', { name: 'Settings section' })
-    .getByRole('tab', { name: 'General' })
-    .click()
+  await openSettings(panel, 'Features')
   const toggle = panel.getByRole('switch', { name: feature, exact: true })
   await expect(toggle).toBeChecked()
   await toggle.click()

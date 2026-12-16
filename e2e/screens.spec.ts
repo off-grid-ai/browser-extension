@@ -1,6 +1,12 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
-import { launch, openPairedPanel as openPanel, send } from './fixtures/extension'
+import {
+  launch,
+  openPairedPanel as openPanel,
+  send,
+  openSettings,
+  leaveSettings
+} from './fixtures/extension'
 
 // The Models and Settings screens: the desktop's model management and runtime settings,
 // driven over the gateway from the panel. The stub records every request, so these assert
@@ -115,8 +121,8 @@ test.describe('models and settings', () => {
   test('Settings reads the desktop settings and writes a change through the paired bridge', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await page.getByRole('button', { name: 'Settings' }).click()
-    const screen = page.getByRole('region', { name: 'Settings' })
+    await openSettings(page, 'Models')
+    const screen = page.getByRole('region', { name: 'Models' })
 
     const temperature = screen.getByRole('slider', { name: 'Temperature' })
     await expect(temperature).toHaveAttribute('aria-valuenow', '0.7')
@@ -160,8 +166,7 @@ test.describe('models and settings', () => {
   test('Settings voice tab shows and saves Desktop voice settings', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'Voice' }).click()
+    await openSettings(page, 'Models', 'Voice')
     await expect(page.getByRole('slider', { name: 'Playback speed' })).toHaveAttribute(
       'aria-valuenow',
       '1'
@@ -171,20 +176,19 @@ test.describe('models and settings', () => {
 
     // The choice lives in Desktop, so a reloaded panel reads it back from there.
     await page.reload()
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'Voice' }).click()
+    await openSettings(page, 'Models', 'Voice')
     await expect(page.getByRole('combobox', { name: 'Desktop voice' })).toHaveValue('bm_george')
   })
 
   test('Settings tabs work from the keyboard alone', async () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
-    await page.getByRole('button', { name: 'Settings' }).click()
-    const screen = page.getByRole('region', { name: 'Settings' })
-    const tablist = screen.getByRole('tablist', { name: 'Settings section' })
+    await openSettings(page, 'Models')
+    const screen = page.getByRole('region', { name: 'Models' })
+    const tablist = screen.getByRole('tablist', { name: 'Models' })
     const textTab = tablist.getByRole('tab', { name: 'Text' })
     const imageTab = tablist.getByRole('tab', { name: 'Image' })
-    const generalTab = tablist.getByRole('tab', { name: 'General' })
+    const lastTab = tablist.getByRole('tab', { name: 'Remote' })
 
     // Only the selected tab is in the Tab order.
     await expect(textTab).toHaveAttribute('tabindex', '0')
@@ -199,17 +203,17 @@ test.describe('models and settings', () => {
     await expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Image')
 
     await page.keyboard.press('End')
-    await expect(generalTab).toBeFocused()
-    await expect(screen.getByRole('tabpanel', { name: 'General' })).toContainText('Theme')
+    await expect(lastTab).toBeFocused()
+    await expect(screen.getByRole('tabpanel', { name: 'Remote' })).toBeVisible()
     // Visible focus: the keyboard ring is drawn on the focused tab.
-    await expect(generalTab).not.toHaveCSS('outline-style', 'none')
+    await expect(lastTab).not.toHaveCSS('outline-style', 'none')
     await page.screenshot({ path: 'e2e/screenshots/settings-tabs-keyboard.png' })
 
     await page.keyboard.press('ArrowRight')
     await expect(textTab).toBeFocused()
     await expect(textTab).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('ArrowLeft')
-    await expect(generalTab).toBeFocused()
+    await expect(lastTab).toBeFocused()
     await page.keyboard.press('Home')
     await expect(textTab).toBeFocused()
   })
@@ -222,8 +226,7 @@ test.describe('models and settings', () => {
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Hello from the stub')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'General' }).click()
+    await openSettings(page, 'General')
     await expect(page.getByText('2 cached in this browser', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Delete all' })).toHaveCount(0)
     const desktopChats = await gateway!.desktop.conversations()
@@ -240,18 +243,16 @@ test.describe('models and settings', () => {
     ;({ context, gateway } = await launch('ok'))
     const page = await openPanel(context)
     const html = page.locator('html')
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'General' }).click()
+    await openSettings(page, 'General')
 
     await page.getByLabel('Theme').selectOption('light')
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.screenshot({ path: 'e2e/screenshots/settings-light.png', animations: 'disabled' })
-    await page.getByRole('button', { name: 'Back' }).click()
+    await leaveSettings(page)
     await expect(page.getByRole('region', { name: 'Settings' })).toBeHidden()
     await page.screenshot({ path: 'e2e/screenshots/panel-light.png', animations: 'disabled' })
 
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'General' }).click()
+    await openSettings(page, 'General')
     await page.getByLabel('Theme').selectOption('dark')
     await expect(html).toHaveAttribute('data-theme', 'dark')
 

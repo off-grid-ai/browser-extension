@@ -1,16 +1,16 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { type StubGateway } from './fixtures/gateway'
-import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
+import { launch, openSettings, pageWithPanel, pairPanel } from './fixtures/extension'
 
-// The Settings tab row is wider than the panel and hides its scrollbar, so a plain mouse needs
+// The Models tab row in Settings is wider than the panel and hides its scrollbar, so a plain mouse needs
 // two ways to reach the last tab: the vertical wheel scrolls the row sideways, and an arrow shows
 // while there is more that way.
 
-async function openSettings(context: BrowserContext): Promise<Page> {
+async function openModelSettings(context: BrowserContext): Promise<Page> {
   const { panel: page } = await pageWithPanel(context, 'http://127.0.0.1:7878/pages/login.html')
-  await page.setViewportSize({ width: 360, height: 720 })
+  await page.setViewportSize({ width: 320, height: 720 })
   await pairPanel(page)
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await openSettings(page, 'Models')
   return page
 }
 
@@ -25,9 +25,9 @@ test.describe('settings tab row', () => {
 
   test('the wheel scrolls the row sideways to the last tab', async () => {
     ;({ context, gateway } = await launch('ok'))
-    const page = await openSettings(context)
-    const row = page.getByRole('tablist', { name: 'Settings section' })
-    const last = row.getByRole('tab', { name: 'General' })
+    const page = await openModelSettings(context)
+    const row = page.getByRole('tablist', { name: 'Models' })
+    const last = row.getByRole('tab', { name: 'Remote' })
     await expect(last).not.toBeInViewport({ ratio: 1 })
 
     await row.hover()
@@ -39,9 +39,9 @@ test.describe('settings tab row', () => {
 
   test('the right arrow shows while there is more, and reaches the last tab', async () => {
     ;({ context, gateway } = await launch('ok'))
-    const page = await openSettings(context)
-    const row = page.getByRole('tablist', { name: 'Settings section' })
-    const last = row.getByRole('tab', { name: 'General' })
+    const page = await openModelSettings(context)
+    const row = page.getByRole('tablist', { name: 'Models' })
+    const last = row.getByRole('tab', { name: 'Remote' })
     const right = page.locator('[data-side-scroll="right"]').first()
     const left = page.locator('[data-side-scroll="left"]').first()
     await expect(right).toHaveCSS('opacity', '1')
@@ -61,6 +61,6 @@ test.describe('settings tab row', () => {
 /** Whether the row is scrolled to its end. */
 async function isFullyInRow(page: Page): Promise<boolean> {
   return page
-    .getByRole('tablist', { name: 'Settings section' })
+    .getByRole('tablist', { name: 'Models' })
     .evaluate((el) => el.scrollLeft >= el.scrollWidth - el.clientWidth - 2)
 }

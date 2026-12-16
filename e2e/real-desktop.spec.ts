@@ -6,7 +6,14 @@ import {
 import { validateInventory } from '../src/shared/bridge/media-validation'
 import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { launch, openPanel, pageWithPanel, send } from './fixtures/extension'
+import {
+  launch,
+  leaveSettings,
+  openPanel,
+  openSettings,
+  pageWithPanel,
+  send
+} from './fixtures/extension'
 
 // Against Off Grid AI Desktop with a fresh synthetic profile: the real gateway, encrypted
 // bridge, settings and vault stores. The model may be a local synthetic HTTP server or a
@@ -50,16 +57,12 @@ test.beforeAll(async () => {
   panel = await openPanel(context)
   // A kept synthetic profile already paired with this Desktop opens on chat, its address saved.
   const chat = panel.getByRole('textbox', { name: 'Message' })
-  const general = panel.getByRole('tab', { name: 'General' })
-  await expect(chat.or(general).first()).toBeVisible({ timeout: 30_000 })
+  const address = panel.getByLabel('Desktop address')
+  await expect(chat.or(address).first()).toBeVisible({ timeout: 30_000 })
   if (process.env.OFFGRID_REAL_DESKTOP_URL && !(await chat.isVisible())) {
-    await general.click()
-    await panel.getByLabel('Desktop address').fill(`${DESKTOP}/v1`)
+    await address.fill(`${DESKTOP}/v1`)
     await panel.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(panel.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
   }
 })
 
@@ -86,16 +89,18 @@ const desktopJson = async (path: string): Promise<Record<string, unknown>> =>
 test('every Settings tab reads the real desktop, with nothing failing to load', async () => {
   test.setTimeout(120_000)
   const real = await desktopJson('/v1/settings')
-  await panel.getByRole('button', { name: 'Settings' }).click()
-  const screen = panel.getByRole('region', { name: 'Settings' })
-  await screen.getByRole('tab', { name: 'Text' }).click()
+  await openSettings(panel, 'Models', 'Text')
+  const screen = panel.getByRole('region', { name: /^(Models|Tasks and tools)$/ })
   await expect(screen.getByLabel('Temperature')).toHaveValue(String(real.temperature))
   await expect(screen.getByLabel('Context window')).toHaveValue(String(real.ctxSize))
   await expect(screen.getByLabel('Thinking budget')).toHaveValue(String(real.reasoningBudget))
 
   const failure = /did not|not reachable|could not|failed/i
-  for (const tab of ['Image', 'Voice', 'Transcription', 'Remote', 'Tasks', 'Tools', 'Connectors']) {
-    await screen.getByRole('tab', { name: tab }).click()
+  for (const [page, tab] of [
+    ...['Image', 'Voice', 'Transcription', 'Remote'].map((tab) => ['Models', tab] as const),
+    ...['Tasks', 'Tools', 'Connectors'].map((tab) => ['Tasks and tools', tab] as const)
+  ]) {
+    await openSettings(panel, page, tab)
     await expect(screen.getByRole('status').filter({ hasText: /Loading/ })).toHaveCount(0, {
       timeout: 20_000
     })
@@ -115,7 +120,7 @@ test('every Settings tab reads the real desktop, with nothing failing to load', 
   // Tools: the desktop's tool list.
   await screen.getByRole('tab', { name: 'Tools' }).click()
   await expect(screen.getByRole('switch').first()).toBeVisible()
-  await panel.getByRole('button', { name: 'Back' }).click()
+  await leaveSettings(panel)
 })
 
 test('Models shows what the desktop has installed, with its active model', async () => {
@@ -183,12 +188,11 @@ test('chats through Desktop with the thinking budget set in the panel', async ()
   test.setTimeout(240_000)
   const original = (await desktopJson('/v1/settings')).reasoningBudget
   try {
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    const screen = panel.getByRole('region', { name: 'Settings' })
-    await screen.getByRole('tab', { name: 'Text' }).click()
+    await openSettings(panel, 'Models', 'Text')
+    const screen = panel.getByRole('region', { name: 'Models' })
     await screen.getByLabel('Thinking budget').selectOption('512')
     await expect.poll(async () => (await desktopJson('/v1/settings')).reasoningBudget).toBe(512)
-    await panel.getByRole('button', { name: 'Back' }).click()
+    await leaveSettings(panel)
 
     await send(
       panel,
@@ -272,9 +276,8 @@ async function webTask(): Promise<void> {
   await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 180_000 })
   // Nothing left open from before (a menu's backdrop takes every click).
   await panel.keyboard.press('Escape')
-  await panel.getByRole('button', { name: 'Settings' }).click()
-  const screen = panel.getByRole('region', { name: 'Settings' })
-  await screen.getByRole('tab', { name: 'Tasks' }).click()
+  await openSettings(panel, 'Tasks and tools', 'Tasks')
+  const screen = panel.getByRole('region', { name: 'Tasks and tools' })
   const target = screen.getByLabel('Web Use browser')
   const original = await target.inputValue()
   const strategy = screen.getByLabel('Web Use model strategy')
@@ -285,7 +288,7 @@ async function webTask(): Promise<void> {
     await expect(screen.getByText(/^On\. Web tasks from Off Grid AI Desktop/)).toBeVisible({
       timeout: 120_000
     })
-    await panel.getByRole('button', { name: 'Back' }).click()
+    await leaveSettings(panel)
 
     // Agent is on by default once the model reports tool calling; turn it on when it is not.
     if (!(await panel.getByRole('button', { name: 'Remove Agent' }).isVisible())) {
@@ -311,8 +314,7 @@ async function webTask(): Promise<void> {
       }
     )
   } finally {
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await screen.getByRole('tab', { name: 'Tasks' }).click()
+    await openSettings(panel, 'Tasks and tools', 'Tasks')
     await screen.getByLabel('Web Use browser').selectOption(original)
     await screen.getByLabel('Web Use model strategy').selectOption(originalStrategy)
   }

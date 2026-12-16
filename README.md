@@ -122,7 +122,7 @@ still required. See [release preparation](docs/RELEASE.md) for package and relea
 
 ### Connect to another computer
 
-Open **Settings > General > Connection**. Enter the desktop's private IP address or machine
+Open **Settings > Desktop > Connection**. Enter the desktop's private IP address or machine
 name, with an optional port, and select **Save address**. Grant browser access to that host.
 Both computers must be connected through your LAN or Tailscale network.
 

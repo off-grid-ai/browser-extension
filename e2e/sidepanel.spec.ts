@@ -5,6 +5,8 @@ import {
   launch,
   openPairedPanel as openPanel,
   openPanel as openSetup,
+  openSettings,
+  leaveSettings,
   send
 } from './fixtures/extension'
 
@@ -208,10 +210,9 @@ test.describe('side panel chat', () => {
     await expect(page.getByText('Hello from the stub')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Generation details' })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('tab', { name: 'General' }).click()
+    await openSettings(page, 'General')
     await page.getByRole('switch', { name: 'Show generation details' }).click()
-    await page.getByRole('button', { name: 'Back' }).click()
+    await leaveSettings(page)
     await page.getByRole('button', { name: 'Generation details' }).click()
     await expect(page.getByText(/42\.5/)).toBeVisible()
   })
@@ -306,15 +307,11 @@ test.describe('side panel chat', () => {
     if (!address || typeof address === 'string') throw new Error('No loopback port allocated')
     await new Promise<void>((resolve) => reservation.close(() => resolve()))
     const page = await openSetup(context)
-    await page.getByRole('tab', { name: 'General' }).click()
     await page.getByLabel('Desktop address').fill(`http://127.0.0.1:${address.port}/v1`)
     await page.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await page.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(page.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
 
-    await expect(page.getByText(/check the desktop address in General settings/)).toBeVisible()
+    await expect(page.getByText(/check the desktop address below/)).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-offline.png' })
@@ -445,13 +442,9 @@ test.describe('side panel chat', () => {
     ;({ context } = await launch(null, { grantAllSites: true }))
     await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
     const page = await openSetup(context)
-    await page.getByRole('tab', { name: 'General' }).click()
     await page.getByLabel('Desktop address').fill(gateway.url)
     await page.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      page.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await page.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(page.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
     await page.getByRole('button', { name: 'Pair with desktop' }).click()
     await expect(page.getByRole('button', { name: /^Model: / })).toBeVisible()
     await send(page, 'first')

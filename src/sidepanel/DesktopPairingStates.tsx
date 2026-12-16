@@ -33,7 +33,7 @@ export function DesktopAway(props: { have: boolean; onRetry: () => void }) {
   return (
     <motion.div key="unavailable" {...arrive()} className="flex flex-col gap-2">
       <Line
-        text="Off Grid AI Desktop is not answering. Open it, or get it if it is not on this computer. On another computer, check the desktop address in General settings."
+        text="Off Grid AI Desktop is not answering. Open it, or get it if it is not on this computer. On another computer, check the desktop address below."
         again="Retry"
         onAgain={props.onRetry}
       />
