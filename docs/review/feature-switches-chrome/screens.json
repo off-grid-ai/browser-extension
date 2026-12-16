@@ -1,0 +1,18 @@
+[
+  {
+    "id": "chrome-settings",
+    "name": "Settings › Features",
+    "group": "Settings › Features",
+    "what": "The extension lists its features in General, each with a switch. Vault is off here.",
+    "file": "screens/chrome-settings.jpg",
+    "step": "features-settings"
+  },
+  {
+    "id": "chrome-vault-off",
+    "name": "Sign-in page with Vault off",
+    "group": "Settings › Features",
+    "what": "No key icon and no save offer on a sign-in form.",
+    "file": "screens/chrome-vault-off.jpg",
+    "step": "vault-off"
+  }
+]

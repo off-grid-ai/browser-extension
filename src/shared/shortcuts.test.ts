@@ -95,16 +95,24 @@ describe('fill-login shortcut', () => {
 
 describe('menuFor', () => {
   it('offers every entry while Vault and Scribe are on', () => {
-    expect(menuFor({ vault: true, scribe: true })).toEqual(MENU)
+    expect(menuFor({ dictation: true, vault: true, scribe: true, assistant: true })).toEqual(MENU)
   })
 
   it('leaves out the vault entries when Vault is off, and the rewrite when Scribe is off', () => {
-    expect(menuFor({ vault: false, scribe: false }).map((m) => m.id)).toEqual([
-      'ask-selection',
-      'summarize-page'
-    ])
-    expect(menuAllowed('fill-login', { vault: false, scribe: true })).toBe(false)
-    expect(menuAllowed('rewrite-selection', { vault: false, scribe: true })).toBe(true)
+    expect(
+      menuFor({ dictation: true, vault: false, scribe: false, assistant: true }).map((m) => m.id)
+    ).toEqual(['ask-selection', 'summarize-page'])
+    expect(
+      menuAllowed('fill-login', { dictation: true, vault: false, scribe: true, assistant: true })
+    ).toBe(false)
+    expect(
+      menuAllowed('rewrite-selection', {
+        dictation: true,
+        vault: false,
+        scribe: true,
+        assistant: true
+      })
+    ).toBe(true)
   })
 })
 
