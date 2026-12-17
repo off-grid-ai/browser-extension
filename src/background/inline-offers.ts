@@ -14,6 +14,7 @@ import {
   type SaveOutcome
 } from '@shared/inline/save-offer'
 import { SAVE_COPY } from '@shared/inline/view-model'
+import { parsePrefs, PREFS_KEY } from '@shared/prefs/prefs'
 import { isWholeNumber, keepsNewerItems, mergeCards } from '@shared/vault/card'
 import { refusalText } from '@shared/vault/copy'
 import { newRequestId } from '@shared/vault/correlator'
@@ -178,13 +179,19 @@ async function holdCard(
   return null
 }
 
+/** Settings › Features › Offer to save. Off, nothing typed on a page is held at all. */
+async function ifOffering(hold: () => Promise<null>): Promise<null> {
+  const stored = await browser.storage.local.get(PREFS_KEY).catch(() => ({}))
+  return parsePrefs((stored as Record<string, unknown>)[PREFS_KEY]).offerToSave ? hold() : null
+}
+
 /** The page's half of the save offer. Only a frame on the top page's site may offer. */
 export function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
   switch (req.type) {
     case 'inline.offerSave':
-      return frame.sameSiteAsTop ? holdOffer(req, frame) : null
+      return frame.sameSiteAsTop ? ifOffering(() => holdOffer(req, frame)) : null
     case 'inline.offerCard':
-      return frame.sameSiteAsTop ? holdCard(req, frame) : null
+      return frame.sameSiteAsTop ? ifOffering(() => holdCard(req, frame)) : null
     case 'inline.pendingSave':
       return frame.sameSiteAsTop ? offers.ticketFor(frame.tabId, frame.origin, Date.now()) : null
     default:

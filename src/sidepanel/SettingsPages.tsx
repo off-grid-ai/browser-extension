@@ -103,6 +103,18 @@ export function FeatureSettings(props: SettingsScreenProps) {
           />
         </Row>
       ))}
+      {props.prefs.features.vault && (
+        <Row
+          label="Offer to save passwords and cards"
+          hint="Asks after you sign in or pay. Off: the Vault still fills what it has."
+        >
+          <Toggle
+            label="Offer to save passwords and cards"
+            checked={props.prefs.offerToSave}
+            onChange={(offerToSave) => props.onPrefs({ offerToSave })}
+          />
+        </Row>
+      )}
     </Group>
   )
 }

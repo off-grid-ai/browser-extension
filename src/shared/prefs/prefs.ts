@@ -30,6 +30,8 @@ export interface Prefs {
   readonly showGenerationDetails: boolean
   /** Settings › Features: each switched off here as a whole: no offers on pages, no panel screen. */
   readonly features: FeatureSwitches
+  /** Ask to save a password or card after it is used on a page. Filling and the key icon stay when off. */
+  readonly offerToSave: boolean
   /** The language picked in Settings (a shipped locale code). Absent, or '' in a change, follows the browser's. */
   readonly language?: string
 }
@@ -68,6 +70,7 @@ export const DEFAULT_PREFS: Prefs = {
   enterToSend: true,
   theme: 'system',
   showGenerationDetails: false,
+  offerToSave: true,
   features: ALL_ON
 }
 
@@ -81,6 +84,7 @@ export function parsePrefs(raw: unknown): Prefs {
   return {
     enterToSend: typeof r.enterToSend === 'boolean' ? r.enterToSend : DEFAULT_PREFS.enterToSend,
     showGenerationDetails: r.showGenerationDetails === true,
+    offerToSave: r.offerToSave !== false,
     features: parseFeatureSwitches(r.features),
     theme: (THEME_MODES as readonly unknown[]).includes(r.theme)
       ? (r.theme as ThemeMode)

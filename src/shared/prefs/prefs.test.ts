@@ -14,12 +14,14 @@ describe('parsePrefs', () => {
         speechRate: 1.25,
         enterToSend: false,
         theme: 'light',
-        showGenerationDetails: true
+        showGenerationDetails: true,
+        offerToSave: false
       })
     ).toEqual({
       enterToSend: false,
       theme: 'light',
       showGenerationDetails: true,
+      offerToSave: false,
       features: DEFAULT_PREFS.features
     })
   })

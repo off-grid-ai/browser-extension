@@ -67,6 +67,24 @@ test.describe('feature switches', () => {
     await panel.screenshot({ path: 'e2e/screenshots/feature-switches-settings.png' })
   })
 
+  test('Offer to save off: no save offer, and the Vault still fills', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, SIGNUP)
+    await pairPanel(panel)
+    await openSettings(panel, 'Features')
+    const ask = panel.getByRole('switch', { name: 'Offer to save passwords and cards' })
+    await expect(ask).toBeChecked()
+    await ask.click()
+    await expect(ask).not.toBeChecked()
+
+    await signUp(page, 'third-pass-3')
+    await page.waitForTimeout(1500)
+    expect(offerShown(page)).toBe(false)
+    await page.goto(LOGIN)
+    await page.getByLabel('Username').click()
+    await expect.poll(() => locateInShadow(page, 'button', KEY_ICON)).not.toBeNull()
+  })
+
   test('Scribe off: no writing help in a text box, no Writing screen', async () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     const { page, panel } = await pageWithPanel(context, COMPOSE)
