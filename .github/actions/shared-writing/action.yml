@@ -9,6 +9,10 @@ inputs:
   token:
     description: A token with read access to off-grid-ai/shared (CI_CROSS_REPO_TOKEN)
     required: true
+  ref:
+    description: The branch to match in off-grid-ai/shared, when it is not the one this run started from
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -16,7 +20,7 @@ runs:
       shell: bash
       env:
         TOKEN: ${{ inputs.token }}
-        HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        HEAD_REF: ${{ inputs.ref || github.head_ref || github.ref_name }}
         BASE_REF: ${{ github.base_ref || 'main' }}
       run: |
         # A pasted secret can carry a newline or spaces, which break token authentication.

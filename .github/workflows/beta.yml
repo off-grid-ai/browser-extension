@@ -1,0 +1,247 @@
+# Beta: build any branch, tag or commit for testers. Started by hand only, and it never touches
+# the public Chrome or Firefox listing (those belong to release.yml).
+#
+#   Actions > Beta > Run workflow, or:
+#   gh workflow run beta.yml --repo off-grid-ai/browser-extension -f ref=release/my-branch
+#
+# 1. package        - test and build the ref, stamp the beta identity on the build, zip it.
+# 2. github-release - a GitHub prerelease with the ZIPs and SHA256SUMS.txt; "latest" stays stable.
+# 3. chrome-beta    - upload to the separate beta item. Skips when CWS_BETA_EXTENSION_ID is not set.
+# 4. firefox-beta   - sign on Mozilla's unlisted channel under the beta's own ID, attach the .xpi
+#                     and update the feed. Skips when the firefox-add-ons-beta environment has no
+#                     AMO_JWT_* secrets.
+#
+# The ref is only built. Everything that holds a store secret or writes a release runs from this
+# workflow's own commit. Setup and testers' steps: docs/RELEASE.md "Beta releases".
+name: Beta
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to build'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-beta
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      label: ${{ steps.package.outputs.label }}
+      tag: ${{ steps.package.outputs.tag }}
+      sha: ${{ steps.package.outputs.sha }}
+    steps:
+      # Full history and tags: the version and the notes come from them.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      # The beta scripts, from this workflow's commit: the ref may predate them. Inside dist/,
+      # which is git-ignored, so the ref's build does not scan these files.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: dist/beta-tools
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: Let npm read the private UI package
+        shell: bash
+        env:
+          UI_TOKEN: ${{ secrets.OPERATOR_UI_TOKEN || secrets.CI_CROSS_REPO_TOKEN }}
+        run: |
+          # A pasted secret can carry a newline or spaces, which break token authentication.
+          UI_TOKEN="$(printf '%s' "$UI_TOKEN" | tr -d '[:space:]')"
+          if [ -n "$UI_TOKEN" ]; then
+            git config --global url."https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library".insteadOf "ssh://git@github.com/off-grid-ai/ui-library"
+            # actions/checkout saves this repo's login as a header for all of github.com, which would
+            # override the token above; clear it for the library only.
+            git config --local http.https://github.com/off-grid-ai/ui-library.git.extraheader ""
+          fi
+          if ! git ls-remote --exit-code "https://x-access-token:${UI_TOKEN}@github.com/off-grid-ai/ui-library.git" HEAD >/dev/null 2>&1; then
+            echo "::error::CI cannot read off-grid-ai/ui-library. Add an OPERATOR_UI_TOKEN (or CI_CROSS_REPO_TOKEN) secret with read access; the side panel will not build without it."
+            exit 1
+          fi
+      # A release branch has a branch of the same name in off-grid-ai/shared; build against that.
+      - name: Shared writing engine
+        uses: ./dist/beta-tools/.github/actions/shared-writing
+        with:
+          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
+          ref: ${{ inputs.ref }}
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Manifest privacy guard
+        run: node scripts/verify-manifest-permissions.mjs
+      - name: Build
+        run: npm run build
+      - name: Stamp and package the beta
+        id: package
+        env:
+          BETA_REF: ${{ inputs.ref }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: node dist/beta-tools/.github/beta/package-beta.mjs
+      - name: Source package for Firefox review
+        run: bash scripts/firefox-source.sh dist/firefox-source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-packages
+          path: |
+            dist/packages/*.zip
+            dist/beta-notes.md
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-source
+          path: dist/firefox-source.zip
+          if-no-files-found: error
+
+  github-release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: beta-packages
+          path: beta
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+          LABEL: ${{ needs.package.outputs.label }}
+          SHA: ${{ needs.package.outputs.sha }}
+        run: |
+          (cd beta/packages && sha256sum *.zip > SHA256SUMS.txt)
+          create() {
+            gh release create "$TAG" beta/packages/* --repo "$GITHUB_REPOSITORY" \
+              --title "Beta $LABEL" --notes-file beta/beta-notes.md \
+              --prerelease --latest=false "$@"
+          }
+          # GitHub can refuse this token a tag on a commit whose workflow files differ from main.
+          # Then tag this run's own commit; the notes name the commit that was built.
+          create --target "$SHA" || {
+            echo "::warning::Could not tag $SHA. The tag points at $GITHUB_SHA instead; the notes name the built commit."
+            create --target "$GITHUB_SHA"
+          }
+      # Fail-soft, as in release.yml: the script always exits 0.
+      - name: Announce beta in Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          PRODUCT: Off Grid AI browser extension
+          CHANNEL_LABEL: beta
+          VERSION: ${{ needs.package.outputs.label }}
+          NOTES_FILE: beta/beta-notes.md
+        run: node scripts/notify-slack-release.mjs
+
+  chrome-beta:
+    needs: [package, github-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: beta-packages
+          path: beta
+      - name: Submit to the Chrome beta item
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+          CWS_BETA_EXTENSION_ID: ${{ vars.CWS_BETA_EXTENSION_ID }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node .github/beta/publish-chrome-beta.mjs "beta/packages/offgrid-ai-beta-$VERSION-chrome.zip"
+
+  firefox-beta:
+    needs: [package, github-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Its own environment, so the beta signs only after someone adds the keys here on purpose.
+    environment: firefox-add-ons-beta
+    permissions:
+      contents: write
+    steps:
+      - name: Look for the signing keys
+        id: keys
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -n "$WEB_EXT_API_KEY" ] && [ -n "$WEB_EXT_API_SECRET" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice title=Firefox beta skipped::The firefox-add-ons-beta environment has no AMO_JWT_ISSUER and AMO_JWT_SECRET, so nothing was signed. See docs/RELEASE.md "Beta setup".'
+          fi
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          name: beta-packages
+          path: beta
+      - uses: actions/download-artifact@v4
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          name: firefox-source
+          path: source
+      # Unlisted channel: Mozilla signs the file and hands it back. No listing page exists.
+      # web-ext waits up to 15 minutes; a longer review fails this job and leaves the prerelease.
+      - name: Sign with Mozilla
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          mkdir -p firefox
+          unzip -q "beta/packages/offgrid-ai-beta-$VERSION-firefox.zip" -d firefox
+          node .github/beta/check-firefox-beta.mjs firefox
+          npx --yes web-ext@8 sign \
+            --source-dir firefox \
+            --artifacts-dir signed \
+            --channel unlisted \
+            --upload-source-code source/firefox-source.zip \
+            --approval-timeout 900000
+      - name: Attach the signed beta and update the feed
+        if: steps.keys.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.package.outputs.tag }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          xpi="offgrid-ai-beta-$VERSION-firefox-signed.xpi"
+          mv signed/*.xpi "$xpi"
+          (cd beta/packages && sha256sum *.zip) > SHA256SUMS.txt
+          sha256sum "$xpi" >> SHA256SUMS.txt
+          gh release upload "$TAG" "$xpi" SHA256SUMS.txt --clobber
+          node .github/beta/firefox-feed.mjs "$xpi" "$VERSION" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$xpi" firefox-updates.json
+          gh release view beta-updates >/dev/null 2>&1 || gh release create beta-updates \
+            --prerelease --latest=false --title 'Firefox beta update feed' \
+            --notes 'Installed Firefox betas read firefox-updates.json here. Keep this release.'
+          gh release upload beta-updates firefox-updates.json --clobber
