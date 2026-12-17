@@ -296,7 +296,9 @@ test.describe('vault and desktop link', () => {
     await pairPanel(panel)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
-    await expect(panel.getByRole('list', { name: 'Vault items' }).getByRole('button').first()).toBeVisible()
+    await expect(
+      panel.getByRole('list', { name: 'Vault items' }).getByRole('button').first()
+    ).toBeVisible()
     await panel.waitForTimeout(800) // the list slides into place; the picture waits for it
     await panel.screenshot({ path: 'e2e/screenshots/vault-generate-button.png' })
     await panel.getByRole('button', { name: 'Generate', exact: true }).click()
