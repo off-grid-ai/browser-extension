@@ -86,7 +86,7 @@ test.describe('failures say why, with the next step', () => {
     await panel.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(panel.getByText('Needs an image model.')).toBeVisible()
     await expect(
-      panel.getByRole('button', { name: /Voice input\. Needs a speech model\./ })
+      panel.getByRole('button', { name: /Voice input\. Needs a transcription model\./ })
     ).toBeVisible()
     await panel.waitForTimeout(600)
     await panel.screenshot({ path: 'e2e/screenshots/failure-composer-needs.png' })

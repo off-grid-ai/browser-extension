@@ -97,7 +97,7 @@ test.describe('capabilities from the gateway', () => {
     // No transcription model: the mic stays and says what it needs. No speech model: no read aloud.
     await expect(page.getByRole('button', { name: 'Voice input', exact: true })).toHaveCount(0)
     await expect(
-      page.getByRole('button', { name: 'Voice input. Needs a speech model.' })
+      page.getByRole('button', { name: 'Voice input. Needs a transcription model.' })
     ).toBeVisible()
     await page.getByRole('button', { name: 'Message actions' }).last().click()
     await expect(page.getByRole('menuitem', { name: 'Read aloud' })).toHaveCount(0)
