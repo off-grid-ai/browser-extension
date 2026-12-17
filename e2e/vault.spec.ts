@@ -296,7 +296,8 @@ test.describe('vault and desktop link', () => {
     await pairPanel(panel)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
-    await panel.screenshot({ path: 'e2e/screenshots/vault-generate-button.png' })
+    await expect(panel.getByRole('list', { name: 'Vault items' }).getByRole('button').first()).toBeVisible()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-generate-button.png', animations: 'disabled' })
     await panel.getByRole('button', { name: 'Generate', exact: true }).click()
 
     await expect(panel.getByRole('button', { name: 'Use on this page' })).toBeEnabled()
