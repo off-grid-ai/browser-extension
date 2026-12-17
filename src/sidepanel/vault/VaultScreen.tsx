@@ -7,7 +7,7 @@
 import { useEffect, useId, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
-import { DotsThreeVertical, Key, LockSimpleOpen, Plus } from '@phosphor-icons/react'
+import { DotsThreeVertical, Key, LockSimpleOpen, Password, Plus } from '@phosphor-icons/react'
 import browser from 'webextension-polyfill'
 import type { EntryKind } from '@shared/vault/protocol'
 import type { SiteProblem } from '@shared/vault/site-problem'
@@ -33,13 +33,23 @@ const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'note', label: 'Notes' },
   { id: 'card', label: 'Cards' },
   { id: 'identity', label: 'Addresses' },
-  { id: 'authenticator', label: 'Authenticator' }
+  { id: 'authenticator', label: 'Authenticator' },
+  { id: 'key', label: 'API keys' }
 ]
+
+const ADD_LABEL: Record<EntryKind, string> = {
+  login: 'Add login',
+  note: 'Add note',
+  card: 'Add card',
+  identity: 'Add address',
+  authenticator: 'Add authenticator',
+  key: 'Add API key'
+}
 
 type Sub =
   | { view: 'list' }
   | { view: 'item'; uuid: string }
-  | { view: 'new'; kind: EntryKind }
+  | { view: 'new'; kind: EntryKind; password?: string }
   | { view: 'generator' }
   | { view: 'security' }
   | { view: 'transfer' }
@@ -56,7 +66,10 @@ function renderSub(
     case 'new':
       return (
         <VaultItemView
-          {...(sub.view === 'item' ? { uuid: sub.uuid } : { kind: sub.kind })}
+          {...(sub.view === 'item'
+            ? { uuid: sub.uuid }
+            : { kind: sub.kind, password: sub.password ?? '' })}
+          newerItems={vault.newerItems}
           onFill={async (uuid, e) => {
             const outcome = await vault.fill(uuid, e.isTrusted)
             if (outcome.ok) {
@@ -68,7 +81,12 @@ function renderSub(
         />
       )
     case 'generator':
-      return <VaultGenerator onBack={back} />
+      return (
+        <VaultGenerator
+          onBack={back}
+          onSave={(password) => setSub({ view: 'new', kind: 'login', password })}
+        />
+      )
     case 'security':
       return <VaultSecurity onBack={back} onOpen={(uuid) => setSub({ view: 'item', uuid })} />
     case 'transfer':
@@ -113,6 +131,16 @@ export function VaultScreen(props: {
       onBack={props.onBack}
       actions={
         <>
+          {vault.state === 'unlocked' && (
+            <Button
+              variant="ghost"
+              onClick={() => setSub({ view: 'generator' })}
+              className="flex items-center gap-1.5 rounded-md border border-primary px-2 py-1 text-meta text-primary hover:bg-primary/10"
+            >
+              <Password size={14} aria-hidden />
+              Generate
+            </Button>
+          )}
           {vault.state === 'unlocked' && (
             <IconButton label="Lock vault" onClick={() => void vault.lock()}>
               <LockSimpleOpen size={16} />
@@ -228,7 +256,7 @@ function Unlocked(props: {
       <PillTabs
         label="Item type"
         idBase={tabsId}
-        tabs={TABS}
+        tabs={TABS.filter(({ id }) => id !== 'key' || vault.newerItems)}
         value={props.tab}
         onChange={props.setTab}
       />
@@ -239,11 +267,7 @@ function Unlocked(props: {
           onChange={props.setQuery}
           className="flex-1"
         />
-        <IconButton
-          label={`Add ${addKind === 'identity' ? 'address' : addKind}`}
-          variant="solid"
-          onClick={() => props.add(addKind)}
-        >
+        <IconButton label={ADD_LABEL[addKind]} variant="solid" onClick={() => props.add(addKind)}>
           <Plus size={16} weight="bold" />
         </IconButton>
       </div>
@@ -253,7 +277,7 @@ function Unlocked(props: {
           items={vault.items}
           query={props.query}
           onOpen={props.open}
-          addLabel={`Add ${addKind === 'identity' ? 'address' : addKind}`}
+          addLabel={ADD_LABEL[addKind]}
           onAdd={() => props.add(addKind)}
           onImport={props.importItems}
         />

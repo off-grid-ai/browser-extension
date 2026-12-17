@@ -84,6 +84,22 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
     username: 'demo',
     password: 'pw'
   },
+  cardStatus: {
+    id: '12c',
+    type: 'cardStatus',
+    number: '4111 1111 1111 1111',
+    expiry: '12/29',
+    cardholder: 'Sam Demo',
+    cvv: '123'
+  },
+  saveCard: {
+    id: '12d',
+    type: 'saveCard',
+    number: '4111111111111111',
+    expiry: '12/2029',
+    cardholder: '',
+    cvv: ''
+  },
   generateTotp: { id: '13', type: 'generateTotp', uuid: 'u1', origin: 'https://example.com' },
   audit: { id: '14', type: 'audit' },
   pairingCode: { id: '15', type: 'pairingCode' }
@@ -96,6 +112,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'new', type: 'exported', text: 'csv', count: 2 },
   { id: 'a', type: 'status', state: 'locked' },
   { id: 'a', type: 'status', state: 'not_paired' },
+  { id: 'a', type: 'status', state: 'unlocked', kinds: ['login', 'key', 'a-later-kind'] },
   {
     id: 'a',
     type: 'matches',

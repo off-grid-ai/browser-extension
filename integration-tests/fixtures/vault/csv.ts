@@ -221,6 +221,8 @@ function rowFor(item: VaultItem): Record<Column, string> {
         extra: '',
         ...common
       }
+    case 'key':
+      return { ...note, username: item.username, password: item.secret, extra: item.notes ?? '' }
     default:
       return { ...note, extra: item.body }
   }

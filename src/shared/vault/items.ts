@@ -8,6 +8,7 @@ import {
   type EntryKind,
   type IdentityItem,
   type ItemSummary,
+  type KeyItem,
   type LoginItem,
   type MatchEntry,
   type NoteItem,
@@ -30,6 +31,7 @@ import {
 /** Card numbers travel normalised: digits only. */
 export const CARD_NUMBER = /^\d{8,19}$/
 export const CARD_CVV = /^\d{0,4}$/
+export const CARD_PIN = /^\d{0,12}$/
 export const MIN_EXP_YEAR = 1900
 export const MAX_EXP_YEAR = 9999
 
@@ -105,7 +107,12 @@ function parseNote(o: Obj, base: Base): NoteItem | null {
 function parseCard(o: Obj, base: Base): CardItem | null {
   const s = requiredStrings(o, ['cardholder', 'number', 'cvv'])
   const brand = optionalString(o, 'brand')
-  if (s === null || brand === null) {
+  const pin = optionalString(o, 'pin')
+  const notes = optionalString(o, 'notes')
+  if (s === null || brand === null || pin === null || notes === null) {
+    return null
+  }
+  if (pin !== undefined && !CARD_PIN.test(pin)) {
     return null
   }
   // Desktop can store a partial card number or no number.
@@ -123,14 +130,17 @@ function parseCard(o: Obj, base: Base): CardItem | null {
     expMonth: o.expMonth,
     expYear: o.expYear,
     cvv: s.cvv,
-    ...opt('brand', brand)
+    ...opt('brand', brand),
+    ...opt('pin', pin),
+    ...opt('notes', notes)
   }
 }
 
 function parseIdentity(o: Obj, base: Base): IdentityItem | null {
   const s = requiredStrings(o, IDENTITY_FIELDS)
   const company = optionalString(o, 'company')
-  if (s === null || company === null) {
+  const notes = optionalString(o, 'notes')
+  if (s === null || company === null || notes === null) {
     return null
   }
   return {
@@ -145,14 +155,16 @@ function parseIdentity(o: Obj, base: Base): IdentityItem | null {
     region: s.region,
     postalCode: s.postalCode,
     country: s.country,
-    ...opt('company', company)
+    ...opt('company', company),
+    ...opt('notes', notes)
   }
 }
 
 function parseAuthenticator(o: Obj, base: Base): AuthenticatorItem | null {
   const urls = arrayOf(o.urls, stringOrNull)
   const s = requiredStrings(o, ['issuer', 'account', 'totpSecret'])
-  if (urls === null || s === null || !s.totpSecret.trim()) {
+  const notes = optionalString(o, 'notes')
+  if (urls === null || s === null || notes === null || !s.totpSecret.trim()) {
     return null
   }
   return {
@@ -161,8 +173,18 @@ function parseAuthenticator(o: Obj, base: Base): AuthenticatorItem | null {
     issuer: s.issuer,
     account: s.account,
     totpSecret: s.totpSecret,
-    urls
+    urls,
+    ...opt('notes', notes)
   }
+}
+
+function parseKey(o: Obj, base: Base): KeyItem | null {
+  const s = requiredStrings(o, ['username', 'secret'])
+  const notes = optionalString(o, 'notes')
+  if (s === null || notes === null) {
+    return null
+  }
+  return { kind: 'key', ...base, username: s.username, secret: s.secret, ...opt('notes', notes) }
 }
 
 const ITEM_PARSERS: Record<EntryKind, (o: Obj, base: Base) => VaultItem | null> = {
@@ -170,7 +192,8 @@ const ITEM_PARSERS: Record<EntryKind, (o: Obj, base: Base) => VaultItem | null> 
   note: parseNote,
   card: parseCard,
   identity: parseIdentity,
-  authenticator: parseAuthenticator
+  authenticator: parseAuthenticator,
+  key: parseKey
 }
 
 /** Validate a full item (with secrets). Null for an unknown kind or any bad field. */

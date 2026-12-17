@@ -31,6 +31,7 @@ describe('demo seed', () => {
     expect(items.map((i) => i.kind).sort()).toEqual([
       'card',
       'identity',
+      'key',
       'login',
       'login',
       'login',
@@ -97,7 +98,7 @@ describe('loadVault', () => {
   it('seeds and saves on first run, then reads back', async () => {
     const store = createMemoryStore()
     const first = await loadVault(store, seed)
-    expect(first.entries).toHaveLength(7)
+    expect(first.entries).toHaveLength(8)
     expect(await loadVault(store, seed)).toEqual(first)
   })
 
@@ -121,7 +122,7 @@ describe('secret-free views', () => {
         expYear: 2030,
         cvv: '999'
       })
-    ).toBe('Card ending 1111')
+    ).toBe('•••• 1111')
   })
 
   it('toSummary omits an absent folder and defaults favorite to false', () => {

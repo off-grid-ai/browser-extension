@@ -1,4 +1,6 @@
 import type { GeneratorSpec } from './generator-options'
+import type { EntryKind, SubmittedCard, VaultItem } from './item-types'
+
 export type StrengthScore = 0 | 1 | 2 | 3 | 4
 
 export interface Strength {
@@ -19,75 +21,7 @@ export const VAULT_PROTOCOL_VERSION = 1
 /** Native messaging host name. Must match the host manifest the desktop installs. */
 export const NATIVE_HOST_NAME = 'co.getoffgridai.proxy'
 
-export const ENTRY_KINDS = ['login', 'note', 'card', 'identity', 'authenticator'] as const
-export type EntryKind = (typeof ENTRY_KINDS)[number]
-
-interface ItemBase {
-  readonly title: string
-  /** Free-form folder path, e.g. "Work/Email". Absent = no folder. */
-  readonly folder?: string
-  readonly favorite?: boolean
-}
-
-export interface LoginItem extends ItemBase {
-  readonly kind: 'login'
-  /** Every URL this login belongs to. The desktop matches `match`/`reveal` origins on these. */
-  readonly urls: readonly string[]
-  readonly username: string
-  readonly password: string
-  /** Base32 TOTP secret or otpauth:// URI. */
-  readonly totpSecret?: string
-  readonly notes?: string
-}
-
-export interface NoteItem extends ItemBase {
-  readonly kind: 'note'
-  readonly body: string
-}
-
-export interface CardItem extends ItemBase {
-  readonly kind: 'card'
-  readonly cardholder: string
-  /** Digits only, 0-19 long; may contain only the last four digits or be empty when not stored. */
-  readonly number: string
-  /** 1-12. */
-  readonly expMonth: number
-  /** Four-digit year. */
-  readonly expYear: number
-  /** Digits only, 0-4 long (empty when the user did not store it). */
-  readonly cvv: string
-  readonly brand?: string
-}
-
-/** An identity is a person plus a postal address (LastPass "Address" note type). */
-export interface IdentityItem extends ItemBase {
-  readonly kind: 'identity'
-  readonly fullName: string
-  readonly email: string
-  readonly phone: string
-  readonly address1: string
-  readonly address2: string
-  readonly city: string
-  readonly region: string
-  readonly postalCode: string
-  readonly country: string
-  readonly company?: string
-}
-
-/** A standalone one-time-code account, like an entry in Google Authenticator. */
-export interface AuthenticatorItem extends ItemBase {
-  readonly kind: 'authenticator'
-  /** The service the code is for, e.g. "GitHub". */
-  readonly issuer: string
-  /** The account name the service shows, e.g. an email address. */
-  readonly account: string
-  /** Base32 TOTP secret or otpauth:// URI. */
-  readonly totpSecret: string
-  /** Sites whose one-time-code fields this account fills. */
-  readonly urls: readonly string[]
-}
-
-export type VaultItem = LoginItem | NoteItem | CardItem | IdentityItem | AuthenticatorItem
+export * from './item-types'
 
 /** A list row. Carries NO secret: `subtitle` is a username, masked card, or email. */
 export interface ItemSummary {
@@ -125,7 +59,8 @@ export const DENIED_REASONS = [
   'pro_required',
   'desktop_unavailable',
   'vault_unavailable',
-  'export_in_desktop'
+  'export_in_desktop',
+  'invalid_card'
 ] as const
 export type KnownDeniedReason = (typeof DENIED_REASONS)[number]
 
@@ -179,6 +114,9 @@ export type VaultRequest =
       readonly username: string
       readonly password: string
     }
+  /** Is this submitted card new, changed or saved already? Answered as `loginStatus`. */
+  | ({ readonly id: string; readonly type: 'cardStatus' } & SubmittedCard)
+  | ({ readonly id: string; readonly type: 'saveCard' } & SubmittedCard)
   | {
       readonly id: string
       readonly type: 'generateTotp'
@@ -196,6 +134,8 @@ export type StatusResponse = {
   readonly id: string
   readonly type: 'status'
   readonly state: VaultState
+  /** The entry kinds this desktop keeps. Absent from one that knows no API keys or card saves. */
+  readonly kinds?: readonly string[]
 }
 export type MatchesResponse = {
   readonly id: string
@@ -340,6 +280,8 @@ export interface ResponseMap {
   share: ShareShownResponse
   saveLogin: SavedResponse
   loginStatus: LoginStatusResponse
+  saveCard: SavedResponse
+  cardStatus: LoginStatusResponse
   generateTotp: TotpResponse
   audit: AuditResponse
   pairingCode: PairingResponse

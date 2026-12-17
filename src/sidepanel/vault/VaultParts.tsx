@@ -4,10 +4,10 @@ import { motion } from 'motion/react'
 import { Highlight } from '@offgrid/operator-ui/operator/presence'
 import {
   CaretRight,
+  Code,
   CreditCard,
   Key,
   Note,
-  Password,
   ShieldCheck,
   Star,
   UserList
@@ -20,14 +20,12 @@ export const KIND_ICON: Record<EntryKind, typeof Key> = {
   note: Note,
   card: CreditCard,
   identity: UserList,
-  authenticator: ShieldCheck
+  authenticator: ShieldCheck,
+  key: Code
 }
 
-export function ToolsMenu(props: {
-  onPick: (view: 'generator' | 'security' | 'transfer') => void
-}) {
+export function ToolsMenu(props: { onPick: (view: 'security' | 'transfer') => void }) {
   const items = [
-    { view: 'generator' as const, label: 'Password generator', icon: <Password size={16} /> },
     { view: 'security' as const, label: 'Security check', icon: <ShieldCheck size={16} /> },
     { view: 'transfer' as const, label: 'Import and export', icon: <Note size={16} /> }
   ]
