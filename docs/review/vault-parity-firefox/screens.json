@@ -1,116 +1,104 @@
 [
- {
-  "id": "firefox-features-settings",
-  "name": "Settings › Features",
-  "group": "Settings › Features",
-  "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
-  "file": "screens/firefox-features-settings.jpg",
-  "step": "features-settings",
-  "features": [
-   "switches"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "As shipped",
-    "at": "2026-12-16T11:01:43Z",
-    "file": "screens/firefox-features-settings.jpg"
-   }
-  ]
- },
- {
-  "id": "firefox-vault-list",
-  "name": "Vault list",
-  "group": "Vault",
-  "what": "Logins and cards in one list, with a tab for each kind you have.",
-  "file": "screens/firefox-vault-list.jpg",
-  "step": "vault-list",
-  "features": [
-   "vault"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "New",
-    "at": "2026-12-17T10:19:38Z",
-    "file": "screens/firefox-vault-list.jpg"
-   }
-  ]
- },
- {
-  "id": "firefox-vault-generate",
-  "name": "Generate a password",
-  "group": "Vault",
-  "what": "Random, easy to say, or words. Save it as a login from here.",
-  "file": "screens/firefox-vault-generate.jpg",
-  "step": "vault-generate",
-  "features": [
-   "vault"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "New",
-    "at": "2026-12-17T10:19:39Z",
-    "file": "screens/firefox-vault-generate.jpg"
-   }
-  ]
- },
- {
-  "id": "firefox-card-offer",
-  "name": "Your card at checkout",
-  "group": "Vault",
-  "what": "Tap the card box on a shop page and your saved card is offered.",
-  "file": "screens/firefox-card-offer.jpg",
-  "step": "card-offer",
-  "features": [
-   "vault"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "New",
-    "at": "2026-12-17T10:19:43Z",
-    "file": "screens/firefox-card-offer.jpg"
-   }
-  ]
- },
- {
-  "id": "firefox-card-filled",
-  "name": "Card filled",
-  "group": "Vault",
-  "what": "One tap fills number, name, expiry and security code.",
-  "file": "screens/firefox-card-filled.jpg",
-  "step": "card-filled",
-  "features": [
-   "vault"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "New",
-    "at": "2026-12-17T10:19:43Z",
-    "file": "screens/firefox-card-filled.jpg"
-   }
-  ]
- },
- {
-  "id": "firefox-card-save",
-  "name": "Asked to save a new card",
-  "group": "Vault",
-  "what": "Pay with a card the Vault does not have and it asks. It never saves by itself.",
-  "file": "screens/firefox-card-save.jpg",
-  "step": "card-save",
-  "features": [
-   "vault"
-  ],
-  "versions": [
-   {
-    "v": 1,
-    "label": "New",
-    "at": "2026-12-17T10:19:46Z",
-    "file": "screens/firefox-card-save.jpg"
-   }
-  ]
- }
+  {
+    "id": "firefox-features-settings",
+    "name": "Settings › Features",
+    "group": "Settings › Features",
+    "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
+    "file": "screens/firefox-features-settings.jpg",
+    "step": "features-settings",
+    "features": ["switches"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "As shipped",
+        "at": "2026-12-16T11:01:43Z",
+        "file": "screens/firefox-features-settings.jpg"
+      }
+    ]
+  },
+  {
+    "id": "firefox-vault-list",
+    "name": "Vault list",
+    "group": "Vault",
+    "what": "Logins and cards in one list, with a tab for each kind you have.",
+    "file": "screens/firefox-vault-list.jpg",
+    "step": "vault-list",
+    "features": ["vault"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-17T10:19:38Z",
+        "file": "screens/firefox-vault-list.jpg"
+      }
+    ]
+  },
+  {
+    "id": "firefox-vault-generate",
+    "name": "Generate a password",
+    "group": "Vault",
+    "what": "Random, easy to say, or words. Save it as a login from here.",
+    "file": "screens/firefox-vault-generate.jpg",
+    "step": "vault-generate",
+    "features": ["vault"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-17T10:19:39Z",
+        "file": "screens/firefox-vault-generate.jpg"
+      }
+    ]
+  },
+  {
+    "id": "firefox-card-offer",
+    "name": "Your card at checkout",
+    "group": "Vault",
+    "what": "Tap the card box on a shop page and your saved card is offered.",
+    "file": "screens/firefox-card-offer.jpg",
+    "step": "card-offer",
+    "features": ["vault"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-17T10:19:43Z",
+        "file": "screens/firefox-card-offer.jpg"
+      }
+    ]
+  },
+  {
+    "id": "firefox-card-filled",
+    "name": "Card filled",
+    "group": "Vault",
+    "what": "One tap fills number, name, expiry and security code.",
+    "file": "screens/firefox-card-filled.jpg",
+    "step": "card-filled",
+    "features": ["vault"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-17T10:19:43Z",
+        "file": "screens/firefox-card-filled.jpg"
+      }
+    ]
+  },
+  {
+    "id": "firefox-card-save",
+    "name": "Asked to save a new card",
+    "group": "Vault",
+    "what": "Pay with a card the Vault does not have and it asks. It never saves by itself.",
+    "file": "screens/firefox-card-save.jpg",
+    "step": "card-save",
+    "features": ["vault"],
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-17T10:19:46Z",
+        "file": "screens/firefox-card-save.jpg"
+      }
+    ]
+  }
 ]
