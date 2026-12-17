@@ -8,6 +8,8 @@
 // (./frame-message.ts).
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
+import { parseSubmittedCard } from '../vault/card'
+import type { SubmittedCard } from '../vault/types'
 import { TICKET } from './frame-message'
 import { MAX_SECRET_CHARS } from './save-offer'
 
@@ -24,6 +26,13 @@ export type OfferCardRequest =
       readonly isTrusted: boolean
       readonly username: string
       readonly password: string
+    }
+  /** The same for a card. */
+  | {
+      readonly type: 'offerCard.saveCard'
+      readonly ticket: string
+      readonly isTrusted: boolean
+      readonly card: SubmittedCard
     }
   /** Not now: forget it. */
   | { readonly type: 'offerCard.discard'; readonly ticket: string }
@@ -53,6 +62,12 @@ export function parseOfferCardRequest(raw: unknown): OfferCardRequest | null {
   }
   if (p.type === 'offerCard.get' || p.type === 'offerCard.discard') {
     return { type: p.type, ticket }
+  }
+  if (p.type === 'offerCard.saveCard') {
+    const card = parseSubmittedCard(p.card)
+    return card && typeof p.isTrusted === 'boolean'
+      ? { type: 'offerCard.saveCard', ticket, isTrusted: p.isTrusted, card }
+      : null
   }
   return p.type === 'offerCard.save' ? parseSave(p, ticket) : null
 }

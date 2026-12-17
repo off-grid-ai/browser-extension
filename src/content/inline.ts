@@ -14,41 +14,39 @@
 // shared/inline, all tested.
 
 import browser from 'webextension-polyfill'
-import { newPasswordFields, signInFields } from '@shared/inline/anchors'
+import { cardFields, newPasswordFields, signInFields } from '@shared/inline/anchors'
 import type { InlineMatches } from '@shared/inline/contracts'
-import { PICKER_PATH } from '@shared/inline/picker'
-import { iconRect, listRect, noticeFor, type Rect } from '@shared/inline/view-model'
+import { PICKER_PATH, type PickerKind } from '@shared/inline/picker'
+import { isPaymentFrame } from '@shared/autofill/safety'
+import { iconRect, listRect, noticeFor } from '@shared/inline/view-model'
 import { fillRefusalText } from '@shared/vault/copy'
-import { envelope } from '@shared/messaging/contracts'
 import { createInlineView, type InlineView, type ListContent } from './inline-view'
 import { createSuggester } from './inline-suggest'
+import {
+  createFramedCards,
+  LIST_HEIGHT,
+  PICKER_HEIGHT,
+  rectOf,
+  type FramedCards
+} from './inline-framed-cards'
 import { createNoticeSteps } from './inline-notice'
+import { watchCardSubmits } from './inline-card-save'
+import {
+  ask,
+  createMatchCache,
+  onArrowDown,
+  onFocusLeft,
+  onSubmit,
+  onTyped,
+  watchPage
+} from './inline-watch'
 import { loadPsl } from './psl-lazy'
-
-const CACHE_MS = 15_000
-const LIST_HEIGHT = 260
-/** The picker at its tallest: search row, a scrolling list and the footer. */
-const PICKER_HEIGHT = 330
-
-const rectOf = (el: Element): Rect => {
-  const r = el.getBoundingClientRect()
-  return { left: r.left, top: r.top, width: r.width, height: r.height }
-}
 
 /** A field the person can see: still on the page, not hidden, faded out or collapsed. */
 const onScreen = (el: HTMLInputElement): boolean =>
   el.isConnected &&
   (typeof el.checkVisibility !== 'function' ||
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-
-async function ask<T>(payload: unknown): Promise<T | null> {
-  try {
-    const reply = (await browser.runtime.sendMessage(envelope(payload))) as { payload?: T }
-    return reply?.payload ?? null
-  } catch {
-    return null
-  }
-}
 
 /** The sign-in field the in-field list was last opened for. */
 let lastField: HTMLInputElement | null = null
@@ -65,6 +63,9 @@ let aroundFill: { before(): void; refused(reason: string | undefined): void } = 
  * the form, and the fill gate rightly refuses a field something covers.
  */
 export const beforeInlineFill = (): void => aroundFill.before()
+let framed: FramedCards | null = null
+/** A card box in a processor's frame here has focus (or lost it: null). See inline-framed-cards. */
+export const showFramedCards = (found: InlineMatches | null): void => framed?.show(found)
 /** The fill was refused: say why under the field instead of closing silently. */
 export const inlineFillRefused = (reason: string | undefined): void => aroundFill.refused(reason)
 
@@ -72,19 +73,19 @@ export function startInlineVault(): void {
   let fields = new Set<HTMLInputElement>()
   /** New-password and confirm boxes: the menu suggests a password there. */
   let newFields = new Set<HTMLInputElement>()
+  /** Card boxes of a payment form: the menu lists the saved cards there. */
+  let cardInputs = new Set<HTMLInputElement>()
   let active: HTMLInputElement | null = null
-  let cached: { at: number; value: InlineMatches } | null = null
+  /** This document is a card processor's frame inside a page, the size of its boxes. */
+  const boxFrame = window.top !== window && isPaymentFrame(location.href)
   let dismissed = false
   let view: InlineView | null = null
 
-  const matches = async (fresh = false): Promise<InlineMatches | null> => {
-    if (!fresh && cached && Date.now() - cached.at < CACHE_MS) {
-      return cached.value
-    }
-    const value = await ask<InlineMatches>({ type: 'inline.matches' })
-    cached = value ? { at: Date.now(), value } : null
-    return value
-  }
+  const kindOf = (field: HTMLInputElement | null): PickerKind =>
+    field && cardInputs.has(field) ? 'card' : 'login'
+
+  const lists = createMatchCache(ask)
+  const matches = (fresh = false, kind: PickerKind = kindOf(active)) => lists(kind, fresh)
 
   const putAway = () => {
     view?.hideList()
@@ -113,6 +114,12 @@ export function startInlineVault(): void {
       view.showList(at, { suggest: suggester.content() })
       return
     }
+    if (boxFrame) {
+      // No room for a list in here: the page around this frame draws it.
+      view.hideList()
+      await ask({ type: 'inline.cards', show: true })
+      return
+    }
     const m = await matches(fresh)
     if (!m || !active) {
       return
@@ -125,7 +132,7 @@ export function startInlineVault(): void {
       }
       return
     }
-    const content: ListContent = noticeFor(m) ?? { text: '' }
+    const content: ListContent = noticeFor(m, kindOf(active)) ?? { text: '' }
     view.showList(at, content)
   }
 
@@ -143,6 +150,7 @@ export function startInlineVault(): void {
   aroundFill = {
     before: () => {
       dismissed = true
+      framed?.drop()
       // Focus first: removing a frame that holds focus drops it to the page body afterwards.
       active?.focus()
       view?.hideList()
@@ -159,8 +167,27 @@ export function startInlineVault(): void {
     ask,
     view: () => view,
     state: async () => (await matches(true))?.state,
-    anchor: () => (active ? listRect(rectOf(active), window.innerHeight, LIST_HEIGHT) : null),
-    rerender: () => void render(true, true, true)
+    anchor: () => {
+      const at = active ?? framed?.anchor()
+      return at ? listRect(rectOf(at), window.innerHeight, LIST_HEIGHT) : null
+    },
+    rerender: () => {
+      if (!framed?.redraw(true)) {
+        void render(true, true, true)
+      }
+    }
+  })
+
+  framed = createFramedCards({
+    view: () => view,
+    cards: (fresh) => matches(fresh, 'card'),
+    shown: () => {
+      active = null
+      lastField = null
+      view?.showIcon(null)
+      // The fill gate's site list comes in now, ready for a pick.
+      void loadPsl()
+    }
   })
 
   const suggester = createSuggester({
@@ -181,7 +208,7 @@ export function startInlineVault(): void {
     // Filled, Esc or closed in the picker: it stays shut until asked again.
     onPickerClose: (refocus) => {
       dismissed = true
-      // Focus first: removing a frame that holds focus drops it to the page body afterwards.
+      framed?.drop()
       if (refocus) {
         active?.focus()
       }
@@ -212,7 +239,8 @@ export function startInlineVault(): void {
   const rescan = () => {
     const root = document.body ?? document
     newFields = new Set(newPasswordFields(root))
-    fields = new Set([...signInFields(root), ...newFields])
+    cardInputs = new Set(cardFields(root, boxFrame))
+    fields = new Set([...signInFields(root), ...newFields, ...cardInputs])
     if (active && (!fields.has(active) || !onScreen(active))) {
       putAway()
     }
@@ -237,82 +265,57 @@ export function startInlineVault(): void {
     })
   }
   document.addEventListener('focusin', (e) => focused(e.target), true)
-  document.addEventListener(
-    'focusout',
-    (e) => {
-      // The button shows only while its field has focus or its menu is open. Focus moving into
-      // the picker frame may name no target, so where it went is checked once it has landed.
-      const field = e.target
-      if (field !== active || view?.owns(e.relatedTarget)) {
-        return
+  // The button shows only while its field has focus or its menu is open.
+  onFocusLeft({
+    leaving: (field, to) => field === active && !view?.owns(to),
+    left: (field) => {
+      if (active === field && document.activeElement !== field && !view?.hasFocus()) {
+        putAway()
       }
-      window.setTimeout(() => {
-        if (active === field && document.activeElement !== field && !view?.hasFocus()) {
-          putAway()
-        }
-      }, 0)
-    },
-    true
-  )
-  // ArrowDown from the field moves into the open menu, so it works without a mouse.
-  document.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.target === active && e.key === 'ArrowDown' && view?.listOpen()) {
-        e.preventDefault()
-        view.focusFirst()
-      }
-    },
-    true
-  )
+    }
+  })
+  onArrowDown((field) => {
+    const open = field === active && Boolean(view?.listOpen())
+    if (open) {
+      view?.focusFirst()
+    }
+    return open
+  })
   // A generated password submitted: offer to save it.
-  document.addEventListener(
-    'submit',
-    (e) => {
-      if (e.target instanceof HTMLFormElement) {
-        suggester.onSubmit(e.target)
-      }
-    },
-    true
-  )
+  onSubmit((form) => suggester.onSubmit(form))
+  watchCardSubmits({ ask, showPending: () => suggester.showPending() })
   // Typing into the page's own field means the person is entering it themselves: the
   // suggestion or the picker steps aside. The picker has its own search box for filtering.
-  document.addEventListener(
-    'input',
-    (e) => {
-      if (active && e.target === active && e.isTrusted && view?.listOpen()) {
-        view.hideList()
-      }
-    },
-    true
-  )
+  onTyped((field) => {
+    if (field !== active) {
+      return
+    }
+    if (boxFrame) {
+      void ask({ type: 'inline.cardsAway' })
+    } else if (view?.listOpen()) {
+      view.hideList()
+    }
+  })
   // Follow the field as the page scrolls or resizes.
   const follow = () => {
     if (active && view) {
       void render(view.listOpen())
+    } else if (view?.listOpen()) {
+      framed?.redraw(false)
     }
   }
-  window.addEventListener('scroll', follow, { capture: true, passive: true })
-  window.addEventListener('resize', follow, { passive: true })
-
   rescan()
   // Injected after load (no all-sites access): the person may already be in the field.
   focused(document.activeElement)
   suggester.showPending()
-  let pending = 0
-  new MutationObserver((changes) => {
-    // A box that hides or fades by style or class takes the button with it at once.
-    if (active && !onScreen(active)) {
-      putAway()
-    }
-    if (changes.some((c) => c.type === 'childList')) {
-      window.clearTimeout(pending)
-      pending = window.setTimeout(rescan, 300)
-    }
-  }).observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-hidden']
+  watchPage({
+    follow,
+    changed: () => {
+      // A box that hides or fades by style or class takes the button with it at once.
+      if (active && !onScreen(active)) {
+        putAway()
+      }
+    },
+    rescan
   })
 }

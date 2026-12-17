@@ -110,6 +110,9 @@ const HINT_PATTERNS: readonly (readonly [FieldRole, RegExp])[] = [
   ['name', /\b(?:full.?name|your.?name|name)\b/]
 ]
 
+/** Words that name a card's security code and nothing else. */
+const CARD_CODE = /\b(?:cvv2?|cvc2?|csc|card.?(?:security|verification).?code)\b/
+
 const PASSWORD_PATTERNS: readonly (readonly [FieldRole, RegExp])[] = [
   ['confirm-password', /\b(?:confirm|repeat|retype|re.?enter|again|verify|password.?2|pass2)\b/],
   ['current-password', /\b(?:current|old|existing)\b/],
@@ -174,6 +177,10 @@ function passwordRole(el: Element, hints: string): FieldRole {
   const fromAc = roleFromAutocomplete(el.getAttribute('autocomplete'))
   if (fromAc === 'current-password' || fromAc === 'new-password') {
     return fromAc
+  }
+  // A masked security-code box is common on payment forms. Only a card's code goes into it.
+  if (fromAc === 'cc-csc' || (fromAc === null && CARD_CODE.test(hints))) {
+    return 'cc-csc'
   }
   for (const [role, re] of PASSWORD_PATTERNS) {
     if (re.test(hints)) {

@@ -3,6 +3,8 @@
 // Every control is a button, so a press works through the press guard and from the keyboard.
 
 import type { SuggestPrefs } from '@shared/inline/suggest'
+import { isWholeNumber } from '@shared/vault/card'
+import type { SubmittedCard } from '@shared/vault/types'
 import { SAVE_COPY, SUGGEST_COPY } from '@shared/inline/view-model'
 
 export type SuggestAction =
@@ -187,6 +189,76 @@ function offerField(
   return { row, input }
 }
 
+type OfferDom = Pick<SuggestDom, 'make' | 'onPress'>
+
+/** The offer's buttons: Save or Update, Not now, and Open Desktop when it is away. */
+function offerButtons(
+  dom: OfferDom,
+  o: {
+    readonly update?: boolean | undefined
+    onSave(e: MouseEvent): void
+    onDismiss(): void
+    onOpenDesktop?: ((e: MouseEvent) => void) | undefined
+  }
+): HTMLElement {
+  const btns = dom.make('div', 'btns')
+  const add = (cls: string, text: string, act: (e: MouseEvent) => void) => {
+    const b = dom.make('button', cls, text)
+    b.type = 'button'
+    dom.onPress(b, act)
+    btns.append(b)
+  }
+  add('btn primary', o.update ? SAVE_COPY.update : SAVE_COPY.save, (e) => o.onSave(e))
+  add('btn', SAVE_COPY.notNow, () => o.onDismiss())
+  if (o.onOpenDesktop) {
+    add('btn', SAVE_COPY.openDesktop, (e) => o.onOpenDesktop?.(e))
+  }
+  return btns
+}
+
+/** The offer to save a card: what was typed, to check and correct, then Save. */
+export function cardOfferBody(
+  dom: OfferDom,
+  text: string,
+  o: {
+    readonly card: SubmittedCard
+    readonly update?: boolean | undefined
+    /** Why the last Save did not work, shown under the fields. */
+    readonly note?: string | undefined
+    onSave(e: MouseEvent, card: SubmittedCard): void
+    onDismiss(): void
+    onOpenDesktop?: ((e: MouseEvent) => void) | undefined
+  }
+): HTMLElement[] {
+  const line = dom.make('div', '', text)
+  line.setAttribute('role', 'status')
+  const number = offerField(dom, SAVE_COPY.number, { value: o.card.number, secret: true })
+  const expiry = offerField(dom, SAVE_COPY.expiry, { value: o.card.expiry, secret: false })
+  expiry.input.placeholder = 'MM/YY'
+  const name = offerField(dom, SAVE_COPY.cardholder, { value: o.card.cardholder, secret: false })
+  const cvv = offerField(dom, SAVE_COPY.cvv, { value: o.card.cvv, secret: true })
+  const note = dom.make('div', 'note', o.note ?? '')
+  note.setAttribute('role', 'alert')
+  const buttons = offerButtons(dom, {
+    ...o,
+    onSave: (e) => {
+      const card = {
+        number: number.input.value,
+        expiry: expiry.input.value,
+        cardholder: name.input.value,
+        cvv: cvv.input.value
+      }
+      if (!isWholeNumber(card.number) || !card.expiry.trim()) {
+        note.textContent = SAVE_COPY.cardIncomplete
+        ;(card.expiry.trim() ? number : expiry).input.focus()
+        return
+      }
+      o.onSave(e, card)
+    }
+  })
+  return [line, number.row, expiry.row, name.row, cvv.row, note, buttons]
+}
+
 export function offerBody(
   dom: Pick<SuggestDom, 'make' | 'onPress'>,
   text: string,
@@ -210,34 +282,22 @@ export function offerBody(
       }
     : null
   const note = dom.make('div', 'note')
-  const btns = dom.make('div', 'btns')
-  const save = dom.make(
-    'button',
-    'btn primary',
-    choices.login?.update ? SAVE_COPY.update : SAVE_COPY.save
-  )
-  save.type = 'button'
-  dom.onPress(save, (e) => {
-    const login = {
-      username: fields?.username.input.value ?? choices.login?.username ?? '',
-      password: fields?.password.input.value ?? choices.login?.password ?? ''
-    }
-    if (fields && !login.password) {
-      note.textContent = SAVE_COPY.emptyPassword
-      fields.password.input.focus()
-      return
-    }
-    choices.onSave(e, login)
+  const btns = offerButtons(dom, {
+    update: choices.login?.update,
+    onSave: (e) => {
+      const login = {
+        username: fields?.username.input.value ?? choices.login?.username ?? '',
+        password: fields?.password.input.value ?? choices.login?.password ?? ''
+      }
+      if (fields && !login.password) {
+        note.textContent = SAVE_COPY.emptyPassword
+        fields.password.input.focus()
+        return
+      }
+      choices.onSave(e, login)
+    },
+    onDismiss: () => choices.onDismiss(),
+    onOpenDesktop: choices.onOpenDesktop
   })
-  const later = dom.make('button', 'btn', SAVE_COPY.notNow)
-  later.type = 'button'
-  dom.onPress(later, () => choices.onDismiss())
-  btns.append(save, later)
-  if (choices.onOpenDesktop) {
-    const open = dom.make('button', 'btn', SAVE_COPY.openDesktop)
-    open.type = 'button'
-    dom.onPress(open, (e) => choices.onOpenDesktop?.(e))
-    btns.append(open)
-  }
   return fields ? [line, fields.username.row, fields.password.row, note, btns] : [line, btns]
 }

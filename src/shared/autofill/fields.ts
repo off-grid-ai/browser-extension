@@ -6,6 +6,7 @@
 
 import { classifyField, isPasswordRole, type FieldRole } from './field-roles'
 import type { FieldSnapshot } from './safety'
+import type { SubmittedCard } from '../vault/types'
 
 export type FormKind = 'login' | 'signup' | 'change-password' | 'card' | 'address' | 'unknown'
 
@@ -263,6 +264,32 @@ export function newLoginUsername(root: ParentNode): string {
   const form = detectForms(root).find((f) => isNewLoginForm(f.kind))
   const user = form && (fieldFor(form, 'username') ?? fieldFor(form, 'email'))
   return user?.el.value.trim() ?? ''
+}
+
+/** Words on the button that pays, for a checkout whose boxes sit in no submitted form. */
+const PAY_WORDS =
+  /\b(?:pay|buy|order|check.?out|purchase|subscribe|donate|book|continue|confirm|complete|save|submit|add.?card)\b/i
+export const isPayButton = (el: Element): boolean =>
+  PAY_WORDS.test(`${el.textContent ?? ''} ${(el as HTMLInputElement).value ?? ''}`)
+
+/**
+ * The card typed on this page, from every card box in it. Empty where a box is missing. Read once,
+ * when the person pays; never stored or logged.
+ */
+export function captureCard(root: ParentNode, cardFrame = false): SubmittedCard {
+  const fields = detectForms(root)
+    .filter((form) => form.kind === 'card' || cardFrame)
+    .flatMap((form) => form.fields)
+  const read = (...roles: FieldRole[]): string =>
+    fields.find((f) => roles.includes(f.role) && f.el.value.trim() !== '')?.el.value.trim() ?? ''
+  const month = read('cc-exp-month')
+  const year = read('cc-exp-year')
+  return {
+    number: read('cc-number'),
+    expiry: read('cc-exp') || (month && year ? `${month}/${year}` : ''),
+    cardholder: read('cc-name'),
+    cvv: read('cc-csc')
+  }
 }
 
 // ---- Snapshot for safety.ts ---------------------------------------------------------------

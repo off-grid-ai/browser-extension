@@ -8,6 +8,7 @@ import { locateInShadow, offerCard, pickerFrame, pressInShadow } from './fixture
 // content script and safety gate.
 
 const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
+const PAYMENT = 'http://127.0.0.1:7878/pages/payment.html'
 const SIGNUP = 'http://127.0.0.1:7878/pages/signup.html'
 const STEP = 'http://127.0.0.1:7878/pages/signin-step.html'
 const TRAP = 'http://127.0.0.1:7878/pages/signin-click-trap.html'
@@ -295,8 +296,8 @@ test.describe('vault and desktop link', () => {
     await pairPanel(panel)
     await panel.getByRole('button', { name: 'Vault', exact: true }).click()
     await expect(panel.getByRole('list', { name: 'Vault items' })).toBeVisible()
-    await panel.getByRole('button', { name: 'Vault tools' }).click()
-    await panel.getByRole('menuitem', { name: 'Password generator' }).click()
+    await panel.screenshot({ path: 'e2e/screenshots/vault-generate-button.png' })
+    await panel.getByRole('button', { name: 'Generate', exact: true }).click()
 
     await expect(panel.getByRole('button', { name: 'Use on this page' })).toBeEnabled()
     const generated = await panel.getByLabel('Generated password').textContent()
@@ -308,6 +309,16 @@ test.describe('vault and desktop link', () => {
     await expect(page.getByLabel('Confirm password')).toHaveValue(generated ?? '')
     await expect(page.getByLabel('Email')).toHaveValue('')
     await panel.screenshot({ path: 'e2e/screenshots/vault-generator.png' })
+
+    // The same password starts a new login, ready to name and save.
+    await panel.getByRole('button', { name: 'Save as login' }).click()
+    await expect(panel.getByLabel('Password', { exact: true })).toHaveValue(generated ?? '')
+    await panel.getByLabel('Name', { exact: true }).fill('Made in the generator')
+    await panel.getByLabel('Website').fill('https://made.example.test')
+    await panel.getByRole('button', { name: 'Save' }).click()
+    await expect(panel.getByRole('list', { name: 'Vault items' })).toContainText(
+      'Made in the generator'
+    )
   })
 
   test('the key icon suggests a strong password on a sign-up form, fills it and offers to save it', async () => {
@@ -398,6 +409,98 @@ test.describe('vault and desktop link', () => {
     const vault = panel.getByRole('region', { name: 'Vault' })
     await expect(vault.getByLabel('Search vault')).toHaveValue('127.0.0.1')
     await expect(vault.getByRole('list', { name: 'Vault items' })).toContainText('sam@offgrid.test')
+  })
+
+  test('a saved card is offered in the card box and fills the payment form', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, PAYMENT)
+    await pairPanel(panel)
+    await page.reload()
+    await page.getByLabel('Card number').click()
+    const picker = await pickerFrame(page, 'Search saved cards')
+    await expect(picker.getByRole('option')).toContainText('1111')
+    await page.screenshot({ path: 'e2e/screenshots/inline-card-list.png' })
+    await picker.getByRole('option').first().click()
+    await expect(page.getByLabel('Card number')).toHaveValue(/4111/)
+    await expect(page.getByLabel('Name on card')).toHaveValue('Sam Demo')
+    await expect(page.getByLabel('Expiry')).toHaveValue(/^12/)
+    await expect(page.getByLabel('Security code')).toHaveValue('123')
+    await page.screenshot({ path: 'e2e/screenshots/inline-card-filled.png' })
+  })
+
+  test('a new card is offered for saving, a changed one for updating, a saved one not', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const { page, panel } = await pageWithPanel(context, PAYMENT)
+    await pairPanel(panel)
+    const pay = async (expiry: string) => {
+      await page.reload()
+      await page.getByLabel('Name on card').fill('Sam Demo')
+      await page.getByLabel('Card number').fill('5555 5555 5555 4444')
+      await page.getByLabel('Expiry').fill(expiry)
+      await page.getByLabel('Security code').fill('321')
+      await page.getByLabel('Security code').press('Enter')
+    }
+    await pay('11/30')
+    const offer = await offerCard(page)
+    await expect(offer.getByText('Save this card to your Off Grid AI vault?')).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/inline-card-save.png' })
+    await offer.getByRole('button', { name: 'Save' }).click()
+    await expect(offer.getByText('Saved to your Off Grid AI vault.')).toBeVisible()
+
+    await pay('11/30')
+    await page.waitForTimeout(1_500)
+    expect(page.frames().some((f) => f.url().includes('/src/offer/'))).toBe(false)
+
+    await pay('11/33')
+    const update = await offerCard(page)
+    await expect(update.getByRole('button', { name: 'Update' })).toBeVisible()
+    await page.screenshot({ path: 'e2e/screenshots/inline-card-update.png' })
+    await update.getByRole('button', { name: 'Update' }).click()
+    await expect(update.getByText('Saved to your Off Grid AI vault.')).toBeVisible()
+  })
+
+  test('a card processor frame gets the list under it, and its card is offered for saving', async () => {
+    ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
+    const box = (name: string, token: string) =>
+      `<body style="margin:0"><input aria-label="${name}" autocomplete="${token}" style="width:95%;font-size:16px"></body>`
+    await context.route('https://js.stripe.com/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: route.request().url().includes('number')
+          ? box('Framed number', 'cc-number')
+          : box('Framed expiry', 'cc-exp')
+      })
+    )
+    await context.route('**/pages/processor.html', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><title>Synthetic checkout</title><h1>Pay for your order</h1>
+          <iframe title="number" src="https://js.stripe.com/v3/number.html" width="320" height="32"></iframe>
+          <iframe title="expiry" src="https://js.stripe.com/v3/expiry.html" width="320" height="32"></iframe>
+          <p><button type="button">Pay now</button></p>`
+      })
+    )
+    const { page, panel } = await pageWithPanel(
+      context,
+      'http://127.0.0.1:7878/pages/processor.html'
+    )
+    await pairPanel(panel)
+    await page.reload()
+    const number = page.frameLocator('iframe[title=number]').getByLabel('Framed number')
+    const expiry = page.frameLocator('iframe[title=expiry]').getByLabel('Framed expiry')
+    await number.click()
+    const picker = await pickerFrame(page, 'Search saved cards')
+    await page.screenshot({ path: 'e2e/screenshots/inline-card-framed.png' })
+    await picker.getByRole('option').first().click()
+    await expect(number).toHaveValue(/4111/)
+    await expect(expiry).toHaveValue(/^12/)
+
+    await number.fill('5555 5555 5555 4444')
+    await expiry.fill('11/30')
+    await page.getByRole('button', { name: 'Pay now' }).click()
+    const offer = await offerCard(page)
+    await offer.getByRole('button', { name: 'Save' }).click()
+    await expect(offer.getByText('Saved to your Off Grid AI vault.')).toBeVisible()
   })
 
   test('a typed login is offered for saving, and not again once it is saved', async () => {

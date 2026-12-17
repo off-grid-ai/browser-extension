@@ -9,7 +9,7 @@
 // user's keystrokes on it reach the page. Nothing reaches the vault until a real click on
 // Save in that card. Pure.
 
-import type { VaultResponse } from '../vault/protocol'
+import type { SubmittedCard, VaultResponse } from '../vault/protocol'
 
 export const SAVE_OFFER_TTL_MS = 2 * 60_000
 
@@ -26,15 +26,23 @@ export function offerMayBeHeld(until: unknown, now: number): boolean {
 /** Generous for any real password; refuses a page stuffing megabytes through the channel. */
 export const MAX_SECRET_CHARS = 1024
 
-export interface HeldLogin {
+interface HeldBase {
   readonly origin: string
-  readonly username: string
-  readonly password: string
   readonly at: number
   /** Desktop has this username for the site with another password: offer an update. */
   readonly update?: boolean
   /** Desktop did not answer when the login was submitted: the card says to open it. */
   readonly away?: boolean
+}
+
+export interface HeldLogin extends HeldBase {
+  readonly username: string
+  readonly password: string
+}
+
+/** A card submitted on a payment form. */
+export interface HeldCard extends HeldBase {
+  readonly card: SubmittedCard
 }
 
 /** What the page's content script is told: that there is an offer, and nothing about it. */
@@ -43,17 +51,30 @@ export interface SaveOfferTicket {
 }
 
 /** What the extension's own card frame shows and lets the user edit before saving. */
-export interface OfferCard {
+interface OfferBase {
   readonly site: string
-  readonly username: string
-  readonly password: string
   readonly update?: boolean
   readonly away?: boolean
 }
+export interface OfferLogin extends OfferBase {
+  readonly username: string
+  readonly password: string
+}
+export interface OfferPayment extends OfferBase {
+  readonly card: SubmittedCard
+}
+export type OfferCard = OfferLogin | OfferPayment
 
 /** How a Save in the card ended. A refused login stays held, so Save works once Desktop is back. */
 export type SaveOutcome =
-  { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly away?: true }
+  | { readonly ok: true }
+  | {
+      readonly ok: false
+      readonly reason: string
+      readonly away?: true
+      /** The person can correct what they typed and press Save again. */
+      readonly retry?: true
+    }
 
 export { TICKET } from './frame-message'
 
@@ -104,9 +125,7 @@ const siteOf = (origin: string): string => {
   }
 }
 
-interface Held extends HeldLogin {
-  readonly ticket: string
-}
+type Held = (HeldLogin | HeldCard) & { readonly ticket: string }
 
 export class SaveOffers {
   private readonly held = new Map<number, Held>()
@@ -121,6 +140,10 @@ export class SaveOffers {
         ticket: this.newTicket()
       })
     }
+  }
+
+  holdCard(tabId: number, card: HeldCard): void {
+    this.held.set(tabId, { ...card, ticket: this.newTicket() })
   }
 
   private live(tabId: number, now: number): Held | null {
@@ -152,8 +175,7 @@ export class SaveOffers {
     return h
       ? {
           site: siteOf(h.origin),
-          username: h.username,
-          password: h.password,
+          ...('card' in h ? { card: h.card } : { username: h.username, password: h.password }),
           ...(h.update ? { update: true } : {}),
           ...(h.away ? { away: true } : {})
         }
@@ -163,11 +185,17 @@ export class SaveOffers {
   /** The login to save. It stays held until `drop`: a refused save can be tried again. */
   login(tabId: number, ticket: string, now: number): HeldLogin | null {
     const h = this.byTicket(tabId, ticket, now)
-    if (!h) {
+    if (!h || 'card' in h) {
       return null
     }
     const { ticket: _ticket, ...login } = h
     return login
+  }
+
+  /** Whether this ticket still stands for a card to save. */
+  holdsCard(tabId: number, ticket: string, now: number): boolean {
+    const h = this.byTicket(tabId, ticket, now)
+    return h !== null && 'card' in h
   }
 
   drop(tabId: number, ticket: string): void {

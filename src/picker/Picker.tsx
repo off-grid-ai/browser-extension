@@ -2,14 +2,15 @@
 // Its rules (what matches, where the highlight moves, the words) are shared/inline/picker.ts.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { MagnifyingGlass, X } from '@phosphor-icons/react'
+import { CreditCard, MagnifyingGlass, X } from '@phosphor-icons/react'
 import type { InlineAccount } from '@shared/inline/contracts'
-import { moveHighlight, PICKER_COPY, searchAccounts } from '@shared/inline/picker'
+import { moveHighlight, PICKER_COPY, searchAccounts, type PickerKind } from '@shared/inline/picker'
 // The library icon button, as in the panel. Its module loads no stylesheet (the panel skin
 // stays out of this frame); main.tsx's sheet draws it with the in-page tokens.
 import { IconButton } from '@/sidepanel/IconButton'
 
 export interface PickerProps {
+  readonly kind?: PickerKind
   readonly accounts: readonly InlineAccount[]
   /** Fill this login. Resolves to why it was refused, or null once it is filled. */
   onFill(account: InlineAccount): Promise<string | null>
@@ -18,7 +19,8 @@ export interface PickerProps {
 
 const rowId = (uuid: string) => `login-${uuid.replace(/[^A-Za-z0-9_-]/g, '_')}`
 
-export function Picker({ accounts, onFill, onClose }: PickerProps) {
+export function Picker({ kind = 'login', accounts, onFill, onClose }: PickerProps) {
+  const copy = PICKER_COPY[kind]
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [refusal, setRefusal] = useState('')
@@ -74,12 +76,12 @@ export function Picker({ accounts, onFill, onClose }: PickerProps) {
           className="searchinput"
           type="search"
           role="combobox"
-          aria-label={PICKER_COPY.label}
+          aria-label={copy.label}
           aria-expanded={shown.length > 0}
           aria-controls="logins"
           aria-autocomplete="list"
           aria-activedescendant={current ? rowId(current.uuid) : undefined}
-          placeholder={PICKER_COPY.placeholder(accounts.length)}
+          placeholder={copy.placeholder(accounts.length)}
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -95,7 +97,7 @@ export function Picker({ accounts, onFill, onClose }: PickerProps) {
         </IconButton>
       </div>
       {shown.length ? (
-        <ul id="logins" className="rows" role="listbox" aria-label={PICKER_COPY.list}>
+        <ul id="logins" className="rows" role="listbox" aria-label={copy.list}>
           {shown.map((a) => (
             <li
               key={a.uuid}
@@ -109,18 +111,24 @@ export function Picker({ accounts, onFill, onClose }: PickerProps) {
               onClick={(e) => fill(a, e.nativeEvent.isTrusted)}
             >
               <span className="badge" aria-hidden>
-                {(a.title || a.username || '?').charAt(0).toUpperCase()}
+                {kind === 'card' ? (
+                  <CreditCard size={14} />
+                ) : (
+                  (a.title || a.username || '?').charAt(0).toUpperCase()
+                )}
               </span>
               <span className="meta">
                 <span className="title">{a.title}</span>
-                <span className="user">{a.username || '(no username)'}</span>
+                <span className="user">
+                  {a.username || (kind === 'card' ? '' : '(no username)')}
+                </span>
               </span>
             </li>
           ))}
         </ul>
       ) : (
         <div className="empty" role="status">
-          {PICKER_COPY.noMatch}
+          {copy.noMatch}
         </div>
       )}
       {refusal ? (

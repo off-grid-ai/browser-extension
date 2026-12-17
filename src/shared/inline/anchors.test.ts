@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { inlineAllowed, newPasswordFields, signInFields } from './anchors'
+import { cardFields, inlineAllowed, newPasswordFields, signInFields } from './anchors'
 
 const ids = (html: string) => {
   document.body.innerHTML = html
@@ -104,5 +104,35 @@ describe('signInFields skips fields the user cannot type into', () => {
       <input name="username" readonly><input type="password" name="password" disabled>
     </form>`
     expect(signInFields(document.body)).toEqual([])
+  })
+})
+
+describe('cardFields', () => {
+  const cardIds = (html: string, framed = false) => {
+    document.body.innerHTML = html
+    return cardFields(document.body, framed).map((el) => el.id)
+  }
+
+  it('marks every card box of a payment form, the masked security code too', () => {
+    expect(
+      cardIds(`<form><input id="name" autocomplete="cc-name"><input id="n" autocomplete="cc-number">
+        <input id="e" autocomplete="cc-exp"><input id="c" type="password" name="cvv">
+        <input id="mail" type="email" autocomplete="email"><button>Pay</button></form>`)
+    ).toEqual(['name', 'n', 'e', 'c'])
+  })
+
+  it('leaves a sign-in form alone, and boxes the person cannot type in', () => {
+    expect(
+      cardIds(`<form><input id="u" autocomplete="username"><input id="p" type="password"></form>`)
+    ).toEqual([])
+    expect(
+      cardIds(`<form><input id="n" autocomplete="cc-number" readonly>
+        <input id="c" autocomplete="cc-csc" disabled></form>`)
+    ).toEqual([])
+  })
+
+  it('marks one box alone only in a card processor frame', () => {
+    const alone = '<input id="e" autocomplete="cc-exp">'
+    expect(cardIds(alone, true)).toEqual(['e'])
   })
 })

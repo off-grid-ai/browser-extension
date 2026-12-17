@@ -178,6 +178,25 @@ Two properties of that shape matter:
   returns `denied` — so a compromised extension cannot ask for `bank.com` while the user is
   on `evil.com`.
 
+### Cards
+
+A saved card is offered in a payment form's own boxes, as a login is in a sign-in form.
+
+- **The list carries no number.** It shows the card's name and last digits. The number, expiry and
+  security code cross only in response to a `reveal` after a real click, and are dropped after one
+  fill.
+- **`cardStatus`** sends a card the person typed and paid with. The desktop answers `new`,
+  `changed` or `saved`; it returns nothing about the saved card except its name.
+- **`saveCard`** runs only after a click on Save or Update in the offer, which is our own page in a
+  frame. Nothing is saved silently. The desktop validates the number and expiry again.
+- **A card processor's frame** (the hosts in `safety.ts`) is the one exception to §5 rule 4, for
+  cards only. Its list is drawn by the page around it, as the same closed picker. The card typed
+  there is read by the worker from that frame, never passed through the shop's page.
+
+`status` lists the item `kinds` the desktop can hold, so an extension newer than the desktop offers
+only what it can save. The vault stays unlocked on the desktop for as long as the person chose there
+(7 days unless changed). The extension never holds a key or a password for that.
+
 ### Approval
 
 `reveal` requires user approval. Where that approval happens is the single most important

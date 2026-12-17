@@ -56,12 +56,14 @@ void applyLanguage()
       return
     }
     if (found.state !== 'ready' || !found.accounts.length) {
-      const notice = noticeFor(found.state === 'ready' ? { ...found, count: 0 } : found)
+      const notice =
+        found.state === 'ready' ? noticeFor({ ...found, count: 0 }, found.kind) : noticeFor(found)
       root.render(<div className="notice">{notice?.text ?? NO_ANSWER}</div>)
       return
     }
     root.render(
       <Picker
+        kind={found.kind}
         accounts={found.accounts}
         onClose={close}
         onFill={async (account) => {

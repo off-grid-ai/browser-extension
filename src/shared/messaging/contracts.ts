@@ -26,6 +26,8 @@ import {
   type PasswordFillRequest
 } from '../autofill/requests'
 
+import { parseMatches, type InlineMatches } from '../inline/matches'
+
 export const MESSAGE_SOURCE = 'offgrid' as const
 
 // Re-exported so UI contexts can type a reply WITHOUT importing src/shared/gateway/**.
@@ -128,6 +130,11 @@ export type Request =
     }
   | NewPasswordRequest
   | { readonly type: 'autofill.scan' }
+  /** The card boxes typed into in this frame, once the person pays. Payment frames only. */
+  | { readonly type: 'autofill.readCard' }
+  /** A card box in a processor's frame has focus: show the saved cards under that frame. */
+  | { readonly type: 'inline.showCards'; readonly matches: InlineMatches }
+  | { readonly type: 'inline.hideCards' }
   /** Does this chat model call tools? Probed once per model and cached. */
   | { readonly type: 'tools.probe'; readonly model: string }
   // Voice in, voice out.
@@ -177,7 +184,9 @@ const BARE_TYPES = new Set([
   'desktop.pair',
   'desktop.unpair',
   'chats.pull',
-  'autofill.scan'
+  'autofill.scan',
+  'autofill.readCard',
+  'inline.hideCards'
 ])
 
 type Fields = Record<string, unknown>
@@ -265,6 +274,10 @@ const WITH_FIELDS: Record<string, (p: Fields) => Request | null> = {
       ...(p.inField === true ? { inField: true as const } : {})
     }
   },
+  'inline.showCards': (p) => {
+    const matches = parseMatches(p.matches)
+    return matches ? { type: 'inline.showCards', matches } : null
+  },
   'autofill.newPassword': parseNewPassword,
   'tools.probe': (p) => (isId(p.model) ? { type: 'tools.probe', model: p.model } : null),
   transcribe: (p) =>
@@ -310,15 +323,14 @@ export function parseRequest(raw: unknown): Request | null {
   if (typeof type !== 'string') {
     return null
   }
-  // Returning a value rebuilt from verified fields rather than the caller's object means no
-  // attacker-supplied extra properties ride along into the worker.
+  // Rebuilt from verified fields, so no extra properties ride along into the worker.
   if (BARE_TYPES.has(type)) {
     return { type } as Request
   }
   return Object.hasOwn(WITH_FIELDS, type) ? (WITH_FIELDS[type]?.(p) ?? null) : null
 }
 
-/** Typed replies for the requests above, so the UI does not re-declare them. */
+// Typed replies for the requests above, so the UI does not re-declare them.
 export type SpeakResult = GatewayResult<string>
 export type TranscribeResult = GatewayResult<string>
 export type InventoryResult = GatewayResult<ModelInventory>

@@ -27,8 +27,16 @@ export type PickerRequest =
       readonly isTrusted: boolean
     }
 
+/** What the list holds: the logins of a site, or every saved card. */
+export type PickerKind = 'login' | 'card'
+
 export type PickerAccounts =
-  | { readonly state: 'ready'; readonly site: string; readonly accounts: readonly InlineAccount[] }
+  | {
+      readonly state: 'ready'
+      readonly site: string
+      readonly kind: PickerKind
+      readonly accounts: readonly InlineAccount[]
+    }
   | { readonly state: Exclude<VaultGate, 'unlocked'> }
 
 export function parsePickerRequest(raw: unknown): PickerRequest | null {
@@ -124,12 +132,21 @@ export function moveHighlight(index: number, key: string, count: number): number
 }
 
 export const PICKER_COPY = {
-  label: msg('Search saved logins'),
   close: msg('Close'),
   foot: msg('From your Off Grid AI vault'),
-  noMatch: msg('No saved login matches.'),
-  list: msg('Saved logins'),
-  loading: msg('Loading saved logins'),
-  placeholder: (count: number) =>
-    count === 1 ? t('Search 1 login') : t('Search {0} logins', count)
+  loading: msg('Loading from your vault'),
+  login: {
+    label: msg('Search saved logins'),
+    noMatch: msg('No saved login matches.'),
+    list: msg('Saved logins'),
+    placeholder: (count: number) =>
+      count === 1 ? t('Search 1 login') : t('Search {0} logins', count)
+  },
+  card: {
+    label: msg('Search saved cards'),
+    noMatch: msg('No saved card matches.'),
+    list: msg('Saved cards'),
+    placeholder: (count: number) =>
+      count === 1 ? t('Search 1 card') : t('Search {0} cards', count)
+  }
 } as const

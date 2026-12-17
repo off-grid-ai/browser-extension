@@ -173,7 +173,23 @@ describe('SaveOffers', () => {
     offers.hold(1, login({ password: 'x'.repeat(MAX_SECRET_CHARS + 1) }))
     expect(offers.ticketFor(1, SITE, 1000)).toBeNull()
     offers.hold(1, login({ username: 'u'.repeat(5000) }))
-    expect(offers.card(1, ticketOf(offers), 1000)?.username).toHaveLength(MAX_SECRET_CHARS)
+    expect(offers.card(1, ticketOf(offers), 1000)).toHaveProperty(
+      'username.length',
+      MAX_SECRET_CHARS
+    )
+  })
+
+  it('holds a submitted card, to be saved by its own ticket and never as a login', () => {
+    const offers = offersWithTickets()
+    const card = { number: '4111 1111 1111 1111', expiry: '12/29', cardholder: 'Sam', cvv: '123' }
+    offers.holdCard(1, { origin: SITE, card, at: 0, update: true })
+    const ticket = ticketOf(offers)
+    expect(offers.card(1, ticket, 1000)).toMatchObject({ card, update: true })
+    expect(offers.login(1, ticket, 1000)).toBeNull()
+    expect(offers.holdsCard(1, ticket, 1000)).toBe(true)
+    expect(offers.holdsCard(2, ticket, 1000)).toBe(false)
+    offers.drop(1, ticket)
+    expect(offers.holdsCard(1, ticket, 1000)).toBe(false)
   })
 
   it('words an origin it cannot parse as it is', () => {

@@ -3,12 +3,12 @@
 // user types into it. A shell, excluded from coverage: the card is offerBody (tested in
 // content/inline-suggest-view.test.ts), the requests are shared/inline/offer-card.ts.
 
-import { offerBody, SUGGEST_CSS } from '@/content/inline-suggest-view'
+import { cardOfferBody, offerBody, SUGGEST_CSS } from '@/content/inline-suggest-view'
 import { make, onPress } from '@/content/inline-view'
 import { ask, reportHeight, tell } from '@/frames/channel'
 import { OPEN_APP_URL } from '@shared/desktop/open-app'
-import type { OfferCard, SaveOutcome } from '@shared/inline/save-offer'
-import { SAVE_COPY, saveOfferText } from '@shared/inline/view-model'
+import type { OfferCard, OfferLogin, OfferPayment, SaveOutcome } from '@shared/inline/save-offer'
+import { SAVE_COPY, saveCardText, saveOfferText } from '@shared/inline/view-model'
 import { INLINE_TOKENS } from '@shared/inline/tokens'
 import { t } from '@offgrid/i18n'
 import { applyLanguage } from '@/ui/applyLanguage'
@@ -44,7 +44,7 @@ const openDesktop = () => {
  * The card with its fields. After a refused save it comes back with the reason and what the
  * person typed, so Save works again once the vault is unlocked or Desktop is open.
  */
-const show = (login: OfferCard, text: string) => {
+const show = (login: OfferLogin, text: string) => {
   card.replaceChildren(
     ...offerBody({ make, onPress }, text, {
       login,
@@ -71,6 +71,43 @@ const show = (login: OfferCard, text: string) => {
   )
 }
 
+/** The same for a payment card. A mistyped number keeps the fields open with the reason. */
+const showCard = (offer: OfferPayment, text: string, note?: string) => {
+  card.replaceChildren(
+    ...cardOfferBody({ make, onPress }, text, {
+      card: offer.card,
+      update: offer.update,
+      note,
+      onSave: (e, edited) => {
+        if (!e.isTrusted) {
+          return
+        }
+        void ask<SaveOutcome>({ type: 'offerCard.saveCard', isTrusted: true, card: edited }).then(
+          (r) => {
+            if (r?.ok) {
+              done(SAVE_COPY.saved)
+            } else if (r?.away) {
+              showCard({ ...offer, card: edited, away: true }, r.reason)
+            } else if (r?.retry) {
+              showCard({ ...offer, card: edited }, text, r.reason)
+            } else {
+              done(r?.reason ?? t('Not saved.'))
+            }
+          }
+        )
+      },
+      onDismiss: () => {
+        void ask({ type: 'offerCard.discard' })
+        close()
+      },
+      ...(offer.away ? { onOpenDesktop: (e: MouseEvent) => e.isTrusted && openDesktop() } : {})
+    })
+  )
+}
+
+const showOffer = (offer: OfferCard) =>
+  'card' in offer ? showCard(offer, saveCardText(offer)) : show(offer, saveOfferText(offer))
+
 // The card's words come in the extension's language, so it loads first.
 void applyLanguage()
   .then(() => {
@@ -79,7 +116,7 @@ void applyLanguage()
   })
   .then((login) => {
     if (login) {
-      show(login, saveOfferText(login))
+      showOffer(login)
     } else {
       close()
     }

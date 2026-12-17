@@ -31,6 +31,12 @@ function parseUrl(raw: string): URL | null {
   }
 }
 
+/** The host of an https address, else null. Needs no site list, so it answers before that loads. */
+export function httpsHost(raw: string): string | null {
+  const u = parseUrl(raw)
+  return u?.protocol === 'https:' && u.hostname !== '' ? u.hostname : null
+}
+
 /** Parse an http(s) URL into the pieces matching needs. Null for any other scheme. */
 export function parseOrigin(raw: string): ParsedOrigin | null {
   const u = parseUrl(raw)

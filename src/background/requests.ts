@@ -46,6 +46,9 @@ const HANDLERS: { [T in Request['type']]: Handler<T> } = {
   'autofill.fill': async () => undefined,
   'autofill.newPassword': async () => undefined,
   'autofill.scan': async () => undefined,
+  'autofill.readCard': async () => undefined,
+  'inline.showCards': async () => undefined,
+  'inline.hideCards': async () => undefined,
   // Reading the link's state is also the moment to connect for web tasks, if now wanted,
   // and when chats first sync after pairing.
   'desktop.state': async () => {
