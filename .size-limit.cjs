@@ -53,7 +53,8 @@ const script = (name) => [...withStaticImports(join(DIST, name))]
 
 const entries = [
   { name: 'Service worker (background.js)', path: script('background.js'), limit: '133.6 kB' },
-  { name: 'Content script (content.js)', path: script('content.js'), limit: '45.5 kB' },
+  // Moved on purpose (17 Dec 2026): the page fills a saved card and offers to save a new one.
+  { name: 'Content script (content.js)', path: script('content.js'), limit: '46.5 kB' },
   { name: 'Scribe content script (scribe.js)', path: script('scribe.js'), limit: '207.5 kB' },
   {
     name: 'Public-suffix list content script (psl.js)',
