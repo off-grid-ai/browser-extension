@@ -19,6 +19,8 @@
 #               skip: the store takes one at a time.
 #   firefox-add-ons - sign and submit the listed version, with the source zip Mozilla's
 #               reviewers build from. Runs in the `firefox-add-ons` environment (AMO_JWT_*).
+#   edge-add-ons - send the Chrome ZIP to Microsoft Edge Add-ons as the draft, and submit it
+#               for certification. Runs in the `edge-add-ons` environment (EDGE_*).
 # - promote_tag empty: package the current main with no bump, then the chosen store actions.
 #
 # The store job runs in the `chrome-web-store` environment, which holds the CWS_* secrets.
@@ -43,6 +45,11 @@ on:
         description: 'Firefox Add-ons: none, publish (submit the listed version for review)'
         type: choice
         options: [none, publish]
+        default: none
+      edge_store:
+        description: 'Edge Add-ons: none, upload (draft), publish (submit for certification)'
+        type: choice
+        options: [none, upload, publish]
         default: none
 
 permissions:
@@ -300,13 +307,48 @@ jobs:
             --upload-source-code source/firefox-source.zip \
             --approval-timeout 0
 
+  edge-add-ons:
+    needs: [bump, package]
+    # Only by hand: a merge to main is a beta and never reaches the store.
+    if: >-
+      always() && needs.package.result == 'success' && github.event_name == 'workflow_dispatch' &&
+      inputs.edge_store != '' && inputs.edge_store != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: edge-add-ons
+    steps:
+      # Only the publish scripts are needed; they use Node built-ins, so no npm ci here.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.promote_tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-packages
+          path: dist/packages
+      - name: Submit to Microsoft Edge Add-ons
+        env:
+          MODE: ${{ inputs.edge_store }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          if [ -z "$EDGE_PRODUCT_ID" ] || [ -z "$EDGE_CLIENT_ID" ] || [ -z "$EDGE_API_KEY" ]; then
+            echo "::error::Add EDGE_PRODUCT_ID, EDGE_CLIENT_ID and EDGE_API_KEY to the edge-add-ons environment (docs/RELEASE.md \"Edge Add-ons from CI\")."
+            exit 1
+          fi
+          node scripts/publish-edge.mjs --mode "$MODE"
+
   promote:
-    needs: [package, chrome-web-store, firefox-add-ons]
+    needs: [package, chrome-web-store, firefox-add-ons, edge-add-ons]
     # A promoted beta becomes the latest stable release once its store steps did not fail.
     if: >-
       always() && github.event_name == 'workflow_dispatch' && inputs.promote_tag != '' &&
       needs.package.result == 'success' &&
-      needs.chrome-web-store.result != 'failure' && needs.firefox-add-ons.result != 'failure'
+      needs.chrome-web-store.result != 'failure' && needs.firefox-add-ons.result != 'failure' &&
+      needs.edge-add-ons.result != 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
