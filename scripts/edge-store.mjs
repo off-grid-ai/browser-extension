@@ -69,7 +69,10 @@ export function createEdgeStoreClient({ settings, apiBase = EDGE_STORE_API, fetc
       return operationOf(response, 'Upload')
     },
     uploadStatus(operationId) {
-      return status(`${product}/submissions/draft/package/operations/${operationId}`, 'Upload status')
+      return status(
+        `${product}/submissions/draft/package/operations/${operationId}`,
+        'Upload status'
+      )
     },
     async submit(notes) {
       const response = await fetchImpl(`${product}/submissions`, {
@@ -95,7 +98,9 @@ function failure(body) {
 
 /** A submission refused because another one is still being certified: wait for that one. */
 export function blockedByPendingSubmission(body) {
-  return body?.errorCode === 'InProgressSubmission' || /in progress|in review/i.test(body?.message ?? '')
+  return (
+    body?.errorCode === 'InProgressSubmission' || /in progress|in review/i.test(body?.message ?? '')
+  )
 }
 
 async function settle(read, { attempts, delayMs }) {
@@ -120,6 +125,7 @@ export async function releaseToEdgeStore(client, { zip, mode, notes = '', poll =
   const submitId = await client.submit(notes)
   const submitted = await settle(() => client.submitStatus(submitId), timing)
   if (submitted.status === 'Succeeded') return { submitted: true, skipped: null }
-  if (blockedByPendingSubmission(submitted)) return { submitted: false, skipped: failure(submitted) }
+  if (blockedByPendingSubmission(submitted))
+    return { submitted: false, skipped: failure(submitted) }
   throw new Error(`Submit did not succeed: ${failure(submitted)}`)
 }
