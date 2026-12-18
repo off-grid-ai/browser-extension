@@ -30,7 +30,7 @@ describe('panelReadiness', () => {
       tab: 'image'
     })
     expect(panelReadiness('speech', NO_FEATURES)).toMatchObject({
-      line: 'Needs a speech model.',
+      line: 'Needs a transcription model.',
       step: { tab: 'transcription' }
     })
     expect(panelReadiness('voice', NO_FEATURES).step?.tab).toBe('voice')

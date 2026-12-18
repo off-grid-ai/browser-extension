@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { PRO } from './fixtures/desktop-bridge'
-import { launch, openPanel, pairPanel } from './fixtures/extension'
+import { launch, openPanel, pairPanel, openSettings } from './fixtures/extension'
 
 // Web tasks from Off Grid AI Desktop in this browser (Tasks > Web Use > Default browser),
 // end to end in real Chromium: the sealed live socket, the tab fence, and the extension
@@ -16,8 +16,7 @@ const LOGIN = 'http://127.0.0.1:7878/pages/login.html'
 
 async function pairWithTasks(panel: Page): Promise<void> {
   await pairPanel(panel)
-  await panel.getByRole('button', { name: 'Settings' }).click()
-  await panel.getByRole('tab', { name: 'Tasks' }).click()
+  await openSettings(panel, 'Tasks and tools', 'Tasks')
   // Tasks > Web Use > Browser: Default browser, set from here, in the desktop's own setting.
   await panel.getByLabel('Web Use browser').selectOption('default_browser')
 }
@@ -35,15 +34,15 @@ test.describe('web tasks in this browser', () => {
     ;({ context, gateway } = await launch('ok', { grantAllSites: true }))
     gateway!.desktop.features = PRO
     const panel = await openPanel(context)
-    await expect(panel.getByRole('tab', { name: 'Tasks' })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Tasks and tools' })).toHaveCount(0)
     await pairWithTasks(panel)
     await expect(
       panel.getByRole('switch', { name: 'Let Off Grid AI tasks use this browser' })
     ).toBeVisible()
     // The desktop's own settings: a change is saved there and read back from there.
     await panel.getByLabel('Web Use visual history').selectOption('5')
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
-    await panel.getByRole('tab', { name: 'Tasks' }).click()
+    await openSettings(panel, 'Desktop')
+    await openSettings(panel, 'Tasks and tools', 'Tasks')
     await expect(panel.getByLabel('Web Use browser')).toHaveValue('default_browser')
     await expect(panel.getByLabel('Web Use visual history')).toHaveValue('5')
     await panel.screenshot({
@@ -54,7 +53,7 @@ test.describe('web tasks in this browser', () => {
     await expect(panel.getByLabel('Grounding specialist model')).toHaveValue('demo-grounder')
 
     // Remote: the desktop's saved servers, by name and host only, switched over the link.
-    await panel.getByRole('tab', { name: 'Remote' }).click()
+    await openSettings(panel, 'Models', 'Remote')
     await expect(panel.getByText('Lab server (demo)')).toBeVisible()
     await expect(panel.getByText(/lab\.example\.test/)).toBeVisible()
     await panel.getByRole('switch', { name: 'Use remote server' }).click()

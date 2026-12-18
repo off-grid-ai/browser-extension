@@ -20,8 +20,11 @@ export const EXPECTED_RESPONSE: Readonly<Record<VaultRequestType, VaultResponseT
   create: 'saved',
   update: 'saved',
   delete: 'deleted',
+  share: 'shareShown',
   saveLogin: 'saved',
   loginStatus: 'loginStatus',
+  saveCard: 'saved',
+  cardStatus: 'loginStatus',
   generateTotp: 'totp',
   audit: 'audit',
   pairingCode: 'pairing'

@@ -13,12 +13,14 @@ import { extractPage } from '@shared/extract/page-text'
 import { envelope, parseRequest } from '@shared/messaging/contracts'
 import { runPageTool } from '@shared/agent/aria'
 import { fillItem, fillNewPassword, scanForms } from '@shared/autofill/fill'
-import { newLoginUsername } from '@shared/autofill/fields'
+import { captureCard, newLoginUsername } from '@shared/autofill/fields'
+import { isPaymentFrame } from '@shared/autofill/safety'
 import {
   beforeInlineFill,
   inlineFillRefused,
   inlineTarget,
   openInlineMenu,
+  showFramedCards,
   startInlineVault
 } from './inline'
 import { installPressGuard } from './inline-view'
@@ -100,6 +102,17 @@ const HANDLERS = {
     return outcome.ok ? { ...outcome, username: newLoginUsername(document) } : outcome
   },
   'autofill.scan': () => scanForms(document),
+  // Only a card processor's own frame answers: what the page itself holds, its script reads.
+  'autofill.readCard': () =>
+    isPaymentFrame(location.href) ? captureCard(document, true) : undefined,
+  'inline.showCards': (req: Of<'inline.showCards'>) => {
+    showFramedCards(req.matches)
+    return { ok: true }
+  },
+  'inline.hideCards': () => {
+    showFramedCards(null)
+    return { ok: true }
+  },
   pageText: () => {
     const page = extractPage(document)
     return {

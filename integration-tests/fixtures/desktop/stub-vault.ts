@@ -8,6 +8,7 @@
 
 import { isFillableUrl, isSameSite, parseOrigin } from '../../../src/shared/autofill/origin'
 import {
+  ENTRY_KINDS,
   parseRequest,
   type KnownDeniedReason,
   type VaultItem,
@@ -217,6 +218,50 @@ async function saveLogin(req: Req<'saveLogin'>, ctx: Ctx): Promise<VaultResponse
   )
 }
 
+type CardReq = Req<'saveCard' | 'cardStatus'>
+const digits = (text: string): string => text.replace(/\D/g, '')
+
+/** "12/29" as Desktop reads it. The real rules are its own (@offgrid/sync vault-cards.ts). */
+function expiryOf(req: CardReq): { expMonth: number; expYear: number } | null {
+  const m = /^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/.exec(req.expiry.trim())
+  return m ? { expMonth: Number(m[1]), expYear: 2000 + (Number(m[2]) % 100) } : null
+}
+
+const savedCard = (req: CardReq, ctx: Ctx) =>
+  ctx.data.entries.find((e) => e.item.kind === 'card' && e.item.number === digits(req.number))
+
+/** As Desktop: a submitted card is new, changed, or already saved. */
+function cardStatus(req: Req<'cardStatus'>, ctx: Ctx): VaultResponse {
+  const held = savedCard(req, ctx)?.item
+  const expiry = expiryOf(req)
+  const same =
+    held?.kind === 'card' &&
+    (!expiry || (expiry.expMonth === held.expMonth && expiry.expYear === held.expYear))
+  return { id: req.id, type: 'loginStatus', status: !held ? 'new' : same ? 'saved' : 'changed' }
+}
+
+async function saveCard(req: Req<'saveCard'>, ctx: Ctx): Promise<VaultResponse> {
+  const expiry = expiryOf(req)
+  if (expiry === null) {
+    return denied(req.id, 'invalid_card')
+  }
+  const held = savedCard(req, ctx)
+  if (held?.item.kind === 'card') {
+    await replaceItem(ctx, held, { ...held.item, ...expiry })
+    return { id: req.id, type: 'saved', uuid: held.uuid }
+  }
+  const number = digits(req.number)
+  const item: VaultItem = {
+    kind: 'card',
+    title: `Card •••• ${number.slice(-4)}`,
+    cardholder: req.cardholder,
+    number,
+    ...expiry,
+    cvv: req.cvv
+  }
+  return create({ id: req.id, type: 'create', item }, ctx)
+}
+
 function lookup(req: Req<'match' | 'list' | 'get' | 'audit'>, ctx: Ctx): VaultResponse {
   const { entries } = ctx.data
   switch (req.type) {
@@ -271,6 +316,17 @@ function unlocked(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
       return saveLogin(req, ctx)
     case 'loginStatus':
       return loginStatus(req, ctx)
+    case 'cardStatus':
+      return Promise.resolve(cardStatus(req, ctx))
+    case 'saveCard':
+      return saveCard(req, ctx)
+    case 'share':
+      // The desktop opens Share on its own screen; no secret comes back.
+      return Promise.resolve(
+        findEntry(ctx.data, req.uuid)
+          ? { id: req.id, type: 'shareShown', uuid: req.uuid }
+          : denied(req.id, 'not_found')
+      )
     case 'match':
     case 'list':
     case 'get':
@@ -288,7 +344,7 @@ async function lockState(req: VaultRequest, ctx: Ctx): Promise<VaultResponse> {
   if (locked !== ctx.data.locked) {
     await saveVault(ctx.deps.store, { ...ctx.data, locked })
   }
-  return { id: req.id, type: 'status', state: locked ? 'locked' : 'unlocked' }
+  return { id: req.id, type: 'status', state: locked ? 'locked' : 'unlocked', kinds: ENTRY_KINDS }
 }
 
 async function handle(req: VaultRequest, deps: StubVaultDeps): Promise<VaultResponse> {

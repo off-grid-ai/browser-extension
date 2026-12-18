@@ -6,7 +6,8 @@ import {
   openPairedPanel,
   pageWithPanel,
   pairPanel,
-  send
+  send,
+  leaveSettings
 } from './fixtures/extension'
 
 test.describe('Desktop-owned run lifetime', () => {
@@ -21,13 +22,9 @@ test.describe('Desktop-owned run lifetime', () => {
       `${gateway.url.replace(/\/v1$/, '')}/pages/shop.html`
     )
     const { panel } = result
-    await panel.getByRole('tab', { name: 'General' }).click()
     await panel.getByLabel('Desktop address').fill(gateway.url)
     await panel.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(panel.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
     await pairPanel(panel)
     return result
   }
@@ -63,9 +60,8 @@ test.describe('Desktop-owned run lifetime', () => {
     )
     await panel.screenshot({ path: 'e2e/screenshots/desktop-offline.png', animations: 'disabled' })
     await panel.getByRole('button', { name: 'Change desktop address' }).click()
-    await panel.getByRole('tab', { name: 'General' }).click()
     await expect(panel.getByRole('textbox', { name: 'Desktop address' })).toBeVisible()
-    await panel.getByRole('button', { name: 'Back', exact: true }).click()
+    await leaveSettings(panel)
     await expect(panel.getByRole('heading', { name: 'Start Off Grid AI Desktop' })).toBeVisible()
   })
 

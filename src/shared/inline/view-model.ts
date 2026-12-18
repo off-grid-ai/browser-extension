@@ -3,6 +3,7 @@
 
 import { t } from '@offgrid/i18n'
 import { GATE_STEP_LABEL, gateNotice, type GateStep } from '../vault/gate'
+import type { PickerKind } from './picker'
 import type { InlineGeneration, InlineMatches } from './contracts'
 
 export interface Rect {
@@ -45,7 +46,10 @@ export interface Notice {
 }
 
 /** What to say when there are no accounts to list, with the next step. Null means stay quiet. */
-export function noticeFor(m: InlineMatches): Notice | null {
+export function noticeFor(m: InlineMatches, kind: PickerKind = 'login'): Notice | null {
+  if (m.state === 'ready' && kind === 'card') {
+    return m.count ? null : { text: t('No saved cards yet.'), action: 'open-panel' }
+  }
   if (m.state === 'ready') {
     return m.count
       ? null
@@ -159,6 +163,24 @@ export const SAVE_COPY = {
   get emptyPassword() {
     return t('Enter the password to save.')
   },
+  get number() {
+    return t('Card number')
+  },
+  get expiry() {
+    return t('Expiry date')
+  },
+  get cardholder() {
+    return t('Name on card')
+  },
+  get cvv() {
+    return t('Security code')
+  },
+  get cardIncomplete() {
+    return t('Enter the card number and expiry date to save.')
+  },
+  get cardAway() {
+    return t('Open Off Grid AI Desktop to save this card.')
+  },
   get away() {
     return t('Open Off Grid AI Desktop to save this login.')
   },
@@ -190,6 +212,16 @@ export function saveOfferText(o: {
   return o.username
     ? t('Save this password for {0} on {1} to your Off Grid AI vault?', o.username, site)
     : t('Save this password on {0} to your Off Grid AI vault?', site)
+}
+
+/** The card offer's question. The number stays in the card's own field, not in the sentence. */
+export function saveCardText(o: { readonly update?: boolean; readonly away?: boolean }): string {
+  if (o.away) {
+    return SAVE_COPY.cardAway
+  }
+  return o.update
+    ? t('Update this saved card in your Off Grid AI vault?')
+    : t('Save this card to your Off Grid AI vault?')
 }
 
 /** Failed requests have a message and no password to fill or copy. */

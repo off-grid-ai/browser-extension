@@ -5,7 +5,7 @@
 // rule fired. Pure: the DOM is read elsewhere (fields.ts snapshotField) into plain data, so
 // each clickjacking variant is a data fixture here, not a browser setup.
 
-import { isFillableUrl, isSameSite, parseOrigin } from './origin'
+import { httpsHost, isFillableUrl, isSameSite, parseOrigin } from './origin'
 
 /**
  * Card processors that serve the card boxes from their own frame inside the shop's page: Stripe
@@ -22,13 +22,13 @@ const PAYMENT_FRAME_HOSTS: readonly RegExp[] = [
 
 /** An https frame of a card processor listed above. */
 export function isPaymentFrame(frameUrl: string): boolean {
-  const frame = parseOrigin(frameUrl)
-  return (
-    frame !== null &&
-    frame.protocol === 'https:' &&
-    PAYMENT_FRAME_HOSTS.some((host) => host.test(frame.hostname))
-  )
+  const host = httpsHost(frameUrl)
+  return host !== null && PAYMENT_FRAME_HOSTS.some((known) => known.test(host))
 }
+
+/** A card processor's frame in this document: its boxes cannot be read from here. */
+export const holdsPaymentFrame = (root: ParentNode): boolean =>
+  Array.from(root.querySelectorAll('iframe')).some((frame) => isPaymentFrame(frame.src))
 
 /** Below this, a field is a 1px clickjacking target, not something a person can see. */
 export const MIN_FIELD_SIZE_PX = 4

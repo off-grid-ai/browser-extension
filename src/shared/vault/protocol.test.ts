@@ -69,6 +69,7 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
   create: { id: '9', type: 'create', item: login },
   update: { id: '10', type: 'update', uuid: 'u1', item: card },
   delete: { id: '11', type: 'delete', uuid: 'u1' },
+  share: { id: '11s', type: 'share', uuid: 'u1' },
   saveLogin: {
     id: '12',
     type: 'saveLogin',
@@ -83,6 +84,22 @@ const VALID_REQUESTS: Record<VaultRequestType, VaultRequest> = {
     username: 'demo',
     password: 'pw'
   },
+  cardStatus: {
+    id: '12c',
+    type: 'cardStatus',
+    number: '4111 1111 1111 1111',
+    expiry: '12/29',
+    cardholder: 'Sam Demo',
+    cvv: '123'
+  },
+  saveCard: {
+    id: '12d',
+    type: 'saveCard',
+    number: '4111111111111111',
+    expiry: '12/2029',
+    cardholder: '',
+    cvv: ''
+  },
   generateTotp: { id: '13', type: 'generateTotp', uuid: 'u1', origin: 'https://example.com' },
   audit: { id: '14', type: 'audit' },
   pairingCode: { id: '15', type: 'pairingCode' }
@@ -95,6 +112,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'new', type: 'exported', text: 'csv', count: 2 },
   { id: 'a', type: 'status', state: 'locked' },
   { id: 'a', type: 'status', state: 'not_paired' },
+  { id: 'a', type: 'status', state: 'unlocked', kinds: ['login', 'key', 'a-later-kind'] },
   {
     id: 'a',
     type: 'matches',
@@ -124,6 +142,7 @@ const VALID_RESPONSES: VaultResponse[] = [
   { id: 'a', type: 'saved', uuid: 'u1' },
   { id: 'a', type: 'loginStatus', status: 'changed' },
   { id: 'a', type: 'deleted' },
+  { id: 'a', type: 'shareShown', uuid: 'u1' },
   { id: 'a', type: 'totp', code: '12345678', expiresAt: 1_700_000_000_000 },
   { id: 'a', type: 'audit', weak: ['u1'], reused: [['u2', 'u3']], old: [], score: 72 },
   { id: 'a', type: 'pairing', code: 'apple-river-stone-cloud-maple-tiger' },
@@ -469,5 +488,22 @@ describe('import response details', () => {
     ])
   ])('rejects invalid import fields %j', (fields) => {
     expect(parseResponse({ ...response, ...fields })).toBeNull()
+  })
+})
+
+describe('share', () => {
+  it('asks the desktop to open Share for an item, and reads its answer', () => {
+    expect(parseRequest({ id: 'r', type: 'share', uuid: 'abc' })).toEqual({
+      id: 'r',
+      type: 'share',
+      uuid: 'abc'
+    })
+    expect(parseRequest({ id: 'r', type: 'share', uuid: '' })).toBeNull()
+    expect(parseResponse({ id: 'r', type: 'shareShown', uuid: 'abc' })).toEqual({
+      id: 'r',
+      type: 'shareShown',
+      uuid: 'abc'
+    })
+    expect(parseResponse({ id: 'r', type: 'shareShown' })).toBeNull()
   })
 })

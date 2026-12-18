@@ -13,6 +13,7 @@ import type {
   VaultRequest,
   VaultResponse
 } from '@shared/vault/protocol'
+import { keepsNewerItems } from '@shared/vault/card'
 import { vaultGate, type VaultGate } from '@shared/vault/gate'
 import { waitForUnlock } from '@shared/vault/wait-unlock'
 import { STILL_LOCKED_COPY, UNLOCK_IN_DESKTOP_COPY } from '@shared/vault/copy'
@@ -44,6 +45,8 @@ export interface VaultHandle {
   fill(uuid: string, isTrusted: boolean): Promise<{ ok: boolean; text: string }>
   /** Desktop was asked to show its vault window and has not opened the vault yet. */
   readonly waiting: boolean
+  /** This desktop keeps API keys, card PINs and notes on every item. */
+  readonly newerItems: boolean
 }
 
 /** How often the screen re-reads the vault's state: a lock made in Desktop, or a block lifted there. */
@@ -57,9 +60,12 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
   const [matches, setMatches] = useState<MatchEntry[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [waiting, setWaiting] = useState(false)
+  const [newerItems, setNewerItems] = useState(false)
 
   const refresh = useCallback(async () => {
-    const gate = vaultGate(await vaultCall({ type: 'status' }))
+    const status = await vaultCall({ type: 'status' })
+    const gate = vaultGate(status)
+    setNewerItems(keepsNewerItems(status))
     setState(gate)
     if (gate !== 'unlocked') {
       setItems([])
@@ -164,6 +170,7 @@ export function useVault(filter: { kind?: EntryKind; query: string }): VaultHand
     unlock,
     lock,
     fill,
-    waiting
+    waiting,
+    newerItems
   }
 }

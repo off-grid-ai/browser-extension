@@ -1,0 +1,74 @@
+[
+  {
+    "id": "chrome-settings-list",
+    "name": "Settings",
+    "group": "Settings",
+    "what": "Five rows instead of a strip of ten tabs. Back returns to this list, and so does the Settings icon.",
+    "file": "screens/chrome-settings-list.jpg",
+    "step": "settings-list"
+  },
+  {
+    "id": "chrome-settings-general",
+    "name": "Settings › General",
+    "group": "Settings",
+    "what": "Theme, language and how chat behaves.",
+    "file": "screens/chrome-settings-general.jpg",
+    "step": "settings-general"
+  },
+  {
+    "id": "chrome-settings-models",
+    "name": "Settings › Models",
+    "group": "Settings",
+    "what": "Text, image, voice, transcription and remote, as five tabs that fit the panel.",
+    "file": "screens/chrome-settings-models.jpg",
+    "step": "settings-models"
+  },
+  {
+    "id": "chrome-settings-tasks",
+    "name": "Settings › Tasks and tools",
+    "group": "Settings",
+    "what": "Tasks, tools and connectors on one page.",
+    "file": "screens/chrome-settings-tasks.jpg",
+    "step": "settings-tasks"
+  },
+  {
+    "id": "chrome-settings-desktop",
+    "name": "Settings › Desktop",
+    "group": "Settings",
+    "what": "The link to the computer, what it gives this browser, and the address, now together.",
+    "file": "screens/chrome-settings-desktop.jpg",
+    "step": "settings-desktop"
+  },
+  {
+    "id": "chrome-setup",
+    "name": "First open, before pairing",
+    "group": "Settings",
+    "what": "Pairing and the desktop address are on one page, so nothing is hidden in another tab.",
+    "file": "screens/chrome-setup.jpg",
+    "step": "settings-setup"
+  },
+  {
+    "id": "chrome-settings-list-dark",
+    "name": "Settings, dark",
+    "group": "Settings",
+    "what": "The same list in dark mode.",
+    "file": "screens/chrome-settings-list-dark.jpg",
+    "step": "settings-list-dark"
+  },
+  {
+    "id": "chrome-settings",
+    "name": "Settings › Features",
+    "group": "Settings › Features",
+    "what": "Features has its own page: four switches, each with a line on what it does.",
+    "file": "screens/chrome-settings.jpg",
+    "step": "features-settings"
+  },
+  {
+    "id": "chrome-vault-off",
+    "name": "Sign-in page with Vault off",
+    "group": "Settings › Features",
+    "what": "No key icon and no save offer on a sign-in form.",
+    "file": "screens/chrome-vault-off.jpg",
+    "step": "vault-off"
+  }
+]

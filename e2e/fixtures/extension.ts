@@ -136,6 +136,25 @@ export async function pageWithPanel(
 }
 
 /** Pair through the public setup screen before using Pro features. */
+/** Opens a Settings page from the chat, or from another Settings page, and a tab on it. */
+export async function openSettings(panel: Page, page: string, tab?: string): Promise<void> {
+  // The list's row, not the nav icon of the same name above it.
+  const row = panel
+    .getByRole('region', { name: 'Settings' })
+    .getByRole('listitem')
+    .getByRole('button', { name: page })
+  await panel.getByRole('button', { name: 'Settings', exact: true }).click()
+  await row.click()
+  if (tab) await panel.getByRole('tab', { name: tab }).click()
+}
+
+/** Back from a Settings page to the list, and from the list to the chat. */
+export async function leaveSettings(panel: Page): Promise<void> {
+  await panel.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(panel.getByRole('region', { name: 'Settings' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Back', exact: true }).click()
+}
+
 export async function pairPanel(panel: Page): Promise<void> {
   await panel.getByRole('button', { name: 'Pair with desktop' }).click()
   await expect(panel.getByRole('textbox', { name: 'Message' })).toBeVisible()

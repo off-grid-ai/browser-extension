@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic payment</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+      input {
+        display: block;
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        padding: 0.4rem;
+        width: 18rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Pay for your order</h1>
+      <form id="payment" onsubmit="event.preventDefault()">
+        <input
+          name="ccname"
+          autocomplete="cc-name"
+          aria-label="Name on card"
+          placeholder="Name on card"
+        />
+        <input
+          name="ccnumber"
+          autocomplete="cc-number"
+          aria-label="Card number"
+          placeholder="Card number"
+        />
+        <input name="ccexp" autocomplete="cc-exp" aria-label="Expiry" placeholder="MM/YY" />
+        <input
+          name="cvv"
+          type="password"
+          autocomplete="cc-csc"
+          aria-label="Security code"
+          placeholder="CVV"
+        />
+        <button type="submit">Pay now</button>
+      </form>
+    </main>
+  </body>
+</html>

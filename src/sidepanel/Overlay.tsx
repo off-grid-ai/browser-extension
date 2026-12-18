@@ -9,6 +9,7 @@ import type { PanelRoute } from '@shared/inline/panel-route'
 import type { Prefs } from '@shared/prefs/prefs'
 import { ModelsScreen } from './ModelsScreen'
 import { SettingsScreen } from './SettingsScreen'
+import type { SettingsAt } from './useSettingsOpener'
 import { VaultScreen } from './vault/VaultScreen'
 import { WritingScreen } from './writing/WritingScreen'
 import { EASE } from './chat-motion'
@@ -22,6 +23,7 @@ type OverlayProps = {
   route: PanelRoute | null
   /** When Writing was last opened from the nav: newer than the route, it starts fresh. */
   writingAt: number
+  settingsAt: SettingsAt
   modelsTab: CatalogKind
   onModelsChanged: () => void
   prefs: Prefs
@@ -70,6 +72,8 @@ function OverlayScreen(props: OverlayProps) {
     case 'settings':
       return (
         <SettingsScreen
+          key={props.settingsAt.at}
+          {...(props.settingsAt.page ? { start: props.settingsAt.page } : {})}
           onBack={props.onBack}
           prefs={props.prefs}
           onPrefs={props.onPrefs}

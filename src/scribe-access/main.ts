@@ -5,7 +5,7 @@
 
 import browser from 'webextension-polyfill'
 import { make, onPress } from '@/content/inline-view'
-import { SUGGEST_CSS } from '@/content/inline-suggest-view'
+import { SUGGEST_CSS } from '@/content/inline-suggest-css'
 import { reportHeight, tell } from '@/frames/channel'
 import { ALL_SITES } from '@shared/bridge/task-access'
 import { INLINE_TOKENS } from '@shared/inline/tokens'

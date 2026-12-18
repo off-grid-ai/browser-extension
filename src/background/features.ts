@@ -1,4 +1,4 @@
-// Vault and Scribe switched off in Settings → General. The worker answers every page's vault and
+// Vault and Scribe switched off in Settings → Features. The worker answers every page's vault and
 // Scribe request, so this is where off is kept: a page that loaded before the switch gets nothing
 // either. A shell around shared/prefs (tested).
 

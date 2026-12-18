@@ -133,8 +133,10 @@ describe('moveHighlight', () => {
 
 describe('PICKER_COPY', () => {
   it('puts the count in the search placeholder', () => {
-    expect(PICKER_COPY.placeholder(14)).toBe('Search 14 logins')
-    expect(PICKER_COPY.placeholder(1)).toBe('Search 1 login')
+    expect(PICKER_COPY.login.placeholder(14)).toBe('Search 14 logins')
+    expect(PICKER_COPY.login.placeholder(1)).toBe('Search 1 login')
+    expect(PICKER_COPY.card.placeholder(3)).toBe('Search 3 cards')
+    expect(PICKER_COPY.card.placeholder(1)).toBe('Search 1 card')
   })
 
   it('is the page the build emits', async () => {

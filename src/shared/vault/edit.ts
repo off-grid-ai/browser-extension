@@ -14,6 +14,8 @@ export interface FieldSpec {
   /** A password the generator can fill. */
   readonly generate?: boolean
   readonly placeholder?: string
+  /** Kept only by a desktop that also keeps API keys (card.ts keepsNewerItems). */
+  readonly later?: boolean
   /** An on/off choice, not text. */
   readonly toggle?: boolean
 }
@@ -23,6 +25,8 @@ const SHARED_FIELDS: readonly FieldSpec[] = [
   { key: 'folder', label: 'Folder', placeholder: 'Work/Email' },
   { key: 'favorite', label: 'Favorite', toggle: true }
 ]
+
+const LATER_NOTES: FieldSpec = { key: 'notes', label: 'Notes', multiline: true, later: true }
 
 /** The text a toggle field holds when it is on. */
 export const TOGGLE_ON = 'Yes'
@@ -54,6 +58,8 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'expMonth', label: 'Expiry month', numeric: true, placeholder: 'MM' },
     { key: 'expYear', label: 'Expiry year', numeric: true, placeholder: 'YYYY' },
     { key: 'cvv', label: 'Security code', secret: true },
+    { key: 'pin', label: 'PIN', secret: true, later: true },
+    LATER_NOTES,
     ...SHARED_FIELDS
   ],
   authenticator: [
@@ -67,6 +73,14 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
       placeholder: 'Setup key or otpauth:// link'
     },
     { key: 'urls', label: 'Websites', placeholder: 'https://example.com' },
+    LATER_NOTES,
+    ...SHARED_FIELDS
+  ],
+  key: [
+    { key: 'title', label: 'Name' },
+    { key: 'username', label: 'Label' },
+    { key: 'secret', label: 'Key or token', secret: true },
+    { key: 'notes', label: 'Notes', multiline: true },
     ...SHARED_FIELDS
   ],
   identity: [
@@ -81,6 +95,7 @@ export const FIELDS: Readonly<Record<EntryKind, readonly FieldSpec[]>> = {
     { key: 'region', label: 'State or region' },
     { key: 'postalCode', label: 'Postal code' },
     { key: 'country', label: 'Country' },
+    LATER_NOTES,
     ...SHARED_FIELDS
   ]
 }
@@ -93,6 +108,8 @@ export function emptyItem(kind: EntryKind): VaultItem {
       return { kind, title: '', body: '' }
     case 'authenticator':
       return { kind, title: '', issuer: '', account: '', totpSecret: '', urls: [] }
+    case 'key':
+      return { kind, title: '', username: '', secret: '' }
     case 'card':
       return {
         kind,
@@ -134,6 +151,10 @@ export function fieldText(item: VaultItem, key: string): string {
 
 const OPTIONAL = new Set(['folder', 'totpSecret', 'notes', 'company'])
 
+/** An emptied later field is sent empty: left out, it means "this app does not know it". */
+const isLater = (kind: EntryKind, key: string): boolean =>
+  FIELDS[kind].some((spec) => spec.key === key && Boolean(spec.later))
+
 /** Apply typed text to a field: lists split, numbers parsed, card digits normalised. */
 export function applyField(item: VaultItem, key: string, text: string): VaultItem {
   const next = { ...(item as unknown as Record<string, unknown>) }
@@ -150,9 +171,9 @@ export function applyField(item: VaultItem, key: string, text: string): VaultIte
     }
   } else if (key === 'expMonth' || key === 'expYear') {
     next[key] = Number.parseInt(text.replace(/\D/g, ''), 10) || 0
-  } else if (key === 'number' || key === 'cvv') {
+  } else if (key === 'number' || key === 'cvv' || key === 'pin') {
     next[key] = text.replace(/[\s-]/g, '')
-  } else if (OPTIONAL.has(key) && text === '') {
+  } else if (OPTIONAL.has(key) && text === '' && !isLater(item.kind, key)) {
     delete next[key]
   } else {
     next[key] = text

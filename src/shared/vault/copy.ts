@@ -27,7 +27,8 @@ const DENIED_COPY: Record<KnownDeniedReason, string> = {
   vault_unavailable: msg('Update Off Grid AI Desktop to use your vault here.'),
   unsupported_version: msg('Update this extension and Off Grid AI Desktop to use your vault.'),
   rate_limited: msg('Too many vault requests. Wait a moment and try again.'),
-  export_in_desktop: EXPORT_IN_DESKTOP_COPY
+  export_in_desktop: EXPORT_IN_DESKTOP_COPY,
+  invalid_card: msg('Check the card number and expiry date.')
 }
 
 /** A refusal or error, in words. `fallback` covers anything the desktop did not explain. */

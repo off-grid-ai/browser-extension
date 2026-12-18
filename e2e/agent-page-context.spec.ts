@@ -10,13 +10,9 @@ test('Agent sends the current page identity and text to Desktop', async () => {
     await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
     const url = 'http://127.0.0.1:17879/pages/shop.html'
     const { page, panel } = await pageWithPanel(context, url)
-    await panel.getByRole('tab', { name: 'General' }).click()
     await panel.getByLabel('Desktop address').fill(gateway.url)
     await panel.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(panel.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
     await pairPanel(panel)
     await expect(panel.getByRole('button', { name: 'Remove Agent' })).toBeVisible()
     await send(panel, 'Check the unread notifications and suggest which need a reply')

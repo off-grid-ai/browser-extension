@@ -134,6 +134,12 @@ export function demoItems(now: number, rng: RandomSource): VaultItem[] {
       region: 'Demo State',
       postalCode: '00000',
       country: 'Testland'
+    },
+    {
+      kind: 'key',
+      title: 'Deploy token (demo)',
+      username: 'ci',
+      secret: 'tok_demo_not_a_real_key'
     }
   ]
 }
@@ -175,7 +181,10 @@ export function subtitleFor(item: VaultItem): string {
     case 'note':
       return 'Secure note'
     case 'card':
-      return `${item.brand ?? 'Card'} ending ${item.number.slice(-4)}`
+      // As Desktop words it: the brand is in the title.
+      return `•••• ${item.number.slice(-4)}`
+    case 'key':
+      return item.username
     case 'authenticator':
       return [item.issuer, item.account].filter(Boolean).join(' · ')
     default:

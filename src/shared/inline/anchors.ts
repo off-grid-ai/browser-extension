@@ -1,7 +1,7 @@
 // Which fields get the in-field vault icon: the username and current-password boxes of a
 // sign-in, including a one-field "email first" step like Google's, and the new and confirm
 // password boxes of a sign-up or change-password form, where the menu suggests a strong
-// password. Never a card or address field.
+// password; and the card boxes of a payment form. Never an address field.
 
 import { detectForms, type DetectedForm } from '../autofill/fields'
 
@@ -85,4 +85,17 @@ export function newPasswordFields(root: ParentNode): HTMLInputElement[] {
     }
   }
   return out
+}
+
+/**
+ * The boxes a saved card goes into. A card processor's frame may hold one box alone (only the
+ * expiry date, say), so there any card box counts (`cardFrame`).
+ */
+export function cardFields(root: ParentNode, cardFrame = false): HTMLInputElement[] {
+  return detectForms(root)
+    .filter((form) => form.kind === 'card' || cardFrame)
+    .flatMap((form) => form.fields)
+    .filter((field) => field.role.startsWith('cc-'))
+    .map((field) => field.el as HTMLInputElement)
+    .filter((el) => el.tagName === 'INPUT' && !el.readOnly && !el.disabled)
 }

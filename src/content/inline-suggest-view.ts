@@ -3,6 +3,8 @@
 // Every control is a button, so a press works through the press guard and from the keyboard.
 
 import type { SuggestPrefs } from '@shared/inline/suggest'
+import { isWholeNumber } from '@shared/vault/card'
+import type { SubmittedCard } from '@shared/vault/types'
 import { SAVE_COPY, SUGGEST_COPY } from '@shared/inline/view-model'
 
 export type SuggestAction =
@@ -27,41 +29,7 @@ export interface SuggestContent {
   readonly note?: string
 }
 
-export const SUGGEST_CSS = `
-.suggest { padding: var(--og-space-sm) var(--og-space-md); display: grid; gap: var(--og-space-sm); }
-.pw { font-size: var(--og-type-body-size); word-break: break-all; user-select: all; padding: var(--og-space-sm); border-radius: 6px;
-  background: var(--og-surface); letter-spacing: .02em; }
-.btns { display: flex; gap: var(--og-space-xs); flex-wrap: wrap; }
-.btn { border: 1px solid rgb(var(--og-rgb-text) / .16); border-radius: 6px; background: none; color: inherit;
-  padding: var(--og-space-xs) var(--og-space-sm); font: inherit; cursor: pointer; }
-.btn:hover { background: rgb(var(--og-rgb-primary) / .1); }
-.btn.primary { background: var(--og-primary); border-color: var(--og-primary); color: var(--og-background); }
-.btn.primary:hover { background: var(--og-primary-dark); }
-.link { display: block; width: 100%; border: 0; border-top: 1px solid var(--og-border);
-  background: none; color: inherit; font: inherit; text-align: left; padding: var(--og-space-sm) var(--og-space-md);
-  cursor: pointer; }
-.link:hover { background: rgb(var(--og-rgb-primary) / .1); }
-.opts { display: grid; gap: var(--og-space-xs); padding: 0 var(--og-space-md) var(--og-space-sm); }
-.optrow { display: flex; align-items: center; justify-content: space-between; gap: var(--og-space-sm); }
-.opt[aria-pressed="true"] { background: rgb(var(--og-rgb-primary) / .16); border-color: var(--og-primary); color: var(--og-primary-dark); }
-.note { color: var(--og-text-secondary); font-size: var(--og-type-h3-size); }
-.note:empty { display: none; }
-.field { display: grid; gap: var(--og-space-xs); }
-.fieldlabel { font-size: var(--og-type-label-size); text-transform: uppercase; letter-spacing: .04em; color: var(--og-text-secondary); }
-.fieldline { display: flex; gap: var(--og-space-xs); }
-.fieldinput { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid rgb(var(--og-rgb-text) / .18);
-  border-radius: 6px; padding: var(--og-space-xs) var(--og-space-sm); font: inherit; color: inherit; background: transparent; }
-.fieldinput:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -1px; }
-.offerframe { position: fixed; top: var(--og-space-md); right: var(--og-space-md); width: 320px; height: 0; border: 0;
-  border-radius: 10px; box-shadow: var(--og-shadow-sm); pointer-events: auto;
-  background: transparent; color-scheme: normal; }
-/* The card itself, drawn inside its own frame (src/offer); the frame above places it. */
-.offer { box-sizing: border-box; border-radius: 10px; border: 1px solid var(--og-border-light);
-  background: var(--og-background); color: var(--og-text); padding: var(--og-space-md);
-  display: grid; gap: var(--og-space-sm); animation: rise 160ms cubic-bezier(.22,1,.36,1); }
-.btn:focus-visible, .link:focus-visible, .close:focus-visible, .row:focus-visible,
-.action:focus-visible { outline: 2px solid var(--og-primary); outline-offset: -2px; }
-`
+export { SUGGEST_CSS } from './inline-suggest-css'
 
 type Make = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -187,6 +155,76 @@ function offerField(
   return { row, input }
 }
 
+type OfferDom = Pick<SuggestDom, 'make' | 'onPress'>
+
+/** The offer's buttons: Save or Update, Not now, and Open Desktop when it is away. */
+function offerButtons(
+  dom: OfferDom,
+  o: {
+    readonly update?: boolean | undefined
+    onSave(e: MouseEvent): void
+    onDismiss(): void
+    onOpenDesktop?: ((e: MouseEvent) => void) | undefined
+  }
+): HTMLElement {
+  const btns = dom.make('div', 'btns')
+  const add = (cls: string, text: string, act: (e: MouseEvent) => void) => {
+    const b = dom.make('button', cls, text)
+    b.type = 'button'
+    dom.onPress(b, act)
+    btns.append(b)
+  }
+  add('btn primary', o.update ? SAVE_COPY.update : SAVE_COPY.save, (e) => o.onSave(e))
+  add('btn', SAVE_COPY.notNow, () => o.onDismiss())
+  if (o.onOpenDesktop) {
+    add('btn', SAVE_COPY.openDesktop, (e) => o.onOpenDesktop?.(e))
+  }
+  return btns
+}
+
+/** The offer to save a card: what was typed, to check and correct, then Save. */
+export function cardOfferBody(
+  dom: OfferDom,
+  text: string,
+  o: {
+    readonly card: SubmittedCard
+    readonly update?: boolean | undefined
+    /** Why the last Save did not work, shown under the fields. */
+    readonly note?: string | undefined
+    onSave(e: MouseEvent, card: SubmittedCard): void
+    onDismiss(): void
+    onOpenDesktop?: ((e: MouseEvent) => void) | undefined
+  }
+): HTMLElement[] {
+  const line = dom.make('div', '', text)
+  line.setAttribute('role', 'status')
+  const number = offerField(dom, SAVE_COPY.number, { value: o.card.number, secret: true })
+  const expiry = offerField(dom, SAVE_COPY.expiry, { value: o.card.expiry, secret: false })
+  expiry.input.placeholder = 'MM/YY'
+  const name = offerField(dom, SAVE_COPY.cardholder, { value: o.card.cardholder, secret: false })
+  const cvv = offerField(dom, SAVE_COPY.cvv, { value: o.card.cvv, secret: true })
+  const note = dom.make('div', 'note', o.note ?? '')
+  note.setAttribute('role', 'alert')
+  const buttons = offerButtons(dom, {
+    ...o,
+    onSave: (e) => {
+      const card = {
+        number: number.input.value,
+        expiry: expiry.input.value,
+        cardholder: name.input.value,
+        cvv: cvv.input.value
+      }
+      if (!isWholeNumber(card.number) || !card.expiry.trim()) {
+        note.textContent = SAVE_COPY.cardIncomplete
+        ;(card.expiry.trim() ? number : expiry).input.focus()
+        return
+      }
+      o.onSave(e, card)
+    }
+  })
+  return [line, number.row, expiry.row, name.row, cvv.row, note, buttons]
+}
+
 export function offerBody(
   dom: Pick<SuggestDom, 'make' | 'onPress'>,
   text: string,
@@ -210,34 +248,22 @@ export function offerBody(
       }
     : null
   const note = dom.make('div', 'note')
-  const btns = dom.make('div', 'btns')
-  const save = dom.make(
-    'button',
-    'btn primary',
-    choices.login?.update ? SAVE_COPY.update : SAVE_COPY.save
-  )
-  save.type = 'button'
-  dom.onPress(save, (e) => {
-    const login = {
-      username: fields?.username.input.value ?? choices.login?.username ?? '',
-      password: fields?.password.input.value ?? choices.login?.password ?? ''
-    }
-    if (fields && !login.password) {
-      note.textContent = SAVE_COPY.emptyPassword
-      fields.password.input.focus()
-      return
-    }
-    choices.onSave(e, login)
+  const btns = offerButtons(dom, {
+    update: choices.login?.update,
+    onSave: (e) => {
+      const login = {
+        username: fields?.username.input.value ?? choices.login?.username ?? '',
+        password: fields?.password.input.value ?? choices.login?.password ?? ''
+      }
+      if (fields && !login.password) {
+        note.textContent = SAVE_COPY.emptyPassword
+        fields.password.input.focus()
+        return
+      }
+      choices.onSave(e, login)
+    },
+    onDismiss: () => choices.onDismiss(),
+    onOpenDesktop: choices.onOpenDesktop
   })
-  const later = dom.make('button', 'btn', SAVE_COPY.notNow)
-  later.type = 'button'
-  dom.onPress(later, () => choices.onDismiss())
-  btns.append(save, later)
-  if (choices.onOpenDesktop) {
-    const open = dom.make('button', 'btn', SAVE_COPY.openDesktop)
-    open.type = 'button'
-    dom.onPress(open, (e) => choices.onOpenDesktop?.(e))
-    btns.append(open)
-  }
   return fields ? [line, fields.username.row, fields.password.row, note, btns] : [line, btns]
 }

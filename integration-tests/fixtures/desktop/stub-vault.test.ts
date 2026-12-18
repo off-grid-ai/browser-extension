@@ -119,7 +119,7 @@ describe('stub vault: seed and lookups', () => {
     if (res.type !== 'items') {
       throw new Error('expected items')
     }
-    expect(res.entries).toHaveLength(7)
+    expect(res.entries).toHaveLength(8)
     expect(res.entries.every((e) => e.title.includes('(demo)'))).toBe(true)
     expect(await v.store.get(STUB_VAULT_KEY)).toMatchObject({ version: 1, locked: false })
     // A list row never carries a secret.
@@ -156,7 +156,7 @@ describe('stub vault: seed and lookups', () => {
     const v = setup()
     const cards = await v.call({ type: 'list', kind: 'card' })
     expect(cards).toMatchObject({
-      entries: [{ title: 'Test Visa (demo)', subtitle: 'Visa ending 1111' }]
+      entries: [{ title: 'Test Visa (demo)', subtitle: '•••• 1111' }]
     })
     expect(await v.call({ type: 'list', kind: 'note' })).toMatchObject({
       entries: [{ subtitle: 'Secure note' }]
@@ -184,6 +184,19 @@ describe('stub vault: seed and lookups', () => {
       item: { kind: 'card', number: '4111111111111111' }
     })
     expect(await v.call({ type: 'get', uuid: 'missing' })).toMatchObject({
+      type: 'denied',
+      reason: 'not_found'
+    })
+  })
+})
+
+describe('stub vault: share', () => {
+  it('share opens Share on the desktop and returns no secret, or not_found', async () => {
+    const v = setup()
+    const uuid = await v.uuidOf('Test Visa')
+    const shown = await v.call({ type: 'share', uuid })
+    expect(shown).toEqual({ id: expect.any(String), type: 'shareShown', uuid })
+    expect(await v.call({ type: 'share', uuid: 'missing' })).toMatchObject({
       type: 'denied',
       reason: 'not_found'
     })
@@ -267,9 +280,9 @@ describe('stub vault: writes', () => {
   it('create persists across instances', async () => {
     const v = setup()
     const saved = await v.call({ type: 'create', item: newLogin() })
-    expect(saved).toMatchObject({ type: 'saved', uuid: 'uuid-8' })
+    expect(saved).toMatchObject({ type: 'saved', uuid: 'uuid-9' })
     const again = setup({ store: v.store })
-    expect(await again.call({ type: 'get', uuid: 'uuid-8' })).toMatchObject({
+    expect(await again.call({ type: 'get', uuid: 'uuid-9' })).toMatchObject({
       item: { title: 'Gist (demo)' }
     })
   })
@@ -330,8 +343,8 @@ describe('stub vault: writes', () => {
       username: 'second@offgrid.test',
       password: 'x'
     })
-    expect(other).toMatchObject({ type: 'saved', uuid: 'uuid-8' })
-    expect(await v.call({ type: 'get', uuid: 'uuid-8' })).toMatchObject({
+    expect(other).toMatchObject({ type: 'saved', uuid: 'uuid-9' })
+    expect(await v.call({ type: 'get', uuid: 'uuid-9' })).toMatchObject({
       item: {
         kind: 'login',
         title: 'forum.example.test',
@@ -346,7 +359,7 @@ describe('stub vault: writes', () => {
       username: 'demo@offgrid.test',
       password: 'y'
     })
-    expect(sub).toMatchObject({ uuid: 'uuid-9' })
+    expect(sub).toMatchObject({ uuid: 'uuid-10' })
   })
 
   it('serialises overlapping writes so none is lost', async () => {
@@ -429,6 +442,25 @@ describe('stub vault: bad input and failures', () => {
     ] as const) {
       expect(await v.call(req)).toMatchObject({ type: 'error' })
     }
+  })
+
+  it('offers a new card, updates a changed one and knows a saved one', async () => {
+    const v = setup()
+    const card = { number: '5555 5555 5555 4444', expiry: '11/30', cardholder: 'Sam', cvv: '321' }
+    const ask = (over = {}) => v.call({ type: 'cardStatus', ...card, ...over })
+    expect(await ask()).toMatchObject({ status: 'new' })
+    const saved = await v.call({ type: 'saveCard', ...card })
+    expect(saved).toMatchObject({ type: 'saved' })
+    expect(await ask()).toMatchObject({ status: 'saved' })
+    expect(await ask({ expiry: '11/33' })).toMatchObject({ status: 'changed' })
+    expect(await v.call({ type: 'saveCard', ...card, expiry: '11/33' })).toEqual({
+      ...saved,
+      id: expect.any(String)
+    })
+    expect(await v.call({ type: 'saveCard', ...card, expiry: '' })).toMatchObject({
+      type: 'denied',
+      reason: 'invalid_card'
+    })
   })
 
   it('denies legacy CSV export without returning vault data', async () => {

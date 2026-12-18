@@ -32,6 +32,7 @@ import { gatewayHost } from '@shared/gateway/endpoint'
 import { DesktopAway } from './DesktopOffline'
 import { usePanelRoute } from './usePanelRoute'
 import { Overlay, type View } from './Overlay'
+import { useSettingsOpener } from './useSettingsOpener'
 import { usePrefs } from './usePrefs'
 import { useSpeech } from './useSpeech'
 import { useDesktopSettings } from './useDesktopSettings'
@@ -104,16 +105,15 @@ function ChatPanel(props: { tasksWanted: boolean }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   // The header lifts off the transcript once it scrolls under it.
   const [scrolled, setScrolled] = useState(false)
-  // The composer's mode chip: Edit and Resend are sent in it, as a new message would be.
-  const [composerMode, setComposerMode] = useState<ChatMode>('chat')
+  const [composerMode, setComposerMode] = useState<ChatMode>('chat') // Edit and Resend go in it too
   const [shownView, setView] = useState<View>(() =>
     returningToLanguageSetting() ? 'settings' : 'chat'
   )
   const [modelsTab, setModelsTab] = useState<CatalogKind>('text')
-  // The screen a page asked for (the vault searched for its site, or Scribe's writing review);
-  // `at` remounts that screen for a new note.
+  // The screen a page asked for (vault search, Scribe's review); `at` remounts it for a new note.
   const route = usePanelRoute(useCallback((next) => setView(next.view), []))
   const [writingAt, setWritingAt] = useState(0)
+  const settings = useSettingsOpener(() => setView('settings'))
   const [prefs, setPrefs] = usePrefs()
   const { vault: vaultOn, scribe: scribeOn } = prefs.features
   const view = visibleView(shownView, prefs.features)
@@ -209,7 +209,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
       value={navTargets({
         current: view,
         openModels: () => openModels(),
-        openSettings: () => setView('settings'),
+        openSettings: () => settings.open(),
         // From the nav, the screen starts from the focused field, not an older page's note.
         openWriting: scribeOn ? () => (setWritingAt(Date.now()), setView('writing')) : undefined,
         openVault: vaultOn ? () => setView('vault') : undefined
@@ -223,6 +223,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
           onBack={() => setView('chat')}
           route={route}
           writingAt={writingAt}
+          settingsAt={settings.at}
           modelsTab={modelsTab}
           onModelsChanged={gateway.refresh}
           prefs={prefs}
@@ -271,7 +272,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
               <DesktopAway
                 host={gatewayHost(prefs.desktopAddress)}
                 onRetry={gateway.refresh}
-                onSettings={() => setView('settings')}
+                onSettings={() => settings.open('desktop')}
               />
             )}
             {chat.messages.length === 0 ? (
@@ -334,6 +335,7 @@ function ChatPanel(props: { tasksWanted: boolean }) {
             onOpenModels={openModels}
             enterToSend={prefs.enterToSend}
             onModeChange={setComposerMode}
+            switches={prefs.features}
             queue={chat.queue}
             onQueue={chat.enqueue}
             onUnqueue={chat.unqueue}

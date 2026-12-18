@@ -1,30 +1,39 @@
-# Release: every merge to main that changes the extension ships it.
+# Release: every merge to main that changes the extension is a beta. Stores get only what is
+# promoted by hand.
 #
-# On push to main:
+# On push to main (a beta):
 # 1. plan     - skip when the merge touches only docs, CI, markdown or screenshots.
 # 2. bump     - raise the version (patch; minor or major with a release:minor or
 #               release:major label on the merged PR), commit "chore(release): vX.Y.Z"
 #               to main, and tag it. A push made with GITHUB_TOKEN does not start
 #               workflows, so the bump commit cannot loop.
 # 3. package  - test, build both targets, zip, run the manifest privacy guard.
-# 4. github-release - GitHub Release with both ZIPs and SHA256SUMS.txt.
-# 5. chrome-web-store - upload and submit for review. When a submission is already in
-#               review, skip: the store takes one at a time, and the next merge submits.
-# 6. firefox-add-ons - sign and submit the listed version, with the source zip Mozilla's
-#               reviewers build from. Runs in the `firefox-add-ons` environment (AMO_JWT_*).
+# 4. github-release - a GitHub pre-release with both ZIPs, SHA256SUMS.txt and how to install
+#               them: the Chrome ZIP in Chrome, Brave and Edge, the Firefox ZIP in Firefox.
+#               Nothing goes to a store.
 #
-# Run by hand (Actions > Release > Run workflow): package the current main with no bump,
-# then do the chosen store action. No GitHub Release on a manual run.
+# Run by hand (Actions > Release > Run workflow):
+# - promote_tag set (a beta, e.g. v1.4.2): package that tag, do the chosen store actions,
+#   then mark its GitHub Release as the latest stable one.
+#   chrome-web-store - upload and submit for review. When a submission is already in review,
+#               skip: the store takes one at a time.
+#   firefox-add-ons - sign and submit the listed version, with the source zip Mozilla's
+#               reviewers build from. Runs in the `firefox-add-ons` environment (AMO_JWT_*).
+# - promote_tag empty: package the current main with no bump, then the chosen store actions.
 #
 # The store job runs in the `chrome-web-store` environment, which holds the CWS_* secrets.
 # Add a required reviewer there to approve each submission by hand.
-# Setup: docs/RELEASE.md "Chrome Web Store from CI".
+# Setup: docs/RELEASE.md "Betas and stores from CI".
 name: Release
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
+      promote_tag:
+        description: 'Beta to promote to stable, e.g. v1.4.2 (empty: package main without a bump)'
+        type: string
+        default: ''
       chrome_store:
         description: 'Chrome Web Store: none, upload (draft), publish (submit for review), staged'
         type: choice
@@ -119,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.bump.outputs.tag || github.ref }}
+          ref: ${{ needs.bump.outputs.tag || inputs.promote_tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -154,7 +163,7 @@ jobs:
       # tag must equal package.json "version" or this step fails before anything is zipped.
       - name: Build and package
         env:
-          RELEASE_TAG: ${{ needs.bump.outputs.tag }}
+          RELEASE_TAG: ${{ needs.bump.outputs.tag || inputs.promote_tag }}
         run: npm run package
       - name: Manifest privacy guard
         run: node scripts/verify-manifest-permissions.mjs
@@ -185,14 +194,21 @@ jobs:
         with:
           name: extension-packages
           path: packages
-      - name: Create GitHub Release
+      - name: Create the beta's GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.bump.outputs.tag }}
         run: |
           (cd packages && sha256sum *.zip > SHA256SUMS.txt)
+          cat > install.md <<'EOF'
+          **Beta.** Not in the stores yet: install it by hand.
+
+          - **Chrome, Brave or Edge:** download the `-chrome.zip` and unzip it. Open `chrome://extensions` (`brave://extensions`, `edge://extensions`), turn on Developer mode, click **Load unpacked** and pick the unzipped folder.
+          - **Firefox:** download the `-firefox.zip`. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick the zip. Firefox removes it when it restarts.
+          EOF
           gh release create "$TAG" packages/* \
-            --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "$TAG beta" --prerelease \
+            --notes-file install.md --generate-notes
       # Announce the release in Slack, as desktop and mobile do. Fail-soft: the script always exits 0,
       # so a Slack outage never fails a release. No SLACK_WEBHOOK_URL secret => no-op.
       - uses: actions/checkout@v4
@@ -205,7 +221,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.bump.outputs.tag }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          PRODUCT: Off Grid AI browser extension
+          PRODUCT: Off Grid AI browser extension beta
           NOTES_FILE: release-notes.md
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > release-notes.md || true
@@ -214,9 +230,10 @@ jobs:
 
   chrome-web-store:
     needs: [bump, package]
+    # Only by hand: a merge to main is a beta and never reaches the store.
     if: >-
-      always() && needs.package.result == 'success' &&
-      (needs.bump.outputs.tag != '' || (inputs.chrome_store != '' && inputs.chrome_store != 'none'))
+      always() && needs.package.result == 'success' && github.event_name == 'workflow_dispatch' &&
+      inputs.chrome_store != '' && inputs.chrome_store != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: chrome-web-store
@@ -224,7 +241,7 @@ jobs:
       # Only the publish scripts are needed; they use Node built-ins, so no npm ci here.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.bump.outputs.tag || github.ref }}
+          ref: ${{ inputs.promote_tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -234,7 +251,7 @@ jobs:
           path: dist/packages
       - name: Submit to the Chrome Web Store
         env:
-          MODE: ${{ inputs.chrome_store || 'publish' }}
+          MODE: ${{ inputs.chrome_store }}
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
           CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
@@ -244,9 +261,10 @@ jobs:
 
   firefox-add-ons:
     needs: [bump, package]
+    # Only by hand: a merge to main is a beta and never reaches the store.
     if: >-
-      always() && needs.package.result == 'success' &&
-      (needs.bump.outputs.tag != '' || inputs.firefox_store == 'publish')
+      always() && needs.package.result == 'success' && github.event_name == 'workflow_dispatch' &&
+      inputs.firefox_store == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: firefox-add-ons
@@ -281,3 +299,23 @@ jobs:
             --channel listed \
             --upload-source-code source/firefox-source.zip \
             --approval-timeout 0
+
+  promote:
+    needs: [package, chrome-web-store, firefox-add-ons]
+    # A promoted beta becomes the latest stable release once its store steps did not fail.
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && inputs.promote_tag != '' &&
+      needs.package.result == 'success' &&
+      needs.chrome-web-store.result != 'failure' && needs.firefox-add-ons.result != 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Mark the beta as the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.promote_tag }}
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --prerelease=false --latest

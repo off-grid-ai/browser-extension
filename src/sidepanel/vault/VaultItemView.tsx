@@ -2,7 +2,7 @@
 // or a blank form for a new item. Field rules are shared/vault/edit.ts.
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Eye, EyeSlash, PencilSimple, Sparkle, Trash } from '@phosphor-icons/react'
+import { Eye, EyeSlash, PencilSimple, ShareNetwork, Sparkle, Trash } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import {
   TOGGLE_ON,
@@ -26,14 +26,23 @@ import { CopyButton, StrengthBar, SwapIcon, TotpCode } from './VaultBits'
 export interface VaultItemViewProps {
   readonly uuid?: string
   readonly kind?: EntryKind
+  /** A password to start a new login with, from the generator. */
+  readonly password?: string
+  /** The desktop keeps the fields older ones do not (edit.ts `later`). */
+  readonly newerItems: boolean
   /** Resolves to why nothing was filled, or null when it filled. */
   readonly onFill: (uuid: string, e: MouseEvent) => Promise<string | null>
   readonly onBack: () => void
 }
 
+const startItem = (kind: EntryKind, password?: string): VaultItem => {
+  const item = emptyItem(kind)
+  return password && item.kind === 'login' ? { ...item, password } : item
+}
+
 export function VaultItemView(props: VaultItemViewProps) {
   const [item, setItem] = useState<VaultItem | null>(
-    props.uuid ? null : emptyItem(props.kind ?? 'login')
+    props.uuid ? null : startItem(props.kind ?? 'login', props.password)
   )
   const [editing, setEditing] = useState(!props.uuid)
   const [error, setError] = useState<string | null>(null)
@@ -72,6 +81,19 @@ export function VaultItemView(props: VaultItemViewProps) {
     }
   }
 
+  // A share link is made on the desktop, which holds the item: the browser never gets the secret.
+  const share = async () => {
+    if (!props.uuid) {
+      return
+    }
+    const r = await vaultCall({ type: 'share', uuid: props.uuid })
+    setError(
+      r?.type === 'shareShown'
+        ? 'Opened in Off Grid AI Desktop. Make the link there.'
+        : refusalText(r, 'Update Off Grid AI Desktop to share from here.')
+    )
+  }
+
   const remove = async () => {
     if (props.uuid && window.confirm(`Delete "${item?.title}" from the vault?`)) {
       await vaultCall({ type: 'delete', uuid: props.uuid })
@@ -91,6 +113,9 @@ export function VaultItemView(props: VaultItemViewProps) {
             <IconButton label="Edit" onClick={() => setEditing(true)}>
               <PencilSimple size={16} />
             </IconButton>
+            <IconButton label="Share" onClick={() => void share()}>
+              <ShareNetwork size={16} />
+            </IconButton>
             <IconButton label="Delete" onClick={() => void remove()}>
               <Trash size={16} />
             </IconButton>
@@ -108,6 +133,7 @@ export function VaultItemView(props: VaultItemViewProps) {
         <ItemBody
           item={item}
           editing={editing}
+          newerItems={props.newerItems}
           {...(props.uuid ? { uuid: props.uuid } : {})}
           onFill={(uuid, e) => void props.onFill(uuid, e).then(setError)}
           onChange={setItem}
@@ -244,6 +270,7 @@ const PRIMARY =
 function ItemBody(props: {
   item: VaultItem
   editing: boolean
+  newerItems: boolean
   uuid?: string
   onFill: (uuid: string, e: MouseEvent) => void
   onChange: (item: VaultItem) => void
@@ -253,7 +280,7 @@ function ItemBody(props: {
   const arrive = useArrive()
   return (
     <div className="flex flex-col gap-1 p-3">
-      {!props.editing && props.uuid && (
+      {!props.editing && props.uuid && props.item.kind !== 'key' && (
         <motion.button
           type="button"
           whileTap={TAP}
@@ -263,18 +290,20 @@ function ItemBody(props: {
           Fill on this page
         </motion.button>
       )}
-      {FIELDS[props.item.kind].map((spec, index) =>
-        props.editing ? (
-          <EditField key={spec.key} spec={spec} item={props.item} onChange={props.onChange} />
-        ) : spec.toggle ? null : (
-          <ViewField
-            key={spec.key}
-            spec={spec}
-            value={fieldText(props.item, spec.key)}
-            arrive={arrive(index)}
-          />
-        )
-      )}
+      {FIELDS[props.item.kind]
+        .filter((spec) => props.newerItems || !spec.later)
+        .map((spec, index) =>
+          props.editing ? (
+            <EditField key={spec.key} spec={spec} item={props.item} onChange={props.onChange} />
+          ) : spec.toggle ? null : (
+            <ViewField
+              key={spec.key}
+              spec={spec}
+              value={fieldText(props.item, spec.key)}
+              arrive={arrive(index)}
+            />
+          )
+        )}
       {!props.editing &&
         (props.item.kind === 'login' || props.item.kind === 'authenticator') &&
         props.item.totpSecret && <TotpCode secret={props.item.totpSecret} />}

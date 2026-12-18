@@ -1,0 +1,18 @@
+[
+  {
+    "id": "chrome-share",
+    "name": "Share",
+    "group": "Vault",
+    "what": "Share on an item opens Share in Off Grid AI Desktop, which holds the secret. The browser never gets it.",
+    "file": "screens/chrome-share.png",
+    "step": "share",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T11:30:00Z",
+        "file": "screens/chrome-share.png"
+      }
+    ]
+  }
+]

@@ -46,6 +46,7 @@ function Harness() {
         onBack={() => setView('chat')}
         route={null}
         writingAt={writingAt}
+        settingsAt={{ at: 0 }}
         modelsTab="text"
         onModelsChanged={() => undefined}
         prefs={DEFAULT_PREFS}

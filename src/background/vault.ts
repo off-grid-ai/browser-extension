@@ -10,7 +10,8 @@ import { newRequestId } from '@shared/vault/correlator'
 import { originForRequest } from '@shared/autofill/origin'
 import { refusalText } from '@shared/vault/copy'
 import { siteProblem } from '@shared/vault/site-problem'
-import type { VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
+import { mergeCards, parseSubmittedCard } from '@shared/vault/card'
+import type { SubmittedCard, VaultItem, VaultRequest, VaultResponse } from '@shared/vault/protocol'
 import { envelope } from '@shared/messaging/contracts'
 import type { FillResult, SiteInfo } from '@shared/messaging/contracts'
 import { DEFAULT_RANDOM } from '@shared/vault/generator-options'
@@ -137,6 +138,48 @@ async function fill(
   target: FillTarget
 ): Promise<FillResult> {
   return boundFill(target, { prepare, readUrl, send: () => sendFill(target, request) })
+}
+
+/**
+ * A card picked in the in-field list: into the page it was picked on, and the card processors'
+ * frames in it. Bound to that page, as a login is to its site.
+ */
+export async function fillCard(
+  uuid: string,
+  isTrusted: boolean,
+  target: FillTarget
+): Promise<FillResult> {
+  const values = await itemFor(uuid, target.origin)
+  if ('ok' in values) {
+    return values
+  }
+  return values.item.kind === 'card'
+    ? fill(
+        {
+          type: 'autofill.fill',
+          isTrusted,
+          origin: target.origin,
+          inField: true,
+          item: values.item
+        },
+        target
+      )
+    : { ok: false, reason: refusalText(null, 'Not filled.') }
+}
+
+/** The card typed into the processors' frames of this page, box by box. Read once, on payment. */
+export async function readFramedCard(tabId: number): Promise<SubmittedCard> {
+  const pieces: SubmittedCard[] = []
+  for (const frameId of await subframes(tabId)) {
+    const reply = await browser.tabs
+      .sendMessage(tabId, envelope({ type: 'autofill.readCard' }), { frameId })
+      .catch(() => undefined)
+    const piece = parseSubmittedCard((reply as { payload?: unknown } | undefined)?.payload)
+    if (piece) {
+      pieces.push(piece)
+    }
+  }
+  return mergeCards(pieces)
 }
 
 export async function fillFromVault(

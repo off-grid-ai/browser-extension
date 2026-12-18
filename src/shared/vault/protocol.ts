@@ -6,6 +6,7 @@ import { parseGeneratorSpec } from './generator-spec'
 // and docs/VAULT_AUTOFILL.md §4 for the rules (match never returns secrets, reveal carries
 // the origin and the desktop re-checks it).
 
+import { parseSubmittedCard } from './card'
 import { knownKindsOf, parseItem, parseKind, parseMatchEntry, parseSummary } from './items'
 import {
   VAULT_PROTOCOL_VERSION,
@@ -126,6 +127,7 @@ const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
   list: parseList,
   get: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'get', uuid: o.uuid } : null),
   delete: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'delete', uuid: o.uuid } : null),
+  share: (o, id) => (isNonEmptyString(o.uuid) ? { id, type: 'share', uuid: o.uuid } : null),
   create: (o, id) => {
     const item = parseItem(o.item)
     return item === null ? null : { id, type: 'create', item }
@@ -137,7 +139,14 @@ const REQUEST_PARSERS: Record<VaultRequestType, ReqParser> = {
       : { id, type: 'update', uuid: o.uuid, item }
   },
   saveLogin: (o, id) => submittedLogin(o, id, 'saveLogin'),
-  loginStatus: (o, id) => submittedLogin(o, id, 'loginStatus')
+  loginStatus: (o, id) => submittedLogin(o, id, 'loginStatus'),
+  saveCard: (o, id) => submittedCard(o, id, 'saveCard'),
+  cardStatus: (o, id) => submittedCard(o, id, 'cardStatus')
+}
+
+function submittedCard(o: Obj, id: string, type: 'saveCard' | 'cardStatus'): VaultRequest | null {
+  const card = parseSubmittedCard(o)
+  return card ? { id, type, ...card } : null
 }
 
 const submittedLogin = (o: Obj, id: string, type: 'saveLogin' | 'loginStatus') =>
@@ -237,7 +246,10 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
       : null,
   status: (o, id) => {
     const state = VAULT_STATES.find((s) => s === o.state)
-    return state === undefined ? null : { id, type: 'status', state }
+    const kinds = o.kinds === undefined ? undefined : arrayOf(o.kinds, nonEmptyStringOrNull)
+    return state === undefined || kinds === null
+      ? null
+      : { id, type: 'status', state, ...opt('kinds', kinds) }
   },
   matches: (o, id) => {
     const entries = knownKindsOf(o.entries, parseMatchEntry)
@@ -260,6 +272,8 @@ const RESPONSE_PARSERS: Record<VaultResponseType, ResParser> = {
       ? { id, type: 'loginStatus', status: o.status }
       : null,
   deleted: (_o, id) => ({ id, type: 'deleted' }),
+  shareShown: (o, id) =>
+    isNonEmptyString(o.uuid) ? { id, type: 'shareShown', uuid: o.uuid } : null,
   totp: (o, id) =>
     typeof o.code === 'string' &&
     TOTP_CODE.test(o.code) &&

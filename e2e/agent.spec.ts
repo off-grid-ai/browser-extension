@@ -21,10 +21,8 @@ test.describe('agent mode', () => {
     await context.route('http://127.0.0.1:7878/**', (route) => route.abort())
     const shopUrl = 'http://127.0.0.1:17881/pages/shop.html'
     const { page: shop, panel } = await pageWithPanel(context, shopUrl)
-    await panel.getByRole('tab', { name: 'General' }).click()
     await panel.getByLabel('Desktop address').fill(gateway.url)
     await panel.getByRole('button', { name: 'Save address' }).click()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
     await pairPanel(panel)
     gateway.desktop.webTask.scenario.needsUser = true
     const id = new URL(panel.url()).host
@@ -69,13 +67,9 @@ test.describe('agent mode', () => {
       context,
       'http://127.0.0.1:17880/pages/shop.html'
     )
-    await panel.getByRole('tab', { name: 'General' }).click()
     await panel.getByLabel('Desktop address').fill(gateway.url)
     await panel.getByRole('button', { name: 'Save address' }).click()
-    await expect(
-      panel.getByText('Address saved. Open Desktop settings to check the link or pair.')
-    ).toBeVisible()
-    await panel.getByRole('tab', { name: 'Desktop' }).click()
+    await expect(panel.getByText('Address saved. Check the link above, or pair.')).toBeVisible()
     await pairPanel(panel)
     gateway!.desktop.webTask.pace.stepMs = 900
     const tabsBefore = context.pages().length

@@ -19,7 +19,8 @@ import { keepAliveWhile } from '@shared/messaging/keep-alive'
 import { controlRun, guideRun, runDesktopChat, resumeDesktopChat } from './agent'
 import { registerShortcuts } from './shortcuts'
 import { registerToolbarClick } from './action'
-import { handleInline, handleOfferCard, handlePicker } from './inline'
+import { handleInline, handlePicker } from './inline'
+import { handleOfferCard } from './inline-offers'
 import { registerInlineVault } from './inline-register'
 import { registerBrowserTasks } from './browser-tasks'
 import { registerMeetingWatch } from './meeting-watch'
@@ -63,7 +64,10 @@ async function pageFrameRequest(
 ): Promise<unknown> {
   const inline = parseInlineRequest(raw)
   if (inline) {
-    const none = inline.type === 'inline.matches' ? { state: 'ready', site: '', count: 0 } : null
+    const none =
+      inline.type === 'inline.matches' || inline.type === 'inline.cards'
+        ? { state: 'ready', site: '', count: 0 }
+        : null
     return envelope(await ifOn('vault', none, () => handleInline(inline, sender)))
   }
   const scribe = parseScribeRequest(raw)

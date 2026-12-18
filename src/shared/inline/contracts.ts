@@ -8,7 +8,8 @@
 // the desktop re-checks it before revealing a password.
 
 import { MESSAGE_SOURCE } from '../messaging/contracts'
-import type { VaultGate } from '../vault/gate'
+import { parseSubmittedCard } from '../vault/card'
+import type { SubmittedCard } from '../vault/types'
 import { MAX_SECRET_CHARS } from './save-offer'
 
 export type InlineRequest =
@@ -18,6 +19,15 @@ export type InlineRequest =
    * (./picker.ts) to list them. Never the usernames: those go only to the picker.
    */
   | { readonly type: 'inline.matches' }
+  /**
+   * How many cards are saved, for a card box in the sending frame. In a card processor's frame,
+   * `show` opens the list in the page around it: that frame is too small to draw one.
+   */
+  | { readonly type: 'inline.cards'; readonly show: boolean }
+  /** The person types in a processor's card box: the list in the page around it steps aside. */
+  | { readonly type: 'inline.cardsAway' }
+  /** A card was submitted here: hold it to offer saving. Boxes in payment frames come empty. */
+  | ({ readonly type: 'inline.offerCard' } & SubmittedCard)
   /** Fill one of them into the sending frame. `isTrusted` is the click's. */
   | { readonly type: 'inline.fill'; readonly uuid: string; readonly isTrusted: boolean }
   /** Bring Off Grid AI Desktop forward to unlock the vault. */
@@ -42,15 +52,7 @@ export interface InlineAccount {
   readonly username: string
 }
 
-export type InlineMatches =
-  | {
-      readonly state: 'ready'
-      readonly site: string
-      readonly count: number
-      /** Opens the picker frame for this page frame; absent when there is nothing to list. */
-      readonly ticket?: string
-    }
-  | { readonly state: Exclude<VaultGate, 'unlocked'> }
+export type { InlineMatches } from './matches'
 
 /** A vault id: the desktop's KeePass ids are base64, so / + and = belong. Never a path (no dots). */
 export const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
@@ -58,6 +60,7 @@ export const UUID = /^[A-Za-z0-9+/=_-]{1,128}$/
 const BARE = new Set([
   'inline.generate',
   'inline.matches',
+  'inline.cardsAway',
   'inline.unlock',
   'inline.pendingSave',
   'inline.psl'
@@ -74,6 +77,21 @@ function parseOfferSave(p: Record<string, unknown>): InlineRequest | null {
     ? { type: 'inline.offerSave', username, password }
     : null
 }
+
+const WITH_FIELDS: Readonly<Record<string, (p: Record<string, unknown>) => InlineRequest | null>> =
+  {
+    'inline.cards': (p) =>
+      typeof p.show === 'boolean' ? { type: 'inline.cards', show: p.show } : null,
+    'inline.offerCard': (p) => {
+      const card = parseSubmittedCard(p)
+      return card ? { type: 'inline.offerCard', ...card } : null
+    },
+    'inline.offerSave': parseOfferSave,
+    'inline.fill': (p) =>
+      typeof p.uuid === 'string' && UUID.test(p.uuid) && typeof p.isTrusted === 'boolean'
+        ? { type: 'inline.fill', uuid: p.uuid, isTrusted: p.isTrusted }
+        : null
+  }
 
 export function parseInlineRequest(raw: unknown): InlineRequest | null {
   if (typeof raw !== 'object' || raw === null) {
@@ -92,13 +110,7 @@ export function parseInlineRequest(raw: unknown): InlineRequest | null {
       ? ({ type: p.type, isTrusted: p.isTrusted } as InlineRequest)
       : null
   }
-  if (p.type === 'inline.offerSave') {
-    return parseOfferSave(p)
-  }
-  if (p.type === 'inline.fill' && typeof p.uuid === 'string' && UUID.test(p.uuid)) {
-    return typeof p.isTrusted === 'boolean'
-      ? { type: 'inline.fill', uuid: p.uuid, isTrusted: p.isTrusted }
-      : null
-  }
-  return null
+  return Object.hasOwn(WITH_FIELDS, p.type as string)
+    ? (WITH_FIELDS[p.type as string]?.(p) ?? null)
+    : null
 }

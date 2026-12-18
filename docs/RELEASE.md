@@ -51,22 +51,28 @@ npm run release:chrome -- --mode upload
    secret never goes into a web page. Use an Internal consent screen, or publish an
    External one to production, or the token expires in seven days.
 
-### Chrome Web Store from CI
+### Betas and stores from CI
 
-`.github/workflows/release.yml` ships every merge to `main` that changes the extension.
+`.github/workflows/release.yml` makes every merge to `main` that changes the extension a
+**beta**. Nothing reaches a store until it is promoted by hand.
 
 1. `plan`: a merge that touches only `docs/`, `.github/`, `*.md`, `e2e/` or
    `integration-tests/` does not release.
 2. `bump`: raises the patch version. Put a `release:minor` or `release:major` label on
    the PR for a bigger bump. CI commits `chore(release): vX.Y.Z` to `main` and tags it.
 3. `package`: tests, `npm run package`, the manifest privacy guard.
-4. `github-release`: the GitHub Release with both ZIPs and `SHA256SUMS.txt`.
-5. `chrome-web-store`: uploads and submits for review. When a version is already in
-   review or staged, it skips. The store takes one submission at a time. The next merge
-   submits after that review ends.
+4. `github-release`: a GitHub **pre-release** with both ZIPs, `SHA256SUMS.txt` and the
+   install steps: the Chrome ZIP in Chrome, Brave and Edge (Load unpacked), the Firefox ZIP
+   in Firefox (Load Temporary Add-on).
 
-Run it by hand from the Actions tab to package `main` without a bump and pick a store
-action: `none`, `upload` (draft), `publish` or `staged`.
+**Promote a beta to stable:** Actions → Release → Run workflow, with `promote_tag` set to
+the beta (for example `v1.4.2`), `chrome_store: publish` and `firefox_store: publish`. It
+packages that tag, submits it to both stores, then marks its GitHub Release as the latest.
+The Chrome Web Store takes one submission at a time: when one is already in review or
+staged, that step skips.
+
+Run it with `promote_tag` empty to package `main` without a bump and pick a store action:
+`none`, `upload` (draft), `publish` or `staged`.
 
 Add the five `CWS_*` values as repository secrets. From a filled `.env.local`:
 
@@ -80,7 +86,7 @@ each submission by hand.
 
 ### Firefox Add-ons from CI
 
-The same merge also runs `firefox-add-ons`. It signs the Firefox ZIP on the listed
+A promotion with `firefox_store: publish` runs `firefox-add-ons`. It signs the Firefox ZIP on the listed
 channel (`addons.mozilla.org/firefox/addon/off-grid-ai`, id `extension@getoffgridai.co`)
 and submits it for Mozilla's review. Unlike Chrome, Mozilla queues each version, so nothing
 is skipped.
@@ -101,8 +107,8 @@ gh secret set AMO_JWT_ISSUER --env firefox-add-ons --repo off-grid-ai/browser-ex
 gh secret set AMO_JWT_SECRET --env firefox-add-ons --repo off-grid-ai/browser-extension
 ```
 
-Run it by hand from the Actions tab with `firefox_store: publish` to submit the current
-`main` without a bump.
+Run it by hand from the Actions tab with `firefox_store: publish` (and `promote_tag` for a
+beta) to submit it.
 
 ## Beta releases
 

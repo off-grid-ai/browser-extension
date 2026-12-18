@@ -10,26 +10,23 @@ import { SUGGEST_PREFS_KEY } from '@shared/inline/suggest'
 
 import browser from 'webextension-polyfill'
 import { isSameSite, originForRequest } from '@shared/autofill/origin'
+import { isPaymentFrame } from '@shared/autofill/safety'
 import { envelope, type FillResult } from '@shared/messaging/contracts'
-import type { InlineMatches, InlineRequest } from '@shared/inline/contracts'
-import type { OfferCardRequest } from '@shared/inline/offer-card'
-import { PickerTickets, type PickerAccounts, type PickerRequest } from '@shared/inline/picker'
-import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import type { InlineAccount, InlineMatches, InlineRequest } from '@shared/inline/contracts'
 import {
-  desktopAway,
-  offerForAnswer,
-  SAVE_OFFER_TTL_MS,
-  SAVE_OFFER_UNTIL_KEY,
-  SaveOffers,
-  type SaveOutcome
-} from '@shared/inline/save-offer'
-import { SAVE_COPY, SUGGEST_COPY } from '@shared/inline/view-model'
+  PickerTickets,
+  type PickerAccounts,
+  type PickerKind,
+  type PickerRequest
+} from '@shared/inline/picker'
+import { PANEL_ROUTE_KEY, vaultRouteFor } from '@shared/inline/panel-route'
+import { SUGGEST_COPY } from '@shared/inline/view-model'
 import { newRequestId } from '@shared/vault/correlator'
 import { vaultGate } from '@shared/vault/gate'
 import { desktop } from './desktop'
-import { refusalText } from '@shared/vault/copy'
 import { openPanel } from './panel'
-import { itemFor } from './vault'
+import { handleSave } from './inline-offers'
+import { fillCard, itemFor } from './vault'
 import { boundFill, type FillReply } from '@shared/autofill/bound-fill'
 
 interface Frame {
@@ -39,6 +36,10 @@ interface Frame {
   /** The frame is the tab's top page, or on the same site as it. */
   readonly sameSiteAsTop: boolean
   readonly windowId: number | undefined
+  /** A card processor's frame, on whatever site: only a card may go into it. */
+  readonly payment: boolean
+  /** The site of the tab's top page: the one a card is released for. */
+  readonly topOrigin: string | null
 }
 
 function frameOf(sender: browser.Runtime.MessageSender): Frame | null {
@@ -52,69 +53,14 @@ function frameOf(sender: browser.Runtime.MessageSender): Frame | null {
     frameId: sender.frameId ?? 0,
     origin,
     sameSiteAsTop: isSameSite(sender.tab?.url ?? '', sender.url ?? ''),
-    windowId: sender.tab?.windowId
+    windowId: sender.tab?.windowId,
+    payment: isPaymentFrame(sender.url ?? ''),
+    topOrigin: originForRequest(sender.tab?.url ?? '')
   }
 }
 
 /** Which page frame each open picker belongs to: the frame it fills, never one it names. */
-const pickers = new PickerTickets<Frame>(() => crypto.randomUUID())
-
-/** Generated logins submitted in a tab, held in memory only until saved, refused or stale. */
-const offers = new SaveOffers(() => crypto.randomUUID())
-
-async function save(
-  tabId: number,
-  req: Extract<OfferCardRequest, { type: 'offerCard.save' }>
-): Promise<SaveOutcome> {
-  if (!req.isTrusted) {
-    return { ok: false, reason: 'Not saved.' }
-  }
-  const login = offers.login(tabId, req.ticket, Date.now())
-  if (!login) {
-    return { ok: false, reason: 'Nothing to save here any more.' }
-  }
-  // What the user corrected in the card wins over what the page submitted.
-  const res = await desktop
-    .vault({
-      id: newRequestId(),
-      type: 'saveLogin',
-      origin: login.origin,
-      username: req.username,
-      password: req.password
-    })
-    .catch(() => null)
-  if (res?.type === 'saved') {
-    offers.drop(tabId, req.ticket)
-    return { ok: true }
-  }
-  // Refused: the login stays held, so Save works once the vault is unlocked or Desktop is back.
-  return desktopAway(res)
-    ? { ok: false, reason: refusalText(res, SAVE_COPY.away), away: true }
-    : { ok: false, reason: refusalText(res, 'Not saved.') }
-}
-
-/**
- * The save offer card's requests. The tab is the one the card frame is in, as the browser
- * reports it; the ticket must be the one handed to a page in that tab.
- */
-export async function handleOfferCard(
-  req: OfferCardRequest,
-  sender: browser.Runtime.MessageSender
-): Promise<unknown> {
-  const tabId = sender.tab?.id
-  if (tabId === undefined) {
-    return null
-  }
-  switch (req.type) {
-    case 'offerCard.get':
-      return offers.card(tabId, req.ticket, Date.now())
-    case 'offerCard.save':
-      return save(tabId, req)
-    default:
-      offers.drop(tabId, req.ticket)
-      return null
-  }
-}
+const pickers = new PickerTickets<Frame & { readonly kind: PickerKind }>(() => crypto.randomUUID())
 
 async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> {
   if (!isTrusted) {
@@ -129,66 +75,33 @@ async function openVault(frame: Frame, isTrusted: boolean): Promise<FillResult> 
   }
 }
 
-/** Hold a submitted login to offer, unless Desktop has it saved already. */
-async function holdOffer(
-  req: Extract<InlineRequest, { type: 'inline.offerSave' }>,
-  frame: Frame
-): Promise<null> {
-  const known = await desktop
-    .vault({
-      id: newRequestId(),
-      type: 'loginStatus',
-      origin: frame.origin,
-      username: req.username,
-      password: req.password
-    })
-    .catch(() => null)
-  const offer = offerForAnswer(known)
-  if (offer) {
-    offers.hold(frame.tabId, {
-      origin: frame.origin,
-      username: req.username,
-      password: req.password,
-      at: Date.now(),
-      ...(offer.update ? { update: true } : {}),
-      ...(offer.away ? { away: true } : {})
-    })
-    // Pages in this browser ask for a held offer only until it goes stale.
-    await browser.storage.local
-      .set({ [SAVE_OFFER_UNTIL_KEY]: Date.now() + SAVE_OFFER_TTL_MS })
-      .catch(() => undefined)
-  }
-  return null
+/** Every saved card: a card belongs to no site, so each payment form offers them all. */
+async function savedCards(): Promise<InlineAccount[]> {
+  const found = await desktop.vault({ id: newRequestId(), type: 'list', kind: 'card' })
+  return found.type === 'items'
+    ? found.entries.map((e) => ({ uuid: e.uuid, title: e.title, username: e.subtitle }))
+    : []
 }
 
-/** The page's half of the save offer. Only a frame on the top page's site may offer. */
-function handleSave(req: InlineRequest, frame: Frame): Promise<unknown> | unknown {
-  switch (req.type) {
-    case 'inline.offerSave':
-      return frame.sameSiteAsTop ? holdOffer(req, frame) : null
-    case 'inline.pendingSave':
-      return frame.sameSiteAsTop ? offers.ticketFor(frame.tabId, frame.origin, Date.now()) : null
-    default:
-      return undefined
-  }
+async function savedLogins(origin: string): Promise<InlineAccount[]> {
+  const found = await desktop.vault({ id: newRequestId(), type: 'match', origin })
+  return found.type === 'matches'
+    ? found.entries.map((e) => ({ uuid: e.uuid, title: e.title, username: e.username }))
+    : []
 }
 
-async function accounts(frame: Frame): Promise<PickerAccounts> {
+async function accounts(frame: Frame, kind: PickerKind): Promise<PickerAccounts> {
   const gate = vaultGate(await desktop.vault({ id: newRequestId(), type: 'status' }))
   if (gate !== 'unlocked') {
     return { state: gate }
   }
-  const found = await desktop.vault({ id: newRequestId(), type: 'match', origin: frame.origin })
-  const list =
-    found.type === 'matches'
-      ? found.entries.map((e) => ({ uuid: e.uuid, title: e.title, username: e.username }))
-      : []
-  return { state: 'ready', site: new URL(frame.origin).hostname, accounts: list }
+  const list = kind === 'card' ? await savedCards() : await savedLogins(frame.origin)
+  return { state: 'ready', site: new URL(frame.origin).hostname, kind, accounts: list }
 }
 
 /** The page's frame learns how many logins there are and a ticket, never who they are. */
-async function matches(frame: Frame): Promise<InlineMatches> {
-  const found = await accounts(frame)
+async function matches(frame: Frame, kind: PickerKind): Promise<InlineMatches> {
+  const found = await accounts(frame, kind)
   if (found.state !== 'ready') {
     return found
   }
@@ -197,8 +110,35 @@ async function matches(frame: Frame): Promise<InlineMatches> {
     state: 'ready',
     site: found.site,
     count,
-    ...(count ? { ticket: pickers.issue(frame, Date.now()) } : {})
+    ...(count ? { ticket: pickers.issue({ ...frame, kind }, Date.now()) } : {})
   }
+}
+
+const toTopPage = (frame: Frame, payload: unknown): Promise<unknown> =>
+  browser.tabs.sendMessage(frame.tabId, envelope(payload), { frameId: 0 }).catch(() => undefined)
+
+/**
+ * The saved cards for a card box. Only on the page's own site or in a known card processor's frame,
+ * the two places a card may be filled. A processor's frame is the size of its box, so its list is
+ * drawn by the page around it.
+ */
+async function cards(frame: Frame, show: boolean): Promise<InlineMatches> {
+  const framed = frame.payment && !frame.sameSiteAsTop
+  if (!frame.sameSiteAsTop && !frame.payment) {
+    return { state: 'ready', site: '', count: 0 }
+  }
+  const found = await matches(framed ? { ...frame, frameId: 0 } : frame, 'card')
+  if (framed && show) {
+    await toTopPage(frame, { type: 'inline.showCards', matches: found })
+  }
+  return found
+}
+
+async function cardsAway(frame: Frame): Promise<null> {
+  if (frame.payment) {
+    await toTopPage(frame, { type: 'inline.hideCards' })
+  }
+  return null
 }
 
 /**
@@ -214,7 +154,15 @@ export async function handlePicker(
   if (!frame) {
     return null
   }
-  return req.type === 'picker.accounts' ? accounts(frame) : fill(frame, req.uuid, req.isTrusted)
+  if (req.type === 'picker.accounts') {
+    return accounts(frame, frame.kind)
+  }
+  if (frame.kind === 'card') {
+    return frame.topOrigin
+      ? fillCard(req.uuid, req.isTrusted, { tabId: frame.tabId, origin: frame.topOrigin })
+      : null
+  }
+  return fill(frame, req.uuid, req.isTrusted)
 }
 
 async function fill(frame: Frame, uuid: string, isTrusted: boolean): Promise<FillResult> {
@@ -255,6 +203,8 @@ async function injectPsl(sender: browser.Runtime.MessageSender): Promise<null> {
   return null
 }
 
+const LISTS = new Set<InlineRequest['type']>(['inline.matches', 'inline.cards'])
+
 export async function handleInline(
   req: InlineRequest,
   sender: browser.Runtime.MessageSender
@@ -265,7 +215,7 @@ export async function handleInline(
   const frame = frameOf(sender)
   if (!frame) {
     // Not an https page (or loopback): nothing here is ever filled.
-    return req.type === 'inline.matches' ? { state: 'ready', site: '', count: 0 } : null
+    return LISTS.has(req.type) ? { state: 'ready', site: '', count: 0 } : null
   }
   if (req.type === 'inline.generate') {
     return generateInline(
@@ -278,7 +228,13 @@ export async function handleInline(
     )
   }
   if (req.type === 'inline.matches') {
-    return matches(frame)
+    return matches(frame, 'login')
+  }
+  if (req.type === 'inline.cards') {
+    return cards(frame, req.show)
+  }
+  if (req.type === 'inline.cardsAway') {
+    return cardsAway(frame)
   }
   if (req.type === 'inline.fill') {
     return fill(frame, req.uuid, req.isTrusted)

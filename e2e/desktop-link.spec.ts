@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test'
 import type { StubGateway } from './fixtures/gateway'
 import { FREE } from './fixtures/desktop-bridge'
-import { launch, pageWithPanel, pairPanel } from './fixtures/extension'
+import { launch, pageWithPanel, pairPanel, openSettings } from './fixtures/extension'
 
 // The private extension <-> desktop link: real keys, real sealed calls, the real bridge
 // service. Only the desktop's data (demo) and its confirm click are stand-ins.
@@ -74,8 +74,7 @@ test.describe('private desktop link', () => {
     ;({ context, gateway } = await launch('ok'))
     const { panel } = await pageWithPanel(context, LOGIN)
     await pairPanel(panel)
-    await panel.getByRole('button', { name: 'Settings' }).click()
-    await panel.getByRole('tab', { name: 'Connectors' }).click()
+    await openSettings(panel, 'Tasks and tools', 'Connectors')
 
     const google = panel.getByRole('group', { name: 'Google (demo@example.com)' })
     await expect(google).toContainText('Reads Gmail, Calendar')

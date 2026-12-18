@@ -67,9 +67,13 @@ export default defineConfig({
         '**/*.d.ts',
         // MV3 context entry points: register listeners. No logic.
         'src/background/index.ts',
+        'src/background/inline-offers.ts',
         'src/content/index.ts',
         'src/content/inline.ts',
         'src/content/inline-view.ts',
+        'src/content/inline-watch.ts',
+        'src/content/inline-card-save.ts',
+        'src/content/inline-framed-cards.ts',
         'src/content/inline-suggest.ts',
         'src/content/inline-suggest-view.ts',
         'src/content/agent-pointer.ts',

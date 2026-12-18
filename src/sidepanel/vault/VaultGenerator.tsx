@@ -29,7 +29,11 @@ const MODES: readonly { id: Mode; label: string }[] = [
   { id: 'passphrase', label: 'Passphrase' }
 ]
 
-export function VaultGenerator(props: { readonly onBack: () => void }) {
+export function VaultGenerator(props: {
+  readonly onBack: () => void
+  /** Start a login with this password. */
+  readonly onSave: (password: string) => void
+}) {
   const reduced = useReducedMotion()
   const [mode, setMode] = useState<Mode>('random')
   const tabsId = useId()
@@ -126,15 +130,26 @@ export function VaultGenerator(props: { readonly onBack: () => void }) {
           />
         </div>
         <StrengthBar password={password} />
-        <motion.button
-          type="button"
-          disabled={!password}
-          {...(password ? { whileTap: TAP } : {})}
-          onClick={(e) => void fillHere(e)}
-          className="self-start rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-50"
-        >
-          Use on this page
-        </motion.button>
+        <div className="flex flex-wrap gap-2">
+          <motion.button
+            type="button"
+            disabled={!password}
+            {...(password ? { whileTap: TAP } : {})}
+            onClick={(e) => void fillHere(e)}
+            className="self-start rounded-md bg-primary px-3 py-1.5 text-meta text-background transition-[opacity,box-shadow] duration-300 enabled:hover:shadow-[0_0_22px_-6px_rgb(var(--og-rgb-primary)/0.95)] disabled:opacity-50"
+          >
+            Use on this page
+          </motion.button>
+          <motion.button
+            type="button"
+            disabled={!password}
+            {...(password ? { whileTap: TAP } : {})}
+            onClick={() => props.onSave(password)}
+            className="rounded-md border border-border-light px-3 py-1.5 text-meta text-text transition-colors duration-300 enabled:hover:border-primary disabled:opacity-50"
+          >
+            Save as login
+          </motion.button>
+        </div>
         <StatusLine text={notice} className="text-meta text-text-secondary" />
         <PillTabs
           label="Generator mode"

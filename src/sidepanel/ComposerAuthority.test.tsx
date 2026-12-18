@@ -81,6 +81,8 @@ describe('Desktop composer availability', () => {
   })
   it('keeps the mic when there is no speech model, saying what it needs', async () => {
     await render({ ...NO_FEATURES, chat: true })
-    expect(host.querySelector('[aria-label="Voice input. Needs a speech model."]')).not.toBeNull()
+    expect(
+      host.querySelector('[aria-label="Voice input. Needs a transcription model."]')
+    ).not.toBeNull()
   })
 })
