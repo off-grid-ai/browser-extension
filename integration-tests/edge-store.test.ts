@@ -46,9 +46,9 @@ async function store(answers: {
         body
       })
       if (req.method === 'POST' && path.endsWith('/submissions/draft/package')) {
-        res.writeHead(202, { Location: `${path}/operations/op-up` }).end()
+        res.writeHead(202, { Location: 'operations/op-up' }).end()
       } else if (req.method === 'POST' && path.endsWith('/submissions')) {
-        res.writeHead(202, { Location: `${path}/operations/op-sub` }).end()
+        res.writeHead(202, { Location: 'operations/op-sub' }).end()
       } else if (path.endsWith('/operations/op-up')) {
         res
           .writeHead(200, { 'Content-Type': 'application/json' })
