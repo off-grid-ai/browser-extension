@@ -133,6 +133,85 @@ gh secret set EDGE_API_KEY --env edge-add-ons --repo off-grid-ai/browser-extensi
 
 The API key expires after 72 days; create a new one in the same place and set `EDGE_API_KEY` again.
 
+## Beta releases
+
+A beta builds any branch, tag or commit for testers, so a release PR can be tried before it
+merges. It starts by hand only and never touches the public Chrome or Firefox listing.
+
+```sh
+gh workflow run beta.yml --repo off-grid-ai/browser-extension -f ref=release/my-branch
+```
+
+Or open Actions, choose **Beta**, then **Run workflow**, and type the branch in `ref`.
+
+| Step             | Result                                                                          |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `package`        | Tests the branch, builds it, gives the build the beta name, version and ID      |
+| `github-release` | A GitHub prerelease with both ZIPs and `SHA256SUMS.txt`, then the Slack message |
+| `chrome-beta`    | Uploads to the separate beta item. Skips until that item is set up              |
+| `firefox-beta`   | Signs with Mozilla and attaches the `.xpi`. Skips until its keys are set        |
+
+The beta is a separate extension in both browsers:
+
+- **Chrome:** the Web Store has no beta channel for an item. Google's route is
+  [a second item](https://developer.chrome.com/docs/webstore/cws-dashboard-distribution) with
+  BETA in its name and a beta notice in its description.
+- **Firefox:** Mozilla
+  [has no pre-release channel](https://extensionworkshop.com/documentation/publish/distribute-pre-release-versions/).
+  The beta is signed on the unlisted channel under its own ID,
+  `extension-beta@getoffgridai.co`. The listed add-on keeps its ID and version numbers.
+
+Versions: the tag and Chrome show `0.0.18-beta.7`. The manifest must be numeric, so it carries
+`0.0.18.7`. The last number is the run number. For a new beta start a new run, because the
+stores refuse a version they already have.
+
+The branch is only built. The scripts that hold store keys come from `main`, in
+`.github/beta/`. They refuse the public Chrome item ID and any package that is not the beta.
+They live there, not in `scripts/`, so that a change to them does not ship a public release.
+
+### Beta setup
+
+The GitHub prerelease needs no setup. For the stores, once:
+
+1. Run a beta. Download `offgrid-ai-beta-<version>-chrome.zip` from its prerelease.
+2. In the Chrome Web Store developer dashboard, with the same publisher account, choose **New
+   item** and upload that ZIP. The API cannot create an item.
+3. Fill in the Store listing and Privacy tabs. On Distribution choose **Unlisted** (anyone with
+   the link) or **Private** (trusted testers). Submit it once by hand. Google reviews it.
+4. Save the new item's ID as a repository variable:
+
+   ```sh
+   gh variable set CWS_BETA_EXTENSION_ID --repo off-grid-ai/browser-extension --body <beta item ID>
+   ```
+
+   The other `CWS_*` secrets are shared with the stable release.
+
+5. For Firefox, add the AMO keys (the same account works) to the beta's own environment. The
+   first signed run creates the unlisted add-on:
+
+   ```sh
+   gh api -X PUT repos/off-grid-ai/browser-extension/environments/firefox-add-ons-beta
+   gh secret set AMO_JWT_ISSUER --env firefox-add-ons-beta --repo off-grid-ai/browser-extension
+   gh secret set AMO_JWT_SECRET --env firefox-add-ons-beta --repo off-grid-ai/browser-extension
+   ```
+
+When a Chrome beta is still in review, the next one skips the store. When Mozilla takes longer
+than 15 minutes to sign, `firefox-beta` fails and the prerelease stays: start a new run.
+
+### Install a beta
+
+- **Chrome, from the store:** open the beta item's link. Chrome updates it.
+- **Chrome, from GitHub:** unzip the Chrome ZIP, open `chrome://extensions`, turn on Developer
+  mode, choose **Load unpacked**. It does not update itself.
+- **Firefox:** download the `.xpi` from the prerelease and open it in Firefox. It updates from
+  the feed in the `beta-updates` release. The Firefox ZIP is unsigned and loads only as a
+  temporary add-on.
+
+Turn off the public extension while the beta is on. Both would answer the same shortcuts and
+draw in the same fields. The beta has its own settings and pairs with Off Grid AI Desktop as a
+new browser: the desktop accepts any extension ID and asks for the six words again. To go back,
+remove the beta and turn the public extension on.
+
 ## Desktop requirements
 
 Basic chat needs the desktop gateway and a usable chat model. Pairing, chat sync, desktop
