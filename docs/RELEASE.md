@@ -110,6 +110,29 @@ gh secret set AMO_JWT_SECRET --env firefox-add-ons --repo off-grid-ai/browser-ex
 Run it by hand from the Actions tab with `firefox_store: publish` (and `promote_tag` for a
 beta) to submit it.
 
+### Edge Add-ons from CI
+
+Edge runs the Chrome build as it is. A promotion with `edge_store: upload` replaces the draft
+in Partner Center; `edge_store: publish` also submits it for certification, and it goes live once
+Microsoft approves it. While another version is being certified the draft is updated and the
+submit is skipped, as on Chrome.
+
+One-time setup:
+
+1. In Partner Center (`partner.microsoft.com/dashboard/microsoftedge`), create the product and
+   make its first submission by hand with the Chrome ZIP. The API only updates a product that exists.
+2. Open **Publish API**, create API credentials, and note the Client ID, the API key and the
+   product id (in the product's URL).
+3. Store them in the `edge-add-ons` environment:
+
+```sh
+gh secret set EDGE_PRODUCT_ID --env edge-add-ons --repo off-grid-ai/browser-extension
+gh secret set EDGE_CLIENT_ID --env edge-add-ons --repo off-grid-ai/browser-extension
+gh secret set EDGE_API_KEY --env edge-add-ons --repo off-grid-ai/browser-extension
+```
+
+The API key expires after 72 days; create a new one in the same place and set `EDGE_API_KEY` again.
+
 ## Beta releases
 
 A beta builds any branch, tag or commit for testers, so a release PR can be tried before it
